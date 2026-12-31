@@ -1,6 +1,7 @@
 using System.Globalization;
 using KyberDash.Contracts.Repositories;
 using KyberDash.Core.Repositories;
+using KyberDash.Data.Repositories.Statements;
 using KyberDash.Domain;
 using KyberDash.Domain.Schema;
 
@@ -87,7 +88,7 @@ internal sealed class StoreLifecycle : IStoreTransactions, IStoreMaintenance
     public void EnsureInitialized() => RunExclusively(static () => { });
 
     /// <inheritdoc />
-    public void Execute(IReadOnlyList<SqlStatement> statements)
+    public void Execute(IReadOnlyList<IStoreStatement> statements)
     {
         ArgumentNullException.ThrowIfNull(statements);
         RunExclusively(() => Database.ExecuteStatements(statements));
@@ -115,15 +116,9 @@ internal sealed class StoreLifecycle : IStoreTransactions, IStoreMaintenance
 
         lock (writeGate)
         {
-            Database.QueryRows<long>(
-                "PRAGMA wal_checkpoint(TRUNCATE);\n",
-                EmptyParameters(),
-                reader => reader.GetInt64(reader.GetOrdinal("checkpointed")));
-            Database.QueryRows<long>("VACUUM;\n", EmptyParameters(), _ => 0L);
-            Database.QueryRows<long>(
-                "PRAGMA wal_checkpoint(TRUNCATE);\n",
-                EmptyParameters(),
-                reader => reader.GetInt64(reader.GetOrdinal("checkpointed")));
+            Database.QueryRows(new TruncateWriteAheadLog(), static reader => reader.GetInt64(reader.GetOrdinal("checkpointed")));
+            Database.QueryRows(new CompactStore(), static _ => 0L);
+            Database.QueryRows(new TruncateWriteAheadLog(), static reader => reader.GetInt64(reader.GetOrdinal("checkpointed")));
         }
     }
 
@@ -195,8 +190,7 @@ internal sealed class StoreLifecycle : IStoreTransactions, IStoreMaintenance
     /// </summary>
     private void InvalidateCheckpointsWhenSpanClaimsAreNew()
     {
-        IReadOnlyList<string> tableNames = ReadNameRows(
-            "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('source_checkpoint', 'record_source_claim');\n");
+        IReadOnlyList<string> tableNames = ReadNameRows(new ClaimTableNames());
 
         HashSet<string> present = new(tableNames.Select(static name => name.Trim()), StringComparer.Ordinal);
         if (!present.Contains("source_checkpoint") || present.Contains("record_source_claim"))
@@ -204,7 +198,7 @@ internal sealed class StoreLifecycle : IStoreTransactions, IStoreMaintenance
             return;
         }
 
-        Database.ExecuteStatements([SqlStatement.Of("UPDATE source_checkpoint SET last_status = 'invalidated';\n")]);
+        Database.ExecuteStatements([new InvalidateCheckpoints()]);
     }
 
     /// <summary>
@@ -271,8 +265,7 @@ internal sealed class StoreLifecycle : IStoreTransactions, IStoreMaintenance
 
     private int? ProbeExistingDatabaseSchemaVersion()
     {
-        IReadOnlyList<string> tableNames = ReadNameRows(
-            "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('store_state', 'metadata');\n");
+        IReadOnlyList<string> tableNames = ReadNameRows(new VersionTableNames());
 
         bool hasStoreState = false;
         bool hasMetadata = false;
@@ -303,8 +296,7 @@ internal sealed class StoreLifecycle : IStoreTransactions, IStoreMaintenance
 
     private int? ReadStoredSchemaVersion()
     {
-        IReadOnlyList<string> rows = ReadSchemaVersionRows(
-            "SELECT schema_version, detector_version FROM store_state WHERE singleton_id = 1 LIMIT 1;\n");
+        IReadOnlyList<string> rows = ReadSchemaVersionRows();
 
         foreach (string line in rows)
         {
@@ -324,8 +316,7 @@ internal sealed class StoreLifecycle : IStoreTransactions, IStoreMaintenance
 
     private int ReadLegacyMetadataSchemaVersion()
     {
-        IReadOnlyList<string> rows = ReadValueRows(
-            "SELECT value FROM metadata WHERE key = 'schema_version' LIMIT 1;\n");
+        IReadOnlyList<string> rows = ReadLegacySchemaVersionRows();
 
         foreach (string line in rows)
         {
@@ -359,41 +350,29 @@ internal sealed class StoreLifecycle : IStoreTransactions, IStoreMaintenance
 
     private void ApplyWalPragmasAndStoreState()
     {
-        string storeStateDdl = SchemaDdlGenerator.GenerateTableDdl(RelationalSchemaCatalog.GetTable("store_state"));
-
         // Journal mode cannot change inside a transaction, so it runs without one; it is stored in the
         // file and holds for every later connection. The per-connection settings are in SqliteStoreDatabase.
-        Database.ExecuteStatementsWithoutTransaction([SqlStatement.Of("PRAGMA journal_mode = WAL;\n")]);
-        Database.ExecuteStatements([SqlStatement.Of(storeStateDdl)]);
+        Database.ExecuteStatementsWithoutTransaction([new UseWriteAheadLog()]);
+        Database.ExecuteStatements([CreateTablesStatement.For(RelationalSchemaCatalog.GetTable("store_state"))]);
     }
 
-    private void ApplyFullSchemaAndStampState()
-    {
-        string schemaDdl = SchemaDdlGenerator.GenerateSchemaDdl();
-        string stampSql =
-            $"INSERT OR IGNORE INTO store_state (singleton_id, schema_version, detector_version) VALUES (1, $schemaVersion, $detectorVersion);\n";
-
-        SqlStatement schemaStatement = SqlStatement.Of(schemaDdl);
-        SqlStatement stampStatement = new(
-            stampSql,
-            new Dictionary<string, object?>(StringComparer.Ordinal)
+    private void ApplyFullSchemaAndStampState() =>
+        Database.ExecuteStatements(
+        [
+            CreateTablesStatement.ForCatalog(),
+            new StampVersions
             {
-                ["$schemaVersion"] = RelationalStoreVersions.SchemaVersion,
-                ["$detectorVersion"] = RelationalStoreVersions.DetectorVersion,
-            });
-        Database.ExecuteStatements([schemaStatement, stampStatement]);
-    }
+                SchemaVersion = RelationalStoreVersions.SchemaVersion,
+                DetectorVersion = RelationalStoreVersions.DetectorVersion,
+            },
+        ]);
 
-    private IReadOnlyList<string> ReadNameRows(string sql) =>
-        Database.QueryRows<string>(
-            sql,
-            EmptyParameters(),
-            static reader => reader.GetString(reader.GetOrdinal("name")));
+    private IReadOnlyList<string> ReadNameRows(IStoreStatement statement) =>
+        Database.QueryRows(statement, static reader => reader.GetString(reader.GetOrdinal("name")));
 
-    private IReadOnlyList<string> ReadSchemaVersionRows(string sql) =>
-        Database.QueryRows<string>(
-            sql,
-            EmptyParameters(),
+    private IReadOnlyList<string> ReadSchemaVersionRows() =>
+        Database.QueryRows(
+            new StoredVersions(),
             static reader =>
             {
                 object version = reader.GetValue(reader.GetOrdinal("schema_version"));
@@ -403,13 +382,10 @@ internal sealed class StoreLifecycle : IStoreTransactions, IStoreMaintenance
                     Convert.ToString(detectorVersion, CultureInfo.InvariantCulture);
             });
 
-    private IReadOnlyList<string> ReadValueRows(string sql) =>
-        Database.QueryRows<string>(
-            sql,
-            EmptyParameters(),
+    private IReadOnlyList<string> ReadLegacySchemaVersionRows() =>
+        Database.QueryRows(
+            new LegacySchemaVersion(),
             static reader => Convert.ToString(
                 reader.GetValue(reader.GetOrdinal("value")),
                 CultureInfo.InvariantCulture) ?? string.Empty);
-
-    private static Dictionary<string, object?> EmptyParameters() => new(StringComparer.Ordinal);
 }

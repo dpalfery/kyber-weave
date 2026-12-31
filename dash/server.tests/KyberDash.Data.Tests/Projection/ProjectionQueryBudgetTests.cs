@@ -181,7 +181,7 @@ public sealed class ProjectionQueryBudgetTests : IDisposable
 
         Assert.All(
             [.. store.Database.ExecutedReads],
-            read => Assert.DoesNotContain(PlanOf(store.Database, read), static step => step.StartsWith("SCAN ", StringComparison.Ordinal)));
+            read => Assert.DoesNotContain(store.Database.PlanOf(read), static step => step.StartsWith("SCAN ", StringComparison.Ordinal)));
     }
 
     /// <summary>
@@ -205,7 +205,7 @@ public sealed class ProjectionQueryBudgetTests : IDisposable
         Assert.Equal(2, reads.Count(static read => read.Contains("record_parent ch", StringComparison.Ordinal)));
         foreach (string read in reads)
         {
-            IReadOnlyList<string> plan = PlanOf(store.Database, read);
+            IReadOnlyList<string> plan = store.Database.PlanOf(read);
             Assert.DoesNotContain(plan, static step => step.Contains("record_by_op", StringComparison.Ordinal));
             Assert.All(StoredTableNames(read), name => Assert.DoesNotContain(plan, step => Regex.IsMatch(step, $@"^SCAN {name}\b")));
             string[] childSteps = [.. plan.Where(static step => Regex.IsMatch(step, @"^(SEARCH|SCAN) ch\b"))];
@@ -500,7 +500,7 @@ public sealed class ProjectionQueryBudgetTests : IDisposable
         Assert.All(bySession, read =>
         {
             Assert.Equal([$"'{Key(7)}'"], Regex.Matches(read, "'sess-[^']*'").Select(static match => match.Value));
-            Assert.DoesNotContain(PlanOf(store.Database, read), static step => step.StartsWith("SCAN", StringComparison.Ordinal));
+            Assert.DoesNotContain(store.Database.PlanOf(read), static step => step.StartsWith("SCAN", StringComparison.Ordinal));
         });
         Assert.Contains("e.run_id IN", Assert.Single(reads.Except(bySession)), StringComparison.Ordinal);
         AssertTotalsMatchScratch(store, totals);
@@ -658,12 +658,6 @@ public sealed class ProjectionQueryBudgetTests : IDisposable
         Assert.Equal(sessions, totals.SampleCount);
         return store.Database.ExecutedSql.Count;
     }
-
-    private static IReadOnlyList<string> PlanOf(RecordingStoreDatabase database, string read) =>
-        database.QueryRows(
-            "EXPLAIN QUERY PLAN " + read,
-            new Dictionary<string, object?>(StringComparer.Ordinal),
-            static reader => reader.GetString(reader.GetOrdinal("detail")));
 
     /// <summary>The names a plan gives the stored tables of <paramref name="read"/>: the alias, or the table itself.</summary>
     private static string[] StoredTableNames(string read)

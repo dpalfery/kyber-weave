@@ -1,6 +1,7 @@
 using System.Globalization;
 using KyberDash.Contracts.Repositories;
 using KyberDash.Core.Exceptions;
+using KyberDash.Data.Repositories.Statements;
 using KyberDash.Domain.Schema;
 using Microsoft.Data.Sqlite;
 
@@ -17,66 +18,6 @@ internal sealed class StoredFieldsReader : IStoredFieldsReader
     {
         ArgumentNullException.ThrowIfNull(database);
         this.database = database;
-    }
-
-    private static string? BuildStoredFieldsScopeWhere(TableDefinition table, string sessionExpr)
-    {
-        string tableName = table.Name;
-        if (string.Equals(tableName, "harness", StringComparison.Ordinal) ||
-            tableName.StartsWith("harness_rollup", StringComparison.Ordinal))
-        {
-            return $"harness_id IN (SELECT harness_id FROM session WHERE session_id = {sessionExpr} UNION SELECT r.harness_id FROM record r JOIN record_session_link rsl ON rsl.span_id = r.span_id WHERE rsl.session_key = {sessionExpr})";
-        }
-
-        if (string.Equals(tableName, "source", StringComparison.Ordinal))
-        {
-            return $"source_id IN (SELECT DISTINCT r.source_id FROM record r JOIN record_session_link rsl ON rsl.span_id = r.span_id WHERE rsl.session_key = {sessionExpr})";
-        }
-
-        if (string.Equals(tableName, "session", StringComparison.Ordinal) ||
-            tableName.StartsWith("session_", StringComparison.Ordinal))
-        {
-            return table.Columns.Any(static c => string.Equals(c.Name, "session_id", StringComparison.Ordinal))
-                ? $"session_id = {sessionExpr}"
-                : null;
-        }
-
-        if (tableName.StartsWith("run", StringComparison.Ordinal))
-        {
-            return $"run_id IN (SELECT DISTINCT e.run_id FROM execution e JOIN execution_session es ON es.execution_id = e.execution_id WHERE es.session_id = {sessionExpr})";
-        }
-
-        if (tableName.StartsWith("execution", StringComparison.Ordinal))
-        {
-            return $"execution_id IN (SELECT execution_id FROM execution_session WHERE session_id = {sessionExpr})";
-        }
-
-        if (tableName.StartsWith("finding", StringComparison.Ordinal))
-        {
-            return $"finding_id IN (SELECT finding_id FROM finding_session WHERE session_id = {sessionExpr})";
-        }
-
-        if (tableName.StartsWith("prediction", StringComparison.Ordinal))
-        {
-            return $"prediction_id IN (SELECT p.prediction_id FROM prediction p WHERE p.finding_id IN (SELECT finding_id FROM finding_session WHERE session_id = {sessionExpr}) OR p.run_id IN (SELECT e.run_id FROM execution e JOIN execution_session es ON es.execution_id = e.execution_id WHERE es.session_id = {sessionExpr}))";
-        }
-
-        if (tableName.StartsWith("ingest_problem", StringComparison.Ordinal))
-        {
-            return $"problem_id IN (SELECT problem_id FROM ingest_problem_session WHERE session_id = {sessionExpr})";
-        }
-
-        if (string.Equals(tableName, "projection_dirty_session", StringComparison.Ordinal))
-        {
-            return $"session_id = {sessionExpr}";
-        }
-
-        if (table.Columns.Any(static c => string.Equals(c.Name, "span_id", StringComparison.Ordinal)))
-        {
-            return $"span_id IN (SELECT span_id FROM record_session_link WHERE session_key = {sessionExpr})";
-        }
-
-        return null;
     }
 
     /// <summary>Reads one row, in catalog column order, from the raw column values.</summary>
@@ -268,8 +209,6 @@ internal sealed class StoredFieldsReader : IStoredFieldsReader
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionKey);
 
-        Dictionary<string, object?> parameters = new(StringComparer.Ordinal);
-        string sessionMarker = SqlText.Bind(parameters, sessionKey);
         IReadOnlyList<TableDefinition> tables = RelationalSchemaCatalog.Tables;
 
         // The inventory's missing-parent-key computation reads key columns alone: a qualifying
@@ -293,15 +232,12 @@ internal sealed class StoredFieldsReader : IStoredFieldsReader
         for (int tableIndex = 0; tableIndex < tables.Count; tableIndex++)
         {
             TableDefinition table = tables[tableIndex];
-            string? whereClause = BuildStoredFieldsScopeWhere(table, sessionMarker);
-            if (whereClause is null)
+            if (!StoredTableStatement.CanRead(table))
             {
                 continue;
             }
 
-            string countSql = $"SELECT COUNT(*) AS row_count FROM {table.Name} WHERE {whereClause}";
-            IReadOnlyList<long> countRows = database.QueryRows<long>(countSql, parameters, static reader => reader.GetInt64(reader.GetOrdinal("row_count")));
-            counts[tableIndex] = countRows.Count == 0 ? 0 : countRows[0];
+            counts[tableIndex] = CountRows(table, sessionKey);
 
             List<ColumnDefinition> keyColumns = keyColumnsByTable[table.Name];
             if (keyColumns.Count == 0)
@@ -309,10 +245,7 @@ internal sealed class StoredFieldsReader : IStoredFieldsReader
                 continue;
             }
 
-            string keySql =
-                $"SELECT {string.Join(", ", keyColumns.Select(static column => column.Name))} " +
-                $"FROM {table.Name} WHERE {whereClause} ORDER BY rowid ASC";
-            IReadOnlyList<StoredFieldRow> keyRows = database.QueryRows<StoredFieldRow>(keySql, parameters, reader =>
+            IReadOnlyList<StoredFieldRow> keyRows = database.QueryRows(StoredTableStatement.Columns(table, keyColumns, sessionKey), reader =>
             {
                 StoredFieldCell[] cells = new StoredFieldCell[table.Columns.Count];
                 for (int columnIndex = 0; columnIndex < table.Columns.Count; columnIndex++)
@@ -353,7 +286,7 @@ internal sealed class StoredFieldsReader : IStoredFieldsReader
         ArgumentOutOfRangeException.ThrowIfLessThan(limit, 1);
 
         // The route's table name is an allowlist key, never SQL: only a name the catalog lists
-        // reaches the statement builder below.
+        // reaches a statement below.
         if (!RelationalSchemaCatalog.TryGetTable(table, out TableDefinition? definition) || definition is null)
         {
             return null;
@@ -361,27 +294,26 @@ internal sealed class StoredFieldsReader : IStoredFieldsReader
 
         List<string> columnNames = [.. definition.Columns.Select(static c => c.Name)];
         int offset = (int)Math.Clamp((long)(page - 1) * limit, 0L, int.MaxValue);
-        Dictionary<string, object?> parameters = new(StringComparer.Ordinal);
-        string sessionMarker = SqlText.Bind(parameters, sessionKey);
-        string? whereClause = BuildStoredFieldsScopeWhere(definition, sessionMarker);
-        if (whereClause is null)
+        if (!StoredTableStatement.CanRead(definition))
         {
             // A table the session scope cannot bind answers an empty page, as the inventory's
             // zero count does for the same table.
             return new StoredTableRows(definition.Name, columnNames, 0, page, limit, offset, []);
         }
 
-        string countSql = $"SELECT COUNT(*) AS row_count FROM {definition.Name} WHERE {whereClause}";
-        IReadOnlyList<long> countRows = database.QueryRows<long>(countSql, parameters, static reader => reader.GetInt64(reader.GetOrdinal("row_count")));
-        long totalRows = countRows.Count == 0 ? 0 : countRows[0];
-
-        string limitMarker = SqlText.Bind(parameters, limit);
-        string offsetMarker = SqlText.Bind(parameters, offset);
-        string sql =
-            $"SELECT {string.Join(", ", definition.Columns.Select(static column => column.Name))} " +
-            $"FROM {definition.Name} WHERE {whereClause} ORDER BY rowid ASC LIMIT {limitMarker} OFFSET {offsetMarker}";
-        IReadOnlyList<StoredFieldRow> rows = database.QueryRows<StoredFieldRow>(sql, parameters, reader => ReadStoredFieldRow(reader, definition));
+        long totalRows = CountRows(definition, sessionKey);
+        IReadOnlyList<StoredFieldRow> rows = database.QueryRows(
+            StoredTableStatement.Page(definition, sessionKey, limit, offset),
+            reader => ReadStoredFieldRow(reader, definition));
 
         return new StoredTableRows(definition.Name, columnNames, totalRows, page, limit, offset, [.. rows]);
+    }
+
+    private long CountRows(TableDefinition table, string sessionKey)
+    {
+        IReadOnlyList<long> counts = database.QueryRows(
+            StoredTableStatement.Count(table, sessionKey),
+            static reader => reader.GetInt64(reader.GetOrdinal("row_count")));
+        return counts.Count == 0 ? 0 : counts[0];
     }
 }

@@ -2,6 +2,7 @@ using System.Globalization;
 using KyberDash.Application.Tests.Fakes;
 using KyberDash.Core.Repositories;
 using KyberDash.Data.Repositories;
+using KyberDash.Data.Repositories.Statements;
 using KyberDash.Domain.Schema;
 using Xunit;
 
@@ -152,13 +153,13 @@ public class StoreRebuildTests
         lifecycle = new StoreLifecycle(
             database,
             fakeFs,
-            onRebuiltFromOlderSchema: () => Task.Run(() => lifecycle!.Execute([SqlStatement.Of("SELECT 'callback';\n")]))
+            onRebuiltFromOlderSchema: () => Task.Run(() => lifecycle!.Execute([new WriteFromCallback()]))
                 .WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken)
                 .GetAwaiter()
                 .GetResult(),
             log: static _ => { });
 
-        lifecycle.Execute([SqlStatement.Of("SELECT 'write';\n")]);
+        lifecycle.Execute([new Write()]);
 
         Assert.Contains("'write'", database.ExecutedSql[^2], StringComparison.Ordinal);
         Assert.Contains("'callback'", database.ExecutedSql[^1], StringComparison.Ordinal);
@@ -176,7 +177,7 @@ public class StoreRebuildTests
         int callbacks = 0;
         StoreLifecycle lifecycle = new(database, fakeFs, onRebuiltFromOlderSchema: () => callbacks++, log: static _ => { });
 
-        Assert.Throws<InvalidOperationException>(() => lifecycle.Execute([SqlStatement.Of("SELECT 'write';\n")]));
+        Assert.Throws<InvalidOperationException>(() => lifecycle.Execute([new Write()]));
 
         Assert.Equal(1, callbacks);
     }
@@ -190,16 +191,16 @@ public class StoreRebuildTests
         StoreLifecycle lifecycle = new(database, fakeFs);
         using Barrier barrier = new(2);
 
-        await Task.WhenAll(Enumerable.Range(0, 2).Select(index => Task.Run(
+        await Task.WhenAll(Enumerable.Range(0, 2).Select(_ => Task.Run(
             () =>
             {
                 barrier.SignalAndWait(TestContext.Current.CancellationToken);
-                lifecycle.Execute([SqlStatement.Of($"SELECT 'write-{index}';\n")]);
+                lifecycle.Execute([new Write()]);
             },
             TestContext.Current.CancellationToken)));
 
         Assert.Single(database.ExecutedSql, static sql => sql.Contains("journal_mode = WAL", StringComparison.Ordinal));
-        Assert.All(database.ExecutedSql.TakeLast(2), static sql => Assert.Contains("'write-", sql, StringComparison.Ordinal));
+        Assert.All(database.ExecutedSql.TakeLast(2), static sql => Assert.Contains("'write'", sql, StringComparison.Ordinal));
         Assert.Equal(6, database.ExecutedSql.Count);
     }
 
@@ -385,6 +386,12 @@ public class StoreRebuildTests
 
     private static string NormalizeLineEndings(string sql) =>
         sql.Replace("\r\n", "\n", StringComparison.Ordinal);
+
+    [StoreSql("SELECT 'write';\n")]
+    private sealed record Write : IStoreStatement;
+
+    [StoreSql("SELECT 'callback';\n")]
+    private sealed record WriteFromCallback : IStoreStatement;
 }
 
 /// <summary>

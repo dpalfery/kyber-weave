@@ -5,7 +5,7 @@ doc-type: rule
 status: current
 technology: sqlite
 owner: dpalfery
-last-reviewed: 2026-11-26
+last-reviewed: 2026-12-30
 ---
 
 # sqlite rules
@@ -45,11 +45,14 @@ last-reviewed: 2026-11-26
 - **KW-STD-SQL-004 Parameterized.** Every value enters SQL as a named `$parameter` on the
   command. `TextExpr` and blob literals are retired; existing ones are remediation debt
   (`docs/todo/csharp-standards-remediation.md`).
-- **KW-STD-SQL-005 Named statements.** Every query and DML statement is a named `const string`
-  in one query catalogue per store, the stored-procedure equivalent SQLite lacks. No query or DML
-  is assembled inside a method beyond a generated `IN` list of parameters. DDL is the exception:
-  `SchemaDdlGenerator` emits `CREATE TABLE` and `CREATE INDEX` from `RelationalSchemaCatalog`,
-  and that generator is the only sanctioned DDL writer.
+- **KW-STD-SQL-005 One type per statement.** Every query and DML statement the KyberDash store runs
+  is its own sealed record that implements `IStoreStatement`. Its SQL is the argument of `[StoreSql]`,
+  its values are typed properties, and a property refuses an invalid value rather than rewriting it.
+  No SQL is assembled in a method. A list of keys is one JSON array parameter read with `json_each`.
+  Two types make SQL from `RelationalSchemaCatalog` definitions, never from text:
+  `CreateTablesStatement`, through `SchemaDdlGenerator`, the only sanctioned DDL writer, and
+  `StoredTableStatement`. The files `StoreStatementContractTests` lists still use SQL text; no file is
+  added to that list. SQL for any other database is a named `const string`.
 - **KW-STD-SQL-006 Named fields.** Read a row by column name (`GetOrdinal`) into a typed record,
   never by position and never by re-parsing text output.
 - **KW-STD-SQL-007 In process.** Product runtime code opens every database the product owns,

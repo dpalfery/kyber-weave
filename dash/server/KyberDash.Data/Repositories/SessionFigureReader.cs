@@ -1,5 +1,6 @@
 using KyberDash.Contracts.Repositories;
 using KyberDash.Data.Collector;
+using KyberDash.Data.Repositories.Statements;
 using KyberDash.Domain;
 
 namespace KyberDash.Data.Repositories;
@@ -59,12 +60,7 @@ internal sealed class SessionFigureReader : ISessionFigureReader
         // content-free record scalars, the projections, the fallback turns of sessions without
         // a projection, and the stored ingest problems. The record batch reads no
         // content-bearing table, so a sessions list never materializes conversation text.
-        Dictionary<string, object?> parameters = SqlText.NewParameters();
-        string scope = harnessId is null
-            ? "SELECT session_id FROM session"
-            : $"SELECT session_id FROM session WHERE harness_id = {SqlText.Bind(parameters, harnessId)}";
-        Dictionary<string, SessionListProjectionShape> shapes = QuerySessionListProjectionShapes(scope, parameters);
-        return BuildSessionListFigures(sessions, shapes, pricing);
+        return BuildSessionListFigures(sessions, pricing);
     }
 
     /// <inheritdoc />
@@ -80,20 +76,14 @@ internal sealed class SessionFigureReader : ISessionFigureReader
         // The same batches as the harness-scoped read, each bound to the named keys by its own
         // statement: the session rows, the content-free record scalars, what the figures take
         // from the projections, the fallback turns of sessions without a projection, and the
-        // stored ingest problems. No statement lists the store's sessions or projections, and
-        // each binds at most MaxKeysPerStatement keys.
+        // stored ingest problems. No statement lists the store's sessions or projections.
         IReadOnlyList<CollectedSession> sessions = recordBatches.QuerySessionsByKeys(keys);
         if (sessions.Count == 0)
         {
             return [];
         }
 
-        Dictionary<string, SessionListProjectionShape> shapes = SqlText.MergeKeyChunks(keys, chunk =>
-        {
-            Dictionary<string, object?> parameters = new(StringComparer.Ordinal);
-            return QuerySessionListProjectionShapes(SqlText.SessionKeyListFilter(chunk, parameters), parameters);
-        });
-        return BuildSessionListFigures(sessions, shapes, pricing);
+        return BuildSessionListFigures(sessions, pricing);
     }
 
     /// <summary>
@@ -102,15 +92,14 @@ internal sealed class SessionFigureReader : ISessionFigureReader
     /// back to, and the stored ingest problems.
     /// </summary>
     /// <param name="sessions">Session rows to build figures for, with their workspace and usage.</param>
-    /// <param name="shapesBySession">What each projected session's figure takes from its projection, by session id.</param>
     /// <param name="pricing">Optional pricing lookup overriding default bundled rate tables.</param>
     /// <returns>One figure per session, in the order the sessions were read.</returns>
     private IReadOnlyList<SessionListFigure> BuildSessionListFigures(
         IReadOnlyList<CollectedSession> sessions,
-        IReadOnlyDictionary<string, SessionListProjectionShape> shapesBySession,
         IModelPricingLookup? pricing)
     {
         List<string> sessionKeys = [.. sessions.Select(static s => s.SessionKey)];
+        Dictionary<string, SessionListProjectionShape> shapesBySession = QuerySessionListProjectionShapes(sessionKeys);
         Dictionary<string, List<CollectedRecord>> recordsBySession = recordBatches.QueryListFigureRecordsBySession(sessionKeys);
         List<string> missingProjectionKeys = [.. sessionKeys.Where(key => !shapesBySession.ContainsKey(key))];
         Dictionary<string, IReadOnlyList<StoredSessionTurn>> fallbackTurnsBySession = recordBatches.QuerySessionTurnsBySession(missingProjectionKeys);
@@ -137,36 +126,33 @@ internal sealed class SessionFigureReader : ISessionFigureReader
     /// whether the projection exists, its request span ids, and its turn entries. No context,
     /// schema or timeline row is read.
     /// </summary>
-    /// <param name="filter">What goes inside <c>IN (…)</c>: the bound session keys, or a select of them.</param>
-    /// <param name="parameters">Parameter values the read binds.</param>
+    /// <param name="sessionKeys">Sessions to read.</param>
     /// <returns>Each named session that has a projection, by session id.</returns>
-    private Dictionary<string, SessionListProjectionShape> QuerySessionListProjectionShapes(string filter, Dictionary<string, object?> parameters)
+    private Dictionary<string, SessionListProjectionShape> QuerySessionListProjectionShapes(IReadOnlyCollection<string> sessionKeys)
     {
-        HashSet<string> projectedSessionIds = [];
-        foreach (string sessionId in database.QueryRows<string>(
-                     $"SELECT sp.session_id FROM session_projection sp WHERE sp.session_id IN ({filter})",
-                     parameters,
-                     static reader => reader.GetString(0)))
-        {
-            _ = projectedSessionIds.Add(sessionId);
-        }
+        IReadOnlyList<string> projectedSessionIds = database.QueryRows(
+            new ProjectedSessionIds { SessionKeys = sessionKeys },
+            static reader => reader.GetString(reader.GetOrdinal("session_id")));
 
         Dictionary<string, List<string>> requestsBySession = new(StringComparer.Ordinal);
-        foreach ((string SessionId, string RequestSpanId) row in database.QueryRows<(string SessionId, string RequestSpanId)>(
-                     $"SELECT session_id, request_span_id FROM session_request WHERE session_id IN ({filter}) ORDER BY session_id ASC, position ASC",
-                     parameters,
-                     static reader => (reader.GetString(0), reader.GetString(1))))
+        foreach ((string sessionId, string requestSpanId) in database.QueryRows(
+                     new ProjectedSessionRequests { SessionKeys = sessionKeys },
+                     static reader => (
+                         reader.GetString(reader.GetOrdinal("session_id")),
+                         reader.GetString(reader.GetOrdinal("request_span_id")))))
         {
-            SqlText.GetOrCreateList(requestsBySession, row.SessionId).Add(row.RequestSpanId);
+            SqlText.GetOrCreateList(requestsBySession, sessionId).Add(requestSpanId);
         }
 
         Dictionary<string, List<StoredSessionTurn>> turnsBySession = new(StringComparer.Ordinal);
-        foreach ((string SessionId, int Position, string SpanId) row in database.QueryRows<(string SessionId, int Position, string SpanId)>(
-                     $"SELECT session_id, position, span_id FROM session_turn WHERE session_id IN ({filter}) ORDER BY session_id ASC, position ASC",
-                     parameters,
-                     static reader => (reader.GetString(0), reader.GetInt32(1), reader.GetString(2))))
+        foreach (StoredSessionTurn turn in database.QueryRows(
+                     new ProjectedSessionTurns { SessionKeys = sessionKeys },
+                     static reader => new StoredSessionTurn(
+                         reader.GetString(reader.GetOrdinal("session_id")),
+                         reader.GetInt32(reader.GetOrdinal("position")),
+                         reader.GetString(reader.GetOrdinal("span_id")))))
         {
-            SqlText.GetOrCreateList(turnsBySession, row.SessionId).Add(new StoredSessionTurn(row.SessionId, row.Position, row.SpanId));
+            SqlText.GetOrCreateList(turnsBySession, turn.SessionId).Add(turn);
         }
 
         Dictionary<string, SessionListProjectionShape> shapes = new(projectedSessionIds.Count, StringComparer.Ordinal);

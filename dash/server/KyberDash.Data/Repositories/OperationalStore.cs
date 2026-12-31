@@ -3,6 +3,7 @@ using KyberDash.Contracts.Repositories;
 using KyberDash.Core.Exceptions;
 using KyberDash.Core.Repositories;
 using KyberDash.Data.Collector;
+using KyberDash.Data.Repositories.TextSql;
 using KyberDash.Domain;
 
 namespace KyberDash.Data.Repositories;

@@ -5,6 +5,7 @@ using KyberDash.Core.Repositories;
 using KyberDash.Core.Resilience;
 using KyberDash.Data.Collector;
 using KyberDash.Data.Repositories;
+using KyberDash.Data.Repositories.Statements;
 using KyberDash.Domain;
 using Xunit;
 
@@ -172,7 +173,7 @@ public sealed class SharedSpanWriteParityTests : IDisposable
         TestStore first = database.OpenStore();
         first.WriteBatch(Batch(ParentLocator, inputTokens: 10));
         first.UpsertSourceCheckpoint(Checkpoint(ParentLocator));
-        database.ExecuteStatements([SqlStatement.Of("DROP TABLE record_source_claim;")]);
+        database.ExecuteStatements([new DropClaims()]);
 
         TestStore upgraded = new(dbPath, new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
 
@@ -196,7 +197,7 @@ public sealed class SharedSpanWriteParityTests : IDisposable
         RecordingStoreDatabase database = new(dbPath);
         TestStore first = database.OpenStore();
         first.WriteBatch(Batch(ParentLocator, inputTokens: 10));
-        database.ExecuteStatements([SqlStatement.Of("DROP TABLE record_source_claim; DROP TABLE source_checkpoint;")]);
+        database.ExecuteStatements([new DropClaimsAndCheckpoints()]);
 
         TestStore reopened = new(dbPath, new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
 
@@ -315,4 +316,10 @@ public sealed class SharedSpanWriteParityTests : IDisposable
         IRelationalStoreWriter Writer,
         IRelationalStoreReader Reader,
         IOperationalStore Operational);
+
+    [StoreSql("DROP TABLE record_source_claim;")]
+    private sealed record DropClaims : IStoreStatement;
+
+    [StoreSql("DROP TABLE record_source_claim; DROP TABLE source_checkpoint;")]
+    private sealed record DropClaimsAndCheckpoints : IStoreStatement;
 }

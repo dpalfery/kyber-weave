@@ -2,6 +2,7 @@ using System.Reflection;
 using KyberDash.Application.Tests.Fakes;
 using KyberDash.Contracts.Repositories;
 using KyberDash.Data.Repositories;
+using KyberDash.Data.Repositories.Statements;
 using Xunit;
 
 namespace KyberDash.Data.Tests.Repositories;
@@ -53,6 +54,8 @@ public sealed class StoreCompositionTests
         typeof(ToolFigureMath),
         typeof(StoredTimestamp),
         typeof(RelationalStoreVersions),
+        typeof(StoreStatementText),
+        typeof(StoreValue),
     };
 
     [Theory]

@@ -2,6 +2,7 @@ using System.Globalization;
 using KyberDash.Contracts.Repositories;
 using KyberDash.Core.Exceptions;
 using KyberDash.Data.Collector;
+using KyberDash.Data.Repositories.TextSql;
 
 namespace KyberDash.Data.Repositories;
 

@@ -1,6 +1,7 @@
 using KyberDash.Contracts.Repositories;
 using KyberDash.Core.Exceptions;
 using KyberDash.Data.Collector;
+using KyberDash.Data.Repositories.TextSql;
 using KyberDash.Domain;
 using Microsoft.Data.Sqlite;
 

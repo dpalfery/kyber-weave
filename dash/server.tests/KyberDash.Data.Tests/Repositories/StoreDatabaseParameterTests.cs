@@ -1,8 +1,10 @@
 using KyberDash.Core.Exceptions;
+using KyberDash.Core.Repositories;
 using KyberDash.Core.Resilience;
 using KyberDash.Data.Repositories;
+using KyberDash.Data.Repositories.Statements;
+using Microsoft.Data.Sqlite;
 using Xunit;
-using SqlStatement = KyberDash.Core.Repositories.SqlStatement;
 
 namespace KyberDash.Data.Tests.Repositories;
 
@@ -21,7 +23,7 @@ public sealed class StoreDatabaseParameterTests : IDisposable
         directory = Path.Combine(Path.GetTempPath(), "kyberdash-parameters-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
         repository = new ParameterTestRepository(Path.Combine(directory, "store.db"));
-        repository.Execute([SqlStatement.Of("CREATE TABLE x (id INTEGER PRIMARY KEY, value TEXT);")]);
+        repository.Execute([new CreateValues()]);
     }
 
     public void Dispose()
@@ -39,7 +41,7 @@ public sealed class StoreDatabaseParameterTests : IDisposable
 
         repository.Execute(
         [
-            InsertStatement(1, hostile),
+            new InsertValue { Id = 1, Value = hostile },
         ]);
 
         IReadOnlyList<string?> values = repository.SelectValues();
@@ -53,7 +55,7 @@ public sealed class StoreDatabaseParameterTests : IDisposable
     {
         repository.Execute(
         [
-            InsertStatement(1, null),
+            new InsertValue { Id = 1, Value = null },
         ]);
 
         IReadOnlyList<string?> values = repository.SelectValues();
@@ -69,21 +71,41 @@ public sealed class StoreDatabaseParameterTests : IDisposable
     {
         Assert.Throws<SqliteExecutionException>(() => repository.Execute(
         [
-            InsertStatement(1, "first"),
-            SqlStatement.Of("INSERT INTO missing_table (id) VALUES (1);"),
+            new InsertValue { Id = 1, Value = "first" },
+            new InsertIntoMissingTable(),
         ]));
 
         Assert.Equal(0, repository.SelectRowCount());
     }
 
-    private static SqlStatement InsertStatement(long id, string? value) =>
-        new(
-            "INSERT INTO x (id, value) VALUES ($id, $value);",
-            new Dictionary<string, object?>(StringComparer.Ordinal)
-            {
-                ["$id"] = id,
-                ["$value"] = value,
-            });
+    [StoreSql("CREATE TABLE x (id INTEGER PRIMARY KEY, value TEXT);")]
+    private sealed record CreateValues : IStoreStatement;
+
+    [StoreSql("INSERT INTO missing_table (id) VALUES (1);")]
+    private sealed record InsertIntoMissingTable : IStoreStatement;
+
+    [StoreSql("SELECT value FROM x ORDER BY id;")]
+    private sealed record Values : IStoreStatement;
+
+    [StoreSql("SELECT COUNT(*) AS counted FROM x WHERE value IS NULL;")]
+    private sealed record CountNullValues : IStoreStatement;
+
+    [StoreSql("SELECT COUNT(*) AS counted FROM x;")]
+    private sealed record CountValues : IStoreStatement;
+
+    [StoreSql("INSERT INTO x (id, value) VALUES ($id, $value);")]
+    private sealed record InsertValue : IStoreStatement
+    {
+        public required long Id { get; init; }
+
+        public required string? Value { get; init; }
+
+        public void Bind(SqliteParameterCollection parameters)
+        {
+            parameters.Add("$id", SqliteType.Integer).Value = Id;
+            parameters.Add("$value", SqliteType.Text).Value = (object?)Value ?? DBNull.Value;
+        }
+    }
 
     private sealed class ParameterTestRepository(string databasePath)
     {
@@ -92,28 +114,22 @@ public sealed class StoreDatabaseParameterTests : IDisposable
             new SqliteCircuitBreaker(),
             PhysicalRelationalStoreFileSystem.Instance);
 
-        public void Execute(IReadOnlyList<SqlStatement> statements) => database.ExecuteStatements(statements);
+        public void Execute(IReadOnlyList<IStoreStatement> statements) => database.ExecuteStatements(statements);
 
         public IReadOnlyList<string?> SelectValues() =>
             database.QueryRows(
-                "SELECT value FROM x ORDER BY id;",
-                new Dictionary<string, object?>(StringComparer.Ordinal),
-                reader =>
+                new Values(),
+                static reader =>
                 {
                     int ordinal = reader.GetOrdinal("value");
                     return reader.IsDBNull(ordinal) ? null : reader.GetString(ordinal);
                 });
 
-        public long SelectNullCount() =>
-            SelectScalar("null_count", "SELECT COUNT(*) AS null_count FROM x WHERE value IS NULL;");
+        public long SelectNullCount() => Count(new CountNullValues());
 
-        public long SelectRowCount() =>
-            SelectScalar("row_count", "SELECT COUNT(*) AS row_count FROM x;");
+        public long SelectRowCount() => Count(new CountValues());
 
-        private long SelectScalar(string columnName, string sql) =>
-            database.QueryRows(
-                sql,
-                new Dictionary<string, object?>(StringComparer.Ordinal),
-                reader => reader.GetInt64(reader.GetOrdinal(columnName)))[0];
+        private long Count(IStoreStatement statement) =>
+            database.QueryRows(statement, static reader => reader.GetInt64(reader.GetOrdinal("counted")))[0];
     }
 }

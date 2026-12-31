@@ -7,5 +7,5 @@ internal interface IStoreTransactions
 {
     /// <summary>Runs the statements as one write: all of them take effect, or none.</summary>
     /// <param name="statements">Statements to run in order.</param>
-    void Execute(IReadOnlyList<SqlStatement> statements);
+    void Execute(IReadOnlyList<IStoreStatement> statements);
 }

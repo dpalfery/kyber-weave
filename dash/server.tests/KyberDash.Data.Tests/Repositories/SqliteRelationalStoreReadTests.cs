@@ -1405,12 +1405,51 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
         Assert.NotEmpty(figureRead.Scripts);
         Assert.All(
             figureRead.Scripts,
-            sql => Assert.All(pageKeys, id => Assert.Contains(KeyLiteral(id), sql, StringComparison.Ordinal)));
+            sql => Assert.All(pageKeys, id => Assert.True(BindsKey(sql, id), $"{id} is not bound in: {sql}")));
         (IReadOnlyList<SessionListFigure> _, string[] SingleKeyScripts) singleKeyRead = Recorded(database, () => sqlite.SessionListFigures(["sess-r1"]));
         Assert.Equal(singleKeyRead.SingleKeyScripts.Length, figureRead.Scripts.Length);
 
         string[] scripts = [.. headerRead.Scripts, .. previewRead.Scripts, .. childHeaderRead.Scripts, .. figureRead.Scripts];
         Assert.NotEmpty(scripts);
+    }
+
+    /// <summary>
+    /// A key list is one parameter, so its size and characters change neither the statements nor their plans:
+    /// more sessions than one <c>IN</c> list may hold, and keys that hold quotes, a backslash or accents, read
+    /// the same figures as the in-memory store.
+    /// </summary>
+    [Fact]
+    public void SessionListFigures_ReadAnyNumberOfKeysAndAnyCharacterWithTheSameStatements()
+    {
+        RecordingStoreDatabase database = new(Path.Combine(directory.Path, "figure-keys", "canon.db"));
+        TestStore sqlite = database.OpenStore();
+        InMemoryRelationalStore memory = new();
+        string[] keys =
+        [
+            "sess-x' OR '1'='1",
+            "sess-\"double\"",
+            @"sess-back\slash",
+            "sess-é-日本-🚀",
+            .. Enumerable.Range(0, SqlText.MaxKeysPerStatement + 10).Select(static index => $"sess-{index}"),
+        ];
+        for (int index = 0; index < keys.Length; index++)
+        {
+            WriteAttributionTurn(sqlite, memory, $"span-{index}", keys[index], "claude-code");
+            WriteProjection(sqlite, memory, keys[index], "title", null, false, 10);
+        }
+
+        (IReadOnlyList<SessionListFigure> Figures, string[] Scripts) one = Recorded(database, () => sqlite.SessionListFigures([keys[0]]));
+        (IReadOnlyList<SessionListFigure> Figures, string[] Scripts) all = Recorded(database, () => sqlite.SessionListFigures(keys));
+        string[] projectionReads = [.. all.Scripts.Where(static read => read.Contains("json_each", StringComparison.Ordinal))];
+
+        Assert.Equal(keys.Length, all.Figures.Count);
+        Assert.Equivalent(memory.SessionListFigures(keys), all.Figures, strict: true);
+        Assert.Equal(keys[0], Assert.Single(one.Figures).SessionKey);
+        Assert.Equal(3, projectionReads.Length);
+        Assert.Equal(3, one.Scripts.Count(static read => read.Contains("json_each", StringComparison.Ordinal)));
+        Assert.All(projectionReads, read => Assert.All(
+            database.PlanOf(read).Where(static step => step.StartsWith("SCAN", StringComparison.Ordinal)),
+            static step => Assert.StartsWith("SCAN json_each", step, StringComparison.Ordinal)));
     }
 
     /// <summary>
@@ -1482,6 +1521,10 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
         database.ClearRecordedSql();
         return (read(), [.. database.ExecutedReads]);
     }
+
+    /// <summary>Whether a recorded read binds <paramref name="key"/>, on its own or in a JSON array of keys.</summary>
+    private static bool BindsKey(string read, string key) =>
+        read.Contains(KeyLiteral(key), StringComparison.Ordinal) || read.Contains($"\"{key}\"", StringComparison.Ordinal);
 
     /// <summary>The SQL literal the recording seam renders a bound text key as.</summary>
     private static string KeyLiteral(string key) => "'" + key.Replace("'", "''", StringComparison.Ordinal) + "'";
@@ -1646,7 +1689,9 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
             Assert.DoesNotContain("json_extract", sql, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("json_object", sql, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("json_array", sql, StringComparison.OrdinalIgnoreCase);
-            Assert.DoesNotContain("json_each", sql, StringComparison.OrdinalIgnoreCase);
+
+            // A list of keys is bound as one JSON array; no stored value is read as JSON.
+            Assert.DoesNotMatch(@"(?i)json_each\((?!'\[)", sql);
         }
     }
 
