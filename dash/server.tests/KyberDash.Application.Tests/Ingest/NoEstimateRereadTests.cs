@@ -688,7 +688,7 @@ public class NoEstimateRereadTests
                     ? new HashSet<string>(columns, StringComparer.Ordinal)
                     : new HashSet<string>(StringComparer.Ordinal);
 
-            public IEnumerable<IReadOnlyDictionary<string, object?>> Query(HarnessSqliteQuery query) =>
+            public IEnumerable<IReadOnlyDictionary<string, object?>> Query(IHarnessQuery query) =>
                 string.Equals(query.Name, "warp.conversations", StringComparison.Ordinal)
                     ? [new Dictionary<string, object?> { ["conversation_id"] = ConversationId, ["last_modified_at"] = "2026-11-24 11:50:00" }]
                     : throw new IOException($"unexpected query '{query.Name}'");

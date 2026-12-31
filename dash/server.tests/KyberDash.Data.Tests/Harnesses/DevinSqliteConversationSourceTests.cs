@@ -20,7 +20,7 @@ public class DevinSqliteConversationSourceTests
     {
         InMemoryHarnessSqliteSource sqlite = new();
         sqlite.AddDatabase(DatabasePath)
-            .AddRow(DevinSqliteConversationSource.ConversationsQuery, Row("s1", "2026-11-20T10:00:00Z", 3L));
+            .AddRow("devin.conversations", Row("s1", "2026-11-20T10:00:00Z", 3L));
         using IHarnessSqliteDatabase database = sqlite.Open(DatabasePath);
 
         List<SqliteConversation> listed = [.. new DevinSqliteConversationSource().ListConversations(
@@ -38,9 +38,9 @@ public class DevinSqliteConversationSourceTests
     {
         InMemoryHarnessSqliteSource sqlite = new();
         sqlite.AddDatabase(DatabasePath)
-            .AddRow(DevinSqliteConversationSource.ConversationsQuery, Row("old", "2026-10-01T00:00:00Z", 1L))
-            .AddRow(DevinSqliteConversationSource.ConversationsQuery, Row("edge", "2026-11-01T00:00:00Z", 1L))
-            .AddRow(DevinSqliteConversationSource.ConversationsQuery, Row("new", "2026-11-20T00:00:00Z", 1L));
+            .AddRow("devin.conversations", Row("old", "2026-10-01T00:00:00Z", 1L))
+            .AddRow("devin.conversations", Row("edge", "2026-11-01T00:00:00Z", 1L))
+            .AddRow("devin.conversations", Row("new", "2026-11-20T00:00:00Z", 1L));
         using IHarnessSqliteDatabase database = sqlite.Open(DatabasePath);
 
         List<string> ids = [.. new DevinSqliteConversationSource().ListConversations(Context(
@@ -56,7 +56,7 @@ public class DevinSqliteConversationSourceTests
     {
         InMemoryHarnessSqliteSource sqlite = new();
         sqlite.AddDatabase(DatabasePath)
-            .AddRow(DevinSqliteConversationSource.ConversationsQuery, Row("s1", "2026-11-20T12:00:00+02:00", 1L));
+            .AddRow("devin.conversations", Row("s1", "2026-11-20T12:00:00+02:00", 1L));
         using IHarnessSqliteDatabase database = sqlite.Open(DatabasePath);
 
         SqliteConversation conversation = Assert.Single(new DevinSqliteConversationSource().ListConversations(
@@ -70,8 +70,8 @@ public class DevinSqliteConversationSourceTests
     {
         InMemoryHarnessSqliteSource sqlite = new();
         sqlite.AddDatabase(DatabasePath)
-            .AddRow(DevinSqliteConversationSource.ConversationsQuery, Row("s1", "yesterday-ish", 1L))
-            .AddRow(DevinSqliteConversationSource.ConversationsQuery, Row("s2", "2026-11-20T10:00:00Z", 2L));
+            .AddRow("devin.conversations", Row("s1", "yesterday-ish", 1L))
+            .AddRow("devin.conversations", Row("s2", "2026-11-20T10:00:00Z", 2L));
         using IHarnessSqliteDatabase database = sqlite.Open(DatabasePath);
         List<CollectedProblem> problems = [];
 
@@ -89,8 +89,8 @@ public class DevinSqliteConversationSourceTests
     {
         InMemoryHarnessSqliteSource sqlite = new();
         sqlite.AddDatabase(DatabasePath)
-            .AddRow(DevinSqliteConversationSource.ConversationsQuery, Row("s1", "2026-11-20T10:00:00Z", "many"))
-            .AddRow(DevinSqliteConversationSource.ConversationsQuery, Row("s2", "2026-11-20T10:00:00Z", 2L));
+            .AddRow("devin.conversations", Row("s1", "2026-11-20T10:00:00Z", "many"))
+            .AddRow("devin.conversations", Row("s2", "2026-11-20T10:00:00Z", 2L));
         using IHarnessSqliteDatabase database = sqlite.Open(DatabasePath);
         List<CollectedProblem> problems = [];
 
@@ -119,7 +119,7 @@ public class DevinSqliteConversationSourceTests
     {
         InMemoryHarnessSqliteSource sqlite = new();
         sqlite.AddDatabase(DatabasePath)
-            .AddRow(DevinSqliteConversationSource.SessionQuery, new Dictionary<string, object?>
+            .AddRow("devin.session", new Dictionary<string, object?>
             {
                 ["id"] = "s1",
                 ["model"] = "gpt-x",
@@ -129,14 +129,14 @@ public class DevinSqliteConversationSourceTests
                 ["last_activity_at"] = "2026-11-20T10:00:00Z",
                 ["metadata"] = "{\"acu\":1.5}",
             })
-            .AddRow(DevinSqliteConversationSource.NodesQuery, new Dictionary<string, object?>
+            .AddRow("devin.message_nodes", new Dictionary<string, object?>
             {
                 ["node_id"] = "n1",
                 ["parent_node_id"] = null,
                 ["created_at"] = "2026-11-20T09:00:01Z",
                 ["chat_message"] = "{\"role\":\"user\",\"content\":\"hi\"}",
             })
-            .AddRow(DevinSqliteConversationSource.NodesQuery, new Dictionary<string, object?>
+            .AddRow("devin.message_nodes", new Dictionary<string, object?>
             {
                 ["node_id"] = "n2",
                 ["parent_node_id"] = "n1",
@@ -174,8 +174,8 @@ public class DevinSqliteConversationSourceTests
     {
         InMemoryHarnessSqliteSource sqlite = new();
         sqlite.AddDatabase(DatabasePath)
-            .AddRow(DevinSqliteConversationSource.SessionQuery, Session("s1", metadata: null))
-            .AddRow(DevinSqliteConversationSource.NodesQuery, Node("n1", "{\"role\":\"user\"}"));
+            .AddRow("devin.session", Session("s1", metadata: null))
+            .AddRow("devin.message_nodes", Node("n1", "{\"role\":\"user\"}"));
         using IHarnessSqliteDatabase database = sqlite.Open(DatabasePath);
 
         JsonElement export = Export(database, "s1");

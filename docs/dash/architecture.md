@@ -1478,8 +1478,8 @@ A statement refuses an empty id, so a caller turns a blank filter into no filter
 A write is one list of statements that runs in one transaction. `RecordWriter` puts the list together with a static helper
 for each area: `RecordContentSql`, `RecordToolSql`, `IngestProblemSql` and `StoreWriteMarker`. `ProjectionStore` does so
 with `ProjectionWriteSql`, and `OperationalStore` with `OperationalWriteSql`.
-No store class uses SQL text, and `StoreStatementContractTests` fails when one does. The types that carry text,
-`SqlStatement` and `TextSqlQueries`, have no caller and are deleted next.
+No method takes SQL text. `StoreStatementContractTests` lists the files that set a command's text and fails when another
+one does.
 
 `AddDashDataServices` registers these components, the data-layer repositories that sit on
 them, and every harness mapper; the live read path (`KyberBridgeEngine`, projection, rollups,
@@ -1553,6 +1553,11 @@ conversations and writes one conversation's export; the reader owns discovery, t
   copies out of the home folder), refuses a copy whose source changed during the copy, and opens the copy read-only. A
   missing file or a permission denial is not retried. The decision is the pure `SqliteSourceOpenPolicy`; the
   `MicrosoftDataSqliteHarnessSource` adapter (over `Microsoft.Data.Sqlite.Core` and the system SQLite) only executes it.
+- **Fixed queries.** Each query is a sealed type that implements `IHarnessQuery`, in the `<harness>Queries.cs` file of its
+  harness. The two that read a database's own schema are in `HarnessSchemaQueries.cs`. Its SQL is a constant in the
+  `HarnessSql` attribute and its values are bound as parameters. Unlike in the [store](#store-components), a value is not
+  checked first. `HarnessQueryContractTests` runs each one on a database with only the columns the readers require and
+  the table of a Cursor workspace.
 - **Limits.** `HarnessSqliteLimits`: 64 MiB per export, 4 GiB per database copy, a 30 s command timeout, a 1000 ms busy
   timeout. A hit is a recorded problem; a conversation over the export cap is refused, never truncated.
 - **Problems, never silence.** Discovery failures are `CollectedProblem` warnings keyed

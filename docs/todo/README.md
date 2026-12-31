@@ -43,7 +43,6 @@ last-reviewed: YYYY-MM-DD
 
 | Todo | Component | Status | Description |
 |---|---|---|---|
-| [store-query-objects.md](store-query-objects.md) | KyberDash | draft | Replace SQL strings in the KyberDash store with one object per query, holding fixed SQL and typed, validated values; the design and its six slices. |
 | [code-skeptic-whole-review-judge.md](code-skeptic-whole-review-judge.md) | KyberSquad | draft | Build the judge that scores the whole Code Skeptic review (tests, standards, plan, security, maintainability, bugs); the design is written and waits for three owner answers and twelve marks. |
 | [open-hill-climb-fixes.md](open-hill-climb-fixes.md) | KyberSquad | draft | Conductor defects still open after the 2026-11-28 hill climb and comparison run (docs-tool looping, checkout guard, race-test findings, review cost), each with fix ideas and the owner decision it needs |
 | [csharp-standards-remediation.md](csharp-standards-remediation.md) | CI Pipelines | draft | Bring the codebase in line with the 2026-11-26 C# and SQLite rules: a 699-violation analyzer ratchet, an opencode inventory pass on the local Qwen model, then up to three parallel fixers per wave. |
@@ -140,6 +139,7 @@ Archived under [`archive/todo/`](../archive/todo/). Kept for provenance, never c
 
 | Todo | Component | Status | Description |
 |---|---|---|---|
+| [store-query-objects.md](../archive/todo/store-query-objects.md) | KyberDash | archived | Closed 2026-12-30: every query of the KyberDash store and of a harness database is its own type with fixed SQL and bound values, the store's values are checked, and no method takes SQL text. |
 | [run-start-resume-refuses-a-pull-request-number.md](../archive/todo/run-start-resume-refuses-a-pull-request-number.md) | KyberSquad | archived | Resume accepts a GitHub pull request number after checking its source branch and head. |
 | [kyberdash-engine-failure-skips-hook-refresh.md](../archive/todo/kyberdash-engine-failure-skips-hook-refresh.md) | Distribution | archived | KyberDash reconciliation failures still permit an eligible Arbiter hook refresh, while the update reports the original failure. |
 | [docs-dev-task-gate-entry.md](../archive/todo/docs-dev-task-gate-entry.md) | ReviewCouncil | archived | Documentation Markdown selects corpus validation and drift task gates; configuration-only work retains its check. |

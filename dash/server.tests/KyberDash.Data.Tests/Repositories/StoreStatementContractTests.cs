@@ -22,20 +22,11 @@ namespace KyberDash.Data.Tests.Repositories;
 /// </summary>
 public sealed partial class StoreStatementContractTests
 {
-    /// <summary>The types that are allowed to make their own SQL, because it names tables or is the text path itself.</summary>
+    /// <summary>The types that are allowed to make their own SQL, because it names tables.</summary>
     private static readonly Type[] TypesWithoutFixedSql =
     [
         typeof(CreateTablesStatement),
-        typeof(SqlStatement),
         typeof(StoredTableStatement),
-    ];
-
-    /// <summary>The files that still name the text path, which the last step deletes.</summary>
-    private static readonly string[] FilesOfTheTextPath =
-    [
-        "KyberDash.Core/Repositories/SqlStatement.cs",
-        "KyberDash.Data/Repositories/Statements/StoreStatementText.cs",
-        "KyberDash.Data/Repositories/TextSql/TextSqlQueries.cs",
     ];
 
     /// <summary>
@@ -231,18 +222,6 @@ public sealed partial class StoreStatementContractTests
     }
 
     [Fact]
-    public void ATextStatement_CopiesItsParameters()
-    {
-        Dictionary<string, object?> parameters = new(StringComparer.Ordinal) { ["$id"] = "first" };
-        SqlStatement created = new("SELECT $id", parameters);
-        SqlStatement changed = SqlStatement.Of("SELECT $id") with { Parameters = parameters };
-        parameters["$id"] = "second";
-
-        Assert.Equal("first", created.Parameters["$id"]);
-        Assert.Equal("first", changed.Parameters["$id"]);
-    }
-
-    [Fact]
     public void AScopeOrPageThatIsNotValid_IsRefused()
     {
         Assert.Null(RecordScope.Of(spanId: null, sessionKey: null));
@@ -293,12 +272,6 @@ public sealed partial class StoreStatementContractTests
     }
 
     [Fact]
-    public void NoStoreFileHandsSqlTextToTheDatabase() =>
-        Assert.Equal(
-            FilesOfTheTextPath,
-            ProductFilesMatching(TextSql()));
-
-    [Fact]
     public void OnlyTheListedFilesSetCommandText() =>
         Assert.Equal(
             [
@@ -334,9 +307,6 @@ public sealed partial class StoreStatementContractTests
     [InlineData("new Microsoft.Data.Sqlite.SqliteCommand(sql)")]
     [InlineData("using SqliteCommand command = new(sql, connection);")]
     public void EveryWayToSetCommandText_IsFound(string code) => Assert.Matches(SetsCommandText(), code);
-
-    [GeneratedRegex(@"\b(SqlStatement|SqlBatch|TextSql\w*)\b")]
-    private static partial Regex TextSql();
 
     [GeneratedRegex(@"\bCommandText\s*(?:\+|\?\?)?=[^=]|\bnew\s+(?:[\w.:]+\.)?SqliteCommand\(\s*[^)\s]|\bSqliteCommand\s+\w+\s*=\s*new\(\s*[^)\s]")]
     private static partial Regex SetsCommandText();

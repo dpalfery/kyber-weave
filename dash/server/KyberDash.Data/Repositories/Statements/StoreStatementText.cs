@@ -20,7 +20,6 @@ internal static class StoreStatementText
         ArgumentNullException.ThrowIfNull(statement);
         return statement switch
         {
-            SqlStatement text => text.Sql,
             StoredTableStatement table => table.Sql,
             CreateTablesStatement tables => tables.Sql,
             _ => FixedSql.GetOrAdd(statement.GetType(), FixedSqlOf),
