@@ -94,7 +94,11 @@ public static partial class DispatchPromptInsertion
         }
 
         PromptHeaders headers = PromptHeaders.Parse(prompt);
-        if (headers.TaskId is null && headers.Technology is null)
+        // Without the label, only a value Squad could have written counts: another tool's
+        // "TECHNOLOGY: compare two frameworks" is a sentence, and its dispatch goes through as sent.
+        if (headers.TaskId is null
+            && (headers.Technology is null
+                || (!headers.Labelled && !HeaderBlock.IsTechnologyName(headers.Technology))))
         {
             return !headers.Labelled || string.IsNullOrWhiteSpace(target)
                 ? DispatchInsertion.None
@@ -235,7 +239,8 @@ public static partial class DispatchPromptInsertion
 
             string body = string.Join('\n', lines.Skip(index)).TrimStart('\n');
             return new PromptHeaders(
-                values.ContainsKey(DispatchHeaders.Marker),
+                // The judge's own reading of the label: exactly "true", written once.
+                HeaderBlock.Parse(string.Join('\n', lines.Take(index))).IsMarked,
                 Value(values, DispatchHeaders.Task),
                 Value(values, DispatchHeaders.PlanFile),
                 Value(values, DispatchHeaders.Technology),

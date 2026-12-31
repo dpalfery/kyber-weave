@@ -433,6 +433,38 @@ public sealed class DispatchPromptInsertionTests
     }
 
     /// <summary>
+    /// Another tool's line that happens to start <c>TECHNOLOGY:</c> is a sentence, so nothing is built for it and
+    /// nothing is stopped.
+    /// </summary>
+    [Theory]
+    [InlineData("TECHNOLOGY: compare these two frameworks")]
+    [InlineData("TECHNOLOGY: React/Vue")]
+    public void AnUnlabelledTechnologyThatNamesNoStandardsFolderIsLeftAlone(string prompt)
+    {
+        ScriptedPrompts prompts = new();
+
+        DispatchInsertion insertion = DispatchPromptInsertion.Expand(prompt, Context(prompts), "dev-easy");
+
+        Assert.Equal(DispatchInsertionKind.None, insertion.Kind);
+        Assert.Empty(prompts.Requests);
+    }
+
+    /// <summary>The label is the judge's: exactly <c>true</c>, written once.</summary>
+    [Theory]
+    [InlineData("KYBER-ARBITER: false\n\nFind the parser.")]
+    [InlineData("KYBER-ARBITER: yes\n\nFind the parser.")]
+    [InlineData("KYBER-ARBITER: true\nKYBER-ARBITER: true\n\nFind the parser.")]
+    public void ALabelThatIsNotExactlyTrueOnceAddsNoRoleSkills(string prompt)
+    {
+        ScriptedPrompts prompts = new();
+
+        DispatchInsertion insertion = DispatchPromptInsertion.Expand(prompt, Context(prompts), "docs-dev");
+
+        Assert.Equal(DispatchInsertionKind.None, insertion.Kind);
+        Assert.Empty(prompts.Requests);
+    }
+
+    /// <summary>
     /// A conductor with no task file writes its own task part under a technology header. The header becomes the
     /// built prompt, the task part survives below it, and the dispatched agent reaches the prompt service.
     /// </summary>
@@ -818,7 +850,7 @@ public sealed class DispatchPromptInsertionTests
         const string task = "<task>\nAdd the flag.\n</task>";
 
         DispatchInsertion insertion = DispatchPromptInsertion.Expand(
-            "TECHNOLOGY: csharp\n" + task, Context(prompts), "dev-easy");
+            "KYBER-ARBITER: true\nTECHNOLOGY: csharp\n" + task, Context(prompts), "dev-easy");
 
         Assert.Equal(DispatchInsertionKind.Inserted, insertion.Kind);
         Assert.Equal(prompts.Prompt + "\n\n" + task, insertion.Text);
