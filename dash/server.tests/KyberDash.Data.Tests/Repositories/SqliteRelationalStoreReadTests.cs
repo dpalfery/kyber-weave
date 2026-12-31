@@ -121,12 +121,13 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
         Assert.Equivalent(memory.RecordContentFree("span-alpha-2"), single, strict: true);
         // The content-free read issues its record, token, tool-definition, and tool-call statements
         // as four separate parameterized reads. Each is scoped to the span, bound as a parameter
-        // and rendered by the recording seam as a SQL literal.
+        // and rendered by the recording seam as a SQL literal, and names no session.
         Assert.Equal(4, database.ExecutedReads.Count);
         Assert.All(database.ExecutedReads, sql =>
         {
             Assert.Contains(KeyLiteral("span-alpha-2"), sql, StringComparison.Ordinal);
-            Assert.DoesNotContain("session_key IN", sql, StringComparison.Ordinal);
+            Assert.False(RecordingStoreDatabase.BindsKey(sql, "alpha"), $"The read names the session: {sql}");
+            Assert.Contains("json_each(NULL)", sql, StringComparison.Ordinal);
         });
     }
 
@@ -254,7 +255,7 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
         Assert.Equal(4, sqlite.TurnContentPartCount("sess-budget"));
         string countRead = Assert.Single(database.ExecutedReads);
         Assert.Contains("COUNT(*)", countRead, StringComparison.Ordinal);
-        Assert.Contains(KeyLiteral("sess-budget"), countRead, StringComparison.Ordinal);
+        Assert.True(RecordingStoreDatabase.BindsKey(countRead, "sess-budget"), countRead);
         Assert.DoesNotContain("part_text", countRead, StringComparison.Ordinal);
         // The count read answers a scalar over the scoped rows only, so no part text can be
         // materialized by the call.
@@ -1405,7 +1406,7 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
         Assert.NotEmpty(figureRead.Scripts);
         Assert.All(
             figureRead.Scripts,
-            sql => Assert.All(pageKeys, id => Assert.True(BindsKey(sql, id), $"{id} is not bound in: {sql}")));
+            sql => Assert.All(pageKeys, id => Assert.True(RecordingStoreDatabase.BindsKey(sql, id), $"{id} is not bound in: {sql}")));
         (IReadOnlyList<SessionListFigure> _, string[] SingleKeyScripts) singleKeyRead = Recorded(database, () => sqlite.SessionListFigures(["sess-r1"]));
         Assert.Equal(singleKeyRead.SingleKeyScripts.Length, figureRead.Scripts.Length);
 
@@ -1440,16 +1441,49 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
 
         (IReadOnlyList<SessionListFigure> Figures, string[] Scripts) one = Recorded(database, () => sqlite.SessionListFigures([keys[0]]));
         (IReadOnlyList<SessionListFigure> Figures, string[] Scripts) all = Recorded(database, () => sqlite.SessionListFigures(keys));
-        string[] projectionReads = [.. all.Scripts.Where(static read => read.Contains("json_each", StringComparison.Ordinal))];
 
         Assert.Equal(keys.Length, all.Figures.Count);
         Assert.Equivalent(memory.SessionListFigures(keys), all.Figures, strict: true);
         Assert.Equal(keys[0], Assert.Single(one.Figures).SessionKey);
-        Assert.Equal(3, projectionReads.Length);
-        Assert.Equal(3, one.Scripts.Count(static read => read.Contains("json_each", StringComparison.Ordinal)));
-        Assert.All(projectionReads, read => Assert.All(
-            database.PlanOf(read).Where(static step => step.StartsWith("SCAN", StringComparison.Ordinal)),
-            static step => Assert.StartsWith("SCAN json_each", step, StringComparison.Ordinal)));
+        Assert.Equal(one.Scripts.Length, all.Scripts.Length);
+
+        // The attached problems (att) have no index by session, and there are few of them.
+        Assert.All(all.Scripts, read => Assert.All(
+            database.StoreScansOf(read),
+            static step => Assert.Matches(@"^SCAN (ingest_problem_session|att)\b", step)));
+    }
+
+    /// <summary>
+    /// Every scope a record read takes (a session, a span, a span of a session, a span of another session)
+    /// answers what the in-memory store answers, from one statement that never reads a whole table.
+    /// </summary>
+    [Theory]
+    [InlineData(null, "sess-a")]
+    [InlineData("span-a1", null)]
+    [InlineData("span-a1", "sess-a")]
+    [InlineData("span-a1", "sess-b")]
+    [InlineData("span-missing", null)]
+    [InlineData(null, "sess-missing")]
+    public void RecordReads_AnswerEveryScopeWithoutReadingAWholeTable(string? spanId, string? sessionKey)
+    {
+        RecordingStoreDatabase database = new(Path.Combine(directory.Path, "scopes", "canon.db"));
+        TestStore sqlite = database.OpenStore();
+        InMemoryRelationalStore memory = new();
+        WriteAttributionTurn(sqlite, memory, "span-a1", "sess-a", "claude-code", skillsInvoked: ["alpha"]);
+        WriteAttributionTurn(sqlite, memory, "span-a2", "sess-a", "claude-code", skillsInvoked: ["beta"]);
+        WriteAttributionTurn(sqlite, memory, "span-b1", "sess-b", "codex", skillsInvoked: ["gamma"]);
+        database.ClearRecordedSql();
+
+        Assert.Equivalent(memory.TokenCounts(spanId, sessionKey), sqlite.TokenCounts(spanId, sessionKey), strict: true);
+        Assert.Equivalent(memory.ReportedTotals(spanId, sessionKey), sqlite.ReportedTotals(spanId, sessionKey), strict: true);
+        Assert.Equivalent(memory.ReportedCosts(spanId, sessionKey), sqlite.ReportedCosts(spanId, sessionKey), strict: true);
+        Assert.Equivalent(memory.ToolCalls(spanId, sessionKey), sqlite.ToolCalls(spanId, sessionKey), strict: true);
+        Assert.Equivalent(memory.ToolDefinitions(spanId, sessionKey), sqlite.ToolDefinitions(spanId, sessionKey), strict: true);
+        Assert.Equivalent(memory.AgentInvocations(spanId, sessionKey), sqlite.AgentInvocations(spanId, sessionKey), strict: true);
+        Assert.Equivalent(memory.SkillsInvoked(spanId, sessionKey), sqlite.SkillsInvoked(spanId, sessionKey), strict: true);
+
+        Assert.Equal(7, database.ExecutedReads.Count);
+        Assert.All(database.ExecutedReads, read => Assert.Empty(database.StoreScansOf(read)));
     }
 
     /// <summary>
@@ -1521,10 +1555,6 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
         database.ClearRecordedSql();
         return (read(), [.. database.ExecutedReads]);
     }
-
-    /// <summary>Whether a recorded read binds <paramref name="key"/>, on its own or in a JSON array of keys.</summary>
-    private static bool BindsKey(string read, string key) =>
-        read.Contains(KeyLiteral(key), StringComparison.Ordinal) || read.Contains($"\"{key}\"", StringComparison.Ordinal);
 
     /// <summary>The SQL literal the recording seam renders a bound text key as.</summary>
     private static string KeyLiteral(string key) => "'" + key.Replace("'", "''", StringComparison.Ordinal) + "'";
@@ -1690,8 +1720,9 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
             Assert.DoesNotContain("json_object", sql, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("json_array", sql, StringComparison.OrdinalIgnoreCase);
 
-            // A list of keys is bound as one JSON array; no stored value is read as JSON.
-            Assert.DoesNotMatch(@"(?i)json_each\((?!'\[)", sql);
+            // A list of keys is bound as one JSON array, or as NULL when the read names none; no stored value
+            // is read as JSON.
+            Assert.DoesNotMatch(@"(?i)json_each\((?!'\[|NULL\))", sql);
         }
     }
 
@@ -1728,6 +1759,7 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
     [
         "record_skill_invocation",
         "record_session_link",
+        "json_each",
     ];
 
     /// <summary>

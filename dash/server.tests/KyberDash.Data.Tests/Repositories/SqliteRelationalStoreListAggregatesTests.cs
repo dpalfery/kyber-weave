@@ -72,31 +72,24 @@ public sealed class SqliteRelationalStoreListAggregatesTests : IDisposable
     }
 
     /// <summary>
-    /// Verifies the list read's query count is flat within one 240-session chunk and grows by the
-    /// same step for each further chunk: a per-session query would grow with every session instead.
+    /// Verifies the list read's statement count does not depend on how many sessions it reads: a key list is one
+    /// parameter, so more sessions add neither statements nor chunks.
     /// </summary>
     [Fact]
-    public void SessionListFigures_IssueAFixedQueryCountPerChunkOfSessions()
+    public void SessionListFigures_IssueTheSameStatementCountForAnyNumberOfSessions()
     {
-        // Two of the seeded sessions have a projection, so the fallback-turn read covers two fewer
-        // keys; 242, 482 and 722 sessions put both key lists at a chunk boundary together.
         int few = BatchesFor(5);
-        int oneChunk = BatchesFor(240);
-        int twoChunks = BatchesFor(242);
-        int threeChunks = BatchesFor(482);
-        int fourChunks = BatchesFor(722);
 
-        Assert.Equal(few, oneChunk);
-        Assert.True(twoChunks > oneChunk, $"A second chunk issued no extra statement ({twoChunks}).");
-        Assert.Equal(threeChunks - twoChunks, fourChunks - threeChunks);
+        Assert.Equal(few, BatchesFor(240));
+        Assert.Equal(few, BatchesFor(722));
     }
 
     /// <summary>
-    /// Verifies a keyed read of more sessions than one chunk answers every session in storage order,
+    /// Verifies a keyed read of many sessions answers every session in storage order,
     /// the order one statement over all of them returns.
     /// </summary>
     [Fact]
-    public void SessionListFigures_ForMoreKeysThanOneChunkKeepStorageOrder()
+    public void SessionListFigures_ForManyKeysKeepStorageOrder()
     {
         string dbPath = Path.Combine(directory.Path, "list-figures-keyed", "canon.db");
         RecordingStoreDatabase database = new(dbPath);

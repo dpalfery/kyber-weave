@@ -56,6 +56,10 @@ public sealed class StoreCompositionTests
         typeof(RelationalStoreVersions),
         typeof(StoreStatementText),
         typeof(StoreValue),
+        typeof(RecordStatements),
+        typeof(SessionSql),
+        typeof(SessionSectionSql),
+        typeof(SkillLoadSql),
     };
 
     [Theory]

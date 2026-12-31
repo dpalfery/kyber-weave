@@ -131,7 +131,10 @@ internal sealed record ProjectedSessionTurns : IStoreStatement
 
 | Case | What to write |
 |---|---|
-| Optional filter | One type per filter. Shared text goes in a `const string`. One statement with `$h IS NULL OR …` scans the table. |
+| Optional filter | One type per filter. Shared text goes in a `const string`. One statement with `$h IS NULL OR …` on the table it reads scans that table. |
+| Records of a session, a span or both | A `RecordScope` property, and `span_id IN ({RecordScope.SpanIds})` in the SQL. Each branch of that subquery starts from an index and is empty when the scope does not use it. |
+| Optional filter on rows a scope already narrows | `$bucket IS NULL OR …` may go in the same statement, unless the index alone answers it without the filter. A count is that case: write two types. |
+| Page of rows | A `PageWindow` property, and `{PageWindow.Sql}` at the end of the SQL. |
 | Sort direction | Two types, `ASC` and `DESC`. |
 | List of keys | One JSON array parameter, as above. |
 | Optional child row | One type per table. |

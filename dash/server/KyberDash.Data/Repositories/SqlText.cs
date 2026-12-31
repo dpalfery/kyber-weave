@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Numerics;
 using System.Text;
-using KyberDash.Contracts.Repositories;
 using KyberDash.Core.Exceptions;
 using KyberDash.Core.Repositories;
 using KyberDash.Data.Collector;
@@ -238,8 +237,6 @@ internal static class SqlText
 
         return merged;
     }
-
-    internal static string NormalizeSortOrderSql(string order) => SectionSortOrder.ToSqlDirection(order);
 
     internal static string CellText(SqliteDataReader reader, string columnName) =>
         Convert.ToString(reader.GetValue(reader.GetOrdinal(columnName)), CultureInfo.InvariantCulture)

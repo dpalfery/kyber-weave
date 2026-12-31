@@ -33,6 +33,31 @@ internal static class StoreValue
         return keys;
     }
 
+    /// <summary>Returns <paramref name="value"/> when it is one or more.</summary>
+    /// <param name="value">Number to check.</param>
+    /// <returns>The number, unchanged.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The number is below one.</exception>
+    internal static int Positive(int value)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(value, 1);
+        return value;
+    }
+
+    /// <summary>Returns <paramref name="value"/> when it is zero or more.</summary>
+    /// <param name="value">Number to check.</param>
+    /// <returns>The number, unchanged.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The number is negative.</exception>
+    internal static int NotNegative(int value)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(value);
+        return value;
+    }
+
+    /// <summary>Returns the value to bind for an optional property.</summary>
+    /// <param name="value">Value of the property.</param>
+    /// <returns>The value, or SQL <c>NULL</c> when there is none.</returns>
+    internal static object OrNull(object? value) => value ?? DBNull.Value;
+
     /// <summary>
     /// Writes a list as the JSON array that one parameter binds and <c>json_each</c> reads, so the SQL is the
     /// same however many values there are.

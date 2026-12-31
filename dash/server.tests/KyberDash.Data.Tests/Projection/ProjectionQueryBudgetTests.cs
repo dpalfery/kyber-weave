@@ -61,7 +61,7 @@ public sealed class ProjectionQueryBudgetTests : IDisposable
 
         string[] childReads = [.. store.Database.ExecutedReads.Where(ReadsProjectionChildTable)];
         Assert.NotEmpty(childReads);
-        Assert.All(childReads, static sql => Assert.Contains($"'{Key(1)}'", sql, StringComparison.Ordinal));
+        Assert.All(childReads, static sql => Assert.True(RecordingStoreDatabase.BindsKey(sql, Key(1)), sql));
     }
 
     [Fact]
@@ -181,7 +181,7 @@ public sealed class ProjectionQueryBudgetTests : IDisposable
 
         Assert.All(
             [.. store.Database.ExecutedReads],
-            read => Assert.DoesNotContain(store.Database.PlanOf(read), static step => step.StartsWith("SCAN ", StringComparison.Ordinal)));
+            read => Assert.Empty(store.Database.StoreScansOf(read)));
     }
 
     /// <summary>
@@ -500,7 +500,7 @@ public sealed class ProjectionQueryBudgetTests : IDisposable
         Assert.All(bySession, read =>
         {
             Assert.Equal([$"'{Key(7)}'"], Regex.Matches(read, "'sess-[^']*'").Select(static match => match.Value));
-            Assert.DoesNotContain(store.Database.PlanOf(read), static step => step.StartsWith("SCAN", StringComparison.Ordinal));
+            Assert.Empty(store.Database.StoreScansOf(read));
         });
         Assert.Contains("e.run_id IN", Assert.Single(reads.Except(bySession)), StringComparison.Ordinal);
         AssertTotalsMatchScratch(store, totals);
@@ -618,9 +618,9 @@ public sealed class ProjectionQueryBudgetTests : IDisposable
 
         string recordRead = Assert.Single(
             store.Database.ExecutedReads,
-            static sql => sql.Contains("FROM record r ", StringComparison.Ordinal));
-        Assert.Contains($"'{Key(1)}'", recordRead, StringComparison.Ordinal);
-        Assert.DoesNotContain($"'{Key(2)}'", recordRead, StringComparison.Ordinal);
+            static sql => Reads(sql, "record r"));
+        Assert.True(RecordingStoreDatabase.BindsKey(recordRead, Key(1)), recordRead);
+        Assert.False(RecordingStoreDatabase.BindsKey(recordRead, Key(2)), recordRead);
         AssertTotalsMatchScratch(store, totals);
     }
 
@@ -666,7 +666,7 @@ public sealed class ProjectionQueryBudgetTests : IDisposable
         return
         [
             .. Regex.Matches(read, @"\b(?:FROM|JOIN) ([a-z_]+)\b(?: ([a-z]+)\b)?")
-                .Where(match => !named.Contains(match.Groups[1].Value))
+                .Where(match => match.Groups[1].Value != "json_each" && !named.Contains(match.Groups[1].Value))
                 .Select(static match => match.Groups[2].Success ? match.Groups[2].Value : match.Groups[1].Value)
                 .Distinct(StringComparer.Ordinal),
         ];

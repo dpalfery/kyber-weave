@@ -32,13 +32,8 @@ public sealed partial class StoreStatementContractTests
         "ProjectionStore.cs",
         "ProjectionWriteSql.cs",
         "RecordContentSql.cs",
-        "RecordDetailReader.cs",
         "RecordWriter.cs",
         "RequestContentStore.cs",
-        "SessionRecordReader.cs",
-        "SessionSectionReader.cs",
-        "SessionSpans.cs",
-        "SessionToolReader.cs",
         "StoreWriteMarker.cs",
     ];
 
@@ -114,6 +109,27 @@ public sealed partial class StoreStatementContractTests
     }
 
     [Fact]
+    public void AScopeOrPageThatIsNotValid_IsRefused()
+    {
+        Assert.Null(RecordScope.Of(spanId: null, sessionKey: null));
+        Assert.Throws<ArgumentException>(() => RecordScope.Of(string.Empty, sessionKey: null));
+        Assert.Throws<ArgumentException>(() => RecordScope.Of("span-1", string.Empty));
+        Assert.Throws<ArgumentException>(() => RecordScope.Sessions(["sess-1", string.Empty]));
+        Assert.Throws<ArgumentException>(() => RecordScope.Span(string.Empty));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PageWindow(page: 0, limit: 25));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PageWindow(page: 1, limit: 0));
+    }
+
+    [Fact]
+    public void APageBeyondTheIntegerRange_KeepsItsOffset()
+    {
+        using SqliteCommand command = new();
+        new PageWindow(int.MaxValue, limit: 200).Bind(command.Parameters);
+
+        Assert.Equal((int.MaxValue - 1L) * 200, command.Parameters["$offset"].Value);
+    }
+
+    [Fact]
     public void OnlyTheListedFilesHandSqlTextToTheDatabase() =>
         Assert.Equal(
             FilesWithTextSql.Concat(FilesOfTheTextPath).Order(StringComparer.Ordinal),
@@ -154,6 +170,8 @@ public sealed partial class StoreStatementContractTests
     private static object SampleOf(Type type) =>
         type == typeof(string) ? "sample"
         : type == typeof(IReadOnlyCollection<string>) ? new[] { "sample" }
+        : type == typeof(RecordScope) ? RecordScope.Sessions(["sample"])
+        : type == typeof(PageWindow) ? new PageWindow(page: 2, limit: 25)
         : Convert.ChangeType(1, Nullable.GetUnderlyingType(type) ?? type, CultureInfo.InvariantCulture);
 
     /// <summary>

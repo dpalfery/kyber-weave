@@ -1468,6 +1468,9 @@ been opened. `StoreCompositionTests` fails when a store class inherits from anot
 its SQL is a constant in the `StoreSql` attribute and its values are checked properties bound as parameters
 ([ADR 0100](../adr/0100-a-kyberdash-store-statement-is-a-type-with-fixed-sql.md)). `CreateTablesStatement` and
 `StoredTableStatement` name tables, so they take the schema catalog's definitions and refuse any other.
+A read of record details has one statement for every scope: `RecordScope` names some sessions, a span, or a span of a
+session, and its subquery yields their span ids from an index. The number of sessions read does not change the statement
+or how many run.
 Classes that have not moved to statement types import the text path from `Repositories/TextSql/`;
 `StoreStatementContractTests` lists them and fails when another file uses SQL text.
 
