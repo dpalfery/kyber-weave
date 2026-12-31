@@ -215,7 +215,7 @@ enforces the per-harness completeness predicate continuously:
   seeds. None of them is capture proof. Live OpenCode capture is verified only by the OpenCode live gate,
   which runs on the owner's machine and not in CI ([runbook §1b](../dash/runbook.md#1b-opencode-capture-enable-and-verify)).
 - **Steps:** install dash deps (`npm ci`), `npx playwright install
-  --with-deps` (tried twice, with any leftover `apt-get` stopped in between), then the conformance spec (`dash/e2e/harness-collection.spec.ts`)
+  --with-deps` (tried twice, with any leftover `apt-get` or `dpkg` stopped in between), then the conformance spec (`dash/e2e/harness-collection.spec.ts`)
   followed by the cross-harness content parity spec (`dash/e2e/harness-content-parity.spec.ts`).
   Both specs run from the repository root with the pinned `dash` Playwright and the isolated config (`npx
   --prefix dash playwright test --config dash/playwright.isolated.config.ts
