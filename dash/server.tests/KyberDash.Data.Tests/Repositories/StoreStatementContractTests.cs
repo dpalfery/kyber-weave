@@ -141,6 +141,28 @@ public sealed partial class StoreStatementContractTests
     }
 
     [Fact]
+    public void AnEmptyBucket_IsRefused()
+    {
+        RecordScope scope = RecordScope.Span("span-1");
+
+        Assert.Throws<ArgumentException>(() => new RecordContentParts { Scope = scope, Bucket = string.Empty });
+        Assert.Throws<ArgumentException>(() => new BudgetedContentParts { Scope = scope, Bucket = string.Empty, Budget = 1 });
+        Assert.Throws<ArgumentException>(() => new CountContentPartsInBucket { Scope = scope, Bucket = string.Empty });
+    }
+
+    [Fact]
+    public void ATextStatement_CopiesItsParameters()
+    {
+        Dictionary<string, object?> parameters = new(StringComparer.Ordinal) { ["$id"] = "first" };
+        SqlStatement created = new("SELECT $id", parameters);
+        SqlStatement changed = SqlStatement.Of("SELECT $id") with { Parameters = parameters };
+        parameters["$id"] = "second";
+
+        Assert.Equal("first", created.Parameters["$id"]);
+        Assert.Equal("first", changed.Parameters["$id"]);
+    }
+
+    [Fact]
     public void AScopeOrPageThatIsNotValid_IsRefused()
     {
         Assert.Null(RecordScope.Of(spanId: null, sessionKey: null));

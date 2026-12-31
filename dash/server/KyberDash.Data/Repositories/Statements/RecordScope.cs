@@ -26,7 +26,7 @@ internal sealed record RecordScope
     private RecordScope(IReadOnlyCollection<string>? sessionKeys, string? spanId)
     {
         this.sessionKeys = sessionKeys is null ? null : StoreValue.Keys(sessionKeys);
-        this.spanId = spanId is null ? null : StoreValue.Key(spanId);
+        this.spanId = StoreValue.KeyOrNull(spanId);
     }
 
     /// <summary>Scopes a read to the records of some sessions.</summary>
