@@ -267,8 +267,20 @@ public record RefreshReport(
 
 
 // Ported DTOs from CanonSessionProjector.cs
+/// <summary>The store state a stored projection covers.</summary>
+/// <param name="RecordsMarker">Record write marker the projection covers.</param>
+/// <param name="DetectorVersion">Detector version the store is stamped with, or <see langword="null"/> when unstamped.</param>
+public record ProjectionWatermark(long RecordsMarker, int? DetectorVersion);
+
+/// <summary>What a projection pass covered, so a value computed at one watermark can be carried to the next.</summary>
+/// <param name="Since">Watermark the pass continued from, or <see langword="null"/> when it could not tell which sessions changed.</param>
+/// <param name="Through">Watermark the pass left behind.</param>
+/// <param name="ChangedKeys">Every session that may differ between the two watermarks.</param>
+public record ProjectionPassScope(ProjectionWatermark? Since, ProjectionWatermark Through, IReadOnlyCollection<string> ChangedKeys);
+
 /// <summary>Summary returned by an incremental projection pass.</summary>
 /// <param name="DeferredKeys">Session keys a read-path pass deferred under its record-count budget; they stay dirty and <see langword="null"/> on every other pass.</param>
+/// <param name="Scope">What the pass covered, or <see langword="null"/> when it did not run because another pass was in flight.</param>
 public record ProjectionPassReport(
     int Built,
     int Skipped,
@@ -276,7 +288,8 @@ public record ProjectionPassReport(
     int Findings,
     IReadOnlyList<string> RebuiltKeys,
     IReadOnlyList<string> SkippedKeys,
-    IReadOnlyList<string>? DeferredKeys = null);
+    IReadOnlyList<string>? DeferredKeys = null,
+    ProjectionPassScope? Scope = null);
 
 
 // Ported DTOs from CanonRollups.cs

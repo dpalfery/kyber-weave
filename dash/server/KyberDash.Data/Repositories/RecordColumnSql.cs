@@ -8,6 +8,17 @@ namespace KyberDash.Data.Repositories;
 /// <summary>The column lists for tool calls, content parts and agent invocations, each beside the code that reads its row.</summary>
 internal static class RecordColumnSql
 {
+    /// <summary>Builds the predicate keeping the rows of one session's records.</summary>
+    /// <param name="alias">Alias of a table with a <c>span_id</c> column.</param>
+    /// <param name="sessionMarker">Marker the session key is bound to.</param>
+    /// <returns>The predicate.</returns>
+    /// <remarks>
+    /// <c>IN</c> lets SQLite start from the session's index entries. The equivalent correlated
+    /// <c>EXISTS</c> visits every record in the store to find one session's.
+    /// </remarks>
+    internal static string InSession(string alias, string sessionMarker) =>
+        $"{alias}.span_id IN (SELECT rsl.span_id FROM record_session_link rsl WHERE rsl.session_key = {sessionMarker})";
+
     internal static string BuildContentPartColumns(string alias) =>
         $"{alias}.position, {alias}.bucket, " +
         "cpt.part_text, " +

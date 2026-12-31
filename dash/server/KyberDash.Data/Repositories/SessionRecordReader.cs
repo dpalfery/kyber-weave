@@ -694,13 +694,12 @@ internal sealed class SessionRecordReader : ISessionRecordReader, ISessionRecord
     public IReadOnlyList<CollectedRecord> AllSessionRecordsForMaintenance() =>
         QueryRecords(null, new Dictionary<string, object?>(StringComparer.Ordinal));
 
-    /// <summary>Builds the <c>record_session_link</c> existence predicate selecting a session key's records.</summary>
+    /// <summary>Builds the <c>record_session_link</c> predicate selecting a session key's records.</summary>
     /// <param name="sessionKey">Canonical session key.</param>
     /// <param name="parameters">Parameter values the predicate binds.</param>
     private static string RecordSessionLinkPredicate(string sessionKey, Dictionary<string, object?> parameters)
     {
-        string sessionMarker = SqlText.Bind(parameters, sessionKey);
-        return $"EXISTS (SELECT 1 FROM record_session_link rsl WHERE rsl.span_id = r.span_id AND rsl.session_key = {sessionMarker})";
+        return RecordColumnSql.InSession("r", SqlText.Bind(parameters, sessionKey));
     }
 
     /// <inheritdoc />

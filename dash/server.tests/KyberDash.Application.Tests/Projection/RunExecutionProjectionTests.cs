@@ -173,6 +173,46 @@ public class RunExecutionProjectionTests
     }
 
     /// <summary>
+    /// An execution left on a live run does not survive the next pass, even under a harness that has no run.
+    /// </summary>
+    [Fact]
+    public void ProjectIncremental_RemovesAStrayExecutionWhateverItsHarness()
+    {
+        InMemoryRelationalStore store = new();
+        IProjectionStore projections = store;
+        WriteSession(store, "sess-a", [Turn("turn-a", sessionKey: "sess-a", minuteOffset: 0, inputTokens: 300, outputTokens: 30)]);
+        CanonSessionProjectorEngine engine = NewEngine(store);
+        _ = engine.ProjectIncremental();
+        const string RunId = "derived:claude-code:sess-a";
+        WriteSession(store, "sess-gone", [Turn("turn-b", sessionKey: "sess-gone", minuteOffset: 0, harnessId: "codex")], harnessId: "codex");
+        ((IRelationalStoreWriter)store).DeleteSource(store.Sources("codex").Single().SourceId);
+        projections.ReplaceExecutions([new StoredExecution("exec:stray", RunId, "codex", IsRoot: true)]);
+
+        _ = engine.ProjectIncremental();
+
+        Assert.Equal(["exec:sess-a"], projections.ListExecutionsForRun(RunId).Select(static execution => execution.ExecutionId));
+        Assert.Equal([RunId], projections.ListRuns().Select(static run => run.RunId));
+    }
+
+    /// <summary>
+    /// A harness's totals count the executions of its runs whatever spelling the execution carries.
+    /// </summary>
+    [Fact]
+    public void ProjectRunsAndHarnesses_CountsExecutionsByRunNotByHarnessSpelling()
+    {
+        InMemoryRelationalStore store = new();
+        IProjectionStore projections = store;
+        WriteSession(store, "sess-a", [Turn("turn-a", sessionKey: "sess-a", minuteOffset: 0, inputTokens: 300, outputTokens: 30)]);
+        WriteSession(store, "sess-b", [Turn("turn-b", sessionKey: "sess-b", minuteOffset: 0, harnessId: "claude-desktop")], harnessId: "claude-desktop");
+        projections.ReplaceRuns([new StoredRun("legacy", "claude-desktop", "derived", "session_fallback", 1)]);
+        projections.ReplaceExecutions([new StoredExecution("exec:legacy", "legacy", "claude-code", IsRoot: true)]);
+
+        _ = new CanonRollupsEngine(store, store, new FakePricingRepository()).ProjectRunsAndHarnesses();
+
+        Assert.Equal(1, projections.GetHarnessRollup("claude-code")?.ExecutionCount);
+    }
+
+    /// <summary>
     /// The persisted <c>run*</c> and <c>execution*</c> tables expose no JSON linkage or payload
     /// columns: parent linkage is only the nullable typed <c>execution_parent</c> row.
     /// </summary>

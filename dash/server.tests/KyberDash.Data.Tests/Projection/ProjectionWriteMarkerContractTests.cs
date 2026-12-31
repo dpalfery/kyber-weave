@@ -54,6 +54,24 @@ public sealed class ProjectionWriteMarkerContractTests : IDisposable
     [Theory]
     [InlineData("memory")]
     [InlineData("sqlite")]
+    public void ASpanTakenOverByAnotherSession_RebuildsBothSessions(string kind)
+    {
+        StoreUnderTest store = Create(kind);
+        CanonProjectionService service = NewService(store);
+        WriteSession(store.Writer, "sess-parent", [Turn("turn-1", "sess-parent", minuteOffset: 0), Turn("turn-2", "sess-parent", minuteOffset: 1)]);
+        Assert.Equal(1, service.ProjectIncremental().Built);
+
+        WriteSession(store.Writer, "sess-resumed", [Turn("turn-2", "sess-resumed", minuteOffset: 1)]);
+        ProjectionPassReport second = service.ProjectIncremental();
+
+        Assert.Equal(["sess-parent", "sess-resumed"], second.RebuiltKeys);
+        Assert.Equal(1, store.Projections.GetSessionProjection("sess-parent")?.SpanCount);
+        Assert.Equal(1, store.Projections.GetSessionProjection("sess-resumed")?.SpanCount);
+    }
+
+    [Theory]
+    [InlineData("memory")]
+    [InlineData("sqlite")]
     public void ABatchForAnotherSession_RebuildsOnlyThatSession(string kind)
     {
         StoreUnderTest store = Create(kind);

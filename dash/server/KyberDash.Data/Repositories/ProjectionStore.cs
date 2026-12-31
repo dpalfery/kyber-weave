@@ -920,6 +920,45 @@ internal sealed class ProjectionStore : IProjectionStore, ISessionProjectionRead
     }
 
     /// <inheritdoc />
+    public int CountSessionProjections() =>
+        database.QueryRows(
+            "SELECT COUNT(*) AS projection_count FROM session_projection",
+            SqlText.NewParameters(),
+            static reader => reader.GetInt32(reader.GetOrdinal("projection_count")))[0];
+
+    /// <inheritdoc />
+    public IReadOnlyList<StoredSessionHeader> ListSessionHeaders() =>
+        database.QueryRows(
+            "SELECT " + SessionProjectionHeaderColumns + " FROM session_projection sp " + SessionProjectionHeaderJoins +
+            " ORDER BY sp.started_at_utc DESC, sp.session_id ASC",
+            SqlText.NewParameters(),
+            static reader => ReadSessionHeader(reader, 0));
+
+    /// <inheritdoc />
+    public IReadOnlyList<StoredSessionContextPeak> SessionContextPeaks(IReadOnlyCollection<string>? sessionIds = null) =>
+        sessionIds is null
+            ? QueryContextPeaks(string.Empty, SqlText.NewParameters())
+            : [.. sessionIds.Distinct(StringComparer.Ordinal).Chunk(SqlText.MaxKeysPerStatement).SelectMany(keys =>
+            {
+                Dictionary<string, object?> parameters = SqlText.NewParameters();
+                return QueryContextPeaks($" WHERE sc.session_id IN ({SqlText.SessionKeyListFilter(keys, parameters)})", parameters);
+            })];
+
+    // 9e999 reads as infinity, so the comparison keeps finite pressures only.
+    private IReadOnlyList<StoredSessionContextPeak> QueryContextPeaks(string filter, Dictionary<string, object?> parameters) =>
+        database.QueryRows(
+            "SELECT sc.session_id, sc.context_limit_source, " +
+            "EXISTS (SELECT 1 FROM session_context_derived_count dc WHERE dc.session_id = sc.session_id) AS has_derived, " +
+            "(SELECT MAX(h.pressure) FROM session_context_turn_headroom h WHERE h.session_id = sc.session_id AND ABS(h.pressure) < 9e999) AS peak_pressure " +
+            "FROM session_context sc" + filter,
+            parameters,
+            static reader => new StoredSessionContextPeak(
+                reader.GetString(reader.GetOrdinal("session_id")),
+                reader.GetString(reader.GetOrdinal("context_limit_source")),
+                reader.GetInt64(reader.GetOrdinal("has_derived")) == 1L,
+                SqlText.ReadNullableDouble(reader, "peak_pressure")));
+
+    /// <inheritdoc />
     public SessionHeaderPageResult SessionHeaderPage(string? harnessId, string? search, int page, int limit)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(page, 1);
@@ -1018,17 +1057,23 @@ internal sealed class ProjectionStore : IProjectionStore, ISessionProjectionRead
     public IReadOnlyList<StoredSessionHeader> SessionHeadersByKeys(IReadOnlyCollection<string> sessionIds)
     {
         ArgumentNullException.ThrowIfNull(sessionIds);
-        string[] keys = [.. sessionIds.Distinct(StringComparer.Ordinal)];
-        if (keys.Length == 0)
-        {
-            return [];
-        }
+        return
+        [
+            .. sessionIds.Distinct(StringComparer.Ordinal)
+                .Chunk(SqlText.MaxKeysPerStatement)
+                .SelectMany(QuerySessionHeaders)
+                .OrderByDescending(static header => header.StartedAtUtc, StringComparer.Ordinal)
+                .ThenBy(static header => header.SessionId, StringComparer.Ordinal),
+        ];
+    }
 
+    private IReadOnlyList<StoredSessionHeader> QuerySessionHeaders(string[] keys)
+    {
         Dictionary<string, object?> parameters = new(StringComparer.Ordinal);
         string sql =
             "SELECT " + SessionProjectionHeaderColumns + " " +
             "FROM session_projection sp " + SessionProjectionHeaderJoins + " " +
-            $"WHERE sp.session_id IN ({SqlText.SessionKeyListFilter(keys, parameters)}) ORDER BY sp.started_at_utc DESC, sp.session_id ASC";
+            $"WHERE sp.session_id IN ({SqlText.SessionKeyListFilter(keys, parameters)})";
         return database.QueryRows<StoredSessionHeader>(sql, parameters, static reader => ReadSessionHeader(reader, 0));
     }
 
@@ -1173,6 +1218,21 @@ internal sealed class ProjectionStore : IProjectionStore, ISessionProjectionRead
         ArgumentException.ThrowIfNullOrWhiteSpace(runId);
         Dictionary<string, object?> parameters = new(StringComparer.Ordinal);
         return QueryExecutions($"e.run_id = {SqlText.Bind(parameters, runId)}", parameters);
+    }
+
+    /// <inheritdoc />
+    public IReadOnlyList<StoredExecution> ListExecutions() =>
+        QueryExecutions(filterPredicate: null, SqlText.NewParameters());
+
+    /// <inheritdoc />
+    public IReadOnlyList<StoredExecution> ListExecutionsForRuns(IReadOnlyList<string> runIds)
+    {
+        ArgumentNullException.ThrowIfNull(runIds);
+        return [.. runIds.Distinct(StringComparer.Ordinal).Chunk(SqlText.MaxKeysPerStatement).SelectMany(ids =>
+        {
+            Dictionary<string, object?> parameters = SqlText.NewParameters();
+            return QueryExecutions($"e.run_id IN ({SqlText.SessionKeyListFilter(ids, parameters)})", parameters);
+        })];
     }
 
     /// <inheritdoc />
