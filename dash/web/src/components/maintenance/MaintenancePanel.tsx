@@ -86,7 +86,7 @@ function outcomeLine(noun: 'Refresh' | 'Import', outcome: KyberJobOutcome): stri
 
 /** Whether a finished pass is known to have read every source. */
 function isComplete(outcome: KyberJobOutcome): boolean {
-  return outcome.outcome === 'succeeded' && outcome.failedUnits !== null
+  return outcome.failedUnits === 0
 }
 
 /** The line a refused import shows. A 409 or a 5xx body can carry a pid or a server path, so it is never quoted. */

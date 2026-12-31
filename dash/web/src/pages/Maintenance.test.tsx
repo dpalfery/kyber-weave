@@ -403,6 +403,7 @@ describe('Issue #319: refresh, import and the scheduled toggle', () => {
 
     const status = await screen.findByTestId('maintenance-refresh-status')
     expect(status.textContent).toBe('Refresh finished.')
+    expect(status.getAttribute('role')).toBe('status')
   })
 
   it('reports a partial refresh with its failed source count, never as requested', async () => {
@@ -431,6 +432,7 @@ describe('Issue #319: refresh, import and the scheduled toggle', () => {
 
     const status = await screen.findByTestId('maintenance-import-status')
     expect(status.textContent).toBe('Import finished.')
+    expect(status.getAttribute('role')).toBe('status')
   })
 
   it('reports a partial import with its failed source count, never as requested', async () => {
@@ -451,19 +453,23 @@ describe('Issue #319: refresh, import and the scheduled toggle', () => {
     expect(status.textContent).not.toMatch(/requested/i)
   })
 
-  it.each(['succeeded', 'partial'])('says a finished job (%s) reported no usable count, never that it did not start', async (outcome) => {
-    stubFetch({ otherwise: () => ({ status: 200, json: { outcome, failedUnits: -1 } }) })
+  it.each([
+    ['succeeded', -1, 'the number of sources that could not be read was not reported.'],
+    ['partial', -1, 'the number of sources that could not be read was not reported.'],
+    ['partial', 0, 'the number of sources that could not be read was not reported.'],
+    ['succeeded', 2, '2 sources could not be read (see Problems).'],
+    ['partial', 2, '2 sources could not be read (see Problems).'],
+  ])('alerts to a finished job that is not known to be complete (%s, %i)', async (outcome, failedUnits, line) => {
+    stubFetch({ otherwise: () => ({ status: 200, json: { outcome, failedUnits } }) })
     await openPanel()
 
     fireEvent.click(screen.getByTestId('maintenance-import-button'))
-    expect((await screen.findByTestId('maintenance-import-status')).textContent).toBe(
-      'Import finished — the number of sources that could not be read was not reported.',
-    )
+    await waitFor(() => expect(screen.getByTestId('maintenance-import-status').textContent).toBe(`Import finished — ${line}`))
+    expect(screen.getByTestId('maintenance-import-status').getAttribute('role')).toBe('alert')
 
     fireEvent.click(screen.getByTestId('maintenance-refresh-button'))
-    expect((await screen.findByTestId('maintenance-refresh-status')).textContent).toBe(
-      'Refresh finished — the number of sources that could not be read was not reported.',
-    )
+    await waitFor(() => expect(screen.getByTestId('maintenance-refresh-status').textContent).toBe(`Refresh finished — ${line}`))
+    expect(screen.getByTestId('maintenance-refresh-status').getAttribute('role')).toBe('alert')
   })
 
   it.each([

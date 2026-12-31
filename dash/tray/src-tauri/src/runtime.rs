@@ -342,7 +342,7 @@ impl Runtime {
             "refresh request",
         )?;
         self.after_action(now)?;
-        report_unread_sources("The refresh finished", &answer)
+        report_job("The refresh finished", &answer)
     }
 
     pub fn open_view(&mut self, view: &str) -> Result<()> {
@@ -431,15 +431,18 @@ impl Runtime {
             "database clean",
         )?;
         self.after_action(SystemTime::now())?;
-        if answer.get("reingested") == Some(&Value::Bool(false)) {
-            // Nothing was imported, so no source was read. An engine up to
-            // v0.1.8-rc.35 sends no count with a clean at all.
-            if import_weeks.is_some() {
-                bail!("The database was cleaned, but no history was imported: KyberDash cannot read local files for this harness.");
-            }
-            return Ok(());
+        const DONE: &str = "The database was cleaned";
+        // The count alone cannot say that history came back: the engine also sends
+        // 0 when it had nothing to import, and up to v0.1.8-rc.35 it sends none.
+        let unread = unread_sources(&answer);
+        match answer.get("reingested").and_then(Value::as_bool) {
+            _ if unread > Some(0) => Err(unread_error(DONE, unread)),
+            Some(true) if unread == Some(0) => Ok(()),
+            Some(true) => Err(unread_error(DONE, unread)),
+            _ if import_weeks.is_none() => Ok(()),
+            Some(false) => bail!("{DONE}, but no history was imported: KyberDash cannot read local files for this harness."),
+            None => bail!("{DONE}, but the server did not report whether the history was imported."),
         }
-        report_unread_sources("The database was cleaned", &answer)
     }
 
     /// Asks the server to import `weeks` of folder history, for one harness or
@@ -459,7 +462,7 @@ impl Runtime {
             "history import",
         )?;
         self.after_action(SystemTime::now())?;
-        report_unread_sources("The import finished", &answer)
+        report_job("The import finished", &answer)
     }
 
     pub fn clear_cli_for_test(&mut self) {
@@ -690,17 +693,41 @@ impl Drop for Runtime {
     }
 }
 
-/// Reports the sources a finished job could not read.  The server answers 200
-/// for such a job, because the rest of it was done, so the status alone would
-/// show plain success.  An answer without a usable count is reported too: only
-/// a counted zero says that everything was read.
-fn report_unread_sources(done: &str, answer: &Value) -> Result<()> {
-    match answer.get("failedUnits").and_then(Value::as_u64) {
-        Some(0) => Ok(()),
-        None => bail!("{done}, but the server did not report whether every source could be read."),
-        Some(1) => bail!("{done}, but 1 source could not be read (see Problems in the dashboard)."),
+/// Reports the sources a finished refresh or import could not read.  The server
+/// answers 200 for such a job, because the rest of it was done, so the status
+/// alone would show plain success.  Only a counted zero beside `succeeded` says
+/// that everything was read.
+fn report_job(done: &str, answer: &Value) -> Result<()> {
+    // An engine up to v0.1.8-rc.28 answers when the job starts, not when it
+    // ends. The popover shows how it goes on.
+    if answer.get("accepted") == Some(&Value::Bool(true)) {
+        return Ok(());
+    }
+    let is_success = answer.get("outcome").and_then(Value::as_str) == Some("succeeded");
+    match unread_sources(answer) {
+        Some(0) if is_success => Ok(()),
+        unread => Err(unread_error(done, unread)),
+    }
+}
+
+/// How many sources the server says a job could not read; `None` without a
+/// usable count.
+fn unread_sources(answer: &Value) -> Option<u64> {
+    answer.get("failedUnits").and_then(Value::as_u64)
+}
+
+fn unread_error(done: &str, unread: Option<u64>) -> anyhow::Error {
+    match unread {
+        None | Some(0) => {
+            anyhow!("{done}, but the server did not report whether every source could be read.")
+        }
+        Some(1) => {
+            anyhow!("{done}, but 1 source could not be read (see Problems in the dashboard).")
+        }
         Some(count) => {
-            bail!("{done}, but {count} sources could not be read (see Problems in the dashboard).")
+            anyhow!(
+                "{done}, but {count} sources could not be read (see Problems in the dashboard)."
+            )
         }
     }
 }

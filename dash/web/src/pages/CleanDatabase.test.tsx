@@ -267,7 +267,16 @@ describe('Issue #312: Clean database control', () => {
   })
 
   it.each([
-    [{ harnesses: ['*'] }, 'Wiped (all harnesses); the number of records was not reported. Re-ingestion skipped.'],
+    [
+      { harnesses: ['*'] },
+      'Wiped (all harnesses); the number of records was not reported. Whether history was re-ingested was not reported.',
+    ],
+    [{ harnesses: ['pi'], wipe: { recordsDeleted: 3 }, reingested: false, historyWeeks: 2, failedUnits: 0 }, '3 records wiped (pi). Re-ingestion skipped.'],
+    [
+      { harnesses: ['pi'], wipe: { recordsDeleted: 3 }, reingested: false, failedUnits: 2 },
+      '3 records wiped (pi). Re-ingestion skipped. 2 sources could not be read (see Problems).',
+    ],
+    [{ harnesses: ['pi'], wipe: { recordsDeleted: 3 }, reingested: true, failedUnits: 0 }, '3 records wiped (pi). Re-ingesting folder history.'],
     [
       { harnesses: ['pi'], wipe: { recordsDeleted: 3 }, reingested: true, historyWeeks: 2, failedUnits: 1 },
       '3 records wiped (pi). Re-ingesting the last 2 weeks. 1 source could not be read (see Problems).',

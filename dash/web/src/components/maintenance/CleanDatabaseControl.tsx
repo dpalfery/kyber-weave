@@ -74,13 +74,26 @@ function formatCleanStatus(result: CleanDatabaseResult): string {
   const wiped = result.records === null
     ? `Wiped (${scope}); the number of records was not reported`
     : `${result.records} record${result.records === 1 ? '' : 's'} wiped (${scope})`
-  if (!result.reingested || result.historyWeeks === null) {
-    return `${wiped}. Re-ingestion skipped.`
+  return [`${wiped}.`, historyLine(result), unreadLine(result)].filter((line) => line !== null).join(' ')
+}
+
+function historyLine(result: CleanDatabaseResult): string {
+  if (result.reingested === null) return 'Whether history was re-ingested was not reported.'
+  if (!result.reingested) return 'Re-ingestion skipped.'
+  if (result.historyWeeks === null) return 'Re-ingesting folder history.'
+  return `Re-ingesting the last ${result.historyWeeks} week${result.historyWeeks === 1 ? '' : 's'}.`
+}
+
+/**
+ * Null when every source was read, when nothing was imported and so nothing was counted, or when `historyLine`
+ * already says that the import was not reported.
+ */
+function unreadLine(result: CleanDatabaseResult): string | null {
+  const unread = result.failedUnits
+  if (unread === null) {
+    return result.reingested === true ? 'The number of sources that could not be read was not reported.' : null
   }
-  const reingested = `${wiped}. Re-ingesting the last ${result.historyWeeks} week${result.historyWeeks === 1 ? '' : 's'}.`
-  if (result.failedUnits === null) return `${reingested} The number of sources that could not be read was not reported.`
-  if (result.failedUnits === 0) return reingested
-  return `${reingested} ${result.failedUnits} ${result.failedUnits === 1 ? 'source' : 'sources'} could not be read (see Problems).`
+  return unread === 0 ? null : `${unread} ${unread === 1 ? 'source' : 'sources'} could not be read (see Problems).`
 }
 
 function formatCleanFailure(error: unknown): string {

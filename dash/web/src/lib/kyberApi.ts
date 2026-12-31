@@ -1657,7 +1657,8 @@ export interface CleanDatabaseResult {
   harnesses: string[]
   /** Null when the server did not report a count: after a wipe, unknown must not read as zero. */
   records: number | null
-  reingested: boolean
+  /** Null when the server did not say. */
+  reingested: boolean | null
   historyWeeks: number | null
   /** Sources the import after the wipe could not read; null when not reported. */
   failedUnits: number | null
@@ -1697,10 +1698,8 @@ export async function cleanDatabase(request: CleanDatabaseRequest): Promise<Clea
   return {
     harnesses: stringList(body.harnesses),
     records: servedCount(wipe.recordsDeleted),
-    reingested: body.reingested === true,
-    historyWeeks: typeof body.historyWeeks === 'number' && Number.isFinite(body.historyWeeks)
-      ? body.historyWeeks
-      : null,
+    reingested: typeof body.reingested === 'boolean' ? body.reingested : null,
+    historyWeeks: servedCount(body.historyWeeks),
     failedUnits: servedCount(body.failedUnits),
   }
 }
@@ -1943,7 +1942,10 @@ export async function updateKyberSettings(update: KyberSettingsUpdate): Promise<
  */
 export interface KyberJobOutcome {
   outcome: 'succeeded' | 'partial'
-  /** Null when the host sent no usable count: the pass finished, but not known to be complete. */
+  /**
+   * Null when the host sent no usable count, or a 0 beside `partial`: the pass finished, but is not known to be
+   * complete. So `succeeded` always comes with 0 or null, and `partial` with more than 0 or null.
+   */
   failedUnits: number | null
 }
 
@@ -1986,7 +1988,12 @@ async function readJobOutcome(res: Response, path: string): Promise<KyberJobOutc
   const body = (await res.json()) as Partial<KyberJobOutcome> | null
   const known = body?.outcome === 'succeeded' || body?.outcome === 'partial'
   if (!known) throw new KyberApiError(res.status, path)
-  return { outcome: body?.outcome as KyberJobOutcome['outcome'], failedUnits: servedCount(body?.failedUnits) }
+  const failedUnits = servedCount(body?.failedUnits)
+  // The two can contradict each other. Then the worse one counts, so that neither hides an unread source.
+  if (failedUnits !== null && failedUnits > 0) return { outcome: 'partial', failedUnits }
+  return body?.outcome === 'partial'
+    ? { outcome: 'partial', failedUnits: null }
+    : { outcome: 'succeeded', failedUnits }
 }
 
 /** Which surface asked for a refresh; `scheduled` is reserved for the host. */
