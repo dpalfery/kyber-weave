@@ -653,6 +653,11 @@ public class InMemoryRelationalStoreTests
             store.WriteProblem(new CollectedProblem("prob-json", "error", "JSON", jsonDocument)));
         Assert.Equal("STORE_JSON_TEXT_REFUSED", problemEx.Code);
 
+        DashValidationException severityEx = Assert.Throws<DashValidationException>(() =>
+            store.WriteProblem(new CollectedProblem("prob-word", "fatal", "C1", "message")));
+        Assert.Equal("STORE_CONSTRAINT_VIOLATED", severityEx.Code);
+        Assert.Equal(0, store.CountIngestProblems());
+
         DashValidationException findingEx = Assert.Throws<DashValidationException>(() =>
             store.ReplaceFindings([
                 new StoredFinding(

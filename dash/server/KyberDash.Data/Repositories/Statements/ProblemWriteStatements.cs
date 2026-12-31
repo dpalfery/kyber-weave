@@ -1,4 +1,5 @@
 using KyberDash.Core.Repositories;
+using KyberDash.Domain;
 using Microsoft.Data.Sqlite;
 
 namespace KyberDash.Data.Repositories.Statements;
@@ -15,7 +16,7 @@ internal sealed record UpsertIngestProblem : IStoreStatement
     public required string ProblemKey { get; init => field = StoreValue.Text("ingest_problem", "problem_key", value); }
 
     /// <summary>How bad it is.</summary>
-    public required string Severity { get; init => field = StoreValue.Text("ingest_problem", "severity", value); }
+    public required ProblemSeverity Severity { get; init => field = StoreValue.InSet(value, StoredVocabulary.FormatProblemSeverity); }
 
     /// <summary>Code of the problem.</summary>
     public required string Code { get; init => field = StoreValue.Text("ingest_problem", "code", value); }
@@ -27,7 +28,7 @@ internal sealed record UpsertIngestProblem : IStoreStatement
     public void Bind(SqliteParameterCollection parameters)
     {
         parameters.Add("$problemKey", SqliteType.Text).Value = ProblemKey;
-        parameters.Add("$severity", SqliteType.Text).Value = Severity;
+        parameters.Add("$severity", SqliteType.Text).Value = StoredVocabulary.FormatProblemSeverity(Severity);
         parameters.Add("$code", SqliteType.Text).Value = Code;
         parameters.Add("$message", SqliteType.Text).Value = Message;
     }
@@ -211,8 +212,8 @@ internal sealed record InsertIngestProblemTimestamp : IStoreStatement
     /// <summary>Key of the problem.</summary>
     public required string ProblemKey { get; init => field = StoreValue.Text("ingest_problem", "problem_key", value); }
 
-    /// <summary>When the problem happened.</summary>
-    public required string TimestampUtc { get; init => field = StoreValue.Text("ingest_problem_timestamp", "timestamp_utc", value); }
+    /// <summary>When the problem happened, as the text its mapper made. It is stored unchanged.</summary>
+    public required string TimestampUtc { get; init => field = StoreValue.NonEmptyText("ingest_problem_timestamp", "timestamp_utc", value); }
 
     /// <inheritdoc />
     public void Bind(SqliteParameterCollection parameters)
