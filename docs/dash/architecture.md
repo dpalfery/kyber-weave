@@ -108,6 +108,7 @@ code-refs:
   - RelationalStoreVersions
   - RecordWriter
   - ProjectionStore
+  - SessionProjectionReader
   - OperationalStore
   - RelationalStoreReader
   - ISessionRecordReader
@@ -1451,6 +1452,7 @@ receives what it needs through its constructor and no component inherits from an
 | `RecordWriter` | `IRelationalStoreWriter` | Writing collected records, sources and problems |
 | `RequestContentStore` | `IRequestContentStore` | Replacing the content of a stored request |
 | `ProjectionStore` | `IProjectionStore` | The precomputed sessions, runs, rollups, findings and predictions |
+| `SessionProjectionReader` | `ISessionProjectionReads` | Reading whole precomputed sessions, for `ProjectionStore` and the readers |
 | `OperationalStore` | `IOperationalStore` | Settings, checkpoints, quarantine, problems and store state |
 | `SessionRecordReader` | `ISessionRecordReader` | Loading sessions and their records |
 | `RecordDetailReader` | `IRecordDetailReader` | One kind of record detail at a time |
@@ -1471,8 +1473,11 @@ its SQL is a constant in the `StoreSql` attribute and its values are checked pro
 A read of record details has one statement for every scope: `RecordScope` names some sessions, a span, or a span of a
 session, and its subquery yields their span ids without scanning a table. The number of sessions read does not change the
 statement or how many run.
+A read of whole precomputed sessions reads their headers first, and then each detail table once by the list of their ids.
+A statement refuses an empty id, so a caller turns a blank filter into no filter first.
 A write is one list of statements that runs in one transaction. `RecordWriter` puts the list together with a static helper
-for each area: `RecordContentSql`, `RecordToolSql`, `IngestProblemSql` and `StoreWriteMarker`.
+for each area: `RecordContentSql`, `RecordToolSql`, `IngestProblemSql` and `StoreWriteMarker`. `ProjectionStore` does so
+with `ProjectionWriteSql`.
 Classes that have not moved to statement types still use SQL text: reads through `Repositories/TextSql/`, writes
 through `SqlBatch`. `StoreStatementContractTests` lists them and fails when another file uses SQL text.
 

@@ -158,7 +158,7 @@ public sealed class ProjectionQueryBudgetTests : IDisposable
         _ = store.Rollups.ProjectRunsAndHarnesses(pass);
 
         string read = Assert.Single(store.Database.ExecutedReads, static sql => Reads(sql, "execution"));
-        Assert.Contains("e.run_id IN (", read, StringComparison.Ordinal);
+        Assert.Contains("e.run_id IN (SELECT value FROM json_each(", read, StringComparison.Ordinal);
         Assert.DoesNotContain(Unused, read, StringComparison.Ordinal);
     }
 
@@ -499,7 +499,7 @@ public sealed class ProjectionQueryBudgetTests : IDisposable
         Assert.NotEmpty(bySession);
         Assert.All(bySession, read =>
         {
-            Assert.Equal([$"'{Key(7)}'"], Regex.Matches(read, "'sess-[^']*'").Select(static match => match.Value));
+            Assert.Equal([$"\"{Key(7)}\""], Regex.Matches(read, "\"sess-[^\"]*\"").Select(static match => match.Value));
             Assert.Empty(store.Database.StoreScansOf(read));
         });
         Assert.Contains("e.run_id IN", Assert.Single(reads.Except(bySession)), StringComparison.Ordinal);

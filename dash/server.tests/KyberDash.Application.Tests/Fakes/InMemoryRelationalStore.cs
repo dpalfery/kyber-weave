@@ -2907,16 +2907,24 @@ public class InMemoryRelationalStore :
     /// <inheritdoc />
     public IReadOnlyList<StoredFinding> ListFindings(string? runId = null, string? sessionId = null)
     {
+        ArgumentException.ThrowIfNullOrEmpty(runId ?? "any", nameof(runId));
+        ArgumentException.ThrowIfNullOrEmpty(sessionId ?? "any", nameof(sessionId));
+
         lock (syncRoot)
         {
             TableMetadata meta = GetTableMetadata("finding");
             List<StoredFinding> results = [];
+            HashSet<string?> runSessionIds = runId is null
+                ? []
+                : [.. ListExecutions().Where(execution => execution.RunId == runId).Select(static execution => execution.SessionId).Where(static id => id is not null)];
 
             foreach (object?[] row in state.GetRows("finding")
                 .OrderByDescending(r => GetDouble(meta, r, "rank_score")))
             {
                 StoredFinding finding = MaterializeFinding(state, row);
-                if (runId is not null && !string.Equals(finding.RunId, runId, StringComparison.Ordinal))
+                if (runId is not null
+                    && !string.Equals(finding.RunId, runId, StringComparison.Ordinal)
+                    && !runSessionIds.Contains(finding.SessionId))
                 {
                     continue;
                 }

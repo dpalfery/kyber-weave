@@ -38,8 +38,6 @@ public sealed partial class StoreStatementContractTests
     private static readonly string[] FilesWithTextSql =
     [
         "OperationalStore.cs",
-        "ProjectionStore.cs",
-        "ProjectionWriteSql.cs",
     ];
 
     /// <summary>The files that define the text path and go away with it.</summary>
@@ -213,8 +211,15 @@ public sealed partial class StoreStatementContractTests
     public void AStoredKeyOrTime_RefusesAnEmptyText() =>
         Assert.Equal(
             [
+                $"{nameof(InsertExecutionBounds)}.{nameof(InsertExecutionBounds.EndedAtUtc)}",
+                $"{nameof(InsertExecutionBounds)}.{nameof(InsertExecutionBounds.StartedAtUtc)}",
                 $"{nameof(InsertIngestProblemTimestamp)}.{nameof(InsertIngestProblemTimestamp.TimestampUtc)}",
+                $"{nameof(InsertPrediction)}.{nameof(InsertPrediction.CreatedAtUtc)}",
                 $"{nameof(InsertRecordSessionLink)}.{nameof(InsertRecordSessionLink.SessionKey)}",
+                $"{nameof(InsertRunBounds)}.{nameof(InsertRunBounds.EndedAtUtc)}",
+                $"{nameof(InsertRunBounds)}.{nameof(InsertRunBounds.StartedAtUtc)}",
+                $"{nameof(InsertSessionProjection)}.{nameof(InsertSessionProjection.EndedAtUtc)}",
+                $"{nameof(InsertSessionProjection)}.{nameof(InsertSessionProjection.StartedAtUtc)}",
                 $"{nameof(MarkSessionDirty)}.{nameof(MarkSessionDirty.SessionId)}",
                 $"{nameof(UpsertSession)}.{nameof(UpsertSession.SessionId)}",
             ],
@@ -262,6 +267,14 @@ public sealed partial class StoreStatementContractTests
         Assert.Throws<ArgumentOutOfRangeException>(() => StoredTableStatement.Page(table, "sess-1", limit: 1, offset: -1));
         Assert.Throws<ArgumentOutOfRangeException>(() => new StampVersions { SchemaVersion = 0, DetectorVersion = 1 });
         Assert.Throws<ArgumentOutOfRangeException>(() => new StampVersions { SchemaVersion = 1, DetectorVersion = -1 });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new InsertFindingEvidenceLink
+        {
+            FindingId = "finding-1",
+            Position = 0,
+            SpanId = "span-1",
+            TurnIndex = -1,
+            Description = "Peak turn",
+        });
     }
 
     [Fact]

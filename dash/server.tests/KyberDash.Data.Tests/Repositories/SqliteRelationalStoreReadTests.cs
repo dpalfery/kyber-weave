@@ -1399,13 +1399,13 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
         // and it names the roots only: the children are found by the join, not asked for.
         string previewScript = Assert.Single(previewRead.Scripts);
         Assert.Contains("row_number() OVER", previewScript, StringComparison.Ordinal);
-        Assert.All(rootIds, id => Assert.Contains(KeyLiteral(id), previewScript, StringComparison.Ordinal));
-        Assert.All(childIds, id => Assert.DoesNotContain(KeyLiteral(id), previewScript, StringComparison.Ordinal));
+        Assert.All(rootIds, id => Assert.True(RecordingStoreDatabase.BindsKey(previewScript, id), id));
+        Assert.All(childIds, id => Assert.False(RecordingStoreDatabase.BindsKey(previewScript, id), id));
 
         // The keyed header fetch names the preview's children and nothing else.
         string childHeaderScript = Assert.Single(childHeaderRead.Scripts);
-        Assert.All(childIds, id => Assert.Contains(KeyLiteral(id), childHeaderScript, StringComparison.Ordinal));
-        Assert.All(rootIds, id => Assert.DoesNotContain(KeyLiteral(id), childHeaderScript, StringComparison.Ordinal));
+        Assert.All(childIds, id => Assert.True(RecordingStoreDatabase.BindsKey(childHeaderScript, id), id));
+        Assert.All(rootIds, id => Assert.False(RecordingStoreDatabase.BindsKey(childHeaderScript, id), id));
 
         // Every statement of the figures pass is bound to the whole page, and the pass issues the
         // same number of statements however many keys it prices.
@@ -1437,7 +1437,7 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
             "sess-\"double\"",
             @"sess-back\slash",
             "sess-é-日本-🚀",
-            .. Enumerable.Range(0, SqlText.MaxKeysPerStatement + 10).Select(static index => $"sess-{index}"),
+            .. Enumerable.Range(0, 700).Select(static index => $"sess-{index}"),
         ];
         for (int index = 0; index < keys.Length; index++)
         {
@@ -2020,6 +2020,31 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
         Assert.Equivalent(memoryProj.GetExecution("exec-missing"), sqliteProj.GetExecution("exec-missing"), strict: true);
         Assert.Equivalent(memoryProj.GetPrediction("pred-1"), sqliteProj.GetPrediction("pred-1"), strict: true);
         Assert.Equivalent(memoryProj.GetPrediction("pred-missing"), sqliteProj.GetPrediction("pred-missing"), strict: true);
+    }
+
+    /// <summary>A run's findings are the ones that name it and the ones of its sessions, on both stores.</summary>
+    [Fact]
+    public void FindingsOfARun_IncludeThoseOfItsSessions()
+    {
+        TestStore sqlite = new(Path.Combine(directory.Path, "run-findings", "canon.db"), new SqliteCircuitBreaker(), PhysicalRelationalStoreFileSystem.Instance);
+        InMemoryRelationalStore memory = new();
+        SeedPopulatedStores(sqlite, memory);
+
+        AssertFindingKeyParity(memory, sqlite, "run-cc", "sess-unproj");
+        AssertFindingKeyParity(memory, sqlite, "run-cp", "sess-unproj");
+        Assert.Equal(["find-1", "find-3"], sqlite.ListFindingKeys(runId: "run-cc").Select(static finding => finding.FindingId));
+        Assert.Equal(["find-3"], sqlite.ListFindingKeys("run-cc", "sess-unproj").Select(static finding => finding.FindingId));
+        Assert.Empty(sqlite.ListFindingKeys("run-cp", "sess-unproj"));
+        AssertFindingKeyParity(memory, sqlite, " ", null);
+        AssertFindingKeyParity(memory, sqlite, null, " ");
+        Assert.All(
+            (IProjectionStore[])[memory, sqlite],
+            static store =>
+            {
+                Assert.Throws<ArgumentException>(() => store.ListFindingKeys(runId: string.Empty));
+                Assert.Throws<ArgumentException>(() => store.ListFindingKeys(sessionId: string.Empty));
+                Assert.Throws<ArgumentException>(() => store.ListFindingKeys("run-cc", string.Empty));
+            });
     }
 
     /// <summary>The key read names the same findings as the full read, in the same order, on both stores.</summary>
@@ -2847,6 +2872,18 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
                 EvidenceLinks: [],
                 RunId: "run-cp",
                 SessionId: "sess-copilot"),
+            new StoredFinding(
+                FindingId: "find-3",
+                DetectorId: "prefix-cache-break",
+                Title: "Cache miss",
+                Mechanism: "Prompt drift",
+                Confidence: "medium",
+                Recommendation: "Keep prefix stable",
+                OutcomeRiskCaveat: "Medium",
+                RankScore: 60.0,
+                EvidenceLinks: [],
+                RunId: "sess-unproj",
+                SessionId: "sess-unproj"),
         ];
         sqlite.ReplaceFindings(findings);
         memory.ReplaceFindings(findings);

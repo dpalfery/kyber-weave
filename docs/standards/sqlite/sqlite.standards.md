@@ -136,7 +136,7 @@ internal sealed record ProjectedSessionTurns : IStoreStatement
 | Optional filter on rows a scope already narrows | `$bucket IS NULL OR …` may go in the same statement, unless the index alone answers it without the filter. A count is that case: write two types. |
 | Page of rows | A `PageWindow` property, and `{PageWindow.Sql}` at the end of the SQL. |
 | Sort direction | Two types, `ASC` and `DESC`. |
-| List of keys | One JSON array parameter, as above. |
+| List of keys | One JSON array parameter, as above. It holds any number of keys, so do not split the list. |
 | Optional child row | One type per table. |
 | Text that is stored | `StoreValue.Text("table", "column", value)`, or `NonEmptyText`. It refuses a missing value and a JSON document, and its message names the column. |
 | Number that is stored | `StoreValue.Finite` for a real number. Where the schema has a check, as for a `NonNegInt` or `NonNegReal` column, SQLite refuses a value out of range while the batch runs, with its own error. An `IntCol` or `RealCol` column has no range check: if its value has a range, the property must check it. |
