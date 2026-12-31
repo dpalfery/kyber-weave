@@ -185,8 +185,9 @@ public sealed class SquadDeploymentPlan
     public bool IsSingleRootLayout { get; }
 
     /// <summary>
-    ///     Whether the planner resolved each target's own global root. Applying such a plan needs the same
-    ///     resolver; a plan made without one keeps every path under <see cref="PhysicalRootPath" />.
+    ///     Whether the planner resolved each target's own global root. Applying such a plan needs that resolver
+    ///     only when it is a global plan in the per-target layout. A plan made without one keeps every path under
+    ///     <see cref="PhysicalRootPath" />.
     /// </summary>
     public bool UsesPerTargetRoots { get; }
 }

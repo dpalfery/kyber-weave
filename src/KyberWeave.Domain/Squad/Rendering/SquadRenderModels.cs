@@ -13,7 +13,7 @@ namespace KyberWeave.Core.Squad.Rendering;
 /// <param name="CopilotMcpServerDeclared">Whether the user's Copilot MCP config declares the operator channel's server.</param>
 /// <param name="OperatorChannelCopilotRoot">
 /// The Copilot global root whose MCP config answered <paramref name="CopilotMcpServerDeclared" />, or null when none
-/// was read. The render refuses a request that was answered for a different root than its own.
+/// was read. A render that uses that answer refuses it when its own Copilot root differs.
 /// </param>
 public sealed record SquadRenderDiskInputs(
     Exception? SourceFailure = null,
