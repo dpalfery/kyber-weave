@@ -56,7 +56,7 @@ public static class ArbiterPromptHooks
 
         if (hookPath.EndsWith(".ts", StringComparison.Ordinal))
         {
-            return FileRunsDispatchHook(files, hookPath, GlobalPluginSpawn(target));
+            return RunsGlobalPlugin(files, hookPath, target);
         }
 
         try
@@ -117,7 +117,7 @@ public static class ArbiterPromptHooks
             foreach (string relative in paths.Distinct(StringComparer.Ordinal))
             {
                 if (FileRunsDispatchHook(
-                        files, Path.Combine(root, relative.Replace('/', Path.DirectorySeparatorChar)), RunsDispatchHook))
+                        files, Path.Combine(root, relative.Replace('/', Path.DirectorySeparatorChar)), RunsDispatchHook.IsMatch))
                 {
                     return true;
                 }
@@ -156,8 +156,32 @@ public static class ArbiterPromptHooks
             TimeSpan.FromSeconds(1));
     }
 
+    // A user-level plugin counts when its code, not a string inside it, registers the harness's before-tool event and
+    // spawns the global hook. The dispatch-tool filter is not asked for: Kilo and OpenCode plugins written before
+    // Squad added it run the hook on every tool, a dispatch among them.
+    private static bool RunsGlobalPlugin(IWritableFileSystem files, string path, SquadTarget target) =>
+        BeforeToolRegistration(target) is { } registration
+        && FileRunsDispatchHook(files, path, code =>
+            ProjectDispatchHookProbe.MatchesInCode(registration, code)
+            && ProjectDispatchHookProbe.MatchesInCode(GlobalPluginSpawn(target), code));
+
+    private static Regex? BeforeToolRegistration(SquadTarget target)
+    {
+        string? pattern = target switch
+        {
+            SquadTarget.Kilo => """['"]tool\.execute\.before['"]\s*[:(]""",
+            // OpenCode 2.x registers through ctx.tool.hook; earlier Squad plugins used the Kilo form.
+            SquadTarget.OpenCode =>
+                """['"]tool\.execute\.before['"]\s*[:(]|\.tool\.hook\s*\(\s*['"]execute\.before['"]""",
+            SquadTarget.Pi => """\.on\s*\(\s*['"]tool_call['"]""",
+            SquadTarget.CommandCode => """\bbeforeToolCall\s*[:(]""",
+            _ => null,
+        };
+        return pattern is null ? null : new Regex(pattern, RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+    }
+
     // One file that cannot be read must not hide a hook in another.
-    private static bool FileRunsDispatchHook(IWritableFileSystem files, string path, Regex hook)
+    private static bool FileRunsDispatchHook(IWritableFileSystem files, string path, Func<string, bool> runsHook)
     {
         try
         {
@@ -168,7 +192,7 @@ public static class ArbiterPromptHooks
 
             string text = files.ReadAllText(path);
             // A commented-out spawn line in a plugin shim is not a hook. The other owned files are not TypeScript.
-            return hook.IsMatch(
+            return runsHook(
                 path.EndsWith(".ts", StringComparison.Ordinal) ? ProjectDispatchHookProbe.WithoutComments(text) : text);
         }
         catch (Exception ex) when (FileFailure.Is(ex) || ex is RegexMatchTimeoutException)

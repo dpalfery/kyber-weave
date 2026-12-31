@@ -37,13 +37,16 @@ public sealed class ArbiterUserHookReadingTests
         { SquadTarget.Claude, """{"permissions":{"allow":["Bash({C})"]},"hooks":{}}""" },
         // Commented out, in a shared file and in a plugin.
         { SquadTarget.Cursor, "{\"hooks\":{\"preToolUse\":[]}} // {C}" },
-        { SquadTarget.Kilo, "// Bun.spawn([\"kyber-weave-arbiter\", \"hook\", \"--harness\", \"kilo\", \"--scope\", \"global\"])" },
-        { SquadTarget.OpenCode, "/* Bun.spawn([\"kyber-weave-arbiter\", \"hook\", \"--harness\", \"opencode\", \"--scope\", \"global\"]) */" },
+        { SquadTarget.Kilo, "\"tool.execute.before\": 0;\n// Bun.spawn([\"kyber-weave-arbiter\", \"hook\", \"--harness\", \"kilo\", \"--scope\", \"global\"])" },
+        { SquadTarget.OpenCode, "ctx.tool.hook(\"execute.before\", run);\n/* Bun.spawn([\"kyber-weave-arbiter\", \"hook\", \"--harness\", \"opencode\", \"--scope\", \"global\"]) */" },
         // A plugin that spawns for another harness or at project scope, and one that only spells the command.
-        { SquadTarget.Kilo, "Bun.spawn([\"kyber-weave-arbiter\", \"hook\", \"--harness\", \"opencode\", \"--scope\", \"global\"]);" },
-        { SquadTarget.Kilo, "Bun.spawn([\"kyber-weave-arbiter\", \"hook\", \"--harness\", \"kilo\"]);" },
-        { SquadTarget.Kilo, "const commandLine = \"kyber-weave-arbiter hook --harness kilo --scope global\";" },
+        { SquadTarget.Kilo, "\"tool.execute.before\": 0;\nBun.spawn([\"kyber-weave-arbiter\", \"hook\", \"--harness\", \"opencode\", \"--scope\", \"global\"]);" },
+        { SquadTarget.Kilo, "\"tool.execute.before\": 0;\nBun.spawn([\"kyber-weave-arbiter\", \"hook\", \"--harness\", \"kilo\"]);" },
+        { SquadTarget.Kilo, "\"tool.execute.before\": 0;\nconst commandLine = \"kyber-weave-arbiter hook --harness kilo --scope global\";" },
         { SquadTarget.Pi, "// kyber-arbiter" },
+        // The spawn written inside a string, and one that no tool call reaches.
+        { SquadTarget.Kilo, "\"tool.execute.before\": 0;\nconst example = `Bun.spawn([\"kyber-weave-arbiter\", \"hook\", \"--harness\", \"kilo\", \"--scope\", \"global\"])`;" },
+        { SquadTarget.Kilo, "\"session.start\": async () => Bun.spawn([\"kyber-weave-arbiter\", \"hook\", \"--harness\", \"kilo\", \"--scope\", \"global\"])," },
     };
 
     [Theory]
@@ -60,6 +63,25 @@ public sealed class ArbiterUserHookReadingTests
         Assert.False(ArbiterPromptHooks.UserHookRunsBeforeDispatch(_files, _environment, target, path));
         // What `squad doctor` asks before it requires the program.
         Assert.False(ArbiterPromptHooks.UserDispatchHookInstalled(_files, _environment, _roots, Home));
+    }
+
+    /// <summary>Earlier Squad plugins have no dispatch filter; they run the hook before every tool.</summary>
+    [Theory]
+    [InlineData(SquadTarget.Kilo)]
+    [InlineData(SquadTarget.OpenCode)]
+    public void APluginThatRunsBeforeEveryTool_IsStillAHook(SquadTarget target)
+    {
+        string path = ArbiterGlobalHookPaths.Resolve(target, Home, _roots)!;
+        _files.CreateDirectory(Path.GetDirectoryName(path)!);
+        _files.WriteAllText(
+            path,
+            $$"""
+            "tool.execute.before": async (input) => {
+              Bun.spawn(["kyber-weave-arbiter", "hook", "--harness", "{{SquadTargetCatalog.GetToken(target)}}", "--scope", "global"]);
+            },
+            """);
+
+        Assert.True(ArbiterPromptHooks.UserHookRunsBeforeDispatch(_files, _environment, target, path));
     }
 
     [Theory]

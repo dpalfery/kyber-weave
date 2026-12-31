@@ -316,6 +316,40 @@ public sealed class ProjectDispatchHookProbe(IFileSystem files, IProcessEnvironm
         return ShimNamesArbiter.IsMatch(code) && !ShimGlobalScope.IsMatch(code);
     }
 
+    // WithoutComments keeps strings, so a match is asked where it begins: one that begins inside a string only spells
+    // code, as an example does, and runs nothing.
+    internal static bool MatchesInCode(Regex pattern, string code)
+    {
+        char quote = '\0';
+        int position = 0;
+        foreach (Match match in pattern.Matches(code))
+        {
+            for (; position < match.Index; position++)
+            {
+                char current = code[position];
+                if (quote == '\0')
+                {
+                    quote = current is '"' or '\'' or '`' ? current : '\0';
+                }
+                else if (current == '\\')
+                {
+                    position++;
+                }
+                else if (current == quote)
+                {
+                    quote = '\0';
+                }
+            }
+
+            if (quote == '\0')
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     // A commented-out spawn line is not a hook. Strings are left intact so a quote inside a command is not a comment.
     internal static string WithoutComments(string source)
     {

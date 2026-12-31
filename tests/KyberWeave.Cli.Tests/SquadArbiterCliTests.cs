@@ -362,7 +362,7 @@ public sealed class SquadArbiterCliTests
     [Theory]
     [InlineData(SquadTarget.Claude, """{"hooks":{"PreToolUse":[{"matcher":"^(Agent|Task)$","hooks":[{"type":"command","command":"kyber-weave-arbiter hook --harness claude --scope global"}]}]}}""")]
     [InlineData(SquadTarget.Cursor, """{"hooks":{"preToolUse":[{"matcher":"Task","command":"kyber-weave-arbiter hook --harness cursor --scope global"}]}}""")]
-    [InlineData(SquadTarget.OpenCode, "spawn('kyber-weave-arbiter', ['hook', '--harness', 'opencode', '--scope', 'global']);\n")]
+    [InlineData(SquadTarget.OpenCode, "ctx.tool.hook('execute.before', run);\nspawn('kyber-weave-arbiter', ['hook', '--harness', 'opencode', '--scope', 'global']);\n")]
     public async Task Doctor_WhenArbiterOffAndAUserHookRunsTheProgram_ReportsAMissingBinary(SquadTarget target, string hook)
     {
         string workingDir = NewDir($"arbiter-doctor-off-user-{target}");

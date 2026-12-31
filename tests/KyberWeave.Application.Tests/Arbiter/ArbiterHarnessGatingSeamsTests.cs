@@ -208,7 +208,7 @@ public sealed class ArbiterHarnessGatingSeamsTests
     public void Build_ReportsAMissingPrompt_WhenTheUserLevelPluginOnlyMentionsTheHook()
     {
         _files.WriteAllText(
-            ShimPath, "// Bun.spawn([\"kyber-weave-arbiter\", \"hook\", \"--harness\", \"kilo\", \"--scope\", \"global\"])");
+            ShimPath, "\"tool.execute.before\": 0;\n// Bun.spawn([\"kyber-weave-arbiter\", \"hook\", \"--harness\", \"kilo\", \"--scope\", \"global\"])");
         FakeSquadStateStore store = StoreOwning("plugin/kyber-arbiter.ts");
 
         ArbiterHarnessGating gating = new(store, new FakeSquadGlobalRootResolver(Home), new NoClaudeHooks(), _files,
@@ -469,6 +469,13 @@ public sealed class ArbiterHarnessGatingSeamsTests
             row.Token == token && row.State.Contains("gated by the global hook", StringComparison.Ordinal)));
     }
 
+    private static string BeforeToolRegistration(SquadTarget target) => target switch
+    {
+        SquadTarget.Pi => "pi.on(\"tool_call\", run);",
+        SquadTarget.CommandCode => "cmd.hooks({ beforeToolCall: run });",
+        _ => "\"tool.execute.before\": 0;",
+    };
+
     // The smallest user-level file each harness would run before a dispatch.
     private static string UserHook(SquadTarget target, string command)
     {
@@ -496,7 +503,7 @@ public sealed class ArbiterHarnessGatingSeamsTests
                 },
             }.ToJsonString(),
             SquadTarget.Copilot => RenderedPromptHook(),
-            _ => $"Bun.spawn([\"kyber-weave-arbiter\", \"hook\", \"--harness\", \"{SquadTargetCatalog.GetToken(target)}\", \"--scope\", \"global\"]);",
+            _ => $"{BeforeToolRegistration(target)}\nBun.spawn([\"kyber-weave-arbiter\", \"hook\", \"--harness\", \"{SquadTargetCatalog.GetToken(target)}\", \"--scope\", \"global\"]);",
         };
     }
 
