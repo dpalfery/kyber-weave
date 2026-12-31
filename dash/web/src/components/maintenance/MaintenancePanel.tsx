@@ -71,13 +71,22 @@ function parseWeeks(raw: string): number | null {
 /**
  * The line a finished job pass shows. It states what the host reported: a partial
  * pass names how many sources it could not read, and is never called a success.
+ * Nor is a pass whose count the host did not report.
  */
 function outcomeLine(noun: 'Refresh' | 'Import', outcome: KyberJobOutcome): string {
+  if (outcome.failedUnits === null) {
+    return `${noun} finished — the number of sources that could not be read was not reported.`
+  }
   if (outcome.outcome === 'partial') {
     const failed = outcome.failedUnits
     return `${noun} finished — ${failed} ${failed === 1 ? 'source' : 'sources'} could not be read (see Problems).`
   }
   return `${noun} finished.`
+}
+
+/** Whether a finished pass is known to have read every source. */
+function isComplete(outcome: KyberJobOutcome): boolean {
+  return outcome.outcome === 'succeeded' && outcome.failedUnits !== null
 }
 
 /** The line a refused import shows. A 409 or a 5xx body can carry a pid or a server path, so it is never quoted. */
@@ -161,7 +170,7 @@ export function MaintenancePanel({ harnesses }: MaintenancePanelProps) {
   const refresh = useMutation({
     mutationFn: () => requestKyberRefresh('web'),
     onSuccess: (outcome) => {
-      setRefreshError(outcome.outcome === 'partial')
+      setRefreshError(!isComplete(outcome))
       setRefreshStatus(outcomeLine('Refresh', outcome))
     },
     onError: (error: unknown) => {
@@ -180,7 +189,7 @@ export function MaintenancePanel({ harnesses }: MaintenancePanelProps) {
   const runImport = useMutation({
     mutationFn: (weeks: number) => importKyberHistory({ weeks, harnesses: importHarnesses }),
     onSuccess: (outcome) => {
-      setImportError(outcome.outcome === 'partial')
+      setImportError(!isComplete(outcome))
       setImportStatus(outcomeLine('Import', outcome))
     },
     onError: (error: unknown) => {

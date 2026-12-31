@@ -1663,8 +1663,9 @@ export interface CleanDatabaseResult {
   failedUnits: number | null
 }
 
-function cleanCount(value: unknown): number | null {
-  return typeof value === 'number' && Number.isFinite(value) ? Math.max(0, Math.floor(value)) : null
+/** A served count, or null for anything that cannot be one. It is never rounded or clamped into a plausible number. */
+function servedCount(value: unknown): number | null {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null
 }
 
 /**
@@ -1695,12 +1696,12 @@ export async function cleanDatabase(request: CleanDatabaseRequest): Promise<Clea
     : {}
   return {
     harnesses: stringList(body.harnesses),
-    records: cleanCount(wipe.recordsDeleted),
+    records: servedCount(wipe.recordsDeleted),
     reingested: body.reingested === true,
     historyWeeks: typeof body.historyWeeks === 'number' && Number.isFinite(body.historyWeeks)
       ? body.historyWeeks
       : null,
-    failedUnits: cleanCount(body.failedUnits),
+    failedUnits: servedCount(body.failedUnits),
   }
 }
 
@@ -1942,7 +1943,8 @@ export async function updateKyberSettings(update: KyberSettingsUpdate): Promise<
  */
 export interface KyberJobOutcome {
   outcome: 'succeeded' | 'partial'
-  failedUnits: number
+  /** Null when the host sent no usable count: the pass finished, but not known to be complete. */
+  failedUnits: number | null
 }
 
 /** The reason in a 400 body, which is about the request alone. Other bodies can carry a pid or a server path. */
@@ -1983,8 +1985,8 @@ async function readJobOutcome(res: Response, path: string): Promise<KyberJobOutc
   if (!res.ok) throw new KyberApiError(res.status, path)
   const body = (await res.json()) as Partial<KyberJobOutcome> | null
   const known = body?.outcome === 'succeeded' || body?.outcome === 'partial'
-  if (!known || typeof body?.failedUnits !== 'number') throw new KyberApiError(res.status, path)
-  return { outcome: body.outcome as KyberJobOutcome['outcome'], failedUnits: body.failedUnits }
+  if (!known) throw new KyberApiError(res.status, path)
+  return { outcome: body?.outcome as KyberJobOutcome['outcome'], failedUnits: servedCount(body?.failedUnits) }
 }
 
 /** Which surface asked for a refresh; `scheduled` is reserved for the host. */

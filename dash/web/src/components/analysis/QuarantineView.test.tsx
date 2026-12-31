@@ -88,6 +88,12 @@ describe('quarantine stored evidence (rawPayload contract)', () => {
   it.each([
     ['both keys null', { observedNamespaces: null, namespaces: null }, 'row.ns'],
     ['a number', { observedNamespaces: 42 }, 'row.ns'],
+    ['an empty list', { observedNamespaces: [], namespaces: ['older.ns'] }, 'older.ns'],
+    ['an empty list as JSON text', { observedNamespaces: '[]', namespaces: ['older.ns'] }, 'older.ns'],
+    ['a list of null', { observedNamespaces: [null], namespaces: ['older.ns'] }, 'older.ns'],
+    ['null as JSON text', { observedNamespaces: 'null', namespaces: ['older.ns'] }, 'older.ns'],
+    ['only separators', { observedNamespaces: ' , ', namespaces: ['older.ns'] }, 'older.ns'],
+    ['a list of blanks and no older key', { observedNamespaces: ['', ' '] }, 'row.ns'],
     ['an unusable new key beside a usable old one', { observedNamespaces: 42, namespaces: ['older.ns'] }, 'older.ns'],
   ])('falls back when the served namespaces are unusable (%s)', async (_label, served, expected) => {
     const detail = Promise.resolve({ evidenceAvailable: false, reason: 'served reason', ...served })

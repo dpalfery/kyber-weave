@@ -431,6 +431,14 @@ impl Runtime {
             "database clean",
         )?;
         self.after_action(SystemTime::now())?;
+        if answer.get("reingested") == Some(&Value::Bool(false)) {
+            // Nothing was imported, so no source was read. An engine up to
+            // v0.1.8-rc.35 sends no count with a clean at all.
+            if import_weeks.is_some() {
+                bail!("The database was cleaned, but no history was imported: KyberDash cannot read local files for this harness.");
+            }
+            return Ok(());
+        }
         report_unread_sources("The database was cleaned", &answer)
     }
 
@@ -684,10 +692,12 @@ impl Drop for Runtime {
 
 /// Reports the sources a finished job could not read.  The server answers 200
 /// for such a job, because the rest of it was done, so the status alone would
-/// show plain success.
+/// show plain success.  An answer without a usable count is reported too: only
+/// a counted zero says that everything was read.
 fn report_unread_sources(done: &str, answer: &Value) -> Result<()> {
     match answer.get("failedUnits").and_then(Value::as_u64) {
-        None | Some(0) => Ok(()),
+        Some(0) => Ok(()),
+        None => bail!("{done}, but the server did not report whether every source could be read."),
         Some(1) => bail!("{done}, but 1 source could not be read (see Problems in the dashboard)."),
         Some(count) => {
             bail!("{done}, but {count} sources could not be read (see Problems in the dashboard).")

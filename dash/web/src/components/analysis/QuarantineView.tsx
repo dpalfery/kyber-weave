@@ -56,19 +56,23 @@ function displayItem(value: unknown): string {
   return JSON.stringify(value) ?? String(value)
 }
 
-/** A served namespace value as display text, or null when it is not a usable list or string. */
+/** A served namespace value as display text, or null when it names no namespace. */
 function namespaceList(value: unknown): string[] | null {
-  if (Array.isArray(value)) return value.map(displayItem)
+  const names = namespaceItems(value).filter((name) => name.trim() !== '')
+  return names.length > 0 ? names : null
+}
+
+function namespaceItems(value: unknown): string[] {
+  if (Array.isArray(value)) return value.filter((item) => item !== null).map(displayItem)
   if (typeof value === 'string' && value.trim() !== '') {
     try {
       const parsed: unknown = JSON.parse(value)
-      if (Array.isArray(parsed)) return parsed.map(displayItem)
-      return [displayItem(parsed)]
+      return namespaceItems(Array.isArray(parsed) ? parsed : [parsed])
     } catch {
-      return value.includes(',') ? value.split(',').map((part) => part.trim()).filter((part) => part !== '') : [value.trim()]
+      return value.split(',').map((part) => part.trim())
     }
   }
-  return null
+  return []
 }
 
 /**

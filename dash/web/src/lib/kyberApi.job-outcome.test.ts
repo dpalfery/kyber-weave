@@ -37,6 +37,14 @@ describe('importKyberHistory', () => {
   })
 })
 
+describe('a job answer with a count that cannot be one', () => {
+  it.each([-1, 1.5, '2', null, undefined])('keeps the outcome and has no count (%s)', async (failedUnits) => {
+    stubJsonFetch(200, { outcome: 'partial', failedUnits })
+
+    await expect(importKyberHistory({ weeks: 1 })).resolves.toEqual({ outcome: 'partial', failedUnits: null })
+  })
+})
+
 describe('requestKyberRefresh', () => {
   it('resolves to the partial outcome with the count of failed source units', async () => {
     stubJsonFetch(200, { outcome: 'partial', failedUnits: 2 })

@@ -78,7 +78,8 @@ function formatCleanStatus(result: CleanDatabaseResult): string {
     return `${wiped}. Re-ingestion skipped.`
   }
   const reingested = `${wiped}. Re-ingesting the last ${result.historyWeeks} week${result.historyWeeks === 1 ? '' : 's'}.`
-  if (result.failedUnits === null || result.failedUnits === 0) return reingested
+  if (result.failedUnits === null) return `${reingested} The number of sources that could not be read was not reported.`
+  if (result.failedUnits === 0) return reingested
   return `${reingested} ${result.failedUnits} ${result.failedUnits === 1 ? 'source' : 'sources'} could not be read (see Problems).`
 }
 

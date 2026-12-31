@@ -276,6 +276,14 @@ describe('Issue #312: Clean database control', () => {
       { harnesses: ['pi'], wipe: { recordsDeleted: 0 }, reingested: true, historyWeeks: 1, failedUnits: 0 },
       '0 records wiped (pi). Re-ingesting the last 1 week.',
     ],
+    [
+      { harnesses: ['pi'], wipe: { recordsDeleted: -3 }, reingested: true, historyWeeks: 1 },
+      'Wiped (pi); the number of records was not reported. Re-ingesting the last 1 week. The number of sources that could not be read was not reported.',
+    ],
+    [
+      { harnesses: ['pi'], wipe: { recordsDeleted: 2.9 }, reingested: true, historyWeeks: 1, failedUnits: -2 },
+      'Wiped (pi); the number of records was not reported. Re-ingesting the last 1 week. The number of sources that could not be read was not reported.',
+    ],
   ])('states what the clean reported and never makes up a count (%j)', async (json, line) => {
     stubCleanFetch(() => ({ json }))
 

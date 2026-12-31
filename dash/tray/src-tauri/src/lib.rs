@@ -80,28 +80,29 @@ where
     T: Send + 'static,
     F: FnOnce(&mut Runtime) -> Result<T> + Send + 'static,
 {
-    match tauri::async_runtime::spawn_blocking(move || {
-        let mut runtime = state
-            .runtime
-            .lock()
-            .map_err(|_| anyhow!("the tray runtime lock is poisoned"))?;
-        let result = operation(&mut runtime);
-        if result.is_ok() {
-            let snapshot = runtime.get_view_state();
-            let mut published = state
-                .snapshot
-                .write()
-                .map_err(|_| anyhow!("the tray snapshot lock is poisoned"))?;
-            *published = snapshot;
-        }
-        result
-    })
-    .await
-    {
+    match tauri::async_runtime::spawn_blocking(move || run_and_sync(&state, operation)).await {
         Ok(Ok(value)) => Ok(value),
         Ok(Err(error)) => Err(command_error(command, error)),
         Err(error) => Err(command_error(command, error)),
     }
+}
+
+/// Runs one operation and publishes the state it left, also when it reports an
+/// error: a job that finished but could not read every source is an error to
+/// the popover, and the runtime already holds the report made after it.
+fn run_and_sync<T>(
+    state: &RuntimeState,
+    operation: impl FnOnce(&mut Runtime) -> Result<T>,
+) -> Result<T> {
+    let mut runtime = state
+        .runtime
+        .lock()
+        .map_err(|_| anyhow!("the tray runtime lock is poisoned"))?;
+    let result = operation(&mut runtime);
+    let synced = sync_snapshot(state, &runtime);
+    let value = result?;
+    synced?;
+    Ok(value)
 }
 
 /// IPC contract: `get_view_state() -> ViewState`.
@@ -509,4 +510,61 @@ pub fn run() {
             stop_runtime(app);
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Ignore;
+
+    impl EventSink for Ignore {
+        fn emit(&mut self, _name: &str, _state: &ipc::ViewState) -> Result<()> {
+            Ok(())
+        }
+    }
+
+    impl Opener for Ignore {
+        fn open(&mut self, _url: &str) -> Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn an_operation_that_reports_an_error_still_publishes_the_state_it_left() {
+        let runtime = Runtime::new(
+            runtime::RuntimeConfig {
+                cli_program: None,
+                settings_dir: std::env::temp_dir().join("kyberdash-tray-no-such-dir"),
+                now: SystemTime::UNIX_EPOCH,
+            },
+            RuntimeDependencies {
+                server_spawner: Box::new(SystemServerSpawner::new(Vec::new())),
+                fetcher: Box::new(LoopbackFetcher::new().expect("fetcher")),
+                clock: Box::new(ThreadClock::default()),
+                event_sink: Box::new(Ignore),
+                opener: Box::new(Ignore),
+            },
+        );
+        let state = RuntimeState {
+            snapshot: RwLock::new(runtime.get_view_state()),
+            runtime: Mutex::new(runtime),
+        };
+        let shown = || serde_json::to_value(&*state.snapshot.read().unwrap()).unwrap();
+        let before = shown();
+
+        let result: Result<()> = run_and_sync(&state, |runtime| {
+            // Without a command-line program, starting only records what must be installed.
+            runtime.start()?;
+            Err(anyhow!("2 sources could not be read"))
+        });
+
+        assert_eq!(
+            result.unwrap_err().to_string(),
+            "2 sources could not be read"
+        );
+        let left = serde_json::to_value(state.runtime.lock().unwrap().get_view_state()).unwrap();
+        assert_ne!(left, before, "the operation changed the state");
+        assert_eq!(shown(), left);
+    }
 }

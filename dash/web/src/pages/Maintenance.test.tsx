@@ -451,6 +451,21 @@ describe('Issue #319: refresh, import and the scheduled toggle', () => {
     expect(status.textContent).not.toMatch(/requested/i)
   })
 
+  it.each(['succeeded', 'partial'])('says a finished job (%s) reported no usable count, never that it did not start', async (outcome) => {
+    stubFetch({ otherwise: () => ({ status: 200, json: { outcome, failedUnits: -1 } }) })
+    await openPanel()
+
+    fireEvent.click(screen.getByTestId('maintenance-import-button'))
+    expect((await screen.findByTestId('maintenance-import-status')).textContent).toBe(
+      'Import finished — the number of sources that could not be read was not reported.',
+    )
+
+    fireEvent.click(screen.getByTestId('maintenance-refresh-button'))
+    expect((await screen.findByTestId('maintenance-refresh-status')).textContent).toBe(
+      'Refresh finished — the number of sources that could not be read was not reported.',
+    )
+  })
+
   it.each([
     [400, undefined, "'opencode' has no local history to import.", "Nothing was imported: 'opencode' has no local history to import."],
     [409, 'hosted-elsewhere', 'pid 42 at /Users/x', 'Nothing was imported. Another KyberDash process on this machine runs the jobs.'],
