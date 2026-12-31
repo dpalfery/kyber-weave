@@ -108,12 +108,12 @@ describe('Maintenance pause control', () => {
     expect(Object.keys(onSetSharedSettings.mock.calls[0]![0] as object)).toEqual(['jobsPaused'])
   })
 
-  it('states that only scheduled jobs stop and manual actions, OTLP ingest and retention continue', async () => {
+  it('states that scheduled jobs and refresh stop, and what continues', async () => {
     await mount({ jobs: { ...JOBS, paused: true } })
 
     const text = (byId('jobs-paused-state')?.textContent ?? '').toLowerCase()
-    expect(text).toContain('only scheduled jobs')
-    expect(text).toContain('manual')
+    expect(text).toContain('scheduled jobs and refresh now are stopped')
+    expect(text).toContain('folder import, clean')
     expect(text).toContain('otlp')
     expect(text).toContain('retention')
   })

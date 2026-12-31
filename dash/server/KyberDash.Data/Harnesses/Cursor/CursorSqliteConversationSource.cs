@@ -11,9 +11,8 @@ namespace KyberDash.Data.Harnesses.Cursor;
 /// <remarks>
 /// A composer is found from its bubble keys (<c>bubbleId:&lt;composerId&gt;:&lt;bubbleId&gt;</c>) by a key-only
 /// range scan over the unique key index, so discovery never reads a bubble value, and a composer whose
-/// <c>composerData:</c> row is missing is still listed. There is no time filter: the table has no activity
-/// column, and the revision token (bubble count and largest rowid) lets an unchanged composer be skipped
-/// after the first pass. The export is the D10 array that <see cref="CursorMapper"/> reads; a bubble
+/// <c>composerData:</c> row is missing is still listed. There is no time filter, because the table has no
+/// activity column. The revision token is the bubble count and the largest rowid. The export is the D10 array that <see cref="CursorMapper"/> reads; a bubble
 /// without a value is written as JSON <c>null</c>, never a default (D9).
 /// </remarks>
 public class CursorSqliteConversationSource : ISqliteConversationSource

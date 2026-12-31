@@ -44,7 +44,7 @@ Both surfaces are display layers: they hold no feature logic, no scheduler, and 
 | Capability | How It Solves the Problem |
 |---|---|
 | **6-Level Diagnostic Spine** | Progressive-disclosure navigation across All Harnesses (Context Doctor) → Harness → Run → AgentExecution → Turn → ContextItem. Evaluated across 6 independent dimension vectors without composite scoring. |
-| **Context Inspector & Copy-Out** | Reads unclipped plain-text context blocks subdivided by part, with whole-turn and per-block clipboard export. Governed by a default 14-day rolling retention window applied automatically on refresh ([ADR 0018](../adr/0018-kyberdash-content-retention-purge.md)); no purge CLI shipped ([ADR 0014](../adr/0014-unclipped-turn-inspection-and-copy-out-protocol.md)). |
+| **Context Inspector & Copy-Out** | Reads unclipped plain-text context blocks subdivided by part, with whole-turn and per-block clipboard export. Governed by a 14-day retention window that is recorded, not yet enforced ([ADR 0018](../adr/0018-kyberdash-content-retention-purge.md)); no purge CLI shipped ([ADR 0014](../adr/0014-unclipped-turn-inspection-and-copy-out-protocol.md)). |
 | **Telemetry-Grounded Finding Engine** | Detects structural context defects (duplicate schemas, prefix instability, compaction bloat) with ≥2 linked evidence rows, outcome-risk caveats, and waste ranking (`waste × risk × confidence`). Enforces relocation over deletion. |
 | **Phase-Aligned Run Comparison** | Compares runs of a task family aligned by logical phase rather than turn index. Enforces statistical sufficiency ($n \ge 5$ completed pairs without regression) and tracks prediction calibration curves. |
 | **Opt-In LLM Review Seam** | Provides on-demand prompt analysis from local (Ollama/vLLM) or cloud models. Requires explicit per-invocation user action, enforces relocation constraints, and isolates model text from canonical finding tables. |
@@ -61,9 +61,9 @@ Both surfaces are display layers: they hold no feature logic, no scheduler, and 
 The following technical documentation pages are published in this directory:
 
 * **KyberDash MCP ([`mcp.md`](mcp.md))** — What `kw-dash` is, how it differs from `kw-docs`, and how to declare and register `kyberdash mcp` in every harness.
-* **Adoption Guide ([`onboarding.md`](onboarding.md))** — Installing KyberDash with `install.sh`, installing and updating the tray, and configuring the shared settings with `kyberdash dash settings`.
+* **Adoption Guide ([`onboarding.md`](onboarding.md))** — Installing KyberDash with `install.sh`, installing and updating the tray, and configuring the shared settings.
 * **Requirements ([`requirements.md`](requirements.md))** — The numbered `KD-*` requirements contract and the invariants the engine holds.
-* **Operational Runbook ([`runbook.md`](runbook.md))** — Local development, CLI maintenance commands (`kyber build`, `dash refresh`), the tray deployment, and test suites across all surfaces.
+* **Operational Runbook ([`runbook.md`](runbook.md))** — Local development, CLI maintenance commands (`kyber build`, `kyber import-history`), the tray deployment, and test suites across all surfaces.
 * **Architecture ([`architecture.md`](architecture.md))** — Canonical-store ingest, 6-level diagnostic spine, pure signals engine, finding contracts, and REST API contract.
 * **Telemetry Inventory ([`telemetry-inventory.md`](telemetry-inventory.md))** — Verified per-harness collection and measurability outcomes, including owner-controlled runtime gates.
 * **ADR 0020: One-Time Fork ([`../adr/0020-kyberdash-one-time-fork.md`](../adr/0020-kyberdash-one-time-fork.md))** — KyberDash as first-party code after a one-time fork of CodeBurn; restates the embedded receiver, span-shaped canonical model and SEA distribution decisions of the archived ADR 0006, and re-decides the engine language.

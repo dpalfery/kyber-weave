@@ -557,8 +557,8 @@ public sealed class TestStore :
         operational.GetRefreshRun(refreshRunId);
 
     /// <inheritdoc />
-    public IReadOnlyList<RefreshRunRow> ListRefreshRuns(int limit = 20) =>
-        operational.ListRefreshRuns(limit);
+    public IReadOnlyList<RefreshRunRow> ListRefreshRuns(int limit = 20, bool everyHarnessOnly = false) =>
+        operational.ListRefreshRuns(limit, everyHarnessOnly);
 
     /// <inheritdoc />
     public SourceCheckpoint? GetSourceCheckpoint(string harnessId, string sourceKey) =>

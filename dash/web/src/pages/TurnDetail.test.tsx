@@ -265,7 +265,7 @@ const rawPacketApi = vi.hoisted(() => {
       name: 'claude_code.interaction',
       reason: 'non-model span',
       timestamp: '2026-10-10T00:00:00.000Z',
-      namespaces: ['claude'],
+      observedNamespaces: ['claude'],
       harness: 'claude-code',
       rawPayload: JSON.stringify({
         name: 'claude_code.interaction',

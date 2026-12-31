@@ -19,8 +19,8 @@
     "quarantineCount": 0,
     "problemCount": 0,
     "hints": [
-      "No session in the window. Run `kyberdash dash refresh --history-weeks <n>` to widen the coverage window.",
-      "No successful refresh recorded. Run `kyberdash dash refresh`."
+      "No session in the window. Run `kyberdash kyber import-history --weeks <n>` to widen the coverage window.",
+      "No successful refresh recorded. Run `kyberdash kyber import-history`."
     ]
   },
   "findings": [],

@@ -223,10 +223,14 @@ internal sealed class OperationalStore : IOperationalStore
     }
 
     /// <inheritdoc />
-    public IReadOnlyList<RefreshRunRow> ListRefreshRuns(int limit = 20)
+    public IReadOnlyList<RefreshRunRow> ListRefreshRuns(int limit = 20, bool everyHarnessOnly = false)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(limit);
-        return database.QueryRows(new RecentRefreshRuns { Limit = limit }, ReadRefreshRun);
+        return database.QueryRows<RefreshRunRow>(
+            everyHarnessOnly
+                ? new RecentRefreshRunsWithoutTriggers { ExcludedTriggers = RefreshRunRow.SomeHarnessesTriggers, Limit = limit }
+                : new RecentRefreshRuns { Limit = limit },
+            ReadRefreshRun);
     }
 
     /// <inheritdoc />

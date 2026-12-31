@@ -5,7 +5,7 @@ doc-type: onboarding
 component: KyberDash
 source-root: dash
 owner: dpalfery
-last-reviewed: 2026-11-09
+last-reviewed: 2026-12-31
 status: current
 ---
 
@@ -159,32 +159,27 @@ lists them all.
 
 ## Configure
 
-KyberDash's configure surface is a small set of **shared settings** stored in the `canon.db`
-metadata, so every surface sees the same answer. Set them from the shipped binary:
+KyberDash's configure surface is a small set of **shared settings** stored in
+`canon.db`, so every surface sees the same answer. Read them from the shipped binary:
 
 ```bash
-kyberdash dash settings show              # print every setting and its value
-kyberdash dash settings show --json       # the same, as a JSON object
-kyberdash dash settings set folder_import.scheduled on
-kyberdash dash settings set jobs.paused off
-kyberdash dash settings set jobs.refresh_cadence_minutes 10
-kyberdash dash settings set dashboard.port 4848
+kyberdash kyber settings              # print every setting and its value
+kyberdash kyber settings --json       # the same, as a JSON object
 ```
 
-Both the short name and the `settings.`-prefixed key are accepted on input; `show` reports the
-short name. A value that is out of range or of the wrong type is refused with **exit code 2**
-before the store is opened, so a refused write leaves the filesystem as it found it.
+Change them in the dashboard (receiver and port in the Settings drawer; scheduled import, pause and cadence in
+the Maintenance panel), in the tray (all but the port), or with `PUT /api/kyber/settings`. A value that is out of range or
+of the wrong type is refused, and nothing is changed.
 
 | Setting (short form) | Default | Effect |
 |---|---|---|
-| `folder_import.scheduled` | `off` | Whether **scheduled**, tray, and web refreshes read local harness folders. A terminal `dash refresh` and `dash import-history` are never gated by it — a person asking for their own history always gets it. |
-| `jobs.paused` | `off` | Pauses the engine's scheduled jobs. Manual refresh, import, and clean, the OTLP receiver's ingest, and the retention purge all carry on. |
+| `folder_import.scheduled` | `off` | Whether the **scheduled** refresh reads local harness folders. An import you ask for (`kyber import-history`, or the dashboard or tray) is never gated by it — a person asking for their own history always gets it. |
+| `jobs.paused` | `off` | Pauses the engine's scheduled jobs and refuses a manual refresh. Import and clean, the OTLP receiver's ingest, and the retention purge all carry on. |
 | `jobs.refresh_cadence_minutes` | `5` | How often the job host looks for work; a whole number of minutes, `1` to `1440`. |
 | `receiver.hosted` | `off` | Whether the `kyberdash web` server runs the OTLP receiver child. |
 | `dashboard.port` | `4747` | The loopback port `kyberdash web` listens on. Applies on the next engine restart, not to the running server. |
 
-The same five settings are the dashboard's **Settings** drawer and, over HTTP,
-`GET /api/kyber/settings` and `PUT /api/kyber/settings`. A change made in one place is the
+Over HTTP the same five settings are `GET /api/kyber/settings` and `PUT /api/kyber/settings`. A change made in one place is the
 change every surface sees.
 
 `dashboard.port` takes effect on the next engine start. Startup precedence is an explicit
@@ -248,8 +243,8 @@ The tray shows the engine's version, not the version of the tray app bundle. If 
 | `~/.kyberdash/config.json` | Per-tool options that are not shared settings, such as a pricing rate. |
 | `~/.kyberdash/tray.json` | The tray's own record, including the `kyberdashPath` it launches. |
 
-Content older than 14 days is emptied from the store on refresh, and the raw records are
-never deleted — see [ADR 0018](../adr/0018-kyberdash-content-retention-purge.md).
+Captured text stays in the store until you clean it. KyberDash records a 14-day retention window, but
+does not delete older text yet — see the [retention policy](runbook.md#4-content-retention-policy).
 
 ---
 

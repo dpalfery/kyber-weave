@@ -1,5 +1,6 @@
 using System.Text.Json;
 using KyberDash.Core;
+using KyberDash.Core.Exceptions;
 using KyberDash.Core.Resilience;
 using KyberDash.Domain;
 
@@ -127,6 +128,26 @@ public interface ITranscriptIngestionService
     /// <summary>Refreshes local harness transcript sources within <paramref name="historyWeeks"/> using checkpoints.</summary>
     RefreshReport RefreshHarnessSources(int historyWeeks = 2);
 
+    /// <summary>Refreshes the local sources of some harnesses within <paramref name="historyWeeks"/> using checkpoints.</summary>
+    /// <param name="historyWeeks">Weeks to look back.</param>
+    /// <param name="harnessIds">Harness ids, as <see cref="ResolveLocalHarnesses"/> returns them.</param>
+    RefreshReport RefreshHarnessSources(int historyWeeks, IReadOnlyCollection<string> harnessIds);
+
+    /// <summary>
+    /// Returns the harness ids to read for the names a person or a dashboard gave. A family name, such as
+    /// <c>copilot</c>, stands for every member with local files; an id with local files stands for itself.
+    /// </summary>
+    /// <param name="names">Harness ids, aliases or family names.</param>
+    /// <exception cref="DashValidationException">There is no name, or one has no local files to read.</exception>
+    IReadOnlyList<string> ResolveLocalHarnesses(IReadOnlyCollection<string> names);
+
+    /// <summary>
+    /// Returns the harness ids with local files that one name stands for, as <see cref="ResolveLocalHarnesses"/>
+    /// reads it, or an empty list when it has none.
+    /// </summary>
+    /// <param name="name">Harness id, alias or family name.</param>
+    IReadOnlyList<string> LocalHarnessesNamed(string name);
+
     /// <summary>
     /// Reads the transcript files of the sessions a plugin-captured OTLP source already recorded
     /// for <paramref name="harnessId"/>, so those sessions gain their file rows, models, and
@@ -135,7 +156,7 @@ public interface ITranscriptIngestionService
     /// <remarks>
     /// Discovery runs through the harness's registered reader only, keeping the units whose
     /// transcript file stem is one of <paramref name="sessionKeys"/>; each kept unit then goes
-    /// through the standard checkpoint check, so an unchanged file writes nothing and a later
+    /// through the standard checkpoint check, and a later
     /// full refresh replaces the rows under the same source id. No <c>refresh_run</c> row is
     /// written and no history coverage is claimed. A session id is data: files are matched by
     /// comparing stems against discovery results, never by joining the id into a path.
@@ -390,7 +411,12 @@ public interface IAnalyticsService
 /// <summary>Database wipe application service contract pausing ingest cleanly around wipes.</summary>
 public interface ICleanService
 {
-    /// <summary>Validates scope and executes a pause -> wipe -> project -> optional reingest -> resume cycle.</summary>
+    /// <summary>Validates scope and executes a pause -> wipe -> optional reingest -> project -> resume cycle.</summary>
+    /// <param name="scope">What to wipe, and the optional window to import again.</param>
+    /// <param name="pauseIngestion">Called before the wipe.</param>
+    /// <param name="resumeIngestion">Called when the clean ends, also when it fails.</param>
+    /// <param name="reingest">Replaces the import; takes the harnesses and the weeks, and returns how many sources it could not read.</param>
+    /// <returns>What was wiped and whether the history came back.</returns>
     CleanReport CleanDatabase(
         CleanScope scope,
         Action? pauseIngestion = null,
@@ -441,8 +467,19 @@ public interface IJobSchedulerService : IAsyncDisposable, IDisposable
     /// <summary>Triggers an immediate incremental refresh pass.</summary>
     JobOutcome TriggerRefresh();
 
-    /// <summary>Triggers an immediate history backfill pass.</summary>
-    JobOutcome TriggerImportHistory();
+    /// <summary>Imports local history once, whether or not background jobs are paused.</summary>
+    /// <param name="weeks">Whole weeks to look back, 1 to 52.</param>
+    /// <param name="harnesses">Harness ids or family names to import, or <see langword="null"/> for all of them.</param>
+    /// <exception cref="DashValidationException"><paramref name="weeks"/> is out of range, or a harness has no local files.</exception>
+    JobOutcome TriggerImportHistory(int weeks, IReadOnlyCollection<string>? harnesses = null);
+
+    /// <summary>
+    /// Runs <paramref name="work"/> while no other job runs, in this process or another, whether or not
+    /// background jobs are paused. An exception from <paramref name="work"/> reaches the caller.
+    /// </summary>
+    /// <param name="work">Work that must not overlap a job, such as a clean.</param>
+    /// <returns><c>succeeded</c>, or why the work did not run: <c>busy</c>, <c>hosted-elsewhere</c> or <c>cancelled</c>.</returns>
+    JobOutcome RunAlone(Action work);
 
     /// <summary>Starts the periodic background maintenance timer.</summary>
     void Start();

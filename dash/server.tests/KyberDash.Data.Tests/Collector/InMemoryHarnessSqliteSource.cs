@@ -26,6 +26,9 @@ public sealed class InMemoryHarnessSqliteSource : IHarnessSqliteSource
     /// <summary>Makes <see cref="Open"/> throw for <paramref name="path"/>, as an unreadable source does.</summary>
     public void FailOpen(string path) => failingPaths.Add(path);
 
+    /// <summary>Undoes <see cref="FailOpen"/> for <paramref name="path"/>.</summary>
+    public void AllowOpen(string path) => failingPaths.Remove(path);
+
     /// <summary>Queries run against the database at <paramref name="path"/>, in call order.</summary>
     public IReadOnlyList<IHarnessQuery> ExecutedQueries(string path) =>
         databases.TryGetValue(path, out FakeDatabase? database) ? database.Executed : [];

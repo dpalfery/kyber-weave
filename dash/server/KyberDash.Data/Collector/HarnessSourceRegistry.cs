@@ -411,6 +411,9 @@ public class HarnessSourceRegistry : IHarnessSourceRegistry
         return registration?.Reader;
     }
 
+    /// <inheritdoc />
+    public IReadOnlyList<string> LocalHarnessIds => [.. localReaders.Select(static reader => reader.HarnessId)];
+
     /// <summary>Discovers all evidenced local source units and any <c>zcode</c> unevidenced database diagnostics under <paramref name="context"/>.</summary>
     public SourceDiscoveryResult DiscoverAll(SourceDiscoveryContext context)
     {
@@ -419,6 +422,7 @@ public class HarnessSourceRegistry : IHarnessSourceRegistry
 
         List<SourceUnit> sources = [];
         List<CollectedProblem> problems = [];
+        List<UnreadSource> unreadSources = [];
         List<ListedDatabase> listedDatabases = [];
         HashSet<string> seenSourceKeys = new(StringComparer.Ordinal);
 
@@ -427,6 +431,7 @@ public class HarnessSourceRegistry : IHarnessSourceRegistry
             SourceDiscoveryResult perReader = reader.Discover(context);
             AppendUniqueSources(sources, seenSourceKeys, perReader.Sources);
             problems.AddRange(perReader.Problems);
+            unreadSources.AddRange(perReader.UnreadSources);
             listedDatabases.AddRange(perReader.ListedDatabases ?? []);
         }
 
@@ -436,7 +441,7 @@ public class HarnessSourceRegistry : IHarnessSourceRegistry
             problems.Add(BuildUnevidencedProblem("zcode", zcodePath));
         }
 
-        return new SourceDiscoveryResult(sources, problems, listedDatabases);
+        return new SourceDiscoveryResult(sources, problems, listedDatabases) { UnreadSources = unreadSources };
     }
 
     /// <summary>Discovers source units or unevidenced diagnostics for a single <paramref name="harnessId"/> under <paramref name="context"/>.</summary>
@@ -849,7 +854,10 @@ public class HarnessSourceRegistry : IHarnessSourceRegistry
             return new SourceDiscoveryResult(
                 [.. transcripts.Sources, .. databases.Sources],
                 [.. transcripts.Problems, .. databases.Problems],
-                databases.ListedDatabases);
+                databases.ListedDatabases)
+            {
+                UnreadSources = databases.UnreadSources,
+            };
         }
 
         public NativeSourceUnit? Read(SourceUnit unit, IHarnessFileSystem fileSystem)
@@ -903,7 +911,7 @@ public class HarnessSourceRegistry : IHarnessSourceRegistry
                 }
             }
 
-            return new SourceDiscoveryResult(units, databases.Problems, databases.ListedDatabases);
+            return new SourceDiscoveryResult(units, databases.Problems, databases.ListedDatabases) { UnreadSources = databases.UnreadSources };
         }
 
         public NativeSourceUnit? Read(SourceUnit unit, IHarnessFileSystem fileSystem)

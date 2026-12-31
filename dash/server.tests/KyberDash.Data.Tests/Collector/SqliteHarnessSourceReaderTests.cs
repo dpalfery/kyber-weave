@@ -87,6 +87,7 @@ public class SqliteHarnessSourceReaderTests
         Assert.Contains("chats", problem.Message, StringComparison.Ordinal);
         Assert.Contains("id", problem.Message, StringComparison.Ordinal);
         Assert.Equal($"sqlite-source:SQLITE_SOURCE_SCHEMA_MISSING:kilo:{DbPath}", problem.ProblemKey);
+        Assert.Equal(new UnreadSource("kilo", DbPath, problem.Message), Assert.Single(result.UnreadSources));
     }
 
     [Fact]

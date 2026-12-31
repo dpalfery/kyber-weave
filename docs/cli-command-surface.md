@@ -4,7 +4,7 @@ title: CLI command surface
 doc-type: reference
 status: current
 owner: dpalfery
-last-reviewed: 2026-12-28
+last-reviewed: 2026-12-31
 ---
 
 # CLI command surface
@@ -170,17 +170,15 @@ kyber-weave docs onboarding declined  # this repository chose not to onboard
 The setting, its two values and what the stop is for are in
 [Configuration § Onboarding](configuration.md#onboarding).
 
-KyberDash shares one settings store across the CLI, the web dashboard, and the tray; read and
-write it with `kyberdash dash settings`. The values are `folder_import.scheduled`,
+KyberDash shares one settings store across the CLI, the web dashboard, and the tray. Read it with
+`kyberdash kyber settings`; change it in the dashboard, in the tray (all but the port), or with `PUT /api/kyber/settings`. The values are `folder_import.scheduled`,
 `jobs.paused`, `jobs.refresh_cadence_minutes`, `receiver.hosted`, and `dashboard.port`. The
 configure walkthrough is in the
 [KyberDash adoption guide](dash/onboarding.md#configure).
 
 ```bash
-kyberdash dash settings show
-kyberdash dash settings show --json
-kyberdash dash settings set folder_import.scheduled on
-kyberdash dash settings set dashboard.port 4747
+kyberdash kyber settings
+kyberdash kyber settings --json
 ```
 
 ## Command sequences for agents
@@ -218,11 +216,10 @@ kyber-weave docs validate .
 kyber-weave docs drift .
 ```
 
-**Configure KyberDash** ([Configure](#configure)):
+**Read KyberDash's settings** ([Configure](#configure)):
 
 ```bash
-kyberdash dash settings show
-kyberdash dash settings set jobs.refresh_cadence_minutes 30
+kyberdash kyber settings
 ```
 
 **Start a run on its branch** ([`run start`](#run--run-start),
@@ -803,11 +800,10 @@ Owned by the [KyberDash runbook](dash/runbook.md), with configure in the
 
 | Verb | Flags | What it does |
 |---|---|---|
-| [`dash refresh`](dash/runbook.md#2a-local-harness-source-refresh-dash-refresh) | `--db <path>`, `--history-weeks <n>` (default `2`), hidden `--trigger <source>` | Refresh KyberDash from local harness-source history. |
-| [`dash clean`](dash/runbook.md#2b-database-clean-dash-clean) | `--db`, `--all`, `--harness <id...>`, `--reingest-weeks <n>` (max `52`), `--no-reingest`, `--yes` | Wipe a harness scope (or all); re-import only when asked. |
-| [`dash import-history`](dash/runbook.md#2c-import-folder-history-dash-import-history) (alias `import`) | `--db`, `--weeks <n>` (default `1`), `--harness <id...>` | Import history from local harness folders once. |
-| [`dash settings show`](dash/runbook.md#2d-shared-settings-and-pause) (default) | `--db <path>`, `--json` | Print every shared setting and its value. |
-| [`dash settings set`](dash/runbook.md#2d-shared-settings-and-pause) | `<key> <value>`, `--db <path>` | Set one shared setting. |
+| [`kyber refresh`](dash/runbook.md#2a-local-harness-source-refresh) | `--db <path>` | Rebuild the derived tables from stored records, as `kyber build` does. It imports nothing. |
+| [`kyber clean`](dash/runbook.md#2b-database-clean-kyber-clean) | `--db`, `--state-dir <path>`, `--all`, `--harness <id>` (repeatable), `--reingest-weeks <n>` (max `52`), `--no-reingest`, `--yes` | Wipe a harness scope (or all); re-import only when asked. |
+| [`kyber import-history`](dash/runbook.md#2c-import-folder-history-kyber-import-history) | `--db`, `--state-dir <path>`, `--weeks <n>` (default `1`), `--harness <id>` (repeatable) | Import history from local harness folders once. |
+| [`kyber settings`](dash/runbook.md#2d-shared-settings-and-pause) | `--db <path>`, `--json` | Print every shared setting and its value. |
 
 ## Exit codes
 
@@ -871,9 +867,8 @@ for `fast-loop.sh`. The full-run definition (launchers, `dotnet test` targets, `
 
 | Command | Non-zero on |
 |---|---|
-| `dash refresh`, `dash clean`, `dash import-history` | `3` when another refresh, clean, or import holds the lock (`REFRESH_BUSY_EXIT_CODE`); the command's own report code otherwise |
-| `dash clean` | `2` without `--yes`, or with an invalid or missing scope; `1` on failure |
-| `dash settings set` | `2` for an unknown setting key or an invalid value |
+| `kyber import-history` | `3` when the running engine owns imports; `2` for a usage error or a harness with no local history; `1` when the import failed or a source could not be read |
+| `kyber clean` | `3` when the running engine owns the data; `2` for a usage error or without `--yes`; `1` on failure, when part of the scope may be gone |
 | `web` | `2` for a non-port `--port` or an unknown `--view`; `1` when the port is refused; `0` when attaching to the already-running engine |
 | `mcp` | `0` on clean EOF/SIGTERM shutdown (the engine keeps running); tool-domain errors are in-band (`isError: true`) with stable codes, not exit codes |
 | `kyber otel` | `2` when a custom `--port` or `--host` is supplied while the engine attaches |
