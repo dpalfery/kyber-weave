@@ -131,10 +131,17 @@ internal sealed record ProjectedSessionTurns : IStoreStatement
 
 | Case | What to write |
 |---|---|
-| Optional filter | One type per filter. Shared text goes in a `const string`. One statement with `$h IS NULL OR …` scans the table. |
+| Optional filter | One type per filter. Shared text goes in a `const string`. One statement with `$h IS NULL OR …` on the table it reads scans that table. |
+| Records of a session, a span or both | A `RecordScope` property, and `span_id IN ({RecordScope.SpanIds})` in the SQL. No branch of that subquery scans a table: a session is found by index, and a span alone is returned as it is. A branch the scope does not use is empty. |
+| Optional filter on rows a scope already narrows | `$bucket IS NULL OR …` may go in the same statement, unless the index alone answers it without the filter. A count is that case: write two types. |
+| Page of rows | A `PageWindow` property, and `{PageWindow.Sql}` at the end of the SQL. |
 | Sort direction | Two types, `ASC` and `DESC`. |
-| List of keys | One JSON array parameter, as above. |
+| List of keys | One JSON array parameter, as above. It holds any number of keys, so do not split the list. |
 | Optional child row | One type per table. |
+| Text that is stored | `StoreValue.Text("table", "column", value)`, or `NonEmptyText`. It refuses a missing value and a JSON document, and its message names the column. |
+| Number that is stored | `StoreValue.Finite` for a real number. Where the schema has a check, as for a `NonNegInt` or `NonNegReal` column, SQLite refuses a value out of range while the batch runs, with its own error. An `IntCol` or `RealCol` column has no range check: if its value has a range, the property must check it. |
+| Value of a closed set | The enum as the property's type, set through `StoreValue.InSet`, which refuses an undefined value. `Bind` calls `StoredVocabulary`. |
+| Time | `DateTimeOffset` as the property's type; `Bind` calls `StoredTimestamp.Format`. When the caller already holds the time as stored text, use `StoreValue.NonEmptyText`. |
 | Statement without values | No `Bind`; the interface has an empty default. |
 | SQL a test needs | A statement type in the test project. |
 
@@ -203,7 +210,7 @@ dotnet test dash/server.tests/KyberDash.Domain.Tests/KyberDash.Domain.Tests.cspr
 dotnet test dash/server.tests/KyberDash.Data.Tests/KyberDash.Data.Tests.csproj -c Release --filter "FullyQualifiedName~KyberDash.Data.Tests.Repositories.SchemaVersionTests"
 ```
 
-Read the reported test count. A filter that matches nothing exits 0 and verified nothing.
+Read the reported test count. A filter that matches nothing exits 8 and verified nothing.
 `dotnet format` on the changed C# files is the format check, as the
 [C# standard](../csharp/csharp.standards.md#done-checklist) states. Do not run the full
 suite.
@@ -224,8 +231,8 @@ is not copied into `canon.db`. `.codegraph/codegraph.db` stays with the CodeGrap
 
 ## Done checklist
 
-- The catalog, `SchemaVersion`, and this standard agree. A bump of the version updates
-  the number named above in the same change.
+- The catalog and `SchemaVersion` agree. A bump of the version updates the number named in
+  [the architecture page](../../dash/architecture.md) in the same change.
 - No `ALTER TABLE` and no backup of `canon.db` were added.
 - `RelationalSchemaCatalogTests` and `SchemaVersionTests` passed, and the run reported
   a non-zero test count.

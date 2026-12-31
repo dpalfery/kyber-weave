@@ -130,11 +130,25 @@ internal static class StoredVocabulary
         _ => throw new StoredDataException($"Unrecognized content_part.bucket '{value}'."),
     };
 
+    internal static string FormatReportedDirection(ReportedTotalDirection direction) => direction switch
+    {
+        ReportedTotalDirection.Input => "input",
+        ReportedTotalDirection.Output => "output",
+        _ => throw new DashValidationException(StoreErrorCodes.ConstraintViolatedCode, $"Unsupported ReportedTotalDirection '{direction}'."),
+    };
+
     internal static ReportedTotalDirection ParseReportedDirection(string value) => value switch
     {
         "input" => ReportedTotalDirection.Input,
         "output" => ReportedTotalDirection.Output,
         _ => throw new StoredDataException($"Unrecognized record_reported_total.direction '{value}'."),
+    };
+
+    internal static string FormatProblemSeverity(ProblemSeverity severity) => severity switch
+    {
+        ProblemSeverity.Error => "error",
+        ProblemSeverity.Warning => "warning",
+        _ => throw new DashValidationException(StoreErrorCodes.ConstraintViolatedCode, $"Unsupported ProblemSeverity '{severity}'."),
     };
 
     internal static ProblemSeverity ParseProblemSeverityValue(string value)

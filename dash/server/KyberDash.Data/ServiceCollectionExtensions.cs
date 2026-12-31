@@ -126,9 +126,8 @@ public static class ServiceCollectionExtensions
 
         services.TryAddSingleton<IRelationalStoreWriter, RecordWriter>();
         services.TryAddSingleton<IRequestContentStore, RequestContentStore>();
-        services.TryAddSingleton<ProjectionStore>();
-        services.TryAddSingleton<IProjectionStore>(provider => provider.GetRequiredService<ProjectionStore>());
-        services.TryAddSingleton<ISessionProjectionReads>(provider => provider.GetRequiredService<ProjectionStore>());
+        services.TryAddSingleton<ISessionProjectionReads, SessionProjectionReader>();
+        services.TryAddSingleton<IProjectionStore, ProjectionStore>();
         services.TryAddSingleton<IOperationalStore, OperationalStore>();
     }
 

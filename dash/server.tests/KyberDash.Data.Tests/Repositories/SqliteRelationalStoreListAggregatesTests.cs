@@ -5,11 +5,8 @@ using Xunit;
 namespace KyberDash.Data.Tests.Repositories;
 
 /// <summary>
-/// <see cref="ISessionFigureReader.SessionListFigures"/> must batch its per-session reads:
-/// one <c>sqlite3</c> batch for sessions, one for the content-free record scalars, one for all
-/// projections, and at most one fallback batch for turns of sessions without a projection,
-/// regardless of session count up to one chunk of 240 sessions; past that, each further chunk adds
-/// the same fixed number of statements, never one per session.
+/// <see cref="ISessionFigureReader.SessionListFigures"/> must read all the sessions it lists together, so the
+/// number of statements does not grow with the number of sessions.
 /// </summary>
 public sealed class SqliteRelationalStoreListAggregatesTests : IDisposable
 {
@@ -25,10 +22,8 @@ public sealed class SqliteRelationalStoreListAggregatesTests : IDisposable
     }
 
     /// <summary>
-    /// Verifies the sessions-list read model issues a bounded number of <c>sqlite3</c> batches —
-    /// one for sessions, content-free record scalars, projections, fallback turns, and ingest
-    /// problems — and answers the same figures the per-session summary read answers for
-    /// projected and bare sessions alike.
+    /// Verifies the list read issues as many statements for five sessions as for 240, and answers the figures the
+    /// summary read of each session answers, with and without a projection.
     /// </summary>
     [Fact]
     public void SessionListFigures_BatchTheListReadAndMatchPerSessionSummaryFigures()
@@ -72,31 +67,24 @@ public sealed class SqliteRelationalStoreListAggregatesTests : IDisposable
     }
 
     /// <summary>
-    /// Verifies the list read's query count is flat within one 240-session chunk and grows by the
-    /// same step for each further chunk: a per-session query would grow with every session instead.
+    /// Verifies the list read's statement count does not grow with the number of sessions: a key list is one
+    /// parameter, so more sessions add neither statements nor chunks.
     /// </summary>
     [Fact]
-    public void SessionListFigures_IssueAFixedQueryCountPerChunkOfSessions()
+    public void SessionListFigures_IssueTheSameStatementCountForAnyNumberOfSessions()
     {
-        // Two of the seeded sessions have a projection, so the fallback-turn read covers two fewer
-        // keys; 242, 482 and 722 sessions put both key lists at a chunk boundary together.
         int few = BatchesFor(5);
-        int oneChunk = BatchesFor(240);
-        int twoChunks = BatchesFor(242);
-        int threeChunks = BatchesFor(482);
-        int fourChunks = BatchesFor(722);
 
-        Assert.Equal(few, oneChunk);
-        Assert.True(twoChunks > oneChunk, $"A second chunk issued no extra statement ({twoChunks}).");
-        Assert.Equal(threeChunks - twoChunks, fourChunks - threeChunks);
+        Assert.Equal(few, BatchesFor(240));
+        Assert.Equal(few, BatchesFor(722));
     }
 
     /// <summary>
-    /// Verifies a keyed read of more sessions than one chunk answers every session in storage order,
+    /// Verifies a keyed read of many sessions answers every session in storage order,
     /// the order one statement over all of them returns.
     /// </summary>
     [Fact]
-    public void SessionListFigures_ForMoreKeysThanOneChunkKeepStorageOrder()
+    public void SessionListFigures_ForManyKeysKeepStorageOrder()
     {
         string dbPath = Path.Combine(directory.Path, "list-figures-keyed", "canon.db");
         RecordingStoreDatabase database = new(dbPath);

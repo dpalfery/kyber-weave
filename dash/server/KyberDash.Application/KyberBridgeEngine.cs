@@ -3658,7 +3658,9 @@ public abstract class KyberBridgeEngineSessionSections : KyberBridgeEngineHelper
         int page = 1)
     {
         EnsureProjected();
-        IEnumerable<StoredFindingKey> scoped = projections.ListFindingKeys(runId: runId, sessionId: sessionId);
+        IEnumerable<StoredFindingKey> scoped = projections.ListFindingKeys(
+            runId: string.IsNullOrWhiteSpace(runId) ? null : runId.Trim(),
+            sessionId: string.IsNullOrWhiteSpace(sessionId) ? null : sessionId.Trim());
         if (!string.IsNullOrWhiteSpace(harness))
         {
             string normHarness = CanonPricing.NormalizeHarnessName(harness.Trim());
@@ -3871,16 +3873,7 @@ public abstract class KyberBridgeEngineSections : KyberBridgeEngineSessionSectio
 
         IModelPricingLookup lookup = pricing.LoadPricingTables();
         IReadOnlyList<StoredExecution> executions = projections.ListExecutionsForRun(runId);
-        HashSet<string> runSessionIds = [.. executions
-            .Select(static e => e.SessionId)
-            .OfType<string>()
-            .Where(static id => id.Length > 0)];
-        // A derived run groups sessions rather than being named on the finding rows, so a run's
-        // findings are the ones naming the run or any of its sessions.
-        List<string> findingIds = [.. projections.ListFindingKeys()
-            .Where(f => string.Equals(f.RunId, runId, StringComparison.Ordinal)
-                || (f.SessionId is not null && runSessionIds.Contains(f.SessionId)))
-            .Select(static f => f.FindingId)];
+        List<string> findingIds = [.. projections.ListFindingKeys(runId: runId).Select(static f => f.FindingId)];
         IReadOnlyList<Finding> findings = ReadFindingRows(findingIds);
         JsonElement scorecard = rollups.BuildScorecard(runId);
         Dictionary<string, SessionListFigure> figuresById = BuildFigureIndex(executions, lookup);

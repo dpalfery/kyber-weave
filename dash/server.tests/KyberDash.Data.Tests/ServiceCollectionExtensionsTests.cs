@@ -120,7 +120,7 @@ public sealed class ServiceCollectionExtensionsTests : IDisposable
         Assert.Same(lifecycle, provider.GetRequiredService<IStoreTransactions>());
         Assert.Same(lifecycle, provider.GetRequiredService<IStoreMaintenance>());
         Assert.Same(lifecycle.Database, provider.GetRequiredService<IStoreDatabase>());
-        Assert.Same(provider.GetRequiredService<IProjectionStore>(), provider.GetRequiredService<ISessionProjectionReads>());
+        Assert.IsType<SessionProjectionReader>(provider.GetRequiredService<ISessionProjectionReads>());
         Assert.Same(provider.GetRequiredService<ISessionRecordReader>(), provider.GetRequiredService<ISessionRecordBatches>());
         Assert.Same(provider.GetRequiredService<IRelationalStoreWriter>(), provider.GetRequiredService<IRelationalStoreWriter>());
         Assert.Same(provider.GetRequiredService<IRelationalStoreReader>(), provider.GetRequiredService<IRelationalStoreReader>());

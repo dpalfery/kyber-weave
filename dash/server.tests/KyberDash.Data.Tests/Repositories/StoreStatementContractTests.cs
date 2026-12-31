@@ -3,9 +3,13 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using KyberDash.Contracts.Repositories;
+using KyberDash.Core.Exceptions;
 using KyberDash.Core.Repositories;
+using KyberDash.Data.Collector;
 using KyberDash.Data.Repositories;
 using KyberDash.Data.Repositories.Statements;
+using KyberDash.Domain;
 using KyberDash.Domain.Schema;
 using Microsoft.Data.Sqlite;
 using SQLitePCL;
@@ -34,17 +38,6 @@ public sealed partial class StoreStatementContractTests
     private static readonly string[] FilesWithTextSql =
     [
         "OperationalStore.cs",
-        "ProjectionStore.cs",
-        "ProjectionWriteSql.cs",
-        "RecordContentSql.cs",
-        "RecordDetailReader.cs",
-        "RecordWriter.cs",
-        "RequestContentStore.cs",
-        "SessionRecordReader.cs",
-        "SessionSectionReader.cs",
-        "SessionSpans.cs",
-        "SessionToolReader.cs",
-        "StoreWriteMarker.cs",
     ];
 
     /// <summary>The files that define the text path and go away with it.</summary>
@@ -56,8 +49,55 @@ public sealed partial class StoreStatementContractTests
         "KyberDash.Data/Repositories/TextSql/TextSqlQueries.cs",
     ];
 
+    /// <summary>
+    /// The word the store keeps for each value of a closed set. It is written out here, so a changed word in the
+    /// product does not change what the tests expect.
+    /// </summary>
+    private static readonly Dictionary<Enum, string> StoredWords = new()
+    {
+        [SourceKind.File] = "file",
+        [SourceKind.Otlp] = "otlp",
+        [RecordOp.LlmInvoke] = "llm.invoke",
+        [RecordOp.ToolInvoke] = "tool.invoke",
+        [RecordOp.AgentInvoke] = "agent.invoke",
+        [RecordOp.Unspecified] = "unspecified",
+        [RecordKind.Unspecified] = "unspecified",
+        [RecordKind.Internal] = "internal",
+        [RecordKind.Server] = "server",
+        [RecordKind.Client] = "client",
+        [RecordKind.Producer] = "producer",
+        [RecordKind.Consumer] = "consumer",
+        [RecordStatus.Unset] = "unset",
+        [RecordStatus.Ok] = "ok",
+        [RecordStatus.Error] = "error",
+        [RecordStatus.Unspecified] = "unspecified",
+        [TokenClass.Input] = "input",
+        [TokenClass.CacheRead] = "cache_read",
+        [TokenClass.CacheWrite] = "cache_write",
+        [TokenClass.Output] = "output",
+        [TokenClass.Reasoning] = "reasoning",
+        [TokenClass.Total] = "total",
+        [ContentBucket.SystemPrompt] = "system_prompt",
+        [ContentBucket.ToolDefinitions] = "tool_definitions",
+        [ContentBucket.ToolDefinition] = "tool_definition",
+        [ContentBucket.InstructionContext] = "instruction_context",
+        [ContentBucket.ConversationHistory] = "conversation_history",
+        [ContentBucket.ToolResultContent] = "tool_result_content",
+        [ContentBucket.UserPrompt] = "user_prompt",
+        [ContentBucket.UserMessage] = "user_message",
+        [ContentBucket.Reasoning] = "reasoning",
+        [ReportedTotalDirection.Input] = "input",
+        [ReportedTotalDirection.Output] = "output",
+        [ProblemSeverity.Error] = "error",
+        [ProblemSeverity.Warning] = "warning",
+    };
+
     /// <summary>Every statement type with fixed SQL.</summary>
     public static TheoryData<Type> FixedStatements => [.. StatementTypes().Except(TypesWithoutFixedSql)];
+
+    /// <summary>The statement types with fixed SQL that have a value the caller may leave out.</summary>
+    public static TheoryData<Type> StatementsWithAnOptionalValue =>
+        [.. StatementTypes().Except(TypesWithoutFixedSql).Where(static type => WritableProperties(type).Any(static property => ValuesLeftOut(property).Length > 0))];
 
     [Fact]
     public void OnlyTheListedTypesMakeTheirOwnSql() =>
@@ -85,6 +125,22 @@ public sealed partial class StoreStatementContractTests
     }
 
     [Theory]
+    [MemberData(nameof(StatementsWithAnOptionalValue))]
+    public void AValueThatIsLeftOut_BindsNull(Type type)
+    {
+        Dictionary<string, SqliteType> columnTypes = ColumnTypesOf(WithSampleValues(type).Statement);
+        Assert.All(WritableProperties(type).SelectMany(ValuesLeftOut, static (property, leftOut) => (property, leftOut)), sample =>
+        {
+            (IStoreStatement statement, Dictionary<string, object?> expected) = WithSampleValues(type);
+            sample.property.SetValue(statement, sample.leftOut.Value);
+            expected[sample.leftOut.NullParameter] = null;
+
+            Assert.Equal(expected, StatementParameters.Of(statement).ToDictionary());
+            Assert.Equal(columnTypes, ColumnTypesOf(statement));
+        });
+    }
+
+    [Theory]
     [MemberData(nameof(FixedStatements))]
     public void AListOfKeys_RefusesAnEmptyKeyAndIsCopied(Type type) =>
         Assert.All(type.GetProperties().Where(static property => property.PropertyType == typeof(IReadOnlyCollection<string>)), property =>
@@ -97,6 +153,83 @@ public sealed partial class StoreStatementContractTests
             Assert.Equal(["sess-1"], (IReadOnlyCollection<string>?)property.GetValue(statement));
             Assert.IsType<ArgumentException>(Assert.Throws<TargetInvocationException>(() => property.SetValue(statement, keys)).InnerException);
         });
+
+    [Theory]
+    [MemberData(nameof(FixedStatements))]
+    public void AValueOfAClosedSet_BindsItsStoredWordAndAnyOtherIsRefused(Type type)
+    {
+        foreach (PropertyInfo property in type.GetProperties().Where(static property => property.CanWrite))
+        {
+            Type set = Nullable.GetUnderlyingType(property.PropertyType) ?? property.PropertyType;
+            if (!set.IsEnum)
+            {
+                continue;
+            }
+
+            IStoreStatement statement = WithSampleValues(type).Statement;
+            foreach (Enum value in Enum.GetValues(set))
+            {
+                property.SetValue(statement, value);
+                Assert.Equal(StoredWords[value], StatementParameters.Of(statement).ToDictionary()[ParameterOf(property)]);
+            }
+
+            Exception? refused = Assert.Throws<TargetInvocationException>(() => property.SetValue(statement, Enum.ToObject(set, 999))).InnerException;
+            Assert.Equal("STORE_CONSTRAINT_VIOLATED", Assert.IsType<DashValidationException>(refused).Code);
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(FixedStatements))]
+    public void AText_IsAKeyThatNamesSomethingOrRefusesAJsonDocument(Type type) =>
+        Assert.All(WritableProperties(type).Where(static property => property.PropertyType == typeof(string)), property =>
+        {
+            object statement = RuntimeHelpers.GetUninitializedObject(type);
+            if (!StoresAValue().IsMatch(StoreStatementText.Of((IStoreStatement)statement))
+                && RefusalOf(statement, property, string.Empty) is ArgumentException)
+            {
+                return;
+            }
+
+            Assert.Equal("STORE_JSON_TEXT_REFUSED", Assert.IsType<DashValidationException>(RefusalOf(statement, property, "{}")).Code);
+        });
+
+    [Theory]
+    [InlineData("INSERT INTO session (session_id) VALUES ($id)")]
+    [InlineData("    insert or ignore into session (session_id) VALUES ($id)")]
+    [InlineData("-- keeps the first\nREPLACE INTO session (session_id) VALUES ($id)")]
+    [InlineData("WITH ids AS (SELECT $id AS id) INSERT INTO session (session_id) SELECT id FROM ids")]
+    [InlineData("UPDATE session_title SET title = $title WHERE session_id = $id")]
+    public void EveryWayToStoreAValue_IsFound(string sql) => Assert.Matches(StoresAValue(), sql);
+
+    [Theory]
+    [InlineData("SELECT updated_at_utc FROM session WHERE session_id = $id")]
+    [InlineData("DELETE FROM session WHERE session_id = $id")]
+    public void AStatementThatStoresNoValue_IsNotFound(string sql) => Assert.DoesNotMatch(StoresAValue(), sql);
+
+    /// <summary>A new property that may not be empty has to be added here, so it cannot lose its check later.</summary>
+    [Fact]
+    public void AStoredKeyOrTime_RefusesAnEmptyText() =>
+        Assert.Equal(
+            [
+                $"{nameof(InsertExecutionBounds)}.{nameof(InsertExecutionBounds.EndedAtUtc)}",
+                $"{nameof(InsertExecutionBounds)}.{nameof(InsertExecutionBounds.StartedAtUtc)}",
+                $"{nameof(InsertIngestProblemTimestamp)}.{nameof(InsertIngestProblemTimestamp.TimestampUtc)}",
+                $"{nameof(InsertPrediction)}.{nameof(InsertPrediction.CreatedAtUtc)}",
+                $"{nameof(InsertRecordSessionLink)}.{nameof(InsertRecordSessionLink.SessionKey)}",
+                $"{nameof(InsertRunBounds)}.{nameof(InsertRunBounds.EndedAtUtc)}",
+                $"{nameof(InsertRunBounds)}.{nameof(InsertRunBounds.StartedAtUtc)}",
+                $"{nameof(InsertSessionProjection)}.{nameof(InsertSessionProjection.EndedAtUtc)}",
+                $"{nameof(InsertSessionProjection)}.{nameof(InsertSessionProjection.StartedAtUtc)}",
+                $"{nameof(MarkSessionDirty)}.{nameof(MarkSessionDirty.SessionId)}",
+                $"{nameof(UpsertSession)}.{nameof(UpsertSession.SessionId)}",
+            ],
+            StatementTypes().Except(TypesWithoutFixedSql)
+                .SelectMany(WritableProperties, static (type, property) => (type, property))
+                .Where(static at => at.property.PropertyType == typeof(string)
+                    && RefusalOf(RuntimeHelpers.GetUninitializedObject(at.type), at.property, string.Empty)
+                        is DashValidationException { Code: "STORE_CONSTRAINT_VIOLATED" })
+                .Select(static at => $"{at.type.Name}.{at.property.Name}")
+                .Order(StringComparer.Ordinal));
 
     [Fact]
     public void AStatementWithoutFixedSql_IsRefused() =>
@@ -134,6 +267,14 @@ public sealed partial class StoreStatementContractTests
         Assert.Throws<ArgumentOutOfRangeException>(() => StoredTableStatement.Page(table, "sess-1", limit: 1, offset: -1));
         Assert.Throws<ArgumentOutOfRangeException>(() => new StampVersions { SchemaVersion = 0, DetectorVersion = 1 });
         Assert.Throws<ArgumentOutOfRangeException>(() => new StampVersions { SchemaVersion = 1, DetectorVersion = -1 });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new InsertFindingEvidenceLink
+        {
+            FindingId = "finding-1",
+            Position = 0,
+            SpanId = "span-1",
+            TurnIndex = -1,
+            Description = "Peak turn",
+        });
     }
 
     [Fact]
@@ -143,6 +284,49 @@ public sealed partial class StoreStatementContractTests
 
         Assert.Throws<ArgumentException>(() => StoredTableStatement.Count(RelationalSchemaCatalog.GetTable("session"), string.Empty));
         Assert.Equal([quoted], new ProjectedSessionIds { SessionKeys = [quoted] }.SessionKeys);
+    }
+
+    [Fact]
+    public void AnEmptyBucket_IsRefused()
+    {
+        RecordScope scope = RecordScope.Span("span-1");
+
+        Assert.Throws<ArgumentException>(() => new RecordContentParts { Scope = scope, Bucket = string.Empty });
+        Assert.Throws<ArgumentException>(() => new BudgetedContentParts { Scope = scope, Bucket = string.Empty, Budget = 1 });
+        Assert.Throws<ArgumentException>(() => new CountContentPartsInBucket { Scope = scope, Bucket = string.Empty });
+    }
+
+    [Fact]
+    public void ATextStatement_CopiesItsParameters()
+    {
+        Dictionary<string, object?> parameters = new(StringComparer.Ordinal) { ["$id"] = "first" };
+        SqlStatement created = new("SELECT $id", parameters);
+        SqlStatement changed = SqlStatement.Of("SELECT $id") with { Parameters = parameters };
+        parameters["$id"] = "second";
+
+        Assert.Equal("first", created.Parameters["$id"]);
+        Assert.Equal("first", changed.Parameters["$id"]);
+    }
+
+    [Fact]
+    public void AScopeOrPageThatIsNotValid_IsRefused()
+    {
+        Assert.Null(RecordScope.Of(spanId: null, sessionKey: null));
+        Assert.Throws<ArgumentException>(() => RecordScope.Of(string.Empty, sessionKey: null));
+        Assert.Throws<ArgumentException>(() => RecordScope.Of("span-1", string.Empty));
+        Assert.Throws<ArgumentException>(() => RecordScope.Sessions(["sess-1", string.Empty]));
+        Assert.Throws<ArgumentException>(() => RecordScope.Span(string.Empty));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PageWindow(page: 0, limit: 25));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PageWindow(page: 1, limit: 0));
+    }
+
+    [Fact]
+    public void APageBeyondTheIntegerRange_KeepsItsOffset()
+    {
+        using SqliteCommand command = new();
+        new PageWindow(int.MaxValue, limit: 200).Bind(command.Parameters);
+
+        Assert.Equal((int.MaxValue - 1L) * 200, command.Parameters["$offset"].Value);
     }
 
     [Fact]
@@ -170,6 +354,10 @@ public sealed partial class StoreStatementContractTests
     [InlineData("using SqliteCommand command = new(sql, connection);")]
     public void EveryWayToSetCommandText_IsFound(string code) => Assert.Matches(SetsCommandText(), code);
 
+    /// <summary>A text that stores a value inserts it <c>INTO</c> a table or is an <c>UPDATE</c>, wherever the word stands.</summary>
+    [GeneratedRegex(@"\b(?:INTO|UPDATE)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex StoresAValue();
+
     [GeneratedRegex(@"\b(SqlStatement|SqlBatch|TextSql\w*)\b")]
     private static partial Regex TextSql();
 
@@ -187,35 +375,93 @@ public sealed partial class StoreStatementContractTests
 
     /// <summary>
     /// Makes a statement whose properties all have different values, with what it must bind for them: each
-    /// property binds the parameter of its own name.
+    /// property binds the parameter of its own name, and a scope or page those of its clause.
     /// </summary>
     private static (IStoreStatement Statement, Dictionary<string, object?> Expected) WithSampleValues(Type type)
     {
         object statement = RuntimeHelpers.GetUninitializedObject(type);
         Dictionary<string, object?> expected = [];
         int number = 1;
-        foreach (PropertyInfo property in type.GetProperties().Where(static property => property.CanWrite))
+        foreach (PropertyInfo property in WritableProperties(type))
         {
-            (object value, object bound) = SampleOf(property.PropertyType, ++number);
+            (object value, (string Name, object Value)[] bound) = SampleOf(property, ++number);
             property.SetValue(statement, value);
-            expected.Add("$" + JsonNamingPolicy.CamelCase.ConvertName(property.Name), bound);
+            foreach ((string name, object boundValue) in bound)
+            {
+                expected.Add(name, boundValue);
+            }
         }
 
         return ((IStoreStatement)statement, expected);
     }
 
-    /// <summary>Makes a value of a property type, and the value a parameter holds for it.</summary>
-    private static (object Value, object Bound) SampleOf(Type type, int number)
+    /// <summary>Makes a value of a property type, and the parameters it binds with their values.</summary>
+    private static (object Value, (string Name, object Value)[] Bound) SampleOf(PropertyInfo property, int number)
     {
+        string name = ParameterOf(property);
+        string json = $"[\"first-{number}\",\"second-{number}\"]";
+        Type type = Nullable.GetUnderlyingType(property.PropertyType) ?? property.PropertyType;
         if (type == typeof(IReadOnlyCollection<string>))
         {
-            return ((string[])[$"first-{number}", $"second-{number}"], $"[\"first-{number}\",\"second-{number}\"]");
+            return ((string[])[$"first-{number}", $"second-{number}"], [(name, json)]);
         }
 
-        object value = type == typeof(string)
-            ? $"sample-{number}"
-            : Convert.ChangeType(number, Nullable.GetUnderlyingType(type) ?? type, CultureInfo.InvariantCulture);
-        return (value, value);
+        if (type == typeof(RecordScope))
+        {
+            return (RecordScope.Of("span-1", "sess-1")!, [("$spanId", "span-1"), ("$sessionKeys", "[\"sess-1\"]")]);
+        }
+
+        if (type == typeof(PageWindow))
+        {
+            return (new PageWindow(page: 3, limit: 25), [("$limit", 25), ("$offset", 50L)]);
+        }
+
+        if (type == typeof(DateTimeOffset))
+        {
+            DateTimeOffset time = new(2026, 1, number, 2, 0, 0, TimeSpan.FromHours(2));
+            return (time, [(name, $"2026-01-{number:00}T00:00:00.0000000+00:00")]);
+        }
+
+        if (type.IsEnum)
+        {
+            Enum second = (Enum)Enum.GetValues(type).GetValue(1)!;
+            return (second, [(name, StoredWords[second])]);
+        }
+
+        object value = type == typeof(string) ? $"sample-{number}" : Convert.ChangeType(number, type, CultureInfo.InvariantCulture);
+        return (value, [(name, value)]);
+    }
+
+    /// <summary>Sets a property and returns the error that refused the value, or <see langword="null"/> when it is taken.</summary>
+    private static Exception? RefusalOf(object statement, PropertyInfo property, string value) =>
+        Record.Exception(() => property.SetValue(statement, value))?.InnerException;
+
+    private static string ParameterOf(PropertyInfo property) => "$" + JsonNamingPolicy.CamelCase.ConvertName(property.Name);
+
+    /// <summary>
+    /// Lists the values that leave out something a property may do without, each with the parameter that is then
+    /// <c>NULL</c>: a scope without its sessions or its span, and no value for a property that allows none.
+    /// </summary>
+    private static (object? Value, string NullParameter)[] ValuesLeftOut(PropertyInfo property)
+    {
+        if (property.PropertyType == typeof(RecordScope))
+        {
+            return [(RecordScope.Span("span-1"), "$sessionKeys"), (RecordScope.Sessions(["sess-1"]), "$spanId")];
+        }
+
+        return new NullabilityInfoContext().Create(property).WriteState == NullabilityState.Nullable
+            ? [(null, ParameterOf(property))]
+            : [];
+    }
+
+    private static IEnumerable<PropertyInfo> WritableProperties(Type type) =>
+        type.GetProperties().Where(static property => property.CanWrite);
+
+    private static Dictionary<string, SqliteType> ColumnTypesOf(IStoreStatement statement)
+    {
+        using SqliteCommand command = new();
+        statement.Bind(command.Parameters);
+        return command.Parameters.Cast<SqliteParameter>().ToDictionary(static parameter => parameter.ParameterName, static parameter => parameter.SqliteType);
     }
 
     private static SqliteType ColumnTypeOf(object? value) => value switch

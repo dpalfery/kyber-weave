@@ -1,10 +1,9 @@
 using System.Globalization;
 using System.Numerics;
 using System.Text;
-using KyberDash.Contracts.Repositories;
 using KyberDash.Core.Exceptions;
 using KyberDash.Core.Repositories;
-using KyberDash.Data.Collector;
+using KyberDash.Data.Repositories.Statements;
 using Microsoft.Data.Sqlite;
 
 namespace KyberDash.Data.Repositories;
@@ -12,55 +11,14 @@ namespace KyberDash.Data.Repositories;
 /// <summary>Binds values into store SQL, checks them on the way in and reads them back out of a row.</summary>
 internal static class SqlText
 {
-    /// <summary>
-    /// The most session keys one statement binds. A statement may use its key list twice, so this keeps it
-    /// under 500 variables, the limit of the system SQLite macOS ships, however many sessions the store holds.
-    /// </summary>
-    internal const int MaxKeysPerStatement = 240;
+    internal static string GuardedText(string tableName, string columnName, string? value) =>
+        StoreValue.Text(tableName, columnName, value);
 
-    internal static string GuardedText(string tableName, string columnName, string? value)
-    {
-        if (value is null)
-        {
-            throw new DashValidationException(
-                StoreErrorCodes.ConstraintViolatedCode,
-                $"Required TEXT column '{tableName}.{columnName}' cannot be null.");
-        }
+    internal static string GuardedNonEmptyText(string tableName, string columnName, string? value) =>
+        StoreValue.NonEmptyText(tableName, columnName, value);
 
-        if (JsonDocumentText.IsDocument(value))
-        {
-            throw new DashValidationException(
-                StoreErrorCodes.JsonTextRefusedCode,
-                $"Refused JSON object or array text in '{tableName}.{columnName}'.");
-        }
-
-        return value;
-    }
-
-    internal static string GuardedNonEmptyText(string tableName, string columnName, string? value)
-    {
-        string text = GuardedText(tableName, columnName, value);
-        if (text.Length == 0)
-        {
-            throw new DashValidationException(
-                StoreErrorCodes.ConstraintViolatedCode,
-                $"Non-empty TEXT column '{tableName}.{columnName}' cannot be empty.");
-        }
-
-        return text;
-    }
-
-    internal static double RequireFiniteReal(string tableName, string columnName, double value)
-    {
-        if (double.IsNaN(value) || double.IsInfinity(value))
-        {
-            throw new DashValidationException(
-                StoreErrorCodes.ConstraintViolatedCode,
-                $"REAL column '{tableName}.{columnName}' must be finite.");
-        }
-
-        return value;
-    }
+    internal static double RequireFiniteReal(string tableName, string columnName, double value) =>
+        StoreValue.Finite(tableName, columnName, value);
 
     internal static void RequireMatchedPair(
         bool hasFirst,
@@ -75,43 +33,6 @@ internal static class SqlText
                 StoreErrorCodes.ConstraintViolatedCode,
                 $"Table '{tableName}' requires both '{firstColumn}' and '{secondColumn}' when either is present.");
         }
-    }
-
-    internal static void AppendOptionalTextChild(
-        SqlBatch batch,
-        string tableName,
-        string keyColumn,
-        string keyValue,
-        string valueColumn,
-        string? value)
-    {
-        if (value is null)
-        {
-            return;
-        }
-
-        string valueText = GuardedText(tableName, valueColumn, value);
-        string keyParam = batch.Add(keyValue);
-        string valueParam = batch.Add(valueText);
-        batch.Append($"INSERT INTO {tableName} ({keyColumn}, {valueColumn}) VALUES ({keyParam}, {valueParam});\n");
-    }
-
-    internal static void AppendOptionalLongChild(
-        SqlBatch batch,
-        string tableName,
-        string keyColumn,
-        string keyValue,
-        string valueColumn,
-        long? value)
-    {
-        if (!value.HasValue)
-        {
-            return;
-        }
-
-        string keyParam = batch.Add(keyValue);
-        string valueParam = batch.Add(value.Value);
-        batch.Append($"INSERT INTO {tableName} ({keyColumn}, {valueColumn}) VALUES ({keyParam}, {valueParam});\n");
     }
 
     internal static void AppendOptionalNonEmptyTextChild(
@@ -162,6 +83,20 @@ internal static class SqlText
         _ => throw new StoredDataException($"Invalid boolean flag '{cell}' for '{columnName}'."),
     };
 
+    /// <summary>Reads a stored yes/no value. Anything but 0 or 1 is corrupt data and is refused.</summary>
+    internal static bool ReadFlag(SqliteDataReader reader, string tableName, string columnName) =>
+        reader.GetValue(reader.GetOrdinal(columnName)) switch
+        {
+            0L => false,
+            1L => true,
+            object value => throw new StoredDataException(
+                $"Invalid boolean flag '{Convert.ToString(value, CultureInfo.InvariantCulture)}' in {tableName}.{columnName}."),
+        };
+
+    /// <summary>Reads a stored yes/no value that can be missing. See <see cref="ReadFlag"/>.</summary>
+    internal static bool? ReadNullableFlag(SqliteDataReader reader, string tableName, string columnName) =>
+        reader.IsDBNull(reader.GetOrdinal(columnName)) ? null : ReadFlag(reader, tableName, columnName);
+
     internal static string? ReadNullableString(SqliteDataReader reader, string columnName)
     {
         int ordinal = reader.GetOrdinal(columnName);
@@ -202,44 +137,22 @@ internal static class SqlText
         return list;
     }
 
-    /// <summary>Builds the <c>IN (…)</c> list that binds <paramref name="keys"/> as parameters.</summary>
-    /// <param name="keys">Text keys to bind; never empty.</param>
-    /// <param name="parameters">Parameter values the list binds.</param>
-    /// <returns>The comma-separated parameter markers.</returns>
-    internal static string SessionKeyListFilter(IReadOnlyCollection<string> keys, Dictionary<string, object?> parameters) =>
-        string.Join(", ", keys.Select(key => Bind(parameters, key)));
-
-    /// <summary>
-    /// Runs a per-session read over <paramref name="sessionKeys"/> in chunks of at most
-    /// <see cref="MaxKeysPerStatement"/> and merges the per-session results. Each session's rows come from
-    /// one chunk, so merging never splits a session.
-    /// </summary>
-    /// <typeparam name="TValue">What the read returns per session.</typeparam>
-    /// <param name="sessionKeys">Session keys to read.</param>
-    /// <param name="read">The read for one chunk of keys.</param>
-    /// <returns>The merged results, by session key.</returns>
-    internal static Dictionary<string, TValue> MergeKeyChunks<TValue>(
-        IReadOnlyList<string> sessionKeys,
-        Func<IReadOnlyList<string>, Dictionary<string, TValue>> read)
+    /// <summary>Groups rows by their key, each group in the order of the rows.</summary>
+    /// <typeparam name="TKey">What the rows are grouped by.</typeparam>
+    /// <typeparam name="TValue">What a row holds.</typeparam>
+    /// <param name="rows">Rows to group.</param>
+    /// <returns>The values by key.</returns>
+    internal static Dictionary<TKey, List<TValue>> Group<TKey, TValue>(IEnumerable<(TKey Key, TValue Value)> rows)
+        where TKey : notnull
     {
-        if (sessionKeys.Count <= MaxKeysPerStatement)
+        Dictionary<TKey, List<TValue>> groups = [];
+        foreach ((TKey key, TValue value) in rows)
         {
-            return read(sessionKeys);
+            GetOrCreateList(groups, key).Add(value);
         }
 
-        Dictionary<string, TValue> merged = new(StringComparer.Ordinal);
-        foreach (string[] chunk in sessionKeys.Distinct(StringComparer.Ordinal).Chunk(MaxKeysPerStatement))
-        {
-            foreach (KeyValuePair<string, TValue> entry in read(chunk))
-            {
-                merged[entry.Key] = entry.Value;
-            }
-        }
-
-        return merged;
+        return groups;
     }
-
-    internal static string NormalizeSortOrderSql(string order) => SectionSortOrder.ToSqlDirection(order);
 
     internal static string CellText(SqliteDataReader reader, string columnName) =>
         Convert.ToString(reader.GetValue(reader.GetOrdinal(columnName)), CultureInfo.InvariantCulture)
@@ -342,9 +255,7 @@ internal sealed class SqlBatch
             return;
         }
 
-        statements.Add(new SqlStatement(
-            sql.ToString(),
-            new Dictionary<string, object?>(parameters, StringComparer.Ordinal)));
+        statements.Add(new SqlStatement(sql.ToString(), parameters));
         sql.Clear();
         parameters.Clear();
     }

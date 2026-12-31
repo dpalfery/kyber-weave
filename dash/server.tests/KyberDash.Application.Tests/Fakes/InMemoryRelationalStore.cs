@@ -5,6 +5,7 @@ using KyberDash.Contracts.Repositories;
 using KyberDash.Core.Exceptions;
 using KyberDash.Data.Collector;
 using KyberDash.Data.Repositories;
+using KyberDash.Data.Repositories.Statements;
 using KyberDash.Domain;
 using KyberDash.Domain.Schema;
 
@@ -2906,16 +2907,24 @@ public class InMemoryRelationalStore :
     /// <inheritdoc />
     public IReadOnlyList<StoredFinding> ListFindings(string? runId = null, string? sessionId = null)
     {
+        ArgumentException.ThrowIfNullOrEmpty(runId ?? "any", nameof(runId));
+        ArgumentException.ThrowIfNullOrEmpty(sessionId ?? "any", nameof(sessionId));
+
         lock (syncRoot)
         {
             TableMetadata meta = GetTableMetadata("finding");
             List<StoredFinding> results = [];
+            HashSet<string?> runSessionIds = runId is null
+                ? []
+                : [.. ListExecutions().Where(execution => execution.RunId == runId).Select(static execution => execution.SessionId).Where(static id => id is not null)];
 
             foreach (object?[] row in state.GetRows("finding")
                 .OrderByDescending(r => GetDouble(meta, r, "rank_score")))
             {
                 StoredFinding finding = MaterializeFinding(state, row);
-                if (runId is not null && !string.Equals(finding.RunId, runId, StringComparison.Ordinal))
+                if (runId is not null
+                    && !string.Equals(finding.RunId, runId, StringComparison.Ordinal)
+                    && !runSessionIds.Contains(finding.SessionId))
                 {
                     continue;
                 }
@@ -4990,12 +4999,39 @@ public class InMemoryRelationalStore :
         }
     }
 
+    private static void RequireTextOrNone(string tableName, string columnName, string? value)
+    {
+        if (value is not null)
+        {
+            _ = StoreValue.Text(tableName, columnName, value);
+        }
+    }
+
     private static void UpsertProblemCore(StoreState working, CollectedProblem problem)
     {
+        // The real store checks these in this order before it writes, so the first fault names the refusal.
+        _ = StoreValue.Text("ingest_problem", "problem_key", problem.ProblemKey);
+        _ = StoreValue.Text("ingest_problem", "severity", problem.Severity);
+        if (problem.Severity is not ("error" or "warning"))
+        {
+            throw new DashValidationException(ConstraintViolatedCode, $"Unsupported ProblemSeverity '{problem.Severity}'.");
+        }
+
+        _ = StoreValue.Text("ingest_problem", "code", problem.Code);
+        _ = StoreValue.Text("ingest_problem", "message", problem.Message);
+        RequireTextOrNone("ingest_problem_span", "span_id", problem.SpanId);
+        RequireTextOrNone("ingest_problem_location", "location", problem.Location);
+        RequireTextOrNone("ingest_problem_session", "session_id", problem.SessionKey);
+        RequireTextOrNone("ingest_problem_harness", "harness_id", problem.HarnessId);
+        if (problem.TimestampUtc is not null)
+        {
+            _ = StoreValue.NonEmptyText("ingest_problem_timestamp", "timestamp_utc", problem.TimestampUtc);
+        }
+
+        RequireTextOrNone("ingest_problem_stack", "stack", problem.Stack);
+
         TableMetadata meta = GetTableMetadata("ingest_problem");
-        object?[]? existing = problem.ProblemKey is null
-            ? null
-            : FindRowByKey(working, "ingest_problem", [("problem_key", problem.ProblemKey)]);
+        object?[]? existing = FindRowByKey(working, "ingest_problem", [("problem_key", problem.ProblemKey)]);
 
         long problemId = existing is not null
             ? GetInt64(meta, existing, "problem_id")
