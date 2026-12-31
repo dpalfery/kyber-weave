@@ -148,7 +148,7 @@ ADR 0049's phrase "Kyber-Weave skills" names the harness kind; the glossary entr
 [ADR 0093](../adr/0093-kw-skills-load-on-demand-through-kw-docs.md) records why they stay apart. A KW skill uses the
 same `SKILL.md` frontmatter but is checked by the `KW-DOC-SKILL` rules, not by `skill validate`.
 
-### `codegraph`
+### `kw-codegraph`
 
 `kw-codegraph`, at `.apm/skills/kw-codegraph/`, makes the CodeGraph index usable in a repository. It
 is registered here as the second shipped skill.

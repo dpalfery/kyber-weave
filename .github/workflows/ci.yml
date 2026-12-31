@@ -3032,8 +3032,8 @@ jobs:
           sarif_file: kyber-weave-sarif/skills-_apm_skills_kw-docs-authoring.sarif
           category: kyber-weave-skills
 
-      # The integrity-review and onboarding-and-assessment skills are new names on
-      # this branch, so they take path-derived categories like the cli skill.
+      # The kw-docs-integrity-review and kw-docs-onboarding skills take
+      # path-derived categories like the cli skill.
       # A separate upload step, not one directory upload: the action applies a
       # single `category` to every run that has no automationDetails of its own,
       # and refuses two runs that share a category.
