@@ -3,7 +3,7 @@ using System.Numerics;
 using System.Text;
 using KyberDash.Core.Exceptions;
 using KyberDash.Core.Repositories;
-using KyberDash.Data.Collector;
+using KyberDash.Data.Repositories.Statements;
 using Microsoft.Data.Sqlite;
 
 namespace KyberDash.Data.Repositories;
@@ -17,49 +17,14 @@ internal static class SqlText
     /// </summary>
     internal const int MaxKeysPerStatement = 240;
 
-    internal static string GuardedText(string tableName, string columnName, string? value)
-    {
-        if (value is null)
-        {
-            throw new DashValidationException(
-                StoreErrorCodes.ConstraintViolatedCode,
-                $"Required TEXT column '{tableName}.{columnName}' cannot be null.");
-        }
+    internal static string GuardedText(string tableName, string columnName, string? value) =>
+        StoreValue.Text(tableName, columnName, value);
 
-        if (JsonDocumentText.IsDocument(value))
-        {
-            throw new DashValidationException(
-                StoreErrorCodes.JsonTextRefusedCode,
-                $"Refused JSON object or array text in '{tableName}.{columnName}'.");
-        }
+    internal static string GuardedNonEmptyText(string tableName, string columnName, string? value) =>
+        StoreValue.NonEmptyText(tableName, columnName, value);
 
-        return value;
-    }
-
-    internal static string GuardedNonEmptyText(string tableName, string columnName, string? value)
-    {
-        string text = GuardedText(tableName, columnName, value);
-        if (text.Length == 0)
-        {
-            throw new DashValidationException(
-                StoreErrorCodes.ConstraintViolatedCode,
-                $"Non-empty TEXT column '{tableName}.{columnName}' cannot be empty.");
-        }
-
-        return text;
-    }
-
-    internal static double RequireFiniteReal(string tableName, string columnName, double value)
-    {
-        if (double.IsNaN(value) || double.IsInfinity(value))
-        {
-            throw new DashValidationException(
-                StoreErrorCodes.ConstraintViolatedCode,
-                $"REAL column '{tableName}.{columnName}' must be finite.");
-        }
-
-        return value;
-    }
+    internal static double RequireFiniteReal(string tableName, string columnName, double value) =>
+        StoreValue.Finite(tableName, columnName, value);
 
     internal static void RequireMatchedPair(
         bool hasFirst,

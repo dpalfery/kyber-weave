@@ -2,23 +2,15 @@ using System.Security.Cryptography;
 using System.Text;
 using KyberDash.Contracts.Repositories;
 using KyberDash.Core.Exceptions;
+using KyberDash.Core.Repositories;
 using KyberDash.Data.Collector;
+using KyberDash.Data.Repositories.Statements;
 
 namespace KyberDash.Data.Repositories;
 
 /// <summary>Writes collected sources, sessions, records and problems. Each write is one transaction.</summary>
 internal sealed class RecordWriter : IRelationalStoreWriter
 {
-    private static readonly string[] ProblemChildTables =
-    [
-        "ingest_problem_span",
-        "ingest_problem_location",
-        "ingest_problem_session",
-        "ingest_problem_harness",
-        "ingest_problem_timestamp",
-        "ingest_problem_stack",
-    ];
-
     private readonly IStoreTransactions transactions;
 
     /// <summary>Creates the writer.</summary>
@@ -43,28 +35,28 @@ internal sealed class RecordWriter : IRelationalStoreWriter
         ArgumentNullException.ThrowIfNull(batch.Records);
         ArgumentNullException.ThrowIfNull(batch.Problems);
 
-        SqlBatch sqlBatch = new();
+        List<IStoreStatement> statements = [];
 
         HashSet<string> harnesses = new(StringComparer.Ordinal);
-        AppendHarnessInsert(sqlBatch, harnesses, batch.Source.HarnessId);
+        AppendHarnessInsert(statements, harnesses, batch.Source.HarnessId);
         foreach (CollectedSession session in batch.Sessions)
         {
             ArgumentNullException.ThrowIfNull(session);
-            AppendHarnessInsert(sqlBatch, harnesses, session.HarnessId);
+            AppendHarnessInsert(statements, harnesses, session.HarnessId);
         }
 
         foreach (CollectedRecord record in batch.Records)
         {
             ArgumentNullException.ThrowIfNull(record);
-            AppendHarnessInsert(sqlBatch, harnesses, record.HarnessId);
+            AppendHarnessInsert(statements, harnesses, record.HarnessId);
         }
 
         if (replaceSource)
         {
-            AppendSourceDelete(sqlBatch, SourceIdOf(batch.Source));
+            AppendSourceDelete(statements, SourceIdOf(batch.Source));
         }
 
-        string sourceId = AppendSourceInsert(sqlBatch, batch.Source);
+        string sourceId = AppendSourceInsert(statements, batch.Source);
 
         HashSet<string> seenSessions = new(StringComparer.Ordinal);
         foreach (CollectedSession session in batch.Sessions)
@@ -76,23 +68,23 @@ internal sealed class RecordWriter : IRelationalStoreWriter
                     $"Duplicate session_id '{session.SessionKey}' in CollectedBatch.Sessions.");
             }
 
-            AppendSessionUpsert(sqlBatch, session);
+            AppendSessionUpsert(statements, session);
         }
 
         // The marker advance guards the same keys under its own table's name, so the records' keys are guarded first.
         foreach (string sessionKey in batch.Records.Select(static record => record.SessionKey).OfType<string>())
         {
-            _ = SqlText.GuardedNonEmptyText("record_session_link", "session_key", sessionKey);
+            _ = StoreValue.NonEmptyText("record_session_link", "session_key", sessionKey);
         }
 
         if (replaceSource)
         {
             // As DeleteSource: the cascade removes records of sessions this batch may not name.
-            StoreWriteMarker.AppendWriteMarkerAdvance(sqlBatch, dirtyKeys: null);
+            StoreWriteMarker.AppendWriteMarkerAdvance(statements, dirtyKeys: null);
         }
         else if (batch.Sessions.Count > 0 || batch.Records.Count > 0)
         {
-            StoreWriteMarker.AppendWriteMarkerAdvance(sqlBatch, StoreWriteMarker.DirtySessionKeysOf(batch));
+            StoreWriteMarker.AppendWriteMarkerAdvance(statements, StoreWriteMarker.DirtySessionKeysOf(batch));
         }
 
         HashSet<string> seenRecords = new(StringComparer.Ordinal);
@@ -105,7 +97,7 @@ internal sealed class RecordWriter : IRelationalStoreWriter
                     $"Duplicate span_id '{record.RecordId}' in CollectedBatch.Records.");
             }
 
-            AppendRecordInsert(sqlBatch, sourceId, record);
+            AppendRecordInsert(statements, sourceId, record);
         }
 
         HashSet<string> seenProblems = new(StringComparer.Ordinal);
@@ -119,24 +111,23 @@ internal sealed class RecordWriter : IRelationalStoreWriter
                     $"Duplicate problem_key '{problem.ProblemKey}' in CollectedBatch.Problems.");
             }
 
-            AppendProblemUpsert(sqlBatch, problem);
+            IngestProblemSql.AppendUpsert(statements, problem);
         }
 
-        transactions.Execute(sqlBatch.ToStatements());
+        transactions.Execute(statements);
     }
 
     /// <inheritdoc />
     public void DeleteSource(string sourceId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sourceId);
-        string sourceIdValue = SqlText.GuardedText("source", "source_id", sourceId);
-        SqlBatch batch = new();
-        AppendSourceDelete(batch, sourceIdValue);
+        List<IStoreStatement> batch = [];
+        AppendSourceDelete(batch, sourceId);
 
         // The cascade removes records of sessions this call does not know, so a source delete
         // always marks the range wildcard.
         StoreWriteMarker.AppendWriteMarkerAdvance(batch, dirtyKeys: null);
-        transactions.Execute(batch.ToStatements());
+        transactions.Execute(batch);
     }
 
     /// <inheritdoc />
@@ -149,42 +140,20 @@ internal sealed class RecordWriter : IRelationalStoreWriter
             return;
         }
 
-        string harness = SqlText.GuardedText("source", "harness_id", harnessId);
-        string locator = SqlText.GuardedText("source", "locator", sourceLocator);
-        SqlBatch batch = new();
-        switch (estimated)
+        string harness = StoreValue.Text("source", "harness_id", harnessId);
+        string locator = StoreValue.Text("source", "locator", sourceLocator);
+        IReadOnlyList<IStoreStatement> batch = estimated switch
         {
-            case EstimatedRecordTokens.AllRecordTokens:
-                AppendSourceSpanTokenDelete(batch, "DELETE FROM record_token_count", harness, locator, excludeReportedTotal: false);
-                AppendSourceSpanTokenDelete(batch, "DELETE FROM record_reported_total", harness, locator, excludeReportedTotal: false);
-                break;
-            case EstimatedRecordTokens.RecordsWithoutReportedTotal:
-                AppendSourceSpanTokenDelete(batch, "DELETE FROM record_token_count", harness, locator, excludeReportedTotal: true);
-                break;
-            default:
-                throw new ArgumentOutOfRangeException(nameof(estimated), estimated, "Unsupported estimated token scope.");
-        }
-
-        transactions.Execute(batch.ToStatements());
-    }
-
-    private static void AppendSourceSpanTokenDelete(
-        SqlBatch batch,
-        string deleteClause,
-        string harnessId,
-        string sourceLocator,
-        bool excludeReportedTotal)
-    {
-        string harnessParam = batch.Add(harnessId);
-        string kindParam = batch.Add("file");
-        string locatorParam = batch.Add(sourceLocator);
-        string sourceSpans =
-            "SELECT r.span_id FROM record r JOIN source s ON s.source_id = r.source_id " +
-            $"WHERE s.harness_id = {harnessParam} AND s.source_kind = {kindParam} AND s.locator = {locatorParam}";
-        string filter = excludeReportedTotal
-            ? $" AND span_id NOT IN (SELECT span_id FROM record_reported_total)"
-            : string.Empty;
-        batch.Append($"{deleteClause} WHERE span_id IN ({sourceSpans}){filter};\n");
+            EstimatedRecordTokens.AllRecordTokens =>
+            [
+                new DeleteFileTokenCounts { HarnessId = harness, Locator = locator },
+                new DeleteFileReportedTotals { HarnessId = harness, Locator = locator },
+            ],
+            EstimatedRecordTokens.RecordsWithoutReportedTotal =>
+                [new DeleteFileTokenCountsWithoutTotal { HarnessId = harness, Locator = locator }],
+            _ => throw new ArgumentOutOfRangeException(nameof(estimated), estimated, "Unsupported estimated token scope."),
+        };
+        transactions.Execute(batch);
     }
 
     /// <inheritdoc />
@@ -192,29 +161,23 @@ internal sealed class RecordWriter : IRelationalStoreWriter
     {
         ArgumentNullException.ThrowIfNull(problem);
 
-        SqlBatch batch = new();
-        AppendProblemUpsert(batch, problem);
-        transactions.Execute(batch.ToStatements());
+        List<IStoreStatement> batch = [];
+        IngestProblemSql.AppendUpsert(batch, problem);
+        transactions.Execute(batch);
     }
 
     /// <inheritdoc />
     public void DeleteProblem(string problemKey)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(problemKey);
-        string problemKeyParam = SqlText.GuardedText("ingest_problem", "problem_key", problemKey);
-        SqlBatch batch = new();
-        string problemKeyValue = batch.Add(problemKeyParam);
-        batch.Append($"DELETE FROM ingest_problem WHERE problem_key = {problemKeyValue};\n");
-        transactions.Execute(batch.ToStatements());
+        transactions.Execute([new DeleteIngestProblem { ProblemKey = problemKey }]);
     }
 
-    private static void AppendHarnessInsert(SqlBatch batch, HashSet<string> seenHarnesses, string harnessId)
+    private static void AppendHarnessInsert(List<IStoreStatement> batch, HashSet<string> seenHarnesses, string harnessId)
     {
-        string harnessValue = SqlText.GuardedText("harness", "harness_id", harnessId);
         if (seenHarnesses.Add(harnessId))
         {
-            string harnessParam = batch.Add(harnessValue);
-            batch.Append($"INSERT OR IGNORE INTO harness (harness_id) VALUES ({harnessParam});\n");
+            batch.Add(new InsertHarness { HarnessId = harnessId });
         }
     }
 
@@ -222,16 +185,10 @@ internal sealed class RecordWriter : IRelationalStoreWriter
     /// Deletes one source and the records it owns, after handing each record another source still claims
     /// (<c>record_source_claim</c>) to that source, so a span shared with another transcript survives.
     /// </summary>
-    private static void AppendSourceDelete(SqlBatch batch, string sourceId)
+    private static void AppendSourceDelete(List<IStoreStatement> batch, string sourceId)
     {
-        string updateSourceIdParam = batch.Add(sourceId);
-        string otherClaim =
-            $"FROM record_source_claim c WHERE c.span_id = record.span_id AND c.source_id <> {updateSourceIdParam}";
-        batch.Append(
-            $"UPDATE record SET source_id = (SELECT c.source_id {otherClaim} ORDER BY c.source_id LIMIT 1) " +
-            $"WHERE source_id = {updateSourceIdParam} AND EXISTS (SELECT 1 {otherClaim});\n");
-        string deleteSourceIdParam = batch.Add(sourceId);
-        batch.Append($"DELETE FROM source WHERE source_id = {deleteSourceIdParam};\n");
+        batch.Add(new HandOverSharedRecords { SourceId = sourceId });
+        batch.Add(new DeleteSource { SourceId = sourceId });
     }
 
     private static string SourceIdOf(CollectedSource source)
@@ -241,391 +198,209 @@ internal sealed class RecordWriter : IRelationalStoreWriter
         return $"src-{Convert.ToHexStringLower(digest)[..16]}";
     }
 
-    private static string AppendSourceInsert(SqlBatch batch, CollectedSource source)
+    private static string AppendSourceInsert(List<IStoreStatement> batch, CollectedSource source)
     {
-        string kindText = StoredVocabulary.FormatSourceKind(source.Kind);
         string sourceId = SourceIdOf(source);
-        string harnessValue = SqlText.GuardedText("source", "harness_id", source.HarnessId);
-        string kindValue = SqlText.GuardedText("source", "source_kind", kindText);
-        string locatorValue = SqlText.GuardedText("source", "locator", source.Locator);
-
-        string sourceIdParam = batch.Add(sourceId);
-        string harnessParam = batch.Add(harnessValue);
-        string kindParam = batch.Add(kindValue);
-        string locatorParam = batch.Add(locatorValue);
-
-        batch.Append(
-            $"INSERT OR IGNORE INTO source (source_id, harness_id, source_kind, locator) VALUES ({sourceIdParam}, {harnessParam}, {kindParam}, {locatorParam});\n");
+        batch.Add(new InsertSource
+        {
+            SourceId = sourceId,
+            HarnessId = source.HarnessId,
+            SourceKind = source.Kind,
+            Locator = source.Locator,
+        });
         return sourceId;
     }
 
-    private static void AppendSessionUpsert(SqlBatch batch, CollectedSession session)
+    private static void AppendSessionUpsert(List<IStoreStatement> batch, CollectedSession session)
     {
-        string sessionId = SqlText.GuardedNonEmptyText("session", "session_id", session.SessionKey);
-        string harnessId = SqlText.GuardedText("session", "harness_id", session.HarnessId);
-        string nativeSessionId = SqlText.GuardedText("session", "native_session_id", session.NativeSessionId);
+        string sessionId = session.SessionKey;
+        batch.Add(new UpsertSession { SessionId = sessionId, HarnessId = session.HarnessId, NativeSessionId = session.NativeSessionId });
+        batch.Add(new DeleteSessionWorkspace { SessionId = sessionId });
+        batch.Add(new DeleteSessionRepository { SessionId = sessionId });
+        batch.Add(new DeleteSessionBranch { SessionId = sessionId });
+        batch.Add(new DeleteSessionTitle { SessionId = sessionId });
+        batch.Add(new DeleteSessionModelUsage { SessionId = sessionId });
 
-        string insertSessionIdParam = batch.Add(sessionId);
-        string insertHarnessIdParam = batch.Add(harnessId);
-        string insertNativeSessionIdParam = batch.Add(nativeSessionId);
-        batch.Append(
-            $"INSERT INTO session (session_id, harness_id, native_session_id) VALUES ({insertSessionIdParam}, {insertHarnessIdParam}, {insertNativeSessionIdParam}) ");
-        batch.Append("ON CONFLICT(session_id) DO UPDATE SET harness_id = excluded.harness_id, native_session_id = excluded.native_session_id;\n");
-
-        AppendSessionIdDelete(batch, "session_workspace", sessionId);
-        AppendSessionIdDelete(batch, "session_repository", sessionId);
-        AppendSessionIdDelete(batch, "session_branch", sessionId);
-        AppendSessionIdDelete(batch, "session_title", sessionId);
-        AppendSessionIdDelete(batch, "session_model_usage", sessionId);
-
-        if (session.Workspace is not null)
+        if (session.Workspace?.WorkingDirectory is string workingDirectory)
         {
-            SqlText.AppendOptionalTextChild(batch, "session_workspace", "session_id", sessionId, "working_directory", session.Workspace.WorkingDirectory);
-            SqlText.AppendOptionalTextChild(batch, "session_repository", "session_id", sessionId, "repo_name", session.Workspace.Repository);
-            SqlText.AppendOptionalTextChild(batch, "session_branch", "session_id", sessionId, "branch_name", session.Workspace.Branch);
+            batch.Add(new InsertSessionWorkspace { SessionId = sessionId, WorkingDirectory = workingDirectory });
         }
 
-        SqlText.AppendOptionalTextChild(batch, "session_title", "session_id", sessionId, "title", session.Title);
-
-        if (session.ReportedUsage is not null)
+        if (session.Workspace?.Repository is string repository)
         {
-            foreach (CollectedModelUsage usage in session.ReportedUsage)
+            batch.Add(new InsertSessionRepository { SessionId = sessionId, RepoName = repository });
+        }
+
+        if (session.Workspace?.Branch is string branch)
+        {
+            batch.Add(new InsertSessionBranch { SessionId = sessionId, BranchName = branch });
+        }
+
+        if (session.Title is not null)
+        {
+            batch.Add(new InsertSessionTitle { SessionId = sessionId, Title = session.Title });
+        }
+
+        foreach (CollectedModelUsage usage in session.ReportedUsage ?? [])
+        {
+            ArgumentNullException.ThrowIfNull(usage);
+            batch.Add(new InsertSessionModelUsage
             {
-                ArgumentNullException.ThrowIfNull(usage);
-                string modelValue = SqlText.GuardedText("session_model_usage", "model_id", usage.Model);
-                string tokenClass = StoredVocabulary.FormatTokenClass(usage.TokenClass);
-                string usageSessionIdParam = batch.Add(sessionId);
-                string snapshotPositionParam = batch.Add(usage.SnapshotPosition);
-                string modelParam = batch.Add(modelValue);
-                string tokenClassParam = batch.Add(tokenClass);
-                string countParam = batch.Add(usage.Count);
-                batch.Append(
-                    $"INSERT INTO session_model_usage (session_id, snapshot_position, model_id, token_class, token_count) VALUES ({usageSessionIdParam}, {snapshotPositionParam}, {modelParam}, {tokenClassParam}, {countParam});\n");
-            }
+                SessionId = sessionId,
+                SnapshotPosition = usage.SnapshotPosition,
+                ModelId = usage.Model,
+                TokenClass = usage.TokenClass,
+                TokenCount = usage.Count,
+            });
         }
     }
 
-    private static void AppendSessionIdDelete(SqlBatch batch, string tableName, string sessionId)
-    {
-        string sessionIdParam = batch.Add(sessionId);
-        batch.Append($"DELETE FROM {tableName} WHERE session_id = {sessionIdParam};\n");
-    }
-
-    private static void AppendRecordInsert(SqlBatch batch, string sourceId, CollectedRecord record)
+    private static void AppendRecordInsert(List<IStoreStatement> batch, string sourceId, CollectedRecord record)
     {
         if (record.Signals is null)
         {
             throw new DashValidationException(StoreErrorCodes.ConstraintViolatedCode, "CollectedRecord.Signals cannot be null.");
         }
 
-        string spanId = SqlText.GuardedText("record", "span_id", record.RecordId);
-        string harnessId = SqlText.GuardedText("record", "harness_id", record.HarnessId);
-        string op = StoredVocabulary.FormatRecordOp(record.Op);
-        string kind = StoredVocabulary.FormatRecordKind(record.Kind);
-        string name = SqlText.GuardedText("record", "name", record.Name);
-        string started = StoredTimestamp.Format(record.StartedAt);
-        string status = StoredVocabulary.FormatRecordStatus(record.Status);
+        string spanId = record.RecordId;
 
         // One span can arrive from more than one source: a forked or resumed Claude Code transcript
         // copies its parent's lines, parent session id and message ids included, so both files map
         // to the same span id. The latest write owns the span; the delete cascades its child rows.
         // Each writer's claim is kept, so deleting the owner hands the span on (AppendSourceDelete).
         StoreWriteMarker.AppendPreviousOwnerDirty(batch, spanId);
-        string deleteSpanParam = batch.Add(spanId);
-        batch.Append($"DELETE FROM record WHERE span_id = {deleteSpanParam};\n");
-
-        string claimSpanParam = batch.Add(spanId);
-        string claimSourceParam = batch.Add(sourceId);
-        batch.Append(
-            $"INSERT OR IGNORE INTO record_source_claim (span_id, source_id) VALUES ({claimSpanParam}, {claimSourceParam});\n");
-
-        string insertSpanParam = batch.Add(spanId);
-        string insertSourceParam = batch.Add(sourceId);
-        string insertHarnessParam = batch.Add(harnessId);
-        string insertOpParam = batch.Add(op);
-        string insertKindParam = batch.Add(kind);
-        string insertNameParam = batch.Add(name);
-        string insertStartedParam = batch.Add(started);
-        string insertStatusParam = batch.Add(status);
-        batch.Append(
-            $"INSERT INTO record (span_id, source_id, harness_id, op, kind, name, started_at_utc, status) VALUES ({insertSpanParam}, {insertSourceParam}, {insertHarnessParam}, {insertOpParam}, {insertKindParam}, {insertNameParam}, {insertStartedParam}, {insertStatusParam});\n");
-
-        SqlText.AppendOptionalNonEmptyTextChild(batch, "record_session_link", "span_id", spanId, "session_key", record.SessionKey);
-        SqlText.AppendOptionalTextChild(batch, "record_parent", "span_id", spanId, "parent_span_id", record.ParentRecordId);
-        SqlText.AppendOptionalTextChild(batch, "record_trace", "span_id", spanId, "trace_id", record.TraceId);
-        SqlText.AppendOptionalTextChild(batch, "record_model", "span_id", spanId, "model_id", record.Model);
-        SqlText.AppendOptionalTextChild(batch, "record_response_id", "span_id", spanId, "response_id", record.ResponseId);
-        SqlText.AppendOptionalTextChild(batch, "record_request_id", "span_id", spanId, "request_id", record.RequestId);
-
-        if (record.EndedAt.HasValue)
+        batch.Add(new DeleteRecord { SpanId = spanId });
+        batch.Add(new InsertRecordSourceClaim { SpanId = spanId, SourceId = sourceId });
+        batch.Add(new InsertRecord
         {
-            string ended = StoredTimestamp.Format(record.EndedAt.Value);
-            string endedSpanParam = batch.Add(spanId);
-            string endedParam = batch.Add(ended);
-            batch.Append($"INSERT INTO record_end (span_id, ended_at_utc) VALUES ({endedSpanParam}, {endedParam});\n");
+            SpanId = spanId,
+            SourceId = sourceId,
+            HarnessId = record.HarnessId,
+            Op = record.Op,
+            Kind = record.Kind,
+            Name = record.Name,
+            StartedAt = record.StartedAt,
+            Status = record.Status,
+        });
+
+        AppendLinks(batch, spanId, record);
+        AppendMeasures(batch, spanId, record);
+        AppendSkills(batch, spanId, record);
+        AppendSignals(batch, spanId, record);
+        RecordContentSql.AppendContentParts(batch, spanId, record.Parts);
+        RecordContentSql.AppendToolDefinitions(batch, spanId, record.ToolDefinitions);
+        RecordToolSql.AppendToolCall(batch, spanId, record.Tool);
+        RecordToolSql.AppendAgentInvocation(batch, spanId, record.Agent);
+    }
+
+    private static void AppendLinks(List<IStoreStatement> batch, string spanId, CollectedRecord record)
+    {
+        if (record.SessionKey is not null)
+        {
+            batch.Add(new InsertRecordSessionLink { SpanId = spanId, SessionKey = record.SessionKey });
         }
 
-        SqlText.AppendOptionalLongChild(batch, "record_reported_duration", "span_id", spanId, "duration_ms", record.ReportedDurationMs);
-
-        if (record.Tokens is not null)
+        if (record.ParentRecordId is not null)
         {
-            HashSet<TokenClass> seenTokenClasses = [];
-            foreach (CollectedTokenCount tokenCount in record.Tokens)
+            batch.Add(new InsertRecordParent { SpanId = spanId, ParentSpanId = record.ParentRecordId });
+        }
+
+        if (record.TraceId is not null)
+        {
+            batch.Add(new InsertRecordTrace { SpanId = spanId, TraceId = record.TraceId });
+        }
+
+        if (record.Model is not null)
+        {
+            batch.Add(new InsertRecordModel { SpanId = spanId, ModelId = record.Model });
+        }
+
+        if (record.ResponseId is not null)
+        {
+            batch.Add(new InsertRecordResponseId { SpanId = spanId, ResponseId = record.ResponseId });
+        }
+
+        if (record.RequestId is not null)
+        {
+            batch.Add(new InsertRecordRequestId { SpanId = spanId, RequestId = record.RequestId });
+        }
+    }
+
+    private static void AppendMeasures(List<IStoreStatement> batch, string spanId, CollectedRecord record)
+    {
+        if (record.EndedAt is DateTimeOffset endedAt)
+        {
+            batch.Add(new InsertRecordEnd { SpanId = spanId, EndedAt = endedAt });
+        }
+
+        if (record.ReportedDurationMs is long durationMs)
+        {
+            batch.Add(new InsertRecordReportedDuration { SpanId = spanId, DurationMs = durationMs });
+        }
+
+        HashSet<TokenClass> seenTokenClasses = [];
+        foreach (CollectedTokenCount tokenCount in record.Tokens ?? [])
+        {
+            ArgumentNullException.ThrowIfNull(tokenCount);
+            if (!seenTokenClasses.Add(tokenCount.TokenClass))
             {
-                ArgumentNullException.ThrowIfNull(tokenCount);
-                if (!seenTokenClasses.Add(tokenCount.TokenClass))
-                {
-                    throw new DashValidationException(
-                        StoreErrorCodes.ConstraintViolatedCode,
-                        $"Duplicate token_class '{tokenCount.TokenClass}' on record '{record.RecordId}'.");
-                }
-
-                string tokenClass = StoredVocabulary.FormatTokenClass(tokenCount.TokenClass);
-                string tokenSpanParam = batch.Add(spanId);
-                string tokenClassParam = batch.Add(tokenClass);
-                string countParam = batch.Add(tokenCount.Count);
-                batch.Append(
-                    $"INSERT INTO record_token_count (span_id, token_class, token_count) VALUES ({tokenSpanParam}, {tokenClassParam}, {countParam});\n");
+                throw new DashValidationException(
+                    StoreErrorCodes.ConstraintViolatedCode,
+                    $"Duplicate token_class '{tokenCount.TokenClass}' on record '{record.RecordId}'.");
             }
+
+            batch.Add(new InsertRecordTokenCount { SpanId = spanId, TokenClass = tokenCount.TokenClass, TokenCount = tokenCount.Count });
         }
 
-        if (record.ReportedInputTokens.HasValue)
+        if (record.ReportedInputTokens is long inputTokens)
         {
-            string inputSpanParam = batch.Add(spanId);
-            string directionParam = batch.Add("input");
-            string countParam = batch.Add(record.ReportedInputTokens.Value);
-            batch.Append(
-                $"INSERT INTO record_reported_total (span_id, direction, token_count) VALUES ({inputSpanParam}, {directionParam}, {countParam});\n");
+            batch.Add(new InsertRecordReportedTotal { SpanId = spanId, Direction = ReportedTotalDirection.Input, TokenCount = inputTokens });
         }
 
-        if (record.ReportedOutputTokens.HasValue)
+        if (record.ReportedOutputTokens is long outputTokens)
         {
-            string outputSpanParam = batch.Add(spanId);
-            string directionParam = batch.Add("output");
-            string countParam = batch.Add(record.ReportedOutputTokens.Value);
-            batch.Append(
-                $"INSERT INTO record_reported_total (span_id, direction, token_count) VALUES ({outputSpanParam}, {directionParam}, {countParam});\n");
+            batch.Add(new InsertRecordReportedTotal { SpanId = spanId, Direction = ReportedTotalDirection.Output, TokenCount = outputTokens });
         }
 
         if (record.ReportedCost is not null)
         {
-            double amount = SqlText.RequireFiniteReal("record_reported_cost", "amount", record.ReportedCost.Amount);
-            string currencyValue = SqlText.GuardedText("record_reported_cost", "currency", record.ReportedCost.Currency);
-            string costSpanParam = batch.Add(spanId);
-            string amountParam = batch.Add(amount);
-            string currencyParam = batch.Add(currencyValue);
-            batch.Append(
-                $"INSERT INTO record_reported_cost (span_id, amount, currency) VALUES ({costSpanParam}, {amountParam}, {currencyParam});\n");
+            batch.Add(new InsertRecordReportedCost { SpanId = spanId, Amount = record.ReportedCost.Amount, Currency = record.ReportedCost.Currency });
         }
+    }
 
-        if (record.SkillsInvoked is not null)
+    private static void AppendSkills(List<IStoreStatement> batch, string spanId, CollectedRecord record)
+    {
+        batch.AddRange((record.SkillsInvoked ?? []).Select(skill => new InsertRecordSkillInvocation { SpanId = spanId, SkillName = skill }));
+        batch.AddRange((record.SkillsListed ?? []).Select((skill, position) =>
+            new InsertRecordSkillListing { SpanId = spanId, Position = position, SkillName = skill }));
+    }
+
+    private static void AppendSignals(List<IStoreStatement> batch, string spanId, CollectedRecord record)
+    {
+        if (record.AgentInstanceId is not null)
         {
-            foreach (string skillName in record.SkillsInvoked)
-            {
-                string skillValue = SqlText.GuardedText("record_skill_invocation", "skill_name", skillName);
-                string skillSpanParam = batch.Add(spanId);
-                string skillParam = batch.Add(skillValue);
-                batch.Append($"INSERT INTO record_skill_invocation (span_id, skill_name) VALUES ({skillSpanParam}, {skillParam});\n");
-            }
+            batch.Add(new InsertRecordAgentInstance { SpanId = spanId, AgentInstanceId = record.AgentInstanceId });
         }
 
-        if (record.SkillsListed is not null)
+        if (record.Signals.ErrorMessage is not null)
         {
-            for (int position = 0; position < record.SkillsListed.Count; position++)
-            {
-                string skillValue = SqlText.GuardedText("record_skill_listing", "skill_name", record.SkillsListed[position]);
-                string listingSpanParam = batch.Add(spanId);
-                string positionParam = batch.Add(position);
-                string skillParam = batch.Add(skillValue);
-                batch.Append($"INSERT INTO record_skill_listing (span_id, position, skill_name) VALUES ({listingSpanParam}, {positionParam}, {skillParam});\n");
-            }
+            batch.Add(new InsertRecordError { SpanId = spanId, Message = record.Signals.ErrorMessage });
         }
 
-        SqlText.AppendOptionalTextChild(batch, "record_agent_instance", "span_id", spanId, "agent_instance_id", record.AgentInstanceId);
-        SqlText.AppendOptionalTextChild(batch, "record_error", "span_id", spanId, "message", record.Signals.ErrorMessage);
-        SqlText.AppendOptionalLongChild(batch, "record_edit_failure", "span_id", spanId, "failure_count", record.Signals.EditFailures);
+        if (record.Signals.EditFailures is long failureCount)
+        {
+            batch.Add(new InsertRecordEditFailure { SpanId = spanId, FailureCount = failureCount });
+        }
 
         if (record.Signals.CorrectionRule is not null)
         {
-            string ruleValue = SqlText.GuardedText("record_correction_rule", "correction_rule", record.Signals.CorrectionRule);
-            string correctionSpanParam = batch.Add(spanId);
-            batch.Append($"INSERT INTO record_correction (span_id) VALUES ({correctionSpanParam});\n");
-            string ruleSpanParam = batch.Add(spanId);
-            string ruleParam = batch.Add(ruleValue);
-            batch.Append($"INSERT INTO record_correction_rule (span_id, correction_rule) VALUES ({ruleSpanParam}, {ruleParam});\n");
+            batch.Add(new InsertRecordCorrection { SpanId = spanId });
+            batch.Add(new InsertRecordCorrectionRule { SpanId = spanId, CorrectionRule = record.Signals.CorrectionRule });
         }
 
-        SqlText.AppendOptionalLongChild(
-            batch,
-            "record_declared_context_window",
-            "span_id",
-            spanId,
-            "declared_context_window",
-            record.Signals.DeclaredContextWindow);
-
-        AppendRecordParts(batch, spanId, record);
-        AppendRecordToolDefinitions(batch, spanId, record);
-        AppendRecordToolCall(batch, spanId, record.Tool);
-        AppendRecordAgentInvocation(batch, spanId, record.Agent);
-    }
-
-    private static void AppendRecordParts(SqlBatch batch, string spanId, CollectedRecord record) =>
-        RecordContentSql.AppendContentParts(batch, spanId, record.Parts);
-
-    private static void AppendRecordToolDefinitions(SqlBatch batch, string spanId, CollectedRecord record) =>
-        RecordContentSql.AppendToolDefinitions(batch, spanId, record.ToolDefinitions);
-
-    private static void AppendRecordToolCall(SqlBatch batch, string spanId, CollectedToolCall? tool)
-    {
-        if (tool is null)
+        if (record.Signals.DeclaredContextWindow is long contextWindow)
         {
-            return;
+            batch.Add(new InsertRecordDeclaredContextWindow { SpanId = spanId, DeclaredContextWindow = contextWindow });
         }
-
-        string callIdValue = SqlText.GuardedText("tool_call", "call_id", tool.CallId);
-        string toolNameValue = SqlText.GuardedText("tool_call", "tool_name", tool.ToolName);
-        string callSpanParam = batch.Add(spanId);
-        string callIdParam = batch.Add(callIdValue);
-        string callToolNameParam = batch.Add(toolNameValue);
-        batch.Append($"INSERT INTO tool_call (span_id, call_id, tool_name) VALUES ({callSpanParam}, {callIdParam}, {callToolNameParam});\n");
-
-        SqlText.RequireMatchedPair(
-            tool.McpServerName is not null,
-            tool.McpToolName is not null,
-            "tool_call_mcp",
-            "server_name",
-            "server_tool_name");
-
-        if (tool.McpServerName is not null && tool.McpToolName is not null)
-        {
-            string serverValue = SqlText.GuardedText("tool_call_mcp", "server_name", tool.McpServerName);
-            string serverToolValue = SqlText.GuardedText("tool_call_mcp", "server_tool_name", tool.McpToolName);
-            string mcpSpanParam = batch.Add(spanId);
-            string serverParam = batch.Add(serverValue);
-            string serverToolParam = batch.Add(serverToolValue);
-            batch.Append(
-                $"INSERT INTO tool_call_mcp (span_id, server_name, server_tool_name) VALUES ({mcpSpanParam}, {serverParam}, {serverToolParam});\n");
-        }
-
-        AppendToolContent(batch, spanId, tool.Input, "tool_call_input");
-        AppendToolContent(batch, spanId, tool.Result, "tool_call_result");
-
-        if (tool.Succeeded.HasValue)
-        {
-            string outcomeSpanParam = batch.Add(spanId);
-            string succeededParam = batch.Add(tool.Succeeded.Value ? 1 : 0);
-            batch.Append($"INSERT INTO tool_call_outcome (span_id, succeeded) VALUES ({outcomeSpanParam}, {succeededParam});\n");
-        }
-
-        if (tool.Error is not null)
-        {
-            string messageValue = SqlText.GuardedText("tool_call_error", "message", tool.Error.Message);
-            string errorSpanParam = batch.Add(spanId);
-            string messageParam = batch.Add(messageValue);
-            batch.Append($"INSERT INTO tool_call_error (span_id, message) VALUES ({errorSpanParam}, {messageParam});\n");
-            SqlText.AppendOptionalTextChild(batch, "tool_call_error_code", "span_id", spanId, "code", tool.Error.Code);
-        }
-
-        SqlText.AppendOptionalLongChild(batch, "tool_call_exit_code", "span_id", spanId, "exit_code", tool.ExitCode);
-    }
-
-    private static void AppendToolContent(
-        SqlBatch batch,
-        string spanId,
-        CollectedToolContent? content,
-        string tablePrefix)
-    {
-        if (content is null)
-        {
-            return;
-        }
-
-        string sizeSpanParam = batch.Add(spanId);
-        string utf8Param = batch.Add(content.Utf8Bytes);
-        string charactersParam = batch.Add(content.Characters);
-        batch.Append(
-            $"INSERT INTO {tablePrefix}_size (span_id, utf8_bytes, characters) VALUES ({sizeSpanParam}, {utf8Param}, {charactersParam});\n");
-
-        if (string.Equals(tablePrefix, "tool_call_input", StringComparison.Ordinal))
-        {
-            SqlText.AppendOptionalTextChild(batch, "tool_call_input_fingerprint", "span_id", spanId, "sha256", content.Sha256Fingerprint);
-        }
-
-        SqlText.AppendOptionalTextChild(batch, $"{tablePrefix}_text", "span_id", spanId, "text", content.PlainText);
-        SqlText.AppendOptionalLongChild(batch, $"{tablePrefix}_truncation", "span_id", spanId, "original_utf8_bytes", content.OriginalUtf8BytesWhenTruncated);
-    }
-
-    private static void AppendRecordAgentInvocation(SqlBatch batch, string spanId, CollectedAgentInvocation? agent)
-    {
-        if (agent is null)
-        {
-            return;
-        }
-
-        string agentNameValue = SqlText.GuardedText("agent_invocation", "agent_name", agent.AgentName);
-        string agentSpanParam = batch.Add(spanId);
-        string agentNameParam = batch.Add(agentNameValue);
-        batch.Append($"INSERT INTO agent_invocation (span_id, agent_name) VALUES ({agentSpanParam}, {agentNameParam});\n");
-
-        SqlText.AppendOptionalTextChild(batch, "agent_invocation_spawn", "span_id", spanId, "spawning_record_id", agent.SpawningCallId);
-
-        if (agent.Succeeded.HasValue)
-        {
-            string outcomeSpanParam = batch.Add(spanId);
-            string succeededParam = batch.Add(agent.Succeeded.Value ? 1 : 0);
-            batch.Append(
-                $"INSERT INTO agent_invocation_outcome (span_id, succeeded) VALUES ({outcomeSpanParam}, {succeededParam});\n");
-        }
-
-        SqlText.AppendOptionalTextChild(batch, "agent_invocation_error", "span_id", spanId, "message", agent.Error);
-    }
-
-    private static void AppendProblemUpsert(SqlBatch batch, CollectedProblem problem)
-    {
-        string problemKeyValue = SqlText.GuardedText("ingest_problem", "problem_key", problem.ProblemKey);
-        string severityValue = SqlText.GuardedText("ingest_problem", "severity", problem.Severity);
-        string codeValue = SqlText.GuardedText("ingest_problem", "code", problem.Code);
-        string messageValue = SqlText.GuardedText("ingest_problem", "message", problem.Message);
-
-        string upsertProblemKeyParam = batch.Add(problemKeyValue);
-        string severityParam = batch.Add(severityValue);
-        string codeParam = batch.Add(codeValue);
-        string messageParam = batch.Add(messageValue);
-        batch.Append(
-            $"INSERT INTO ingest_problem (problem_key, severity, code, message) VALUES ({upsertProblemKeyParam}, {severityParam}, {codeParam}, {messageParam}) ");
-        batch.Append("ON CONFLICT(problem_key) DO UPDATE SET severity = excluded.severity, code = excluded.code, message = excluded.message;\n");
-
-        foreach (string childTable in ProblemChildTables)
-        {
-            string deleteProblemKeyParam = batch.Add(problemKeyValue);
-            batch.Append(
-                $"DELETE FROM {childTable} WHERE problem_id = (SELECT problem_id FROM ingest_problem WHERE problem_key = {deleteProblemKeyParam});\n");
-        }
-
-        AppendProblemOptionalChild(batch, problemKeyValue, "ingest_problem_span", "span_id", problem.SpanId);
-        AppendProblemOptionalChild(batch, problemKeyValue, "ingest_problem_location", "location", problem.Location);
-        AppendProblemOptionalChild(batch, problemKeyValue, "ingest_problem_session", "session_id", problem.SessionKey);
-        AppendProblemOptionalChild(batch, problemKeyValue, "ingest_problem_harness", "harness_id", problem.HarnessId);
-        AppendProblemOptionalChild(batch, problemKeyValue, "ingest_problem_timestamp", "timestamp_utc", problem.TimestampUtc);
-        AppendProblemOptionalChild(batch, problemKeyValue, "ingest_problem_stack", "stack", problem.Stack);
-    }
-
-    private static void AppendProblemOptionalChild(
-        SqlBatch batch,
-        string problemKeyValue,
-        string tableName,
-        string columnName,
-        string? value)
-    {
-        if (value is null)
-        {
-            return;
-        }
-
-        string valueText = SqlText.GuardedText(tableName, columnName, value);
-        string valueParam = batch.Add(valueText);
-        string problemKeyParam = batch.Add(problemKeyValue);
-        batch.Append(
-            $"INSERT INTO {tableName} (problem_id, {columnName}) SELECT problem_id, {valueParam} FROM ingest_problem WHERE problem_key = {problemKeyParam};\n");
     }
 }

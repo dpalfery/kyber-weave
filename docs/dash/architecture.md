@@ -1471,6 +1471,8 @@ its SQL is a constant in the `StoreSql` attribute and its values are checked pro
 A read of record details has one statement for every scope: `RecordScope` names some sessions, a span, or a span of a
 session, and its subquery yields their span ids without scanning a table. The number of sessions read does not change the
 statement or how many run.
+A write is one list of statements that runs in one transaction. `RecordWriter` puts the list together with a static helper
+for each area: `RecordContentSql`, `RecordToolSql`, `IngestProblemSql` and `StoreWriteMarker`.
 Classes that have not moved to statement types still use SQL text: reads through `Repositories/TextSql/`, writes
 through `SqlBatch`. `StoreStatementContractTests` lists them and fails when another file uses SQL text.
 
