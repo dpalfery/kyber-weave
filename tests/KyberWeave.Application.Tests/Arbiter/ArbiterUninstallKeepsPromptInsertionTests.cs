@@ -300,7 +300,7 @@ public sealed class ArbiterUninstallKeepsPromptInsertionTests
         const string Relative = ".factory/hooks.json";
         const string Dispatch = """{"matcher":"Task","hooks":[{"type":"command","command":"kyber-weave-arbiter hook --harness factory"}]}""";
         const string Guard = """{"matcher":"*","hooks":[{"type":"command","command":"kyber-weave-arbiter worker-guard --harness factory"}]}""";
-        var spliced = SquadHookJsonBlock.SpliceContent(
+        (string Content, IReadOnlyList<SquadHookOwnedEntry> Owned) spliced = SquadHookJsonBlock.SpliceContent(
             SquadHookBlockFormat.Factory, existing: null, [JsonNode.Parse(Dispatch)!, JsonNode.Parse(Guard)!], []);
         _files.CreateDirectory(ProjectRoot + "/.factory");
         _files.WriteAllText(ProjectRoot + "/" + Relative, spliced.Content);
