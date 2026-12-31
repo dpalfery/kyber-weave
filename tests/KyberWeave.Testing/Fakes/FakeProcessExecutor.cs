@@ -3,6 +3,7 @@ using KyberWeave.Cli;
 using KyberWeave.Cli.Commands.Squad;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Processes;
+using KyberWeave.Domain.Processes;
 
 namespace KyberWeave.Tests.Fakes;
 

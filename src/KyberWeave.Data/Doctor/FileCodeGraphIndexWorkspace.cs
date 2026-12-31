@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using KyberWeave.Contracts.Repositories;
+using KyberWeave.Domain.CodeGraph;
 using KyberWeave.Domain.Doctor;
 
 namespace KyberWeave.Data.Doctor;

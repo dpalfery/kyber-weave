@@ -4,6 +4,7 @@ using KyberWeave.Core.Arbiter;
 using KyberWeave.Core.Arbiter.Facts;
 using KyberWeave.Core.Diagnostics;
 using KyberWeave.Core.FileSystem;
+using KyberWeave.Domain.Arbiter;
 
 namespace KyberWeave.Application.Arbiter;
 

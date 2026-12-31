@@ -5,6 +5,7 @@ using System.Text.Json;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Core.Squad.Rendering;
+using KyberWeave.Domain.Files;
 
 namespace KyberWeave.Core.Squad.Packaging;
 

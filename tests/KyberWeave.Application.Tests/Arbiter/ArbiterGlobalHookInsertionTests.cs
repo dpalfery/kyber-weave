@@ -7,6 +7,7 @@ using KyberWeave.Core.Arbiter;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Docs.Search;
 using KyberWeave.Core.Docs.Validation;
+using KyberWeave.Domain.Docs;
 using KyberWeave.Tests.Fakes;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;

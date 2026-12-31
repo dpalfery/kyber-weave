@@ -9,18 +9,14 @@ namespace KyberWeave.Core.Squad.Rendering;
 /// <param name="Scope">Whether the output is project-relative or global.</param>
 /// <param name="UserScopeDirectory">The Kyber-Weave app-data directory, not a harness root.</param>
 /// <param name="TranslationMode">The translation mode for lossy targets.</param>
-/// <param name="GlobalRoots">
-/// Resolves each target's real per-user global root; required only by renderers whose
-/// global-scope output embeds that root.
-/// </param>
 /// <param name="ModelPresets">
 /// Optional model presets to apply per target during rendering.
 /// </param>
 /// <param name="PreloadedSource">
 /// Optional in-memory canonical source, avoiding disk reads when provided.
 /// </param>
-/// <param name="EnvironmentReader">
-/// Optional environment variable reader delegate, avoiding process-level environment mutation.
+/// <param name="OperatorChannelEnvironment">
+/// The operator channel's environment variables by name, or null for the input reader to read them.
 /// </param>
 /// <param name="Arbiter">
 /// Optional Arbiter enforcement settings; hooks render only when enabled and project-scoped.
@@ -41,15 +37,9 @@ namespace KyberWeave.Core.Squad.Rendering;
 /// other clone.
 /// </param>
 /// <remarks>
-/// <see cref="UserScopeDirectory"/> is the Kyber-Weave app-data directory, so it cannot tell
-/// a renderer where a harness actually reads its global agents from (for Copilot that is
-/// <c>$COPILOT_HOME</c> or <c>~/.copilot</c>). <see cref="GlobalRoots"/> carries that
-/// resolver into the render so a target whose agent bodies cannot rely on file-relative link
-/// anchoring (Copilot, at global scope) can emit absolute resource links. Every site that
-/// renders for deployment or comparison (lifecycle install and update, and doctor's global
-/// collision scan) must supply the same resolver, or install, receipt, and doctor would see
-/// different bytes. It is null-tolerant for project scope and for targets that ignore it; a
-/// Copilot global render without it fails closed rather than shipping relative links.
+/// <see cref="UserScopeDirectory"/> is the Kyber-Weave app-data directory, so it cannot tell a renderer where a
+/// harness reads its global agents from. The global root resolver that answers that is passed to the render call
+/// beside this request, and every site that renders for deployment or comparison must pass the same one.
 /// </remarks>
 public sealed record SquadRenderRequest(
     string SourceDirectory,
@@ -57,10 +47,9 @@ public sealed record SquadRenderRequest(
     SquadDeploymentScope Scope,
     string? UserScopeDirectory = null,
     string TranslationMode = "best-effort",
-    ISquadGlobalRootResolver? GlobalRoots = null,
     IReadOnlyDictionary<SquadTarget, SquadModelPreset>? ModelPresets = null,
     SquadSource? PreloadedSource = null,
-    Func<string, string?>? EnvironmentReader = null,
+    IReadOnlyDictionary<string, string?>? OperatorChannelEnvironment = null,
     SquadArbiterWiring? Arbiter = null,
     SquadRenderDiskInputs? DiskInputs = null,
     string? WorkerRoster = null,
@@ -80,12 +69,7 @@ public sealed record SquadRenderRequest(
             Scope,
             null,
             "best-effort",
-            null,
-            ModelPresets is null ? null : Targets.ToDictionary(static target => target, _ => ModelPresets),
-            null,
-            null,
-            null,
-            null)
+            ModelPresets is null ? null : Targets.ToDictionary(static target => target, _ => ModelPresets))
     {
     }
 }

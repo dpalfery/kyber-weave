@@ -22,23 +22,30 @@ public static class RealSquadDeployment
     /// <param name="store">The state store the transaction journals in.</param>
     /// <param name="observer">Told of each durable step; none when null.</param>
     /// <returns>The transaction.</returns>
-    public static SquadTransaction Transaction(ISquadStateStore store, ISquadTransactionObserver? observer = null) =>
+    public static SquadTransaction Transaction(
+        ISquadStateStore store,
+        ISquadTransactionObserver? observer = null,
+        ISquadGlobalRootResolver? globalRoots = null) =>
         new(
             store,
             new PhysicalFileSystem(),
             SquadFileSystemPathSemantics.Instance,
             new MutexLease(),
             new SystemIdGenerator(),
+            globalRoots,
             observer);
 
     /// <summary>A transaction factory over the same real adapters.</summary>
     /// <param name="store">The state store the transactions journal in.</param>
     /// <returns>The factory.</returns>
-    public static SquadTransactionFactory TransactionFactory(ISquadStateStore store) =>
+    public static SquadTransactionFactory TransactionFactory(
+        ISquadStateStore store,
+        ISquadGlobalRootResolver? globalRoots = null) =>
         new(
             store,
             new PhysicalFileSystem(),
             SquadFileSystemPathSemantics.Instance,
             new MutexLease(),
-            new SystemIdGenerator());
+            new SystemIdGenerator(),
+            globalRoots);
 }

@@ -1,4 +1,5 @@
 using KyberWeave.Arbiter.Hooks;
+using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Arbiter;
 using KyberWeave.Core.Configuration;
 
@@ -17,4 +18,4 @@ public sealed record ArbiterServeContext(
     TextWriter Log,
     Func<string, KyberWeaveConfig> LoadConfig,
     Func<KyberWeaveConfig, CancellationToken, Task<bool>> KeyResolvedAsync,
-    Func<KyberWeaveConfig, ArbiterProviderConfig>? EffectiveProvider = null);
+    Func<KyberWeaveConfig, ArbiterProviderConfig>? EffectiveProvider = null) : IArbiterServeContext;

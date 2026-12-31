@@ -3,6 +3,7 @@ using System.Diagnostics.CodeAnalysis;
 using KyberWeave.Contracts.Host;
 using KyberWeave.Core.Docs.KwSkills;
 using KyberWeave.Core.Text;
+using KyberWeave.Domain.Host;
 
 namespace KyberWeave.Core.Docs.Scaffolding;
 

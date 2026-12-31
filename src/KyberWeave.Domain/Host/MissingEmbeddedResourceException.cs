@@ -1,4 +1,4 @@
-namespace KyberWeave.Contracts.Host;
+namespace KyberWeave.Domain.Host;
 
 /// <summary>An embedded resource was asked for by a name the assembly does not contain.</summary>
 public sealed class MissingEmbeddedResourceException : InvalidOperationException

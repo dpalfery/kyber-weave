@@ -11,6 +11,7 @@ using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Core.Squad.Release;
 using KyberWeave.Core.Squad.Rendering;
 using KyberWeave.Data.Arbiter;
+using KyberWeave.Domain.Arbiter;
 using KyberWeave.Tests.Fakes;
 using KyberWeave.Tests.FileSystem;
 using Xunit;
@@ -1378,5 +1379,9 @@ public sealed class ArbiterInstallServiceSeamsTests
             AsyncWrites++;
             return _inner.WriteAsync(origin, key, cancellationToken);
         }
+
+        /// <inheritdoc />
+        public ValueTask DeleteAsync(string origin, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException("This credential store does not support key deletion.");
     }
 }

@@ -135,5 +135,8 @@ internal sealed class SquadHomeHarness : IDisposable
         {
             return Path.Combine(root, SquadTargetCatalog.GetToken(target));
         }
+
+        /// <inheritdoc />
+        public string? HomeDirectory => null;
     }
 }

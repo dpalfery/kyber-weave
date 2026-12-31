@@ -243,12 +243,12 @@ public sealed class SquadRootWrapperAgentTests
         string expectedDirectory)
     {
         CanonicalSquadTree tree = CanonicalSquadTree.Shared;
+        SquadGlobalRoots globalRoots = new(_ => null, Path.GetFullPath("/kw/home"));
         SquadRenderResult result = await tree.Registry(SquadHostDefaults.CreateRenderers()).RenderAsync(tree.Prepare(new SquadRenderRequest(
             tree.ProductRoot,
             [SquadTarget.Claude],
             scope,
-            GlobalRoots: new SquadGlobalRoots(_ => null, Path.GetFullPath("/kw/home")),
-            PreloadedSource: CanonicalSquadTree.SharedSource)));
+            PreloadedSource: CanonicalSquadTree.SharedSource), globalRoots), globalRoots);
 
         Assert.True(result.Success, string.Join("; ", result.Errors));
 

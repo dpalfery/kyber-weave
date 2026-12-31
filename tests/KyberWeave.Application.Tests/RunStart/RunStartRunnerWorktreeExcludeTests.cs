@@ -5,6 +5,8 @@ using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.RunStart;
 using KyberWeave.Domain.Doctor;
+using KyberWeave.Domain.Processes;
+using KyberWeave.Domain.RunStart;
 using KyberWeave.Tests.Fakes;
 using KyberWeave.Tests.FileSystem;
 using Microsoft.Extensions.Time.Testing;
@@ -206,6 +208,20 @@ public sealed class RunStartRunnerWorktreeExcludeTests
         Assert.DoesNotContain("EnsureWorktreeFolderExcluded", runner.Calls);
     }
 
+    /// <summary>The index run goes through the executor the caller hands in, not the service's own.</summary>
+    /// <returns>The completed test.</returns>
+    [Fact]
+    public async Task TheIndexRunGoesThroughTheExecutorTheCallerHandsIn()
+    {
+        ScriptedProcessRunner own = IndexProcesses();
+        ScriptedProcessRunner handedIn = IndexProcesses();
+
+        await Service(new OrderRunner(Repository), own, new RunningIndexGuard()).StartAsync(Request(), handedIn);
+
+        Assert.Empty(own.Calls);
+        Assert.Equal("codegraph", Assert.Single(handedIn.Calls).Program);
+    }
+
     /// <summary>An origin URL may name the port it dials.</summary>
     /// <returns>The completed test.</returns>
     [Theory]
@@ -397,10 +413,16 @@ public sealed class RunStartRunnerWorktreeExcludeTests
             new FakePathResolver(_files),
             Repository);
 
-    private RunStartService Service(IRunStartRunner runner, IProcessRunner? processes = null) =>
+    private static ScriptedProcessRunner IndexProcesses() =>
+        new ScriptedProcessRunner().Script("codegraph", new ProcessRunResult(0, string.Empty, false));
+
+    private RunStartService Service(
+        IRunStartRunner runner,
+        IProcessRunner? processes = null,
+        IWorktreeIndexGuard? index = null) =>
         new(
             new StubRunners(runner),
-            new NoIndexGuard(processes is not null),
+            index ?? new NoIndexGuard(processes is not null),
             new FakeRunStateStore(),
             _files,
             new FakeProcessEnvironment(currentDirectory: _files.Root),
@@ -435,6 +457,22 @@ public sealed class RunStartRunnerWorktreeExcludeTests
             CodeGraphRestore restore = CodeGraphRestore.AllWrittenFiles,
             CancellationToken cancellationToken = default) =>
             ready ? Task.FromResult(new WorktreeIndexOutcome(WorktreeIndexStatus.Ready, false, false, [])) : throw new NotSupportedException();
+    }
+
+    /// <summary>A guard that runs one index child through the executor it is given.</summary>
+    private sealed class RunningIndexGuard : IWorktreeIndexGuard
+    {
+        public async Task<WorktreeIndexOutcome> EnsureAsync(
+            string root,
+            DoctorOptions options,
+            IProcessRunner executor,
+            string lockDirectory,
+            CodeGraphRestore restore = CodeGraphRestore.AllWrittenFiles,
+            CancellationToken cancellationToken = default)
+        {
+            await executor.RunAsync(new ProcessRunRequest { Program = "codegraph" }, cancellationToken);
+            return new WorktreeIndexOutcome(WorktreeIndexStatus.Ready, false, false, []);
+        }
     }
 
     private sealed class NoProcesses : IProcessRunner

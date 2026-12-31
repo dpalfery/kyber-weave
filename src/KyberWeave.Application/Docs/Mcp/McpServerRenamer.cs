@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Configuration;
+using KyberWeave.Domain.Mcp;
 
 namespace KyberWeave.Core.Docs.Mcp;
 

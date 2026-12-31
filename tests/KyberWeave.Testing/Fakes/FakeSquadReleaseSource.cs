@@ -5,6 +5,7 @@ using KyberWeave.Application.Update;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Squad.Release;
 using KyberWeave.Data.Hooks;
+using KyberWeave.Domain.Files;
 
 namespace KyberWeave.Tests.Fakes;
 

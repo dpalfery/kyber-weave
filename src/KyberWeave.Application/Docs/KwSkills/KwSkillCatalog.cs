@@ -9,6 +9,9 @@ using KyberWeave.Core.Docs.Scaffolding;
 using KyberWeave.Core.Docs.Validation;
 using KyberWeave.Core.Parsing;
 using KyberWeave.Core.Skills.Model;
+using KyberWeave.Domain.Files;
+using KyberWeave.Domain.Host;
+using KyberWeave.Domain.Skills;
 using YamlDotNet.Core;
 
 namespace KyberWeave.Core.Docs.KwSkills;

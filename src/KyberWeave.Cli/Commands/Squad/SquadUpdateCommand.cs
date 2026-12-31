@@ -5,6 +5,7 @@ using KyberWeave.Core.Configuration;
 using KyberWeave.Core.FileSystem;
 using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Core.Squad.Rendering;
+using KyberWeave.Domain.Squad;
 using KyberWeave.Domain.Update;
 using Spectre.Console;
 using Spectre.Console.Cli;

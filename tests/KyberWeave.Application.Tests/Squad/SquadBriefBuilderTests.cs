@@ -105,6 +105,9 @@ public sealed class SquadBriefBuilderTests
     private sealed class UnusedRoots : ISquadGlobalRootResolver
     {
         public string ResolveGlobalRoot(SquadTarget target) => throw new NotSupportedException();
+
+        /// <inheritdoc />
+        public string? HomeDirectory => null;
     }
 
     private sealed class NoSource : ISquadSourceLocator

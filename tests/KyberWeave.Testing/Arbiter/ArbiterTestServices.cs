@@ -136,6 +136,6 @@ internal static class ArbiterTestServices
         Provider.Value.HookGitFacts(workingDirectory, homeDirectory, arbiterDirectory);
 
     /// <summary>The serve tools over a serve context and the real file and triage ports.</summary>
-    internal static ArbiterTools Tools(ArbiterServeContext context) =>
+    internal static ArbiterTools Tools(IArbiterServeContext context) =>
         new(new ArbiterServeService(context, Get<IFileTextFacts>(), Get<ICommentTriageFactory>(), Get<IArbiterSectionSelectionService>(), Get<TimeProvider>(), Get<IIdGenerator>()));
 }

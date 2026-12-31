@@ -1,5 +1,5 @@
-using KyberWeave.Contracts.Repositories;
 using KyberWeave.Data.Doctor;
+using KyberWeave.Domain.CodeGraph;
 using Microsoft.Extensions.Time.Testing;
 using Xunit;
 

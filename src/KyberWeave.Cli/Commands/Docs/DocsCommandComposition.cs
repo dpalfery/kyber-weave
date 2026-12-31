@@ -1,5 +1,4 @@
 using KyberWeave.Contracts.Repositories;
-using KyberWeave.Core.CodeGraph;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Diagnostics;
 using KyberWeave.Core.Docs.Analysis;
@@ -108,7 +107,7 @@ internal static class DocsCommandComposition
     {
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(codeGraph);
-        CodeGraphPorts ports = await codeGraph.ForRepositoryAsync(settings.Path, cancellationToken).ConfigureAwait(false);
+        ICodeGraphPorts ports = await codeGraph.ForRepositoryAsync(settings.Path, cancellationToken).ConfigureAwait(false);
         return ports.Resolver;
     }
 

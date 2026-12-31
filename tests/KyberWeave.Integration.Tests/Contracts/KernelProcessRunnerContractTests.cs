@@ -1,6 +1,7 @@
 using System.Collections;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Data.Hooks;
+using KyberWeave.Domain.Processes;
 using KyberWeave.Tests.Processes;
 
 namespace KyberWeave.Integration.Tests.Contracts;

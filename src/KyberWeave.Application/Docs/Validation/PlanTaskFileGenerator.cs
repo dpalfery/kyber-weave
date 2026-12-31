@@ -3,7 +3,6 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using KyberWeave.Contracts.Repositories;
-using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Agents.Roster;
 using KyberWeave.Core.Arbiter;
 using KyberWeave.Core.Arbiter.Plans;
@@ -33,10 +32,10 @@ namespace KyberWeave.Core.Docs.Validation;
 public sealed partial class PlanTaskFileGenerator
 {
     /// <summary>The plan carries no Tasks section, or none of its tasks parsed.</summary>
-    public const string NoTasks = IArbiterPlanService.NoTasks;
+    public const string NoTasks = ArbiterRuleIds.NoTasks;
 
     /// <summary>The plan file is missing, unreadable, or not a file this command writes beside.</summary>
-    public const string PlanNotReadable = IArbiterPlanService.PlanNotReadable;
+    public const string PlanNotReadable = ArbiterRuleIds.PlanNotReadable;
 
     private static readonly HashSet<string> Runners = new(StringComparer.Ordinal)
     {

@@ -3,6 +3,7 @@ using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.FileSystem;
 using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Core.Squad.Parsing;
+using KyberWeave.Domain.Files;
 
 namespace KyberWeave.Core.Squad.Model;
 

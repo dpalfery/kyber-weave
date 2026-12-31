@@ -156,10 +156,9 @@ public static class TestSquadCorpus
             tree.ProductRoot,
             [target],
             scope,
-            GlobalRoots: globalRoots,
-            PreloadedSource: CanonicalSource));
+            PreloadedSource: CanonicalSource), globalRoots);
 
-        SquadRenderResult result = await tree.Registry(SquadHostDefaults.CreateRenderers()).RenderAsync(request).ConfigureAwait(false);
+        SquadRenderResult result = await tree.Registry(SquadHostDefaults.CreateRenderers()).RenderAsync(request, globalRoots).ConfigureAwait(false);
         if (!result.Success || result.Errors.Count > 0)
         {
             throw new InvalidOperationException(

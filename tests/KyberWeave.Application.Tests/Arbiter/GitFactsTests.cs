@@ -1,5 +1,5 @@
-using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Arbiter.Facts;
+using KyberWeave.Domain.Processes;
 using KyberWeave.Tests.Fakes;
 using KyberWeave.Tests.FileSystem;
 using Xunit;

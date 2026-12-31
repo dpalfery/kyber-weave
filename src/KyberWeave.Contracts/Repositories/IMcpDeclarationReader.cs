@@ -1,4 +1,5 @@
 using KyberWeave.Core.Configuration;
+using KyberWeave.Domain.Mcp;
 
 namespace KyberWeave.Contracts.Repositories;
 
@@ -16,9 +17,3 @@ public interface IMcpDeclarationReader
     /// <exception cref="FormatException">The document is not valid YAML.</exception>
     McpConfig Parse(string yaml);
 }
-
-/// <summary>The outcome of loading the MCP declaration from a repository.</summary>
-/// <param name="Success">Whether the configuration loaded.</param>
-/// <param name="Mcp">The declaration, when it loaded.</param>
-/// <param name="Error">Why it did not load, when it did not.</param>
-public sealed record McpDeclarationLoad(bool Success, McpConfig? Mcp, string? Error);

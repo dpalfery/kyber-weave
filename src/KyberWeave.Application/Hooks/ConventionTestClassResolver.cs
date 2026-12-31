@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using KyberWeave.Contracts.Paths;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Domain.Hooks;
+using KyberWeave.Domain.Review;
 
 namespace KyberWeave.Data.Hooks;
 

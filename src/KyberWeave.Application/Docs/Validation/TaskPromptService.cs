@@ -12,6 +12,8 @@ using KyberWeave.Core.Docs.Search;
 using KyberWeave.Core.FileSystem;
 using KyberWeave.Core.Review;
 using KyberWeave.Core.Text;
+using KyberWeave.Domain.Docs;
+using KyberWeave.Domain.Skills;
 
 namespace KyberWeave.Core.Docs.Validation;
 

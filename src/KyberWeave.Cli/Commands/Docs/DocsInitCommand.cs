@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using KyberWeave.Application.Processes;
 using KyberWeave.Cli.Commands.Doctor;
 using KyberWeave.Contracts.Paths;
 using KyberWeave.Contracts.Repositories;
@@ -8,6 +9,7 @@ using KyberWeave.Core.Diagnostics;
 using KyberWeave.Core.Docs.Mcp;
 using KyberWeave.Core.Docs.Scaffolding;
 using KyberWeave.Core.Processes;
+using KyberWeave.Data.Processes;
 using KyberWeave.Domain.Doctor;
 using Spectre.Console;
 using Spectre.Console.Cli;

@@ -158,7 +158,7 @@ public sealed class SquadGlobalScopeDeploymentTests
                     $"Global-scope path '{file.RelativePath}' for {target} is outside that " +
                     "target's declared global subtrees.");
 
-            string physicalPath = result.Plan.ResolvePhysicalPath(file, _state.Semantics);
+            string physicalPath = result.Plan.ResolvePhysicalPath(file, globalRoots, _state.Semantics);
             Assert.True(
                 _state.Semantics.IsWithin(expectedRoot, physicalPath),
                 $"Physical path '{physicalPath}' for '{file.RelativePath}' ({target}) is not under " +
@@ -208,8 +208,8 @@ public sealed class SquadGlobalScopeDeploymentTests
             result.Receipt.Files,
             file => file.Target == "pi" && file.RelativePath == "agents/architect.md");
 
-        string claudePath = result.Plan.ResolvePhysicalPath(claudeArchitect, _state.Semantics);
-        string piPath = result.Plan.ResolvePhysicalPath(piArchitect, _state.Semantics);
+        string claudePath = result.Plan.ResolvePhysicalPath(claudeArchitect, globalRoots, _state.Semantics);
+        string piPath = result.Plan.ResolvePhysicalPath(piArchitect, globalRoots, _state.Semantics);
         Assert.NotEqual(claudePath, piPath);
         Assert.True(
             _state.Semantics.IsWithin(globalRoots.ResolveGlobalRoot(SquadTarget.Claude), claudePath));
@@ -235,9 +235,9 @@ public sealed class SquadGlobalScopeDeploymentTests
             string[] targets = [.. receipt.Files.Select(file => file.Target).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
             Assert.Equal(["claude", "opencode"], targets);
             SquadOwnedFile openCodeFile = receipt.Files.First(file => file.Target == "opencode");
-            Assert.True(_state.Files.FileExists(added.Plan!.ResolvePhysicalPath(openCodeFile, _state.Semantics)));
-            Assert.True(_state.Files.FileExists(added.Plan!.ResolvePhysicalPath(receipt.Files.First(file => file.Target == "claude"), _state.Semantics)));
-            Assert.True(_state.Semantics.IsWithin(roots.ResolveGlobalRoot(SquadTarget.OpenCode), added.Plan!.ResolvePhysicalPath(openCodeFile, _state.Semantics)));
+            Assert.True(_state.Files.FileExists(added.Plan!.ResolvePhysicalPath(openCodeFile, roots, _state.Semantics)));
+            Assert.True(_state.Files.FileExists(added.Plan!.ResolvePhysicalPath(receipt.Files.First(file => file.Target == "claude"), roots, _state.Semantics)));
+            Assert.True(_state.Semantics.IsWithin(roots.ResolveGlobalRoot(SquadTarget.OpenCode), added.Plan!.ResolvePhysicalPath(openCodeFile, roots, _state.Semantics)));
         }
     }
 
@@ -379,7 +379,7 @@ public sealed class SquadGlobalScopeDeploymentTests
             else
                 Assert.Fail($"Global-scope path '{file.RelativePath}' for Factory is neither droids/ nor skills/.");
 
-            string physicalPath = result.Plan.ResolvePhysicalPath(file, _state.Semantics);
+            string physicalPath = result.Plan.ResolvePhysicalPath(file, globalRoots, _state.Semantics);
             Assert.True(
                 _state.Semantics.IsWithin(expectedRoot, physicalPath),
                 $"Physical path '{physicalPath}' for '{file.RelativePath}' (Factory) is not under " +

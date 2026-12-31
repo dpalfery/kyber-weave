@@ -1,3 +1,5 @@
+using KyberWeave.Domain.Host;
+
 namespace KyberWeave.Contracts.Repositories;
 
 /// <summary>The state of the running process that commands read: environment variables, the three well-known directories and the platform facts.</summary>

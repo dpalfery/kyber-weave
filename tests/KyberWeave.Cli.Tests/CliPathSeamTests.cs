@@ -9,6 +9,7 @@ using KyberWeave.Core.Arbiter.Sections;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Diagnostics;
 using KyberWeave.Core.Docs.Delivery;
+using KyberWeave.Domain.Arbiter;
 using KyberWeave.Tests.Fakes;
 using KyberWeave.Tests.FileSystem;
 using Spectre.Console.Testing;

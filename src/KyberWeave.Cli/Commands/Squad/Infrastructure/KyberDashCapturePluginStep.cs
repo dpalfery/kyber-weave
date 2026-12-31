@@ -4,6 +4,8 @@ using KyberWeave.Application.Update;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Processes;
 using KyberWeave.Core.Squad.Deployment;
+using KyberWeave.Data.Processes;
+using KyberWeave.Domain.Processes;
 using Spectre.Console;
 
 namespace KyberWeave.Cli.Commands.Squad.Infrastructure;

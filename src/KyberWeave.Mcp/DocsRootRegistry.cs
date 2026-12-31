@@ -3,6 +3,8 @@ using KyberWeave.Contracts.Paths;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Docs.Search;
+using KyberWeave.Domain.Git;
+using KyberWeave.Domain.Host;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace KyberWeave.Mcp;

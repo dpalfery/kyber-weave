@@ -1,5 +1,6 @@
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Arbiter.Credentials;
+using KyberWeave.Domain.Host;
 
 namespace KyberWeave.Data.Arbiter.Credentials;
 

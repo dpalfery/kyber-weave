@@ -1,5 +1,6 @@
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Configuration;
+using KyberWeave.Domain.Mcp;
 using YamlDotNet.Core;
 
 namespace KyberWeave.Core.Docs.Mcp;

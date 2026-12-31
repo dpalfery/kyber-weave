@@ -2,6 +2,7 @@ using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Arbiter;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Docs.Validation;
+using KyberWeave.Domain.Docs;
 using KyberWeave.Tests;
 using KyberWeave.Tests.Fakes;
 using KyberWeave.Tests.FileSystem;

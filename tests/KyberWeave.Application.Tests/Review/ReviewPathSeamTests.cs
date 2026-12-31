@@ -1,12 +1,12 @@
 using KyberWeave.Application.Review;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
-using KyberWeave.Core.CodeGraph;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Diagnostics;
 using KyberWeave.Core.Docs.Scaffolding;
 using KyberWeave.Core.Review;
 using KyberWeave.Domain.CodeGraph;
+using KyberWeave.Domain.Host;
 using KyberWeave.Tests.Fakes;
 using KyberWeave.Tests.FileSystem;
 using Xunit;
@@ -199,9 +199,9 @@ public sealed class ReviewPathSeamTests
 
     private sealed class UnusedGraphs : ICodeGraphPortsFactory
     {
-        public CodeGraphPorts ForRepository(string repositoryRoot) => throw new InvalidOperationException("unexpected call");
+        public ICodeGraphPorts ForRepository(string repositoryRoot) => throw new InvalidOperationException("unexpected call");
 
-        public Task<CodeGraphPorts> ForRepositoryAsync(
+        public Task<ICodeGraphPorts> ForRepositoryAsync(
             string repositoryRoot,
             CancellationToken cancellationToken = default) => throw new InvalidOperationException("unexpected call");
     }

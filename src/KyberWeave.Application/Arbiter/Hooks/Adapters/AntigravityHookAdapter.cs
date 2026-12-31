@@ -31,7 +31,7 @@ namespace KyberWeave.Arbiter.Hooks.Adapters;
 /// unidentified.
 /// </para>
 /// </remarks>
-public sealed class AntigravityHookAdapter : IHarnessHookAdapter
+public sealed class AntigravityHookAdapter : HarnessHookAdapter
 {
     /// <summary>The harness token this adapter serves.</summary>
     public const string Token = HarnessRegistry.AntigravityToken;
@@ -51,22 +51,22 @@ public sealed class AntigravityHookAdapter : IHarnessHookAdapter
     }
 
     /// <inheritdoc/>
-    public string HarnessToken => Token;
+    public override string HarnessToken => Token;
 
     /// <remarks>
     /// Antigravity's <c>PostToolUse</c> input carries no field holding the sub-agent's
     /// result (Q17 evidence, [F10]), so returns are unobservable there.
     /// </remarks>
-    public bool ObservesReturns => false;
+    public override bool ObservesReturns => false;
 
     /// <summary>
     /// The explicit allow: even with the Arbiter disabled the host writes it, because empty output and
     /// <c>{}</c> carry no decision and Antigravity reports them as a denial.
     /// </summary>
-    public string? DisabledAllowDocument => RenderAllow();
+    public override string? DisabledAllowDocument => RenderAllow();
 
     /// <inheritdoc/>
-    public string? AllowDocument(JsonElement payload) =>
+    public override string? AllowDocument(JsonElement payload) =>
         string.Equals(EventNameOf(payload), "PostToolUse", StringComparison.Ordinal)
             ? EmptyDocument()
             : RenderAllow();
@@ -75,7 +75,7 @@ public sealed class AntigravityHookAdapter : IHarnessHookAdapter
     /// A dispatch with no marked prompt is the standard Antigravity agent's: it passes through untouched. Anything
     /// malformed is not decided here, so the host reports it and allows.
     /// </summary>
-    public bool IsPassThrough(JsonElement payload, string? renderedCaller)
+    public override bool IsPassThrough(JsonElement payload, string? renderedCaller)
     {
         _ = renderedCaller;
         if (!IsKnownEvent(EventNameOf(payload)) || !IsDispatchTool(ToolNameOf(payload)))
@@ -96,10 +96,10 @@ public sealed class AntigravityHookAdapter : IHarnessHookAdapter
     }
 
     /// <inheritdoc/>
-    public string? RepoRootOf(JsonElement payload) => WorkspaceOf(payload);
+    public override string? RepoRootOf(JsonElement payload) => WorkspaceOf(payload);
 
     /// <inheritdoc/>
-    public string? AnswerWithoutConfig(JsonElement payload, string? renderedCaller)
+    public override string? AnswerWithoutConfig(JsonElement payload, string? renderedCaller)
     {
         _ = renderedCaller;
         bool classified = IsKnownEvent(EventNameOf(payload));
@@ -113,7 +113,7 @@ public sealed class AntigravityHookAdapter : IHarnessHookAdapter
     }
 
     /// <inheritdoc/>
-    public string? RenderPromptInsertion(JsonElement payload, string? renderedCaller, HookContext context)
+    public override string? RenderPromptInsertion(JsonElement payload, string? renderedCaller, HookContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
         _ = renderedCaller;
@@ -125,7 +125,7 @@ public sealed class AntigravityHookAdapter : IHarnessHookAdapter
     }
 
     /// <inheritdoc/>
-    public async Task<string> HandleAsync(
+    public override async Task<string> HandleAsync(
         JsonElement payload,
         string rawJson,
         string? renderedCaller,

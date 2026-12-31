@@ -165,7 +165,8 @@ public static class SquadServiceCollectionExtensions
             sp.GetRequiredService<IWritableFileSystem>(),
             sp.GetRequiredService<IFileSystemPathSemantics>(),
             sp.GetRequiredService<ILease>(),
-            sp.GetRequiredService<IIdGenerator>()));
+            sp.GetRequiredService<IIdGenerator>(),
+            sp.GetRequiredService<ISquadGlobalRootResolver>()));
         services.TryAddSingleton<ISquadResponseGuidanceStore>(sp => new SquadResponseGuidanceReader(
             sp.GetRequiredService<IFileSystem>(),
             sp.GetRequiredService<IWritableFileSystem>(),

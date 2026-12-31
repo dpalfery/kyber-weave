@@ -44,7 +44,8 @@ public sealed class ArbiterGlobalWiringTests : IDisposable
                 "agents",
                 SquadModelPolicy.NotRendered),
             request,
-            null!);
+            null!,
+            null);
 
         Assert.NotNull(context.EnabledArbiter);
         Assert.Equal(30, context.EnabledArbiter!.HookTimeoutSeconds);
@@ -54,21 +55,20 @@ public sealed class ArbiterGlobalWiringTests : IDisposable
     public async Task RenderAsync_EnabledArbiterUnderGlobalScope_RendersGlobalScopeFlagInHookCommandLines()
     {
         SquadRendererRegistry registry = _fixture.Registry([new CopilotRenderer()]);
+        FixedGlobalRoots globalRoots = new(_fixture.Path);
         SquadRenderRequest projectRequest = new SquadRenderRequest(
             SourceDirectory: _fixture.Path,
             Targets: [SquadTarget.Copilot],
             Scope: SquadDeploymentScope.Project,
-            GlobalRoots: new FixedGlobalRoots(_fixture.Path),
-            Arbiter: new SquadArbiterWiring(Enabled: true, HookTimeoutSeconds: 5)).Prepared(_fixture);
+            Arbiter: new SquadArbiterWiring(Enabled: true, HookTimeoutSeconds: 5)).Prepared(_fixture, globalRoots);
         SquadRenderRequest globalRequest = new SquadRenderRequest(
             SourceDirectory: _fixture.Path,
             Targets: [SquadTarget.Copilot],
             Scope: SquadDeploymentScope.Global,
-            GlobalRoots: new FixedGlobalRoots(_fixture.Path),
-            Arbiter: new SquadArbiterWiring(Enabled: true, HookTimeoutSeconds: 5)).Prepared(_fixture);
+            Arbiter: new SquadArbiterWiring(Enabled: true, HookTimeoutSeconds: 5)).Prepared(_fixture, globalRoots);
 
-        SquadRenderResult project = await registry.RenderAsync(projectRequest);
-        SquadRenderResult global = await registry.RenderAsync(globalRequest);
+        SquadRenderResult project = await registry.RenderAsync(projectRequest, globalRoots);
+        SquadRenderResult global = await registry.RenderAsync(globalRequest, globalRoots);
 
         string projectText = string.Join("\n", project.Files.Select(file => Encoding.UTF8.GetString(file.Content.Span)));
         string globalText = string.Join("\n", global.Files.Select(file => Encoding.UTF8.GetString(file.Content.Span)));
@@ -150,12 +150,12 @@ public sealed class ArbiterGlobalWiringTests : IDisposable
 
     private async Task<SquadRenderResult> RenderCopilotGloballyAsync(SquadArbiterWiring? arbiter)
     {
+        FixedGlobalRoots globalRoots = new(_fixture.Path);
         SquadRenderResult result = await _fixture.Registry([new CopilotRenderer()]).RenderAsync(new SquadRenderRequest(
             SourceDirectory: _fixture.Path,
             Targets: [SquadTarget.Copilot],
             Scope: SquadDeploymentScope.Global,
-            GlobalRoots: new FixedGlobalRoots(_fixture.Path),
-            Arbiter: arbiter).Prepared(_fixture));
+            Arbiter: arbiter).Prepared(_fixture, globalRoots), globalRoots);
         Assert.True(result.Success, string.Join("; ", result.Errors));
         return result;
     }
@@ -163,5 +163,8 @@ public sealed class ArbiterGlobalWiringTests : IDisposable
     private sealed class FixedGlobalRoots(string root) : ISquadGlobalRootResolver
     {
         public string ResolveGlobalRoot(SquadTarget target) => Path.Combine(root, SquadTargetCatalog.GetToken(target));
+
+        /// <inheritdoc />
+        public string? HomeDirectory => null;
     }
 }

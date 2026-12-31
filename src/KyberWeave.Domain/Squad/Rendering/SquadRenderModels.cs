@@ -11,13 +11,18 @@ namespace KyberWeave.Core.Squad.Rendering;
 /// <param name="OperatorChannelOverlayText">The operator channel overlay file's text, or null when it could not be read.</param>
 /// <param name="OperatorChannelOverlayFailure">Why the overlay could not be read, rethrown when a render needs it.</param>
 /// <param name="CopilotMcpServerDeclared">Whether the user's Copilot MCP config declares the operator channel's server.</param>
+/// <param name="OperatorChannelCopilotRoot">
+/// The Copilot global root whose MCP config answered <paramref name="CopilotMcpServerDeclared" />, or null when none
+/// was read. A render that uses that answer refuses it when its own Copilot root differs.
+/// </param>
 public sealed record SquadRenderDiskInputs(
     Exception? SourceFailure = null,
     string? WorkerBaselineBlock = null,
     Exception? WorkerBaselineFailure = null,
     string? OperatorChannelOverlayText = null,
     Exception? OperatorChannelOverlayFailure = null,
-    bool CopilotMcpServerDeclared = false);
+    bool CopilotMcpServerDeclared = false,
+    string? OperatorChannelCopilotRoot = null);
 
 /// <summary>The host's Arbiter enforcement settings carried into a render.</summary>
 /// <remarks>

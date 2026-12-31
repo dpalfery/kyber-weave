@@ -1,5 +1,4 @@
 using KyberWeave.Contracts.Repositories;
-using KyberWeave.Core.CodeGraph;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Docs.Validation;
 using KyberWeave.Tests.Fakes;
@@ -59,9 +58,9 @@ public sealed class TaskPromptServiceFactoryTests
     /// <summary>A CodeGraph factory this test never reaches: the corpus read fails first.</summary>
     private sealed class UnusedCodeGraph : ICodeGraphPortsFactory
     {
-        public CodeGraphPorts ForRepository(string repositoryRoot) => throw new NotSupportedException();
+        public ICodeGraphPorts ForRepository(string repositoryRoot) => throw new NotSupportedException();
 
-        public Task<CodeGraphPorts> ForRepositoryAsync(
+        public Task<ICodeGraphPorts> ForRepositoryAsync(
             string repositoryRoot,
             CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();

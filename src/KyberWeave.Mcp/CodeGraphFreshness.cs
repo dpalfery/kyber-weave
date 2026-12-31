@@ -6,7 +6,9 @@ using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Arbiter;
 using KyberWeave.Core.Configuration;
+using KyberWeave.Domain.Docs;
 using KyberWeave.Domain.Doctor;
+using KyberWeave.Domain.Host;
 
 namespace KyberWeave.Mcp;
 

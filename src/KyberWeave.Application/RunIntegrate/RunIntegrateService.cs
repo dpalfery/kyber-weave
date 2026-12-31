@@ -7,6 +7,7 @@ using KyberWeave.Contracts.Services;
 using KyberWeave.Core;
 using KyberWeave.Core.Processes;
 using KyberWeave.Core.RunStart;
+using KyberWeave.Domain.RunStart;
 
 namespace KyberWeave.Application.RunIntegrate;
 

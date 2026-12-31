@@ -121,7 +121,7 @@ public sealed class RealGlobalInstallTests : IClassFixture<SquadCorpusTemplate>,
 
             foreach (SquadOwnedFile file in targetFiles)
             {
-                string physicalPath = result.Plan.ResolvePhysicalPath(file, SquadFileSystemPathSemantics.Instance);
+                string physicalPath = result.Plan.ResolvePhysicalPath(file, globalRoots, SquadFileSystemPathSemantics.Instance);
                 Assert.True(
                     SquadFileSystemPathSemantics.Instance.IsWithin(expectedRoot, physicalPath),
                     $"Physical path '{physicalPath}' for '{file.RelativePath}' ({target}) is not under " +

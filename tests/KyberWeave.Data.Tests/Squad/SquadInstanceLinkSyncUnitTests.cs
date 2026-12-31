@@ -1,6 +1,6 @@
 using System.Collections.Frozen;
-using KyberWeave.Contracts.Host;
 using KyberWeave.Core.Squad.Deployment;
+using KyberWeave.Domain.Host;
 using KyberWeave.Testing.Squad;
 using KyberWeave.Tests.Fakes;
 using KyberWeave.Tests.FileSystem;
@@ -318,7 +318,7 @@ public sealed class SquadInstanceLinkSyncUnitTests
         InProcessLease holder = new(_leases);
         using (holder.Hold(_sync.GetMutexName(Instance)))
         {
-            _ = Assert.Throws<KyberWeave.Contracts.Host.LeaseTimeoutException>(() => Sync());
+            _ = Assert.Throws<KyberWeave.Domain.Host.LeaseTimeoutException>(() => Sync());
         }
 
         Assert.Empty(_files.EnumerateEntries(Instance));

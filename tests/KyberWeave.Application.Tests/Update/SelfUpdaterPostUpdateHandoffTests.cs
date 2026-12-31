@@ -4,6 +4,7 @@ using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Processes;
 using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Data.Configuration;
+using KyberWeave.Domain.Arbiter;
 using KyberWeave.Domain.CopilotPrompt;
 using KyberWeave.Domain.Update;
 using KyberWeave.Testing.Update;

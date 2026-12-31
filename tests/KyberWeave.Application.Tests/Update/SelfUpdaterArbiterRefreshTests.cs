@@ -7,6 +7,7 @@ using KyberWeave.Core.Processes;
 using KyberWeave.Core.Squad.Deployment;
 using KyberWeave.Core.Squad.Rendering;
 using KyberWeave.Data.Configuration;
+using KyberWeave.Domain.Arbiter;
 using KyberWeave.Domain.Update;
 using KyberWeave.Testing.Update;
 using KyberWeave.Tests.Fakes;

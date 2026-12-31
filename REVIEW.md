@@ -35,7 +35,7 @@ Check each when the diff touches the pattern.
 - **Resource access outside an adapter or composition root** (`System.IO`, `Process`, `Environment`, `Console`, clock, `Guid.NewGuid`, `Random`, `Mutex`, network): name the seam ([register](docs/reference/seams.md)) and ask for its in-memory test. Also a TypeScript in-memory workaround replacing the real implementation in product code, and an adapter deciding anything beyond translating the call.
 - **Logic in `KyberWeave.Domain`** (parsing, validating, rendering, deciding): Domain holds only records, DTOs, property bags, value objects, enums, options and constants, and logic belongs in `KyberWeave.Application`. A read-only property computed from the type's own fields is data.
 - **A file in the wrong project or folder** per `AGENTS.md` and the area's `architecture.md`: **major** (override SO-1: the `model-placement` lens on C# files).
-- **A DTO or model added to `KyberWeave.Contracts`** (interfaces only) belongs in `KyberWeave.Domain`, this repo's home for the shipped standard's `Contracts.Models`; types already there move in a separate change.
+- **Anything but an interface in `KyberWeave.Contracts`** (type, constant, method body) is a finding: data goes in `KyberWeave.Domain` (the standard's `Contracts.Models`), code in `Data` or `Application`.
 - **A unit-project test reaching a real disk, clock or program** (`test-adequacy`), even when it passes: it spends the 120-second budget and proves nothing the contract suite does not. Use the fake, not a longer timeout.
 - **An adapter or sealed framework type added without its register or exceptions entry** (`documentation-accuracy`).
 

@@ -1,8 +1,8 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using System.Text.Json.Nodes;
-using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Squad.Deployment;
+using KyberWeave.Domain.Files;
 using KyberWeave.Testing.Squad;
 using KyberWeave.Tests.Fakes;
 using KyberWeave.Tests.FileSystem;
@@ -143,6 +143,7 @@ public abstract partial class InMemoryDeploymentStateTestBase : SquadStateDocume
             Semantics,
             new InProcessLease(State.LeaseHost),
             new FakeIdGenerator(),
+            null,
             observer);
 
     /// <summary>Writes a text file under a root, creating its directory.</summary>

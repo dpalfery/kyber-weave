@@ -1,8 +1,8 @@
-namespace KyberWeave.Contracts.Repositories;
+namespace KyberWeave.Domain.Host;
 
 /// <summary>The operating-system family a process runs on, as the environment seam reports it.</summary>
 /// <remarks>
-/// Code asks <see cref="IProcessEnvironment.OperatingSystem" /> instead of the static
+/// Code asks <c>IProcessEnvironment.OperatingSystem</c> instead of the static
 /// <c>OperatingSystem.IsWindows</c>, <c>IsMacOS</c> and <c>IsLinux</c>, so a test can state which family it exercises.
 /// </remarks>
 public enum OperatingSystemKind

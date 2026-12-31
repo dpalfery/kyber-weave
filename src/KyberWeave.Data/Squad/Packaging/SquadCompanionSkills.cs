@@ -1,6 +1,7 @@
 using KyberWeave.Contracts.Paths;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Squad.Validation;
+using KyberWeave.Domain.Files;
 
 namespace KyberWeave.Core.Squad.Packaging;
 

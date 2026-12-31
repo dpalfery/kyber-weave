@@ -1,7 +1,7 @@
-using KyberWeave.Contracts.Services;
 using KyberWeave.Core;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Docs.Validation;
+using KyberWeave.Domain.Docs;
 using KyberWeave.Tests;
 using KyberWeave.Tests.Corpus;
 using Xunit;

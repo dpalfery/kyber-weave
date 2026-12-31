@@ -1,4 +1,4 @@
-using KyberWeave.Core.CodeGraph;
+using KyberWeave.Contracts.Repositories;
 using KyberWeave.Domain.CodeGraph;
 using Xunit;
 
@@ -31,7 +31,7 @@ public sealed class FakeCodeGraphResolverTests
         FakeCodeGraphResolver resolver = FakeCodeGraphResolver.WithNodes(Node("method", "Save"));
         FakeCodeGraphPortsFactory factory = new(resolver);
 
-        CodeGraphPorts ports = factory.ForRepository("/repo");
+        ICodeGraphPorts ports = factory.ForRepository("/repo");
 
         Assert.Same(resolver, ports.Resolver);
         Assert.Same(resolver, ports.Enumerator);

@@ -1,4 +1,4 @@
-using KyberWeave.Contracts.Repositories;
+using KyberWeave.Domain.Processes;
 
 namespace KyberWeave.Tests.Processes;
 

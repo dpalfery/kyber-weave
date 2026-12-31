@@ -623,7 +623,7 @@ public sealed class SquadOwnedBlockLifecycleTests
             ]);
 
         Assert.Empty(update.BlockDrifts);
-        _state.Transaction().Execute(update);
+        _state.Transaction(globalRoots: installed.Roots).Execute(update);
 
         SquadReceipt after = Assert.IsType<SquadReceipt>(
             installed.Store.ReadReceipt(installed.Home, SquadDeploymentScope.Global));
@@ -674,7 +674,7 @@ public sealed class SquadOwnedBlockLifecycleTests
             globalRoots: globalRoots,
             blocks: [GlobalHooksBlock(SquadTarget.Cursor), GlobalHooksBlock(SquadTarget.Codex)]);
 
-        _state.Transaction().Execute(update);
+        _state.Transaction(globalRoots: globalRoots).Execute(update);
 
         SquadReceipt after = Assert.IsType<SquadReceipt>(store.ReadReceipt(home, SquadDeploymentScope.Global));
         Assert.Equal("kyber-squad.receipt/v3", after.Schema);
@@ -900,7 +900,7 @@ public sealed class SquadOwnedBlockLifecycleTests
             new FixedTimeProvider(InstalledAt),
             globalRoots: roots,
             blocks: [.. targets.Select(target => GlobalHooksBlock(target))]);
-        state.Transaction().Execute(plan);
+        state.Transaction(globalRoots: roots).Execute(plan);
         return new GlobalBlockDeployment(state, state.Store, roots, home);
     }
 

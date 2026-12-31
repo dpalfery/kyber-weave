@@ -1,4 +1,5 @@
 using KyberWeave.Contracts.Repositories;
+using KyberWeave.Domain.Git;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 

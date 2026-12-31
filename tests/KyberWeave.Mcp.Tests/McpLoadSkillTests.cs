@@ -1,9 +1,9 @@
 using System.Reflection;
 using System.Text.RegularExpressions;
-
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Docs.Search;
+using KyberWeave.Domain.Git;
 using KyberWeave.Tests;
 using ModelContextProtocol.Server;
 using Xunit;

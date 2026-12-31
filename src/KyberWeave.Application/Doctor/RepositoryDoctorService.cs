@@ -4,9 +4,9 @@ using System.Runtime.InteropServices;
 using KyberWeave.Contracts.Paths;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
-using KyberWeave.Core.CodeGraph;
 using KyberWeave.Core.Processes;
 using KyberWeave.Core.RunStart;
+using KyberWeave.Data.Processes;
 using KyberWeave.Domain.CopilotPrompt;
 using KyberWeave.Domain.Doctor;
 using KyberWeave.Kernel.FileSystem;
@@ -198,7 +198,7 @@ public sealed class RepositoryDoctorService(
     /// </remarks>
     private async Task<DoctorCheck> NestedWorktreesCheckAsync(string repositoryRoot, CancellationToken cancellationToken)
     {
-        CodeGraphPorts ports = await codeGraph.ForRepositoryAsync(repositoryRoot, cancellationToken).ConfigureAwait(false);
+        ICodeGraphPorts ports = await codeGraph.ForRepositoryAsync(repositoryRoot, cancellationToken).ConfigureAwait(false);
         return NestedWorktreesResult(ports.Resolver);
     }
 

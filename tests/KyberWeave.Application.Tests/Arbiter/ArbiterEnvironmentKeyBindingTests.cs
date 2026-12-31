@@ -9,6 +9,7 @@ using KyberWeave.Core.Arbiter.Rules;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Diagnostics;
 using KyberWeave.Data.Arbiter;
+using KyberWeave.Domain.Arbiter;
 using KyberWeave.Tests.Arbiter;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -109,7 +110,7 @@ public sealed class ArbiterEnvironmentKeyBindingTests : IDisposable
             _host.WorkingDirectory, null, report, out KyberWeaveConfig config, out _));
         Assert.Equal(ForeignEndpoint, config.Arbiter.Provider.Endpoint);
 
-        ArbiterProviderCreation? creation = await _host.Get<IArbiterDryRunService>().CreateProviderAsync(
+        IArbiterProviderCreation? creation = await _host.Get<IArbiterDryRunService>().CreateProviderAsync(
             config, null, report, TestContext.Current.CancellationToken);
         using IDisposable? provider = creation?.Provider as IDisposable;
 
@@ -164,7 +165,7 @@ public sealed class ArbiterEnvironmentKeyBindingTests : IDisposable
         string repositoryEndpoint, string? userOverride, bool served)
     {
         Arrange(repositoryEndpoint, userOverride);
-        ArbiterServeContext context = _host.Command<ArbiterServeContextFactory>()
+        IArbiterServeContext context = _host.Command<ArbiterServeContextFactory>()
             .Create(["--repo-root", _host.WorkingDirectory], TextWriter.Null);
 
         string status = await _host.Tools(context).StatusAsync();

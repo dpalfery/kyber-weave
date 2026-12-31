@@ -1,4 +1,5 @@
 using KyberWeave.Contracts.Repositories;
+using KyberWeave.Domain.Host;
 
 namespace KyberWeave.Cli.Commands.Squad.Infrastructure;
 
