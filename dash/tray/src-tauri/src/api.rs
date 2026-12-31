@@ -323,6 +323,9 @@ impl LoopbackFetcher {
     fn with_timeout(timeout: Duration) -> Result<Self> {
         let client = reqwest::blocking::Client::builder()
             .timeout(timeout)
+            // Windows takes about two seconds to refuse a port nobody listens on. A limit of
+            // its own keeps a slow refusal a failed connection, not a server still at work.
+            .connect_timeout(timeout / 2)
             .redirect(reqwest::redirect::Policy::none())
             .no_proxy()
             .build()?;
