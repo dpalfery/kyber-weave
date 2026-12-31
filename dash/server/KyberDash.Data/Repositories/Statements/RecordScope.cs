@@ -6,8 +6,9 @@ namespace KyberDash.Data.Repositories.Statements;
 internal sealed record RecordScope
 {
     /// <summary>
-    /// Selects the span ids in scope. Each branch starts from an index and answers nothing when the scope does
-    /// not use it, so one text serves every scope without scanning a table.
+    /// Selects the span ids in scope. The two branches with a session start from an index, and the one with a
+    /// span alone returns that span. A branch the scope does not use is empty, so one text serves every scope
+    /// without scanning a table.
     /// </summary>
     internal const string SpanIds = """
         SELECT rsl.span_id FROM record_session_link rsl

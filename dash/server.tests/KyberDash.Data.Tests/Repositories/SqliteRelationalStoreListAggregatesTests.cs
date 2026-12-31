@@ -5,11 +5,8 @@ using Xunit;
 namespace KyberDash.Data.Tests.Repositories;
 
 /// <summary>
-/// <see cref="ISessionFigureReader.SessionListFigures"/> must batch its per-session reads:
-/// one <c>sqlite3</c> batch for sessions, one for the content-free record scalars, one for all
-/// projections, and at most one fallback batch for turns of sessions without a projection,
-/// regardless of session count up to one chunk of 240 sessions; past that, each further chunk adds
-/// the same fixed number of statements, never one per session.
+/// <see cref="ISessionFigureReader.SessionListFigures"/> must read all the sessions it lists together, so the
+/// number of statements does not grow with the number of sessions.
 /// </summary>
 public sealed class SqliteRelationalStoreListAggregatesTests : IDisposable
 {
@@ -25,10 +22,8 @@ public sealed class SqliteRelationalStoreListAggregatesTests : IDisposable
     }
 
     /// <summary>
-    /// Verifies the sessions-list read model issues a bounded number of <c>sqlite3</c> batches —
-    /// one for sessions, content-free record scalars, projections, fallback turns, and ingest
-    /// problems — and answers the same figures the per-session summary read answers for
-    /// projected and bare sessions alike.
+    /// Verifies the list read issues as many statements for five sessions as for 240, and answers the figures the
+    /// summary read of each session answers, with and without a projection.
     /// </summary>
     [Fact]
     public void SessionListFigures_BatchTheListReadAndMatchPerSessionSummaryFigures()
@@ -72,7 +67,7 @@ public sealed class SqliteRelationalStoreListAggregatesTests : IDisposable
     }
 
     /// <summary>
-    /// Verifies the list read's statement count does not depend on how many sessions it reads: a key list is one
+    /// Verifies the list read's statement count does not grow with the number of sessions: a key list is one
     /// parameter, so more sessions add neither statements nor chunks.
     /// </summary>
     [Fact]

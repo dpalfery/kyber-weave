@@ -8,7 +8,7 @@ using KyberDash.Domain;
 
 namespace KyberDash.Data.Repositories;
 
-/// <summary>Reads the tools and skills a session used, from its records alone.</summary>
+/// <summary>Reads the tools and skills a session used, from its records and its stored projection.</summary>
 internal sealed class SessionToolReader : ISessionToolReader
 {
     private readonly IStoreDatabase database;
@@ -63,10 +63,9 @@ internal sealed class SessionToolReader : ISessionToolReader
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionKey);
 
-        // One query per tagged select: the two identity columns the unused-range pricing
-        // resolves (the session's harness and its first turn model), the tool-call metadata, the
-        // tool-definition metadata, and the stored schema projection. No content column, no
-        // content-text table, no timeline, and no context row is touched.
+        // Nine queries: the session's harness, its first turn model, the Droid source counts, the
+        // tool calls, the tool definitions, and four for the stored schema (ranked tools, servers,
+        // totals and the reason it cannot be measured). None reads content, the timeline or a context row.
         string? harnessId = QuerySingleNullableString(new SessionHarnessId { SessionKey = sessionKey });
         string? primaryModel = QuerySingleNullableString(new SessionFirstModel { SessionKey = sessionKey });
 
