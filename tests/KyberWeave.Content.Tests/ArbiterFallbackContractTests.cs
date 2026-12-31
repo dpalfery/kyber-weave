@@ -152,7 +152,7 @@ public sealed class ArbiterFallbackContractTests
     [InlineData("agents/conductor/references/spec-path.md")]
     [InlineData("skills/code-review/SKILL.md")]
     [InlineData("skills/delivery-execution/SKILL.md")]
-    [InlineData("skills/review-council/SKILL.md")]
+    [InlineData("skills/kw-review-council/SKILL.md")]
     public void Contracts_DoNotExcuseAToolHolderFromTheLabel(string path)
     {
         string text = Corpus.ReadText($"products/kyber-squad/{path}");

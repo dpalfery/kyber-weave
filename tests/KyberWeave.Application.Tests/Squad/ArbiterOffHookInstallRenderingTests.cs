@@ -109,8 +109,8 @@ public sealed class ArbiterOffHookInstallRenderingTests : IDisposable
             SourceDirectory: _fixture.Path,
             Targets: [target],
             Scope: scope,
-            GlobalRoots: new FixedGlobalRoots(_fixture.Path),
-            Arbiter: new SquadArbiterWiring(Enabled: false, HookTimeoutSeconds: 5)).Prepared(_fixture));
+            Arbiter: new SquadArbiterWiring(Enabled: false, HookTimeoutSeconds: 5)),
+            new FixedGlobalRoots(_fixture.Path));
         Assert.True(result.Success, string.Join("; ", result.Errors));
 
         List<SquadRenderedBlockEntry> entries = [.. (result.Blocks ?? []).SelectMany(block => block.Entries)];
@@ -149,5 +149,7 @@ public sealed class ArbiterOffHookInstallRenderingTests : IDisposable
     private sealed class FixedGlobalRoots(string root) : ISquadGlobalRootResolver
     {
         public string ResolveGlobalRoot(SquadTarget target) => Path.Combine(root, SquadTargetCatalog.GetToken(target));
+
+        public string? HomeDirectory => null;
     }
 }
