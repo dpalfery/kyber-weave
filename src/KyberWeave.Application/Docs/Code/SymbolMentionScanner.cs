@@ -36,9 +36,11 @@ public static class SymbolMentionScanner
 
     private static readonly TimeSpan MatchTimeout = TimeSpan.FromSeconds(1);
 
-    // The words that stand between two operands in the languages this searches.
+    // The words that stand between two operands in the languages this searches: operators, then C# query clauses.
     private const string InfixWords =
-        "and|as|async|else|extends|for|if|in|instanceof|is|not|or|orderby|satisfies|select|switch|unless|when|where|with|xor";
+        "and|as|async|div|do|downTo|else|extends|for|if|in|instanceof|insteadof|is|mod|not|or|rescue|satisfies|shl|shr|step"
+        + "|switch|then|to|unless|until|when|while|with|xor"
+        + "|ascending|by|descending|equals|from|group|into|join|let|on|orderby|select|where";
 
     // The words that stand before an operand or a type.
     private const string PrefixWords =
