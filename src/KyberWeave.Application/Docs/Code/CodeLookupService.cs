@@ -182,8 +182,9 @@ public sealed class CodeLookupService
 
         CliRun run = await ListAsync(AllCallers).ConfigureAwait(false);
 
-        // Too many callers to read all of them: the ones to show can still be listed.
-        bool partial = run.Result is { OutputLimitExceeded: true };
+        // CodeGraph's time and output for every caller grow until one is over its limit, for about 16,000 callers
+        // or more. The ones to show can still be listed.
+        bool partial = run.Result is { OutputLimitExceeded: true } or { TimedOut: true };
         if (partial) run = await ListAsync(shown.ToString(CultureInfo.InvariantCulture)).ConfigureAwait(false);
         if (run.Result is null) return StartFailureResponse(provenance, run.StartFailure);
         CodeGraphCliResult result = run.Result;
@@ -597,8 +598,9 @@ public sealed class CodeLookupService
         }
 
         // A line linked to a same-named symbol elsewhere is known, so it is not a missing use. A file or a
-        // qualified name leaves those symbols out of the first answer, so they are asked for here.
-        bool othersLeftOut = narrowed || IsQualified(symbol);
+        // qualified name leaves those symbols out of the first answer, so they are asked for here, unless the
+        // callers of fewer symbols were already too many to list.
+        bool othersLeftOut = !linkedIsPartial && (narrowed || IsQualified(symbol));
         Task<CallersAnswer?> everyCaller = othersLeftOut
             ? EveryCallerAsync(name, cancellationToken)
             : Task.FromResult<CallersAnswer?>(null);
@@ -660,7 +662,7 @@ public sealed class CodeLookupService
                 CultureInfo.InvariantCulture,
                 $"{searched} {mentions.Count} more line(s) in {files.Length} file(s) name '{shownName}' and are not among the {listName} above. Another symbol can share the name: read them before calling '{shownName}' unused.")
             + (linkedIsPartial
-                ? " codegraph's full list of callers was too large to read, so lines of the callers it leaves out can be included."
+                ? " codegraph could not list every caller, so lines of the callers left out can be included."
                 : string.Empty)
             + (othersLeftOut && everywhere is null
                 ? " codegraph could not list the callers of every symbol with this name, so their lines can be included."

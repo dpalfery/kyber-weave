@@ -1600,7 +1600,7 @@ a source line.
 | Tool | Question | CodeGraph command it wraps |
 |---|---|---|
 | `code_find_symbol_definition(name, kind = null, limit = 20, charBudget = 4000, projectPath = null)` | Where is this class, method or property defined? | `codegraph query <name> -j -l <limit> [-k <kind>]` |
-| `code_list_callers_of_symbol(symbol, file = null, limit = 20, charBudget = 4000, projectPath = null)` | Who calls this method, or uses this type? | `codegraph callers <symbol> -j -l 100000 [-f <file>]`, and again with `-l <limit>` when that answer is over 16 MiB, then `git grep --untracked -n -w -F -e <name>` over the definition's language for uses the index did not link |
+| `code_list_callers_of_symbol(symbol, file = null, limit = 20, charBudget = 4000, projectPath = null)` | Who calls this method, or uses this type? | `codegraph callers <symbol> -j -l 100000 [-f <file>]`, and again with `-l <limit>` when that answer is over 16 MiB or 30 seconds, then `git grep --untracked -n -w -F -e <name>` over the definition's language for uses the index did not link |
 | `code_read_symbol_source(symbol, file = null, charBudget = 4000, projectPath = null)` | Read this symbol's line-numbered source. | `codegraph node <symbol> [-f <file>]` |
 | `code_show_impact_of_changing_symbol(symbol, file = null, depth = 2, charBudget = 4000, projectPath = null)` | What breaks if this symbol changes? | `codegraph impact <symbol> -j -d <depth> [-f <file>]`, then `docs_find_documents_citing_code_symbol` and the same `git grep --untracked` |
 | `code_trace_call_path_between_symbols(symbols, charBudget = 4000, projectPath = null)` | How does A reach B? | `codegraph explore --max-files 3 <symbols>`, falling back to `codegraph query` per symbol when no path exists |
@@ -1661,9 +1661,9 @@ These six read the index directly and do not run the server's CodeGraph refresh 
 failed or timed-out `codegraph` call is reported in the answer as a `STATUS: TOOL_FAILURE`
 line followed by `tool:`, `reason:` and `fix:` lines. The fix is the index repair, except for an
 answer over the 16 MiB limit, where it says what that tool can still narrow by. `callers` first
-asks for every caller, and only when that is over the limit asks again for `limit` of them; the
-answer then says how many more there are, and that lines of those callers can appear among the
-uses the index did not link.
+asks for every caller. When that is over the size or the time limit, which takes about 16,000
+callers, it asks again for `limit` of them; the answer then says how many more there are, and that
+lines of those callers can appear among the uses the index did not link.
 
 ### `docs_find_duplicates_conflicts_ambiguous_terms(kind?, cursor?, limit = 20, charBudget = 12000, projectPath = null)`
 

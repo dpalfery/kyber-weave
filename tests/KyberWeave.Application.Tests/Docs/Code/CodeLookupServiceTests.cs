@@ -1812,27 +1812,29 @@ public sealed class CodeLookupServiceTests
         }
     }
 
-    [Fact]
-    public async Task CallersTooManyToReadAreAskedForAgainAtTheLimit()
+    [Theory]
+    [InlineData(false, null)]
+    [InlineData(true, null)]
+    [InlineData(true, "src/Writer.cs")]
+    public async Task CallersTooManyToReadAreAskedForAgainAtTheLimit(bool timedOut, string? file)
     {
         string limited = UnlinkedCallers.Replace("\"edges\"", "\"total\": 90000, \"edges\"", StringComparison.Ordinal);
         FakeCodeGraphCli cli = new(arguments => arguments.Contains("100000")
-            ? new CodeGraphCliResult(-1, string.Empty, "too much", TimedOut: false) { OutputLimitExceeded = true }
+            ? new CodeGraphCliResult(-1, string.Empty, "too much", timedOut) { OutputLimitExceeded = !timedOut }
             : new CodeGraphCliResult(0, limited, string.Empty, TimedOut: false));
         FakeProcessRunner runner = ProcessRunner(Mentions(("src/Other.cs", 4, "new Writer();")));
 
-        string response = await Service(cli, runner: runner).CallersAsync("Writer", null, 1, 4_000);
+        string response = await Service(cli, runner: runner).CallersAsync("Writer", file, 1, 4_000);
 
-        Assert.Equal(
-            [["callers", "-j", "-l", "100000", "--", "Writer"], ["callers", "-j", "-l", "1", "--", "Writer"]],
-            cli.Calls);
+        string[] narrowed = file is null ? ["--", "Writer"] : ["-f", file, "--", "Writer"];
+        Assert.Equal([["callers", "-j", "-l", "100000", .. narrowed], ["callers", "-j", "-l", "1", .. narrowed]], cli.Calls);
         Assert.Contains(
             "method Build — src/Factory.cs:8\n… 89999 more callers of this definition; raise limit.\n",
             response,
             StringComparison.Ordinal);
         Assert.Contains("src/Other.cs:4  new Writer();", response, StringComparison.Ordinal);
         Assert.EndsWith(
-            " codegraph's full list of callers was too large to read, so lines of the callers it leaves out can be included.",
+            " codegraph could not list every caller, so lines of the callers left out can be included.",
             response,
             StringComparison.Ordinal);
     }
