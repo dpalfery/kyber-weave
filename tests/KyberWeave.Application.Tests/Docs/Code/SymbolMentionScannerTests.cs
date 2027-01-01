@@ -243,6 +243,7 @@ public sealed class SymbolMentionScannerTests
     [InlineData(4, "return Writer(options) {")]
     [InlineData(4, "const other = Writer(1, {")]
     [InlineData(4, "return Writer(")]
+    [InlineData(4, "assert Writer(")]
     [InlineData(4, "await Writer(")]
     [InlineData(4, "else return Writer(")]
     [InlineData(4, "or Writer(")]
