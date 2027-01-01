@@ -541,7 +541,7 @@ Round 4 found 13 with the other passes included: the documents pass found the th
 - **The known false alarm on 872 `DashEndpointMappings.cs:992` came back**, although the instruction asks for a normal use and a decision.
 - One run each: part of the difference of four can be chance. It is no sign of an improvement.
 
-Fifteen of the 30 code findings have not been found in any round. The instructions of round 4 are restored. Rewording has not moved the code score in rounds 2, 3 and 5; effort and separate passes did. The model is not the next thing to change (owner, 2026-12-31): the wording and the approach are. [WORKFLOW-DRAFT.md](WORKFLOW-DRAFT.md) takes the skill apart and proposes the next version.
+As of round 5, fifteen of the 30 code findings have not been found in any round (12 after round 10). The instructions of round 4 are restored. Rewording has not moved the code score in rounds 2, 3 and 5; effort and separate passes did. The model is not the next thing to change (owner, 2026-12-31): the wording and the approach are. [WORKFLOW-DRAFT.md](WORKFLOW-DRAFT.md) takes the skill apart and proposes the next version.
 
 ## Round 6: one changed file at a time in a session that stays open, tried on one change
 
@@ -586,7 +586,7 @@ The owner asked to keep the flow and cut the prose. `flow.md` has the sceptical 
 
 The run used 565.4 units ($5.65). Next, if the owner agrees: one more line that keeps the review on what the change did, and a run on a change this text has not been tried on.
 
-## The four tracks, built but not run
+## The four tracks, as built before round 8 ran them
 
 The owner asked for the docs tools on the documents, a track that compares the code with the plan, use of the code graph, and a narrower review. Until now the kind `flow` had none of those tools; the live agent has two docs tools and no code graph. Every tool was first tried without a model on the test changes. Round 7's version of the text and the flow is in commit 343c559fb.
 
@@ -659,3 +659,5 @@ One call to `kw-skeptic` in Copilot, as a caller would make it: the parent start
 - **The tools are used.** Round 10 made 578 look-ups in the code graph and 131 in the documents, next to 391 searches and opened files. Eight look-ups of a whole type failed: the docs tool cannot read the answer when the code graph gives a list of members. That bug gets its own pull request.
 
 Spent so far: 8,335.7 units.
+
+After these rounds Kilo reviewed the new version itself (pull request 882, 35 findings). The script is now stricter about the proof for a dropped finding, and the checklists say where a tool stops. Rounds 9 to 11 ran on the text and script from before that.

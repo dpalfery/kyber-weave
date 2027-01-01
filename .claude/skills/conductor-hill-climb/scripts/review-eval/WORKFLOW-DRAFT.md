@@ -1,6 +1,6 @@
 # Code Skeptic: what each part of the skill does, and a draft workflow
 
-Draft for the owner, 2026-12-31. Nothing here is live. The workflow below is replaced by [REVIEWER-DESIGN.md](REVIEWER-DESIGN.md); the analysis of the old skill still holds. The evidence is the runs already paid for on pull requests 844, 847, 849, 859 and 872 (rounds 1 to 5 in [RESULTS.md](RESULTS.md)). No new run was made.
+Draft for the owner, 2026-12-31. Nothing here is live. The workflow below is replaced by [REVIEWER-DESIGN.md](REVIEWER-DESIGN.md); the analysis of the old skill still holds. The evidence is the runs already paid for on pull requests 844, 847, 849, 859 and 872 (rounds 1 to 5 in [RESULTS.md](RESULTS.md)); no new run was made for the draft. What rounds 6 and 7 showed was added later, under "What the first try showed".
 
 ## What the model did with our instructions
 

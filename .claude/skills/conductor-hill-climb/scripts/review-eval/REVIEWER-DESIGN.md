@@ -32,7 +32,7 @@ Ordered by how strong our own evidence is.
 | Short text, four tracks, maximum effort | Ours; Anthropic also finds in parallel | The only changes that ever moved the score: from 10 to 32 of 57, then the two runs above |
 | Only what the change did | Ours, OpenCode, Anthropic | All 57 accepted findings of Kilo on the first five changes are within three lines of a changed line |
 | Each finder first reads what the change promises and what the old code did | Google, and stage 1 of the research | The plan track starts there. It found 3 of Kilo's problems on 877 that no other track did, one of them in code that the code track had open |
-| The code finder follows changed behaviour to the other side, even when no signature changed | The research's table for cross-file inspection | The code track is our weakest: nothing on 877 that another track did not also find, and 13 of Kilo's 33 code findings never found in any round. By my reading 12 of those 13 fit a row of this table |
+| The code finder follows changed behaviour to the other side, even when no signature changed | The research's table for cross-file inspection | The code track is our weakest: nothing on 877 that another track did not also find, and 13 of Kilo's 33 code findings not found in any round up to 8 (12 after round 10). By my reading 12 of those 13 fit a row of this table |
 | A changed comment, summary or message is a promise, checked against the code | Google; `REVIEW.md` grades a wrong comment as major | No track has this job today: the documents track is handed `.md` files only |
 | Test every promise word; try to fool each new check | Ours, from the misses on 877; Google asks whether a test fails when the code is broken | Aimed at two of the three misses on 877. Not tested |
 | One settling step: join, disprove, rate | Anthropic's verify, deduplicate and rank | See below |
@@ -102,6 +102,8 @@ The test kit has two kinds for this version: `team` makes the one call in Copilo
 `REVIEW.md` also says that an old problem in an edited file counts, while this review leaves old problems out. Every finder is handed both. On 877 they followed our text (81 of 83 findings are on the change), but the text now says which one goes first.
 
 ## How to test it
+
+Steps 1 and 2 are done; [RESULTS.md](RESULTS.md) has them as rounds 9 to 11. In short: the settler lost none of the 11 matches and left 10 Critical, and the whole flow found 8 of Kilo's 11 on 847. Step 3 is open.
 
 1. **The settler alone, on the 83 findings of 877 that are already paid for.** Capped at $1.80, like every session: one that reaches its cap loses its whole answer. Good when it loses none of the 11 matches with Kilo, joins most of the 24 repeats, and leaves fewer than 16 Critical.
 2. **The whole flow, once, on 847.** About $5 to $6, capped at $9.00. The score to beat is 6 of Kilo's 11. Findings are matched before and after the settler, so one run shows what each half does.

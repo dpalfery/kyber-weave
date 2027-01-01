@@ -774,7 +774,7 @@
  {
   "pr": 877,
   "severity": "warning",
-  "kind": "docs",
+  "kind": "documents",
   "file": "docs/ci-pipelines/architecture.md",
   "line": 86,
   "finding": "'Nothing by default' is false: an unreadable --base exits 1 whatever --fail-on says",
@@ -830,7 +830,7 @@
  {
   "pr": 877,
   "severity": "suggestion",
-  "kind": "docs",
+  "kind": "documents",
   "file": "docs/docgraph/analysis.md",
   "line": 112,
   "finding": "'Before any candidate limit' leaves out the final limit, which also cuts exact repeats",
@@ -844,7 +844,7 @@
  {
   "pr": 877,
   "severity": "warning",
-  "kind": "docs",
+  "kind": "documents",
   "file": "docs/docgraph/analysis.md",
   "line": 113,
   "finding": "'Best pairs of each source' is false for embeddings, which are cut in claim order",
