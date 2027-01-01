@@ -62,6 +62,9 @@ public sealed partial class CiDocsGateTests
     [InlineData("exit 0\ncodegraph init .", false)]
     [InlineData("cat <<EOF\ncodegraph init .\nEOF", false)]
     [InlineData("echo \\\ncodegraph init .", false)]
+    [InlineData("false &&\ncodegraph init .", false)]
+    [InlineData("true; exit 0\ncodegraph init .", false)]
+    [InlineData("echo '\ncodegraph init .\n'", false)]
     public void ALineThatMayNotRunDoesNotCount(string script, bool expected)
     {
         Assert.Equal(expected, LinesOf(script).Any(line => Runs(line, "codegraph init .")));
@@ -128,14 +131,14 @@ public sealed partial class CiDocsGateTests
     private static string[] LinesOf(YamlMappingNode step) => LinesOf(RepositoryYaml.Scalar(step, "run") ?? string.Empty);
 
     /// <summary>
-    /// The lines of a script that always run: those before the first one that opens a block, ends the script or goes on
-    /// in the next line. A command these steps need must not depend on a branch, so what follows does not count.
+    /// The lines of a script that always run: those with nothing but plain commands before them. Anything else, such as
+    /// a branch, an exit, a quote or a joined command, could skip what follows, so that does not count.
     /// </summary>
-    private static string[] LinesOf(string script) =>
-    [
-        .. script.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
-            .TakeWhile(line => !ControlFlow().IsMatch(line))
-    ];
+    private static string[] LinesOf(string script)
+    {
+        string[] lines = script.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        return [.. lines.Take(lines.TakeWhile(line => PlainCommand().IsMatch(line)).Count() + 1)];
+    }
 
     /// <summary>
     /// Whether a script line is the command, and nothing joined to it can hide its result. A <c>docs</c> command is run
@@ -152,8 +155,8 @@ public sealed partial class CiDocsGateTests
     [GeneratedRegex(@"^(?:\s[^|;&#]*)?$", RegexOptions.CultureInvariant)]
     private static partial Regex Arguments();
 
-    [GeneratedRegex(@"^(?:if|for|while|until|case|select|function|exit|return|exec)\b|^[({]|\(\)|<<|\\$", RegexOptions.CultureInvariant)]
-    private static partial Regex ControlFlow();
+    [GeneratedRegex(@"^(?!(?:if|for|while|until|case|select|function|exit|return|exec|cd)\b)[\w\s@%+=:,./-]+$", RegexOptions.CultureInvariant)]
+    private static partial Regex PlainCommand();
 
     [GeneratedRegex(@"@colbymchenry/codegraph@(?<version>\S+)", RegexOptions.CultureInvariant)]
     private static partial Regex CodeGraphPin();
