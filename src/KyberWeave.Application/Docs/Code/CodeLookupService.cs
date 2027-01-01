@@ -1375,6 +1375,8 @@ public sealed class CodeLookupService
             List<string> lines = [];
             if (Ambiguous)
             {
+                // CodeGraph lists the overloads of one type in one file as one definition, so any two listed here
+                // differ in qualified name or in file.
                 lines.Add(
                     $"ambiguous: more than one definition matches '{symbol}'; pass one of the qualified names below, or file if those are the same.");
             }

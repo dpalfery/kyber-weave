@@ -141,6 +141,42 @@ public sealed class CodeLookupServiceRealCodeGraphTests
         Assert.EndsWith("386\t}\n```", whole, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// The callers hint says a qualified name chooses between definitions in one file. That holds only while
+    /// CodeGraph lists the overloads of one type in one file as one definition.
+    /// </summary>
+    [Fact]
+    public async Task CallersOfAnAmbiguousNameCanBeNarrowedToEachDefinitionByItsQualifiedName()
+    {
+        using TempDirectory temp = new();
+        await RequireCodeGraphAsync(temp.Path);
+        string repositoryRoot = await CreateIndexedFixtureAsync(temp.Path);
+        await File.WriteAllTextAsync(
+            Path.Combine(repositoryRoot, "src", "Gates.cs"),
+            "public class FirstGate\n{\n    public void Open() { }\n    public void Open(int count) { }\n}\n"
+            + "public class SecondGate\n{\n    public void Open() { }\n}\n");
+        await RunAsync(repositoryRoot, "codegraph", "sync", "-q", repositoryRoot);
+
+        CodeLookupService service = new(
+            repositoryRoot,
+            new StubQueryService(repositoryRoot),
+            new CodeGraphCliAdapter(DocsPorts.Process),
+            DocsPorts.Disk,
+            DocsPorts.Process);
+
+        string both = await service.CallersAsync("Open", file: null, limit: 20, CodeLookupService.DefaultCharBudget);
+        AssertAnswer("callers of an ambiguous name", both, "pass one of the qualified names below");
+        string[] names = [.. Regex.Matches(both, "^definition: (?<name>\\S+)", RegexOptions.Multiline).Select(match => match.Groups["name"].Value)];
+        Assert.Equal(["FirstGate::Open", "SecondGate::Open"], names);
+
+        foreach (string name in names)
+        {
+            string one = await service.CallersAsync(name, file: null, limit: 20, CodeLookupService.DefaultCharBudget);
+            AssertAnswer("callers of a qualified name", one, $"definition: {name} ");
+            Assert.DoesNotContain("ambiguous", one, StringComparison.Ordinal);
+        }
+    }
+
     private static void AssertAnswer(string tool, string answer, string expected)
     {
         Assert.True(
