@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Tests for skeptic.py. They start no model. Run: python3 skeptic-test.py"""
-import pathlib, re, subprocess, sys, tempfile, unittest
+import os, pathlib, re, subprocess, sys, tempfile, unittest
 
 sys.dont_write_bytecode = True
 HERE = pathlib.Path(__file__).resolve().parent
@@ -24,7 +24,7 @@ class Review(unittest.TestCase):
         self.commit("start")
         self.git("checkout", "-q", "-b", "work")
         self.put("src/A.cs", "one\nif (ready) Run();\n")
-        self.put("tests/ATests.cs", "check\n")
+        self.put("tests/ATests.cs", "check that it runs\n")
         self.commit("change")
 
     def put(self, name, text):
@@ -114,6 +114,13 @@ class Review(unittest.TestCase):
         self.answer("settle", "F001 | Major | src/A.cs:2 | a | b\n")
         self.assertIn("code1 wrote a line that is not in the agreed form: - Critical: src/A.cs loses data", self.call("report", self.work))
 
+    def test_a_finding_without_a_bullet_is_not_lost(self):
+        for line in ("**Critical** \u2014 src/A.cs:9: loses data", "> - **Critical** \u2014 `src/A.cs:9`: loses data", "Critical: loses data"):
+            self.assertIn("again: code1", self.found(code1=f"- **Major** \u2014 `src/A.cs:2`: a\n{line}\n"), line)
+        for _ in range(2):
+            self.call("number", self.work, "--go-on")
+        self.assertEqual(self.call("report", self.work, "--go-on").count("Critical: loses data"), 1)
+
     def test_joined_reports_keep_every_place(self):
         self.found(code1="- **Major** \u2014 `src/A.cs:2`: a\n- **Minor** \u2014 `src/B.cs:7`: b\n")
         self.answer("settle", "F001 F2 | Critical | src/A.cs:2 | loses data | save first\n")
@@ -124,12 +131,75 @@ class Review(unittest.TestCase):
     def test_a_drop_needs_a_line_that_is_really_there(self):
         self.found(code1="- **Major** \u2014 `src/A.cs:2`: a\n- **Minor** \u2014 `src/B.cs:7`: b\n")
         for answer, gone in (("wrong | src/A.cs:2 | `if (ready) Run();`", True), (f"wrong | {self.repo}/src/A.cs:2 | `if (ready) Run();`", True), ("wrong | src/A.cs:2 | `if (ready) Stop();`", False),
-                             ("handled | src/A.cs:2 | `;`", False), ("nobody | - | searched for callers of Run", True), ("nobody | - | ", False), ("unlikely | src/A.cs:2 | `if (ready) Run();`", False),
+                             ("handled | src/A.cs:2 | `;`", False), ("nobody | - | `RunTwice`", True), ("nobody | - | ", False), ("unlikely | src/A.cs:2 | `if (ready) Run();`", False),
                              (f"chosen | {self.work}/request.md:1 | `Blank names are refused on purpose.`", True), (f"wrong | {self.work}/code1.answer.md:1 | `src/A.cs:2`", False)):
             self.answer("settle", f"F001 | dropped | {answer}\nF002 | Minor | src/B.cs:7 | b | c\n")
             found, dropped = self.call("report", self.work).split("DROPPED: ")
             self.assertEqual("`src/A.cs:2`: a" in dropped, gone, answer)
             self.assertEqual("- **Major** \u2014 `src/A.cs:2`: a (F001, as reported)" in found, not gone, answer)
+
+    def test_a_wrong_drop_needs_a_line_of_the_file_it_is_about(self):
+        self.found(code1="- **Major** \u2014 `src/A.cs:2`: a\n- **Minor** \u2014 `tests/ATests.cs:1`: b\n")
+        for answer, left in (("F001 | dropped | wrong | tests/ATests.cs:1 | `check that it runs`", ["F001", "F002"]), ("F001 F002 | dropped | wrong | src/A.cs:2 | `if (ready) Run();`", ["F002"]),
+                             ("F001 | dropped | handled | tests/ATests.cs:1 | `check that it runs`", ["F002"])):
+            self.answer("settle", answer + "\n")
+            self.assertEqual(re.findall(r"\((F\d+), as reported\)", self.call("report", self.work, "--go-on")), left, answer)
+
+    def test_a_setup_nobody_has_is_searched_for(self):
+        self.put("docs/setup.md", "Set KW_FAST to 1.\n")
+        self.commit("a setup")
+        self.found(code1="- **Major** \u2014 `src/A.cs:2`: a\n")
+        for proof, gone in (("`KW_SLOW`", True), ("`KW_FAST`", False), ("`KW_SLOW` and `KW_FAST`", False), ("`Run()`", True), ("x", False), ("`x`", False), ("searched everywhere", False)):
+            self.answer("settle", f"F001 | dropped | nobody | - | {proof}\n")
+            self.assertEqual("DROPPED: 1" in self.call("report", self.work), gone, proof)
+
+    def test_a_finding_the_settler_left_makes_the_review_incomplete(self):
+        self.found(code1="- **Major** \u2014 `src/A.cs:2`: a\n- **Minor** \u2014 `src/B.cs:7`: b\n")
+        self.answer("settle", "F001 | Major | src/A.cs:2 | a | b\n")
+        self.assertTrue(self.call("report", self.work).startswith("STATUS: INCOMPLETE \u2014 settle left F002 as reported\n"))
+
+    def test_the_fix_is_cut_off_outside_code(self):
+        self.found(code1="- **Major** \u2014 `src/A.cs:2`: a\n")
+        for text, shown in (("`a | b` is always true", "`a | b` is always true (F001)"), ("`a | b` is always true | use `a & b`", "`a | b` is always true Fix: use `a & b` (F001)")):
+            self.answer("settle", f"F001 | Major | src/A.cs:2 | {text}\n")
+            self.assertIn(f"`src/A.cs:2`: {shown}", self.call("report", self.work))
+
+    def test_a_link_is_not_followed(self):
+        secret = self.repo.parent / "secret.txt"
+        secret.write_text("do not send this\n")
+        (self.repo / "src/Link.cs").symlink_to(secret)
+        (self.repo / "src/A.cs").unlink()
+        (self.repo / "src/A.cs").symlink_to(secret)
+        self.commit("links")
+        self.prepare()
+        given = "".join(path.read_text() for path in self.work.iterdir())
+        self.assertNotIn("do not send this", given)
+        self.assertIn("src/Link.cs", given)
+
+    def test_a_change_without_lines_is_named(self):
+        for name, text in (("src/Moved.cs", "a\nb\nc\n"), ("src/run.sh", "x\n")):
+            self.put(name, text)
+        self.commit("more")
+        self.git("branch", "-f", "main")
+        self.git("mv", "src/Moved.cs", "src/Here.cs")
+        (self.repo / "src/run.sh").chmod(0o755)
+        self.put("src/Empty.cs", "")
+        self.put("packages.lock.json", "{}\n")
+        (self.repo / "caf\u00e9.bin").write_bytes(b"\0\1")
+        self.commit("no lines")
+        self.found()
+        for where in ((self.work / "plan1.md").read_text(), self.call("report", self.work)):
+            for name in ("src/Here.cs", "src/run.sh", "src/Empty.cs", "packages.lock.json", "caf\u00e9.bin"):
+                self.assertIn(f"`{name}`", where)
+
+    def test_plans_are_found_under_any_name_and_only_in_docs(self):
+        self.put("docs/plans/caf\u00e9.md", "a plan\n")
+        self.put("secret.md", "not a plan\n")
+        self.commit("plan")
+        (self.repo.parent / "secret.md").write_text("outside\n")
+        said = self.call("prepare", "--repo", self.repo, "--base", "main", "--request", "-", text="See docs/plans/../../secret.md and docs/plans/../../../secret.md.")
+        given = (pathlib.Path(re.match(r"work: (.+)", said)[1]) / "plan1.md").read_text().split("## The plans and decision records")[1].split("The changed files")[0]
+        self.assertEqual(re.findall(r"- `(.+)`", given), ["docs/plans/caf\u00e9.md"])
 
     def test_without_a_settler_every_finding_stands(self):
         self.found(code1="- **Major** \u2014 `src/A.cs:2`: a\n")
@@ -147,6 +217,17 @@ class Review(unittest.TestCase):
             self.found()
             change()
             self.assertIn("the code changed during the review", self.call("report", self.work).splitlines()[0])
+
+    def test_a_new_file_that_goes_away_or_is_edited_in_secret_is_a_change(self):
+        self.put("src/New.cs", "new\n")
+        before, stamp = skeptic.state_of_code(self.repo), (self.repo / "src/New.cs").stat()
+        self.put("src/New.cs", "old\n")
+        os.utime(self.repo / "src/New.cs", ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
+        self.assertNotEqual(skeptic.state_of_code(self.repo), before)
+        names = skeptic.untracked
+        self.addCleanup(setattr, skeptic, "untracked", names)
+        skeptic.untracked = lambda repo: [*names(repo), "src/Gone.cs"]
+        self.assertNotEqual(skeptic.state_of_code(self.repo), before)
 
     def test_the_steps_cannot_be_run_out_of_order(self):
         self.prepare()

@@ -10,7 +10,7 @@ Usage: skeptic.py prepare --request <file or -> [--repo <folder>] [--base <branc
 "report" checks the settler's answer and prints the finished review.
 A worker whose answer is missing or cannot be read gets an "again:" line; --go-on continues without it, and the report says so.
 """
-import argparse, fnmatch, hashlib, json, pathlib, re, subprocess, sys, tempfile, time
+import argparse, fnmatch, functools, hashlib, json, pathlib, re, subprocess, sys, tempfile, time
 
 HERE = pathlib.Path(__file__).resolve().parent
 PARTS = ("plan", "code", "tests", "docs")
@@ -160,11 +160,26 @@ def walk_items(diff, tree):
                 pieces.append([])
             pieces[-1].append(hunk)
         kept = tree / name if named.get("+++ ") else None
-        source = kept.read_text(errors="replace").split("\n") if kept and kept.is_file() else None
+        own = kept and kept.is_file() and kept.resolve() == tree.resolve() / name  # a link can lead out of the repository; Git shows where it points
+        source = kept.read_text(errors="replace").split("\n") if own else None
         for n, piece in enumerate(pieces, 1):
             title = name + (" (deleted)" if not named.get("+++ ") else "") + (f", part {n} of {len(pieces)}" if len(pieces) > 1 else "")
             items.append((part, title, f"```diff\n{(in_place(source, piece, AROUND_DOCS if part == 'docs' else AROUND) if source else ''.join(piece)).rstrip()}\n```"))
     return items
+
+
+def without_lines(diff):
+    """The changed files that no worker gets to read: binary, empty, only moved, only another mode, or a lock file."""
+    names = []
+    for chunk in re.split(r"(?m)^(?=diff --git )", diff)[1:]:
+        head, *hunks = re.split(r"(?m)^(?=@@ )", chunk)
+        first, *rows = head.splitlines()
+        moved = next((row.split(" to ", 1)[1] for row in rows if row.startswith(("rename to ", "copy to "))), None)
+        twice = first.removeprefix("diff --git ")  # "a/x b/x": the same name two times, unless the file moved
+        name = unquote(moved) if moved else unquote(twice[:len(twice) // 2])[2:]
+        if not hunks or not part_of(name):
+            names.append(name)
+    return names
 
 
 def lists_of(items):
@@ -181,11 +196,12 @@ def lists_of(items):
 
 def plans_of(diff, request, tree):
     """The plans, specs, todos and decision records that the change edits or the request names."""
-    names = [path for path in re.findall(r"(?m)^\+\+\+ b/(.+\.md)$", diff) if PLAN_FILE.search(path)]
+    names = [path for path in added_lines(diff) if path.endswith(".md") and PLAN_FILE.search(path)]
     names += [path for path in re.findall(r"docs/[\w./-]+\.md", request) if PLAN_FILE.search(path)]
     for number in re.findall(r"\bADR[ -]?(\d+)", request):
         names += [str(path.relative_to(tree)) for path in sorted((tree / "docs/adr").glob(f"{int(number):04}-*.md"))]
-    return [name for name in dict.fromkeys(names) if (tree / name).is_file()]
+    docs = tree.resolve() / "docs"  # "docs/plans/../../x.md" is no plan
+    return [name for name in dict.fromkeys(names) if (tree / name).is_file() and (tree / name).resolve().is_relative_to(docs)]
 
 
 def repeated(diff, tree):
@@ -208,12 +224,25 @@ def padded(token):
     return re.sub(r"^([BCF])0*(\d+)", lambda m: f"{m[1]}{int(m[2]):0{2 if m[1] == 'B' else 3}}", token)
 
 
+def squeeze(text):
+    return re.sub(r"\s+", "", text)
+
+
+@functools.lru_cache(maxsize=16)
+def squeezed(path, changed):
+    """A file without its spacing, kept for the next quote from it. "changed" is its time, so that an edited file is read again."""
+    return squeeze(path.read_text(errors="replace"))
+
+
+def file_of(tree, place):
+    """The file that a place such as "src/A.cs:12" names."""
+    return (tree / re.sub(r":[\d,\s-]*$", "", place.strip("` "))).resolve()
+
+
 def quoted(tree, place, code):
     """True when the quoted code really is in the file it names, whatever its spacing."""
-    path = (tree / re.sub(r":[\d,\s-]*$", "", place.strip("` "))).resolve()
-    squeeze = lambda text: re.sub(r"\s+", "", text)
-    wanted = squeeze(code.strip(" `"))
-    return bool(wanted) and path.is_relative_to(tree.resolve()) and path.is_file() and wanted in squeeze(path.read_text(errors="replace"))
+    path, wanted = file_of(tree, place), squeeze(code.strip(" `"))
+    return bool(wanted) and path.is_relative_to(tree.resolve()) and path.is_file() and wanted in squeezed(path, path.stat().st_mtime_ns)
 
 
 def listed_findings(found):
@@ -235,7 +264,7 @@ def assignments(tree, pack, intro, checks, hint="", plans=(), repeats=None):
     diff, request = (pack / "diff.patch").read_text(errors="replace"), (pack / "request.md").read_text()
     about = material(tree, pack, hint) + "# Your list\n\n"
     items = walk_items(diff, tree)
-    changed = "The changed files:\n\n" + "\n".join(f"- `{title}`" for _, title, _ in items)
+    changed = "The changed files:\n\n" + "\n".join([*(f"- `{title}`" for _, title, _ in items), *(f"- `{name}`, without lines to read" for name in without_lines(diff))])
     named = "\n".join(f"- `{name}`" for name in dict.fromkeys([*plans, *plans_of(diff, request, tree)])) or "None was found. Use the request."
     jobs = [("plan1", "plan", f"{request}\n## The plans and decision records\n\n{named}\n\n{changed}")]
     for part in PARTS[1:]:
@@ -269,10 +298,26 @@ def proven(tree, pack, place, copied):
     return quoted(tree, name, copied) or pack.resolve() / name in given and quoted(pack, name, copied)
 
 
+def unused(tree, text, files):
+    """True when the text names code in backticks that no file in Git has, except the files the reports are about."""
+    names = [name for name in re.findall(r"`([^`]+)`", text) if len(re.sub(r"\W", "", name)) > 2]
+    if not names:
+        return False
+    done = subprocess.run(["git", "-C", str(tree), "grep", "-lzIF", *(part for name in names for part in ("-e", name))], capture_output=True, text=True, errors="replace")
+    return done.returncode in (0, 1) and all((tree / name).resolve() in files for name in done.stdout.split("\0") if name)
+
+
+def without_fix(text):
+    """A settled finding as (what goes wrong, the fix). The last " | " parts them, unless it is inside code."""
+    ends = [m.start() for m in re.finditer(r" \| ", text) if text[:m.start()].count("`") % 2 == 0]
+    return (text[:ends[-1]], text[ends[-1] + 3:]) if ends else (text, "")
+
+
 def settled(reply, reports, tree, pack):
     """The findings that stand, what was dropped, and the numbers left as they were reported.
 
-    A report that the settler forgot, or dropped without a line that really is in the file it names, stays.
+    A report that the settler forgot, or dropped without proof, stays. "wrong" needs a line of the file the report is about,
+    "handled" and "chosen" a line of any file, and "nobody" the text that was searched for and is in no other file.
     """
     place_of = lambda number: re.match(r"`([^`]+)`", reports[number][1])[1]
     waiting, kept, dropped = dict(reports), [], []
@@ -284,14 +329,16 @@ def settled(reply, reports, tree, pack):
         if verdict.lower() == "dropped":
             reason, (place, _, proof) = place.strip("*` ").lower(), text.partition(" | ")
             copied = m[2] if (m := re.match(r"(`+)(.+?)\1", proof.strip())) else proof
+            if reason == "wrong":
+                mine = [n for n in mine if file_of(tree, place_of(n)) == file_of(tree, place)]
             shown = len(re.sub(r"\W", "", copied)) > 5 and proven(tree, pack, place, copied)
-            if not (reason == "nobody" and proof.strip() or reason in ("wrong", "handled", "chosen") and shown):
+            if not (reason == "nobody" and unused(tree, proof, {file_of(tree, place_of(n)) for n in mine}) or reason in ("wrong", "handled", "chosen") and shown):
                 continue
             dropped += [f"- {n}, {reason}: {reports[n][1]} — {place.strip('` ')}: {proof.strip()}" for n in mine]
         else:
             place = place.strip("` ")
             others = [f"`{other}`" for other in dict.fromkeys(map(place_of, mine)) if other != place]
-            text, _, fix = text.rpartition(" | ") if " | " in text else (text, "", "")
+            text, fix = without_fix(text)
             kept.append((verdict.capitalize(), f"`{place}`: {text}{f' Fix: {fix}' if fix else ''} ({', '.join(mine)}{'; reported at ' + ', '.join(others) if others else ''})"))
         for number in mine:
             del waiting[number]
@@ -315,9 +362,18 @@ def untracked(repo):
     return [name for name in git(repo, "ls-files", "--others", "--exclude-standard", "-z").split("\0") if name]
 
 
+def stamp(path):
+    """Changes with every write to the file; None for a file that is gone."""
+    try:
+        found = path.lstat()
+    except OSError:
+        return None
+    return found.st_size, found.st_mtime_ns, found.st_ctime_ns
+
+
 def state_of_code(repo):
     """Changes when anything in the repository changes that Git does not ignore."""
-    files = [(name, (repo / name).lstat().st_size, (repo / name).lstat().st_mtime_ns) for name in untracked(repo)]
+    files = [(name, stamp(repo / name)) for name in untracked(repo)]
     return hashlib.sha256((git(repo, "rev-parse", "HEAD") + git(repo, "diff", "--binary", "HEAD") + repr(files)).encode()).hexdigest()
 
 
@@ -369,8 +425,10 @@ def prepare(args):
     start = git(repo, "merge-base", base, "HEAD").strip()
     diff = git(repo, "-c", "core.quotePath=true", "diff", "--no-ext-diff", "--no-color", "--src-prefix=a/", "--dst-prefix=b/", start)
     notes = [f"Git does not track `{name}`, so it was not reviewed." for name in untracked(repo)]
+    new = len(notes)
+    notes += [f"`{name}` has no lines to review: it is binary, empty or a lock file, or only its name or mode changed." for name in without_lines(diff)]
     if not diff.strip():
-        blocked(f"nothing changed since {base}" + (f"; {len(notes)} new files are not added to Git" if notes else ""))
+        blocked(f"nothing changed since {base}" + (f"; {new} new files are not added to Git" if new else ""))
     before, work = state_of_code(repo), work_folder(repo)
     (work / "diff.patch").write_text(diff)
     (work / "request.md").write_text(request.rstrip() + "\n")
@@ -389,7 +447,7 @@ def prepare(args):
     jobs = assignments(repo, work, text_of("reviewer"), {part: text_of(part) for part in PARTS}, plans=plans, repeats=repeats)
     for name, _, text in jobs:
         assign(work, name, text)
-    save(work, {"repo": str(repo), "code": before, "workers": [name for name, *_ in jobs], "failed": [], "notes": notes, "reports": None})
+    save(work, {"repo": str(repo), "code": before, "workers": [name for name, *_ in jobs], "failed": [], "notes": notes, "odd": [], "reports": None})
     print(f"work: {work}")
     print("\n".join(start_line(work, name) for name, *_ in jobs))
 
@@ -399,7 +457,7 @@ def answer_of(work, name):
     path = work / f"{name}.answer.md"
     text = path.read_text(errors="replace") if path.is_file() else ""
     found = [(severity.capitalize(), body) for severity, body in FOUND.findall(text)]
-    odd = [line.strip() for line in text.splitlines() if re.match(r"\s*(?:[-*]|\d+\.)\s", line) and not FOUND.match(line) and not NOTHING.match(line)]
+    odd = [line.strip() for line in text.splitlines() if re.match(r"(?i)\s*(?:[-*]|\d+\.)\s|\W*(?:critical|major|minor)\b", line) and not FOUND.match(line) and not NOTHING.match(line)]
     return (found, odd) if found or NOTHING.search(text) else None
 
 
@@ -412,7 +470,7 @@ def number(args):
         print("\n".join(start_line(work, name, "again") for name in again))
         return
     state["failed"] = [name for name, answer in answers.items() if answer is None]
-    state["notes"] += [f"{name} wrote a line that is not in the agreed form: {line}" for name, answer in answers.items() if answer for line in answer[1]]
+    state["odd"] = [f"{name} wrote a line that is not in the agreed form: {line}" for name, answer in answers.items() if answer for line in answer[1]]
     reports = state["reports"] = numbered([finding for answer in answers.values() if answer for finding in answer[0]])
     save(work, state)
     if reports:
@@ -425,7 +483,7 @@ def number(args):
 def report(args):
     work = args.work.resolve()
     state = saved(work)
-    reports, repo, failed, notes = state["reports"], pathlib.Path(state["repo"]), list(state["failed"]), list(state["notes"])
+    reports, repo, failed, notes = state["reports"], pathlib.Path(state["repo"]), list(state["failed"]), state["notes"] + state["odd"]
     if reports is None:
         blocked("the findings are not numbered yet; run number first")
     answer = work / "settle.answer.md"
@@ -436,6 +494,7 @@ def report(args):
             return
         failed.append("settle")
     elif waiting:
+        failed.append(f"settle left {', '.join(waiting)} as reported")
         notes.append(f"The settler did not settle {', '.join(waiting)}, or dropped it without proof. It stands as it was reported.")
     if state_of_code(repo) != state["code"]:
         failed.append("the code changed during the review")

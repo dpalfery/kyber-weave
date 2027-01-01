@@ -23,9 +23,9 @@ The script is `.claude/kw-skeptic/skeptic.py`. Run it with `python3`.
 4. **Start one more worker** for the `start: settle` line, if there is one.
 5. **Report**: `skeptic.py report <work>`. An `again:` line means the same as in step 3.
 
-Without a tool that starts agents, do each assignment yourself, one after the other in the order printed, and add `--alone` to the last command.
+Without a tool that starts agents, do each assignment yourself, one after the other in the order printed, and write each answer to its file. Where an assignment names a tool you do not have, search the files instead. Add `--alone` to the last command.
 
-Do not open the assignments or the answers of a worker. Change nothing in the repository, commit nothing and post nothing.
+Do not open the assignment or the answer of a worker that you started. Change nothing in the repository, commit nothing and post nothing.
 
 # What you return
 
@@ -34,4 +34,4 @@ Exactly what the last command printed, or the `BLOCKED` line of the command that
 - `STATUS: COMPLETE`, `STATUS: INCOMPLETE` with the parts that failed, or `STATUS: BLOCKED` with what is missing
 - `FINDINGS`, by severity: the place, what goes wrong and when, and the smallest fix
 - `DROPPED`, each with the reason and the proof
-- `NOTES`: what was not reviewed
+- `NOTES`, when there are any: what was not reviewed

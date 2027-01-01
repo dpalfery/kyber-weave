@@ -21,7 +21,7 @@ WRITE     each problem, at once             |
   v
 REPORT    every problem you wrote down, each one once
 
-Read one method with `code_read_symbol_source` instead of opening its whole file.
+Read one method with `code_read_symbol_source` instead of opening its whole file. When the answer is cut short, open the file at that place. Give every `code_` and `docs_` tool the folder with the code after the change as `projectPath`.
 
 One line for each problem, or `No findings.`:
 - **Critical, Major or Minor** — `path/File.cs:12`: what goes wrong, and when
