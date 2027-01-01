@@ -45,10 +45,10 @@ public static class SymbolMentionScanner
         RegexOptions.CultureInvariant,
         MatchTimeout);
 
-    // A JavaScript generator method on one line: "* items() { yield Writer.Create() }".
+    // The head of a JavaScript generator method: "* items<T>(all = {}): Type {", or "* items<T extends Writer>(".
     private static readonly Regex GeneratorMethod = new(
-        @"^\*\s*[\w$#.\[\]]+\s*\([^{]*\)\s*(?::[^{]*)?\{(?!@)",
-        RegexOptions.CultureInvariant,
+        """^\*\s*(?:[\w$#]+|\[.*\]|'[^']*'|"[^"]*")(?:<.*>\(|\s*(?:<.*>)?\s*\(.*\)\s*(?::.*)?\{(?:[^@]|$))""",
+        RegexOptions.CultureInvariant | RegexOptions.NonBacktracking,
         MatchTimeout);
 
     // One pattern, so that the first to open wins: "//" in a string is no comment, and a quote in a comment no string.
