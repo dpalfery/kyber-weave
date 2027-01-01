@@ -16,10 +16,13 @@ public sealed record DocumentedCommand(int Line, IReadOnlyList<string> Words, st
 /// </remarks>
 public static partial class DocumentedCommandScanner
 {
-    private static readonly string[] CurrentContentRoots = ["docs", ".apm", "products", "src", "dash", "samples", "templates"];
+    private static readonly string[] CurrentContentRoots = ["docs", ".apm", "products", "src", "dash", "samples", "templates", "npm", "homebrew"];
 
     // Each describes a program that is not the current one: what was decided, what is finished, or what is not built yet.
     private static readonly string[] OtherTimeSegments = ["/archive/", "/docs/adr/", "/docs/plans/", "/docs/specs/", "/docs/todo/"];
+
+    // Handover notes and the refactor plan record one past session, so nobody updates them when a command changes.
+    private static readonly string[] OtherTimeRootFiles = ["HANDOVER", "REFACTOR-"];
 
     /// <summary>The Markdown files that describe the program as it is now.</summary>
     /// <param name="corpus">The checkout to list.</param>
@@ -29,6 +32,7 @@ public static partial class DocumentedCommandScanner
         return
         [
             .. corpus.EnumerateFiles(string.Empty, "*.md", recursive: false)
+                .Where(path => !OtherTimeRootFiles.Any(prefix => path.StartsWith(prefix, StringComparison.Ordinal)))
                 .Concat(CurrentContentRoots.SelectMany(root => corpus.EnumerateFiles(root, "*.md")))
                 .Where(path => !OtherTimeSegments.Any(segment => $"/{path}".Contains(segment, StringComparison.Ordinal)))
                 .Order(StringComparer.Ordinal)

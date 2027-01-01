@@ -47,6 +47,11 @@ public sealed partial class DocumentedCommandsExistTests
     [InlineData("docs …", null)]
     [InlineData("docs cursor-hook", "no command 'docs cursor-hook'")]
     [InlineData("docs mcp-wire|mcp-gone", "no command 'docs mcp-gone'")]
+    [InlineData("--version", null)]
+    [InlineData("--help docs validate --merge-ready", null)]
+    [InlineData("--version docs gone", "no command 'docs gone'")]
+    [InlineData("--gone docs validate", "no option '--gone'")]
+    [InlineData("docs closeout|finalize --archive", "no option '--archive' on 'docs finalize'")]
     [InlineData("docs validate --gone", "no option '--gone' on 'docs validate'")]
     [InlineData("docs validate --gone=1", "no option '--gone' on 'docs validate'")]
     public void AnUnknownCommandOrOptionIsReported(string words, string? expected)
@@ -54,31 +59,35 @@ public sealed partial class DocumentedCommandsExistTests
         Assert.Equal(expected is null ? [] : [expected], Problems(words.Split(' ')));
     }
 
-    private static IReadOnlyList<string> Problems(IReadOnlyList<string> words)
+    private static IReadOnlyList<string> Problems(IReadOnlyList<string> words) => Problems(Root, words);
+
+    /// <summary>Follows the words down the command tree, every branch of an <c>a|b</c> alternative on its own.</summary>
+    private static IReadOnlyList<string> Problems(CommandNode node, IReadOnlyList<string> words)
     {
-        CommandNode node = Root;
-        int index = 0;
-        for (; index < words.Count && node.Children.Count > 0; index++)
+        if (words.Count == 0 || words[0] == "--")
+            return [];
+
+        string[] names = words[0].Trim('"', '\'', '.', ',', ':').Split('|');
+        if (node.Children.Count > 0 && names.All(name => CommandWordPattern().IsMatch(name)))
         {
-            string[] names = words[index].Trim('"', '\'', '.', ',', ':').Split('|');
-            if (!names.All(name => CommandWordPattern().IsMatch(name)))
-                break;
-
-            if (names.FirstOrDefault(name => !node.Children.ContainsKey(name)) is { } unknown)
-                return [$"no command '{$"{node.Path} {unknown}".Trim()}'"];
-
-            node = node.Children[names[0]];
+            return names.FirstOrDefault(name => !node.Children.ContainsKey(name)) is { } unknown
+                ? [$"no command '{$"{node.Path} {unknown}".Trim()}'"]
+                : [.. names.SelectMany(name => Problems(node.Children[name], [.. words.Skip(1)]))];
         }
 
+        // An option may come before the command, so the walk goes on; any other word ends the command.
+        bool option = words[0].StartsWith('-');
         return
         [
-            .. words.Skip(index)
-                .TakeWhile(word => word != "--")
-                .SelectMany(word => OptionPattern().Matches(word).Select(match => match.Value))
-                .Where(option => !node.Options.Contains(option))
-                .Select(option => $"no option '{option}' on '{node.Path}'")
+            .. OptionProblems(node, option ? words.Take(1) : words.TakeWhile(word => word != "--")),
+            .. option ? Problems(node, [.. words.Skip(1)]) : []
         ];
     }
+
+    private static IEnumerable<string> OptionProblems(CommandNode node, IEnumerable<string> words) => words
+        .SelectMany(word => OptionPattern().Matches(word).Select(match => match.Value))
+        .Where(option => !node.Options.Contains(option))
+        .Select(option => $"no option '{option}' on '{node.Path}'".Replace(" on ''", string.Empty, StringComparison.Ordinal));
 
     private static CommandNode ReadCommandTree()
     {

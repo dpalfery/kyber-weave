@@ -15,6 +15,11 @@ namespace KyberWeave.Tests;
 /// </summary>
 public sealed partial class DocumentedConfigurationKeysExistTests
 {
+    /// <summary>Every section the product reads, taken from the type it loads the file into, so a new one is checked too.</summary>
+    private static readonly HashSet<string> Sections = new(
+        typeof(KyberWeaveYamlDocument).GetProperties().Select(property => HyphenatedNamingConvention.Instance.Apply(property.Name)),
+        StringComparer.Ordinal);
+
     [Fact]
     public void EveryDocumentedConfigurationKeyExists()
     {
@@ -26,7 +31,7 @@ public sealed partial class DocumentedConfigurationKeysExistTests
             foreach (Match fence in YamlFencePattern().Matches(corpus.ReadText(path).ReplaceLineEndings("\n")))
             {
                 string yaml = Dedent(fence.Groups["yaml"].Value, fence.Groups["indent"].Value);
-                if (!ConfigurationSectionPattern().IsMatch(yaml))
+                if (!NamesASection(yaml))
                     continue;
 
                 checkedExamples++;
@@ -46,6 +51,18 @@ public sealed partial class DocumentedConfigurationKeysExistTests
     {
         Assert.Equal(reported, UnknownKey(yaml) is not null);
     }
+
+    [Theory]
+    [InlineData("run:\n  base-brunch: main")]
+    [InlineData("stop-on-tool-failure: true")]
+    [InlineData("# a comment\ndocs-analysis:\n  search: {}")]
+    public void AnExampleOfAnySectionIsChecked(string yaml)
+    {
+        Assert.True(NamesASection(yaml));
+    }
+
+    private static bool NamesASection(string yaml) =>
+        TopLevelKeyPattern().Matches(yaml).Any(key => Sections.Contains(key.Groups["key"].Value));
 
     private static string? UnknownKey(string yaml)
     {
@@ -70,6 +87,6 @@ public sealed partial class DocumentedConfigurationKeysExistTests
     [GeneratedRegex(@"^(?<indent>[ ]*)```ya?ml\n(?<yaml>.*?)^\k<indent>```", RegexOptions.Multiline | RegexOptions.Singleline | RegexOptions.CultureInvariant)]
     private static partial Regex YamlFencePattern();
 
-    [GeneratedRegex("^(?:ontology|docs-analysis|squad|arbiter|config-reg|review|harness):", RegexOptions.Multiline | RegexOptions.CultureInvariant)]
-    private static partial Regex ConfigurationSectionPattern();
+    [GeneratedRegex("^(?<key>[a-z][a-z-]*):", RegexOptions.Multiline | RegexOptions.CultureInvariant)]
+    private static partial Regex TopLevelKeyPattern();
 }
