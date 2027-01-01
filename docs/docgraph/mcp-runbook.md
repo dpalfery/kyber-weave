@@ -1626,7 +1626,7 @@ The limits are part of the contract:
   search runs. It is a text match: another symbol with the same name can appear. Lines that hold
   only a comment are left out when the line itself shows it. A line inside a longer comment is
   left out only when it starts with `*` and clearly reads as prose, because `* Writer` can also
-  be a multiplication. With `file` or a qualified name, `codegraph callers` runs once more
+  be a multiplication and `* items<Writer` the start of a generator method. With `file` or a qualified name, `codegraph callers` runs once more
   for every symbol of that name, so the lines the index links to another one are left out too.
   If that run fails, the last line says they can be included. A line the index links to no
   symbol is always listed, whichever one it uses.

@@ -22,6 +22,8 @@ public sealed class SymbolMentionScannerTests
     [InlineData("src/A.PY", "# Writer")]
     [InlineData("src/a.ts", "* Writer pushed (R5.2). A miss becomes `{ status }` here")]
     [InlineData("src/a.ts", "* Writer (see {@link Writer}) does this")]
+    [InlineData("src/a.ts", "* count < limit: Writer is skipped entirely here")]
+    [InlineData("src/a.ts", "* count <= limit: Writer is skipped entirely here")]
     public void ACommentLineIsNotAUse(string file, string source) =>
         Assert.Empty(Unlinked(new SymbolMention(new SourceLocation(file, 9), source)));
 
@@ -53,6 +55,8 @@ public sealed class SymbolMentionScannerTests
     [InlineData("src/A.ts", "* items<T extends Writer> (")]
     [InlineData("src/A.ts", "* items<T extends Writer>")]
     [InlineData("src/A.ts", "* items <T extends Writer,")]
+    [InlineData("src/A.ts", "* items < T extends Writer>(")]
+    [InlineData("src/A.ts", "* items < T > () { const w = new Writer(); yield w; }")]
     [InlineData("src/A.ts", "* items< T extends Writer>() { const w = make(); yield w; }")]
     [InlineData("src/A.ts", "* items(): Generator<readonly Writer[]>")]
     [InlineData("src/A.ts", "* items(): Generator<{ w: Writer }> { const w = make(); yield w; }")]
@@ -63,6 +67,10 @@ public sealed class SymbolMentionScannerTests
     [InlineData("src/a.ts", "#writer = new Writer();")]
     public void CodeThatOnlyLooksLikeACommentIsAUse(string file, string source) =>
         Assert.Single(Unlinked(new SymbolMention(new SourceLocation(file, 9), source)));
+
+    [Fact]
+    public void AGenericNameAfterAnAsteriskIsListedEvenInProse() =>
+        Assert.Single(Unlinked(new SymbolMention(new SourceLocation("src/A.ts", 9), "* List<Writer> does this")));
 
     [Theory]
     [InlineData("[JsonConverter(typeof(Writer))]")]
