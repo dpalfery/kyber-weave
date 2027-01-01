@@ -36,9 +36,12 @@ public static class SymbolMentionScanner
 
     private static readonly TimeSpan MatchTimeout = TimeSpan.FromSeconds(1);
 
+    // The words that stand between two operands in the languages this searches.
+    private const string InfixWords = "and|as|else|if|in|instanceof|is|not|or|satisfies|switch|when|with";
+
     // Two words in a row are prose, unless one is an operator: "* Writer does this", not "* b as Writer)".
     private static readonly Regex Prose = new(
-        @"(?<!\b(?:new|await|as|is|in|or|and|not))(?<=\w)\s+(?!(?:as|is|in|or|and)\b)\w",
+        $@"(?<!\b(?:await|delete|new|typeof|void|{InfixWords}))(?<=\w)\s+(?!(?:{InfixWords})\b)\w",
         RegexOptions.CultureInvariant,
         MatchTimeout);
 
