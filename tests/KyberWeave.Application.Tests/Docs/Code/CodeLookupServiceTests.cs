@@ -186,7 +186,7 @@ public sealed class CodeLookupServiceTests
         string response = await service.FindSymbolAsync("Widget", null, 200, charBudget);
 
         Assert.True(response.Length <= charBudget, $"response was {response.Length} characters for a budget of {charBudget}");
-        Assert.Contains("more; raise charBudget or narrow with file/limit.", response, StringComparison.Ordinal);
+        Assert.Contains("more; raise charBudget or narrow with kind/limit.", response, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -395,7 +395,34 @@ public sealed class CodeLookupServiceTests
         string response = await service.ImpactAsync("Compute", null, 2, 1_000);
 
         Assert.True(response.Length <= 1_000, $"response was {response.Length} characters");
-        Assert.Contains("more; raise charBudget or narrow with file/limit.", response, StringComparison.Ordinal);
+        Assert.Contains("more; raise charBudget or narrow with file/depth.", response, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AListCutShortNamesOnlyWhatThatToolCanChange()
+    {
+        string callers = DefinedIn("callers", string.Join(',', Enumerable.Range(1, 300).Select(index =>
+            string.Create(CultureInfo.InvariantCulture, $"src/A{index}.cs"))));
+        string flow = "**Flow**\n\n" + string.Concat(Enumerable.Repeat("1. Explore (src/Explore.cs:1) a step of the path\n", 900));
+        CodeLookupService service = Service(FakeByCommand(callers: callers, explore: flow));
+
+        Assert.Contains(" more; raise charBudget or narrow with file/limit.", await service.CallersAsync("Solo", null, 20, 4_000), StringComparison.Ordinal);
+        Assert.Contains(" more; narrow with file/limit.", await service.CallersAsync("Solo", null, 20, 20_000), StringComparison.Ordinal);
+        Assert.EndsWith(" more; raise charBudget.", await service.TraceCallPathAsync(["Explore", "Solo"], 4_000), StringComparison.Ordinal);
+        Assert.EndsWith(" more.", await service.TraceCallPathAsync(["Explore", "Solo"], 20_000), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ImpactWithOnlyTestsSaysThatNoProductionCodeDepends()
+    {
+        string impact = DefinedIn("affected", "src/A.cs").Replace("use/src/A.cs", "tests/ATests.cs", StringComparison.Ordinal);
+
+        string response = await Service(FakeByCommand(impact: impact)).ImpactAsync("Solo", null, 2, 4_000);
+
+        Assert.Contains(
+            "\nproduction dependents: none linked by the index\ntests:\nmethod Uses — tests/ATests.cs:7\n",
+            response,
+            StringComparison.Ordinal);
     }
 
     [Fact]
@@ -1672,10 +1699,13 @@ public sealed class CodeLookupServiceTests
         foreach ((string response, string fix) in new[]
                  {
                      (await service.FindSymbolAsync("Writer", null, 20, 4_000), "pass kind or a smaller limit"),
-                     (await service.CallersAsync("Writer", null, 20, 4_000), "pass file or a qualified name (a smaller limit does not shrink this query)"),
+                     (await service.FindSymbolAsync("Writer", "class", 20, 4_000), "pass a smaller limit"),
+                     (await service.CallersAsync("Writer", null, 20, 4_000), "pass file, a qualified name or a smaller limit"),
+                     (await service.CallersAsync("NS::Writer", "src/Writer.cs", 20, 4_000), "pass a smaller limit"),
                      (await service.ReadSymbolAsync("Writer", null, 4_000), "pass file"),
                      (await service.ImpactAsync("Writer", null, 2, 4_000), "pass file or a smaller depth"),
-                     (await service.TraceCallPathAsync(["Writer", "Build"], 4_000), "name fewer symbols"),
+                     (await service.ImpactAsync("Writer", "src/Writer.cs", 2, 4_000), "pass a smaller depth"),
+                     (await service.TraceCallPathAsync(["Writer", "Build", "Run"], 4_000), "name fewer symbols"),
                  })
         {
             AssertToolFailure(response);
@@ -1683,9 +1713,43 @@ public sealed class CodeLookupServiceTests
             Assert.EndsWith($"fix: {fix}, or search the source for the name instead.", response, StringComparison.Ordinal);
         }
 
+        // Nothing is left to narrow, so the advice must not send the caller round again.
+        foreach (string response in new[]
+                 {
+                     await service.FindSymbolAsync("Writer", "class", 1, 4_000),
+                     await service.CallersAsync("NS::Writer", "src/Writer.cs", 1, 4_000),
+                     await service.ReadSymbolAsync("Writer", "src/Writer.cs", 4_000),
+                     await service.ImpactAsync("Writer", "src/Writer.cs", 1, 4_000),
+                     await service.TraceCallPathAsync(["Writer", "Build"], 4_000),
+                     await service.WritesAsync("Value", null, 4_000),
+                 })
+        {
+            Assert.EndsWith("\nfix: search the source for the name instead.", response, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public async Task CallersTooManyToReadAreAskedForAgainAtTheLimit()
+    {
+        string limited = UnlinkedCallers.Replace("\"edges\"", "\"total\": 90000, \"edges\"", StringComparison.Ordinal);
+        FakeCodeGraphCli cli = new(arguments => arguments.Contains("100000")
+            ? new CodeGraphCliResult(-1, string.Empty, "too much", TimedOut: false) { OutputLimitExceeded = true }
+            : new CodeGraphCliResult(0, limited, string.Empty, TimedOut: false));
+        FakeProcessRunner runner = ProcessRunner(Mentions(("src/Other.cs", 4, "new Writer();")));
+
+        string response = await Service(cli, runner: runner).CallersAsync("Writer", null, 1, 4_000);
+
+        Assert.Equal(
+            [["callers", "-j", "-l", "100000", "--", "Writer"], ["callers", "-j", "-l", "1", "--", "Writer"]],
+            cli.Calls);
+        Assert.Contains(
+            "method Build — src/Factory.cs:8\n… 89999 more callers of this definition; raise limit.\n",
+            response,
+            StringComparison.Ordinal);
+        Assert.Contains("src/Other.cs:4  new Writer();", response, StringComparison.Ordinal);
         Assert.EndsWith(
-            "fix: search the source for the name instead.",
-            await service.WritesAsync("Value", null, 4_000),
+            " codegraph's full list of callers was too large to read, so lines of the callers it leaves out can be included.",
+            response,
             StringComparison.Ordinal);
     }
 

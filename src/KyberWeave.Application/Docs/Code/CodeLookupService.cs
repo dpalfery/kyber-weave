@@ -138,7 +138,8 @@ public sealed class CodeLookupService
         CliRun run = await RunAsync(arguments, cancellationToken).ConfigureAwait(false);
         if (run.Result is null) return StartFailureResponse(provenance, run.StartFailure);
         CodeGraphCliResult result = run.Result;
-        if (Failure(result, "pass kind or a smaller limit") is { } failure) return provenance + "\n" + failure;
+        string? narrower = Pass(string.IsNullOrWhiteSpace(kind) ? "kind" : null, ClampLimit(limit) > 1 ? "a smaller limit" : null);
+        if (Failure(result, narrower) is { } failure) return provenance + "\n" + failure;
 
         List<string> lines;
         try
@@ -151,7 +152,7 @@ public sealed class CodeLookupService
         }
 
         if (lines.Count == 0) return NotInIndex(provenance, name);
-        return Fit(provenance, lines, budget, MoreLine);
+        return Fit(provenance, lines, budget, "kind/limit");
     }
 
     /// <summary>Who calls a symbol: its definitions, then production callers before test callers.</summary>
@@ -173,20 +174,24 @@ public sealed class CodeLookupService
         string provenance = await _query.ProvenanceAsync(cancellationToken).ConfigureAwait(false);
         if (symbol.StartsWith('-')) return provenance + "\n" + RejectedName("symbol");
 
-        List<string> arguments = ["callers", "-j", "-l", AllCallers];
-        if (!string.IsNullOrWhiteSpace(file))
-        {
-            arguments.Add("-f");
-            arguments.Add(file);
-        }
+        bool inOneFile = !string.IsNullOrWhiteSpace(file);
+        int shown = ClampLimit(limit);
+        Task<CliRun> ListAsync(string most) => RunAsync(
+            ["callers", "-j", "-l", most, .. inOneFile ? ["-f", file!] : Array.Empty<string>(), "--", symbol],
+            cancellationToken);
 
-        arguments.Add("--");
-        arguments.Add(symbol);
+        CliRun run = await ListAsync(AllCallers).ConfigureAwait(false);
 
-        CliRun run = await RunAsync(arguments, cancellationToken).ConfigureAwait(false);
+        // Too many callers to read all of them: the ones to show can still be listed.
+        bool partial = run.Result is { OutputLimitExceeded: true };
+        if (partial) run = await ListAsync(shown.ToString(CultureInfo.InvariantCulture)).ConfigureAwait(false);
         if (run.Result is null) return StartFailureResponse(provenance, run.StartFailure);
         CodeGraphCliResult result = run.Result;
-        if (Failure(result, "pass file or a qualified name (a smaller limit does not shrink this query)") is { } failure) return provenance + "\n" + failure;
+        string? narrower = Pass(
+            inOneFile ? null : "file",
+            IsQualified(symbol) ? null : "a qualified name",
+            shown > 1 ? "a smaller limit" : null);
+        if (Failure(result, narrower) is { } failure) return provenance + "\n" + failure;
         if (LooksNotFound(result.StandardOutput)) return NotInIndex(provenance, symbol);
 
         CallersAnswer answer;
@@ -201,17 +206,17 @@ public sealed class CodeLookupService
 
         if (answer.Definitions.Count == 0) return NotInIndex(provenance, symbol);
 
-        int shown = ClampLimit(limit);
         UnlinkedUses unlinked = await UnlinkedUsesAsync(
             symbol,
             answer.Definitions.Select(definition => new SourceLocation(definition.FilePath, definition.StartLine)),
             answer.LinkedLines(),
-            !string.IsNullOrWhiteSpace(file),
+            partial,
+            inOneFile,
             shown,
             "callers",
             cancellationToken).ConfigureAwait(false);
         string[] note = answer.InFile ? [] : [NotInFile(symbol, file)];
-        return FitWithTail(provenance, [.. note, .. answer.Lines(symbol, shown), .. unlinked.Lines], unlinked.Summary, budget, MoreLine);
+        return FitWithTail(provenance, [.. note, .. answer.Lines(symbol, shown), .. unlinked.Lines], unlinked.Summary, budget, "file/limit");
     }
 
     /// <summary>One symbol's location and line-numbered source, with the follow-on trail removed.</summary>
@@ -256,7 +261,8 @@ public sealed class CodeLookupService
         CliRun run = await RunAsync(arguments, cancellationToken).ConfigureAwait(false);
         if (run.Result is null) return StartFailureResponse(provenance, run.StartFailure);
         CodeGraphCliResult result = run.Result;
-        if (Failure(result, "pass file") is { } failure) return provenance + "\n" + failure;
+        string? narrower = Pass(string.IsNullOrWhiteSpace(file) ? "file" : null);
+        if (Failure(result, narrower) is { } failure) return provenance + "\n" + failure;
         if (LooksNotFound(result.StandardOutput)) return NotInIndex(provenance, symbol);
         if (IsOtherWorktreeNotice(result.StandardOutput) && LooksNotFound(result.StandardOutput.Split('\n', 2)[^1]))
             return NotInIndex(provenance, symbol) + OtherWorktreeWarning;
@@ -269,7 +275,7 @@ public sealed class CodeLookupService
             // it is small. One sync picks the change up.
             CliRun retry = await RunAsync(arguments, cancellationToken).ConfigureAwait(false);
             if (retry.Result is null) return StartFailureResponse(provenance, retry.StartFailure);
-            if (Failure(retry.Result, "pass file") is { } retryFailure) return provenance + "\n" + retryFailure;
+            if (Failure(retry.Result, narrower) is { } retryFailure) return provenance + "\n" + retryFailure;
 
             result = retry.Result;
             if (LooksNotFound(result.StandardOutput)) return NotInIndex(provenance, symbol);
@@ -501,15 +507,17 @@ public sealed class CodeLookupService
             arguments.Add(file);
         }
 
+        int hops = Math.Clamp(depth, 1, 3);
         arguments.Add("-d");
-        arguments.Add(Math.Clamp(depth, 1, 3).ToString(CultureInfo.InvariantCulture));
+        arguments.Add(hops.ToString(CultureInfo.InvariantCulture));
         arguments.Add("--");
         arguments.Add(symbol);
 
         CliRun run = await RunAsync(arguments, cancellationToken).ConfigureAwait(false);
         if (run.Result is null) return StartFailureResponse(provenance, run.StartFailure);
         CodeGraphCliResult result = run.Result;
-        if (Failure(result, "pass file or a smaller depth") is { } failure) return provenance + "\n" + failure;
+        string? narrower = Pass(string.IsNullOrWhiteSpace(file) ? "file" : null, hops > 1 ? "a smaller depth" : null);
+        if (Failure(result, narrower) is { } failure) return provenance + "\n" + failure;
         if (LooksNotFound(result.StandardOutput)) return NotInIndex(provenance, symbol);
 
         ImpactAnswer answer;
@@ -530,7 +538,7 @@ public sealed class CodeLookupService
 
         if (production.Length == 0)
         {
-            lines.Add("dependents: none linked by the index");
+            lines.Add((tests.Length > 0 ? "production dependents" : "dependents") + ": none linked by the index");
         }
         else
         {
@@ -552,11 +560,12 @@ public sealed class CodeLookupService
             symbol,
             answer.Definitions,
             answer.LinkedLines,
+            linkedIsPartial: false,
             !string.IsNullOrWhiteSpace(file),
             DefaultLimit,
             "dependents",
             cancellationToken).ConfigureAwait(false);
-        return FitWithTail(provenance, [.. lines, .. unlinked.Lines], unlinked.Summary, budget, MoreLine);
+        return FitWithTail(provenance, [.. lines, .. unlinked.Lines], unlinked.Summary, budget, "file/depth");
     }
 
     /// <summary>
@@ -567,6 +576,7 @@ public sealed class CodeLookupService
         string symbol,
         IEnumerable<SourceLocation> definitions,
         IEnumerable<SourceLocation> linked,
+        bool linkedIsPartial,
         bool narrowed,
         int fileLimit,
         string listName,
@@ -588,7 +598,7 @@ public sealed class CodeLookupService
 
         // A line linked to a same-named symbol elsewhere is known, so it is not a missing use. A file or a
         // qualified name leaves those symbols out of the first answer, so they are asked for here.
-        bool othersLeftOut = narrowed || !name.Equals(symbol.Trim(), StringComparison.Ordinal);
+        bool othersLeftOut = narrowed || IsQualified(symbol);
         Task<CallersAnswer?> everyCaller = othersLeftOut
             ? EveryCallerAsync(name, cancellationToken)
             : Task.FromResult<CallersAnswer?>(null);
@@ -646,6 +656,9 @@ public sealed class CodeLookupService
             string.Create(
                 CultureInfo.InvariantCulture,
                 $"Text search: {mentions.Count} more line(s) in {files.Length} file(s) name '{shownName}' and are not among the {listName} above. Another symbol can share the name: read them before calling '{shownName}' unused.")
+            + (linkedIsPartial
+                ? " codegraph's full list of callers was too large to read, so lines of the callers it leaves out can be included."
+                : string.Empty)
             + (othersLeftOut && everywhere is null
                 ? " codegraph could not list the callers of every symbol with this name, so their lines can be included."
                 : string.Empty));
@@ -703,9 +716,9 @@ public sealed class CodeLookupService
         CliRun run = await RunAsync(["explore", "--max-files", "3", "--", .. named], cancellationToken).ConfigureAwait(false);
         if (run.Result is null) return StartFailureResponse(provenance, run.StartFailure);
         CodeGraphCliResult result = run.Result;
-        if (Failure(result, "name fewer symbols") is { } failure) return provenance + "\n" + failure;
+        if (Failure(result, named.Length > 2 ? "name fewer symbols" : null) is { } failure) return provenance + "\n" + failure;
 
-        if (FlowLines(result.StandardOutput) is { } flow) return Fit(provenance, flow, budget, MoreLine);
+        if (FlowLines(result.StandardOutput) is { } flow) return Fit(provenance, flow, budget);
 
         List<string> locations = ["No call path found between these symbols in the code index."];
         foreach (string symbol in named)
@@ -727,7 +740,7 @@ public sealed class CodeLookupService
             locations.Add(found.Count == 0 ? $"{symbol}: not in the code index." : $"{symbol}: {found[0]}");
         }
 
-        return Fit(provenance, locations, budget, MoreLine);
+        return Fit(provenance, locations, budget);
     }
 
     /// <summary>Where a field or property is assigned, derived by text because CodeGraph has no write index.</summary>
@@ -1108,6 +1121,21 @@ public sealed class CodeLookupService
         }
     }
 
+    private static bool IsQualified(string symbol) =>
+        !MemberWriteScanner.SimpleTypeName(symbol).Equals(symbol.Trim(), StringComparison.Ordinal);
+
+    /// <summary>The advice to pass what is left to narrow by, or null when the caller has used all of it.</summary>
+    private static string? Pass(params string?[] left)
+    {
+        string[] options = [.. left.OfType<string>()];
+        return options.Length switch
+        {
+            0 => null,
+            1 => "pass " + options[0],
+            _ => $"pass {string.Join(", ", options[..^1])} or {options[^1]}",
+        };
+    }
+
     /// <param name="result">The run to check.</param>
     /// <param name="narrower">How this tool's caller can ask CodeGraph for a smaller answer, or null when it cannot.</param>
     private static string? Failure(CodeGraphCliResult result, string? narrower = null)
@@ -1185,13 +1213,19 @@ public sealed class CodeLookupService
     private static string Clip(string text, int length) =>
         text.Length <= length ? text : text[..length] + "…";
 
-    private static string MoreLine(int remaining) =>
-        string.Create(
-            CultureInfo.InvariantCulture,
-            $"… {remaining} more; raise charBudget or narrow with file/limit.");
+    /// <param name="remaining">How many lines were left out.</param>
+    /// <param name="budget">The budget they did not fit; the largest one cannot be raised.</param>
+    /// <param name="narrower">This tool's parameters that shorten the list, or null when it has none.</param>
+    private static string MoreLine(int remaining, int budget, string? narrower)
+    {
+        string advice = string.Join(
+            " or ",
+            new[] { budget < MaxCharBudget ? "raise charBudget" : null, narrower is null ? null : "narrow with " + narrower }.OfType<string>());
+        return string.Create(CultureInfo.InvariantCulture, $"… {remaining} more{(advice.Length == 0 ? string.Empty : "; ")}{advice}.");
+    }
 
     /// <summary>Fits as many whole lines as the budget allows, then names how many were dropped.</summary>
-    private static string Fit(string provenance, IReadOnlyList<string> lines, int budget, Func<int, string> more)
+    private static string Fit(string provenance, IReadOnlyList<string> lines, int budget, string? narrower = null)
     {
         string full = provenance + "\n" + string.Join('\n', lines);
         if (full.Length <= budget) return full;
@@ -1202,12 +1236,12 @@ public sealed class CodeLookupService
                 + "\n"
                 + string.Join('\n', lines.Take(shown))
                 + "\n"
-                + more(lines.Count - shown);
+                + MoreLine(lines.Count - shown, budget, narrower);
             if (candidate.Length <= budget) return candidate;
         }
 
         // Not even one line plus the note fits: answer with the note alone rather than a cut line.
-        string onlyNote = provenance + "\n" + more(lines.Count);
+        string onlyNote = provenance + "\n" + MoreLine(lines.Count, budget, narrower);
         return onlyNote.Length <= budget ? onlyNote : provenance;
     }
 
@@ -1217,18 +1251,13 @@ public sealed class CodeLookupService
         IReadOnlyList<string> lines,
         string tail,
         int budget,
-        Func<int, string>? more = null)
+        string? narrower = null)
     {
         string Compose(string provenance, IReadOnlyList<string> lines, string tail, int shown)
         {
             StringBuilder text = new(provenance);
             text.Append('\n').AppendJoin('\n', lines.Take(shown));
-            if (shown < lines.Count)
-            {
-                int left = lines.Count - shown;
-                text.Append('\n').Append(more?.Invoke(left)
-                    ?? string.Create(CultureInfo.InvariantCulture, $"… {left} more; raise charBudget."));
-            }
+            if (shown < lines.Count) text.Append('\n').Append(MoreLine(lines.Count - shown, budget, narrower));
 
             text.Append('\n').Append(tail);
             return text.ToString();
@@ -1475,8 +1504,13 @@ public sealed class CodeLookupService
                     }
                 }
 
+                int total = entry.TryGetProperty("total", out JsonElement totalValue)
+                    && totalValue.ValueKind == JsonValueKind.Number
+                    && totalValue.TryGetInt32(out int counted)
+                    ? counted
+                    : callers.Count;
                 definitions.Add(new CallersDefinition(
-                    qualifiedName, filePath, startLine, callers, [.. LinkedLines(entry, "callers", targets: null)]));
+                    qualifiedName, filePath, startLine, callers, total, [.. LinkedLines(entry, "callers", targets: null)]));
             }
         }
 
@@ -1633,6 +1667,7 @@ public sealed class CodeLookupService
         string FilePath,
         int StartLine,
         IReadOnlyList<Caller> Callers,
+        int Total,
         IReadOnlyList<SourceLocation> LinkedLines);
 
     private sealed record CallersAnswer(bool Ambiguous, IReadOnlyList<CallersDefinition> Definitions, bool InFile)
@@ -1672,11 +1707,11 @@ public sealed class CodeLookupService
                     lines.AddRange(tests.Select(Format));
                 }
 
-                if (definition.Callers.Count > limit)
+                if (definition.Total > limit)
                 {
                     lines.Add(string.Create(
                         CultureInfo.InvariantCulture,
-                        $"… {definition.Callers.Count - limit} more callers of this definition; raise limit."));
+                        $"… {definition.Total - limit} more callers of this definition; raise limit."));
                 }
             }
 
