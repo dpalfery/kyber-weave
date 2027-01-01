@@ -12,7 +12,8 @@ What makes a script worth something:
 - It checks the result, and prints one line that starts with `SHOWN:` or `NOT SHOWN:`, with the input and the result. A script that always prints the same line shows nothing.
 - It needs nothing that is not already in the project.
 
-Read the signatures you call before you write, because a script that does not compile shows nothing.
+Read the signatures you call before you write, because a script that does not compile shows nothing. Look up the
+`namespace` line of every type you name, also the interfaces, and write a `using` for each: folders and namespaces can differ.
 
 Then answer each number with one line in your answer file, and nothing else:
 
