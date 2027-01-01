@@ -48,7 +48,7 @@ That view is reached from the **Sessions** rail, not a Context tab.
 rebuilt from canonical records. For a turn present in both OTLP and a dot-folder source,
 counters come from OTLP; file-derived parts are used only when the OTLP record has no parts.
 Values are never summed across the two sources. `KyberBridgeEngine` reads `canon.db` only;
-`AGENTDASH_DB` / `KYBER_DB` cannot expose a legacy Python `sessions.db`.
+no setting points it at a legacy Python `sessions.db`.
 
 ## Token figures, the per-turn chart and their labels
 
