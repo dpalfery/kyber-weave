@@ -1211,6 +1211,24 @@ public sealed class CodeLookupServiceTests
         Assert.DoesNotContain("9\t", response, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(
+        "src/A.cs:9",
+        "Also defined in the same file at src/A.cs:9; file cannot choose between these, so read the file from the line you need.")]
+    [InlineData(
+        "src/A.cs:9,src/B.cs:4,src/A.cs:20",
+        "Also defined at src/B.cs:4; pass file to read one in another file.\n"
+        + "Also defined in the same file at src/A.cs:9, src/A.cs:20; file cannot choose between these, so read the file from the line you need.")]
+    public async Task ReadDoesNotSayToPassFileForADefinitionInTheSameFile(string others, string expected)
+    {
+        string node = "**Run** (method)\n\n**Location:** src/A.cs:3\n\n```csharp\n3\t    void Run() { }\n```"
+            + string.Concat(others.Split(',').Select(other => $"\n\n---\n\n**Run** (method)\n\n**Location:** {other}\n\n```csharp\n9\t    void Run(int a) {{ }}\n```"));
+
+        string response = await Service(Fake(node: node)).ReadSymbolAsync("Run", null, 4_000);
+
+        Assert.Equal($"{Provenance}\n**Location:** src/A.cs:3\n{expected}\n\n```csharp\n3\t    void Run() {{ }}\n```", response);
+    }
+
     /// <summary>A method CodeGraph stopped printing, as it does for any answer over 15,000 characters.</summary>
     private const string CutNode =
         "**Create** (method)\n\n**Location:** src/App.cs:2\n\n```csharp\n2\tvoid Create()\n3\t{\n4\t    One();\n5\t    Tw\n\n... (output truncated)";

@@ -366,18 +366,31 @@ public sealed class CodeLookupService
         }
     }
 
-    /// <summary>The line naming a symbol's other definitions, or nothing when the answer shows the only one.</summary>
+    /// <summary>
+    /// The lines naming a symbol's other definitions, or nothing when the answer shows the only one. Passing a file
+    /// answers with the first definition in it, so it cannot reach another one in the file already shown.
+    /// </summary>
     private static string OtherDefinitions(NodeAnswer answer, int lastLine)
     {
-        string[] others = [.. answer.Others
-            .Where(other => !string.Equals(other.FilePath, answer.FilePath, StringComparison.Ordinal)
-                || other.Line < answer.Line
-                || other.Line > lastLine)
-            .Select(other => string.Create(CultureInfo.InvariantCulture, $"{other.FilePath}:{other.Line}"))
-            .Distinct(StringComparer.Ordinal)];
-        return others.Length == 0
-            ? string.Empty
-            : $"\nAlso defined at {FirstFew(others)}; pass file to read one in another file.";
+        ILookup<bool, string> others = answer.Others
+            .Distinct()
+            .Select(other => (
+                other.Line,
+                SameFile: string.Equals(other.FilePath, answer.FilePath, StringComparison.Ordinal),
+                Position: string.Create(CultureInfo.InvariantCulture, $"{other.FilePath}:{other.Line}")))
+            .Where(other => !other.SameFile || other.Line < answer.Line || other.Line > lastLine)
+            .ToLookup(other => other.SameFile, other => other.Position);
+
+        string text = string.Empty;
+        if (others[false].Any())
+            text += $"\nAlso defined at {FirstFew([.. others[false]])}; pass file to read one in another file.";
+        if (others[true].Any())
+        {
+            text += $"\nAlso defined in the same file at {FirstFew([.. others[true]])}; "
+                + "file cannot choose between these, so read the file from the line you need.";
+        }
+
+        return text;
     }
 
     /// <summary>A member to show in the hint: the first that is not the type's constructor.</summary>
