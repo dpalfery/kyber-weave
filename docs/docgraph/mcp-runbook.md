@@ -1610,12 +1610,12 @@ The limits are part of the contract:
 
 - **`find` and `callers` return 20 matches by default, 100 at most.** `callers` lists
   production callers before test callers.
-- **`file` narrows `callers` and `impact` to one path, or to the end of one.** Exactly that path
-  comes first, so a file at the repository root can be chosen by its name. If no definition is in
-  the file given, the answer says so and is about definitions in other files: omit `file` to cover
-  all of them. These two and `read` also take a path with `\` between folders, with `./` in front,
-  or from the root of the file system when it is inside the checkout. `read` says so as well when
-  the symbol is not in the file given.
+- **`file` narrows `callers`, `impact` and `read` to one path, or to paths that hold it as whole
+  names.** Exactly that path comes first, so a file at the repository root can be chosen by its
+  name, then the same path in another letter case. It can have `\` between folders, `./` in front,
+  or start at the root of the file system when it is inside the checkout. If no definition is in the
+  file given, the answer says so and is about definitions in other files: omit `file` to cover all
+  of them.
 - **`read` gives the whole source of a type or a long method.** CodeGraph prints only the
   member list of a type that has members, and cuts any answer over 15,000 characters. In both
   cases the tool takes the symbol's last line from `codegraph query` and reads the source from

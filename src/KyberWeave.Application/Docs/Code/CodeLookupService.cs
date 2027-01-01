@@ -299,7 +299,7 @@ public sealed class CodeLookupService
                 $"codegraph node returned neither the source nor the members of '{symbol}', so its answer could not be read.");
         }
 
-        if (file is not null && !HasPath(answer.FilePath, file))
+        if (file is not null && PathRank(answer.FilePath, file) == 0)
         {
             answer = answer with
             {
@@ -732,9 +732,10 @@ public sealed class CodeLookupService
         CliRun run = await RunAsync(["explore", "--max-files", "3", "--", .. named], cancellationToken).ConfigureAwait(false);
         if (run.Result is null) return StartFailureResponse(provenance, run.StartFailure);
         CodeGraphCliResult result = run.Result;
-        if (Failure(result, named.Length > 2 ? "name fewer symbols" : null) is { } failure) return provenance + "\n" + failure;
+        string? narrower = named.Length > 2 ? "name fewer symbols" : null;
+        if (Failure(result, narrower) is { } failure) return provenance + "\n" + failure;
 
-        if (FlowLines(result.StandardOutput) is { } flow) return Fit(provenance, flow, budget);
+        if (FlowLines(result.StandardOutput) is { } flow) return Fit(provenance, flow, budget, narrower);
 
         List<string> locations = ["No call path found between these symbols in the code index."];
         foreach (string symbol in named)
@@ -756,7 +757,7 @@ public sealed class CodeLookupService
             locations.Add(found.Count == 0 ? $"{symbol}: not in the code index." : $"{symbol}: {found[0]}");
         }
 
-        return Fit(provenance, locations, budget);
+        return Fit(provenance, locations, budget, narrower);
     }
 
     /// <summary>Where a field or property is assigned, derived by text because CodeGraph has no write index.</summary>
@@ -1091,7 +1092,7 @@ public sealed class CodeLookupService
                 .Where(path => string.Equals(Path.GetFileName(path), file, StringComparison.OrdinalIgnoreCase))
                 .Distinct(StringComparer.Ordinal)];
             // A file at the repository root has its bare name as its path, so that name already chooses it.
-            return matches.Length == 0 || matches.Contains(file, StringComparer.Ordinal)
+            return matches.Length == 0 || matches.Contains(file, StringComparer.OrdinalIgnoreCase)
                 ? new NodeFile(file, [])
                 : new NodeFile(matches[0], matches);
         }
@@ -1125,20 +1126,17 @@ public sealed class CodeLookupService
     /// <summary>
     /// The definitions in the file given, or every one listed and false when none is in it. CodeGraph matches a file
     /// by any ending of its path, so its answer for <c>A.cs</c> can hold <c>BarA.cs</c>, and it lists every definition
-    /// when nothing matches. Exactly that path comes before paths that end with it as a whole.
+    /// when nothing matches.
     /// </summary>
     private static (IReadOnlyList<JsonElement> Definitions, bool InFile) DefinitionsIn(string? path, JsonElement definitions)
     {
         JsonElement[] listed = [.. definitions.EnumerateArray()];
         if (path is null) return (listed, true);
 
-        string ending = path.StartsWith('/') ? path : "/" + path;
-        JsonElement[] InFile(Func<string, bool> matches) =>
-            [.. listed.Where(entry => matches(entry.GetProperty("definition").GetProperty("filePath").GetString() ?? string.Empty))];
-
-        JsonElement[] found = InFile(indexed => string.Equals(indexed, path, StringComparison.Ordinal));
-        if (found.Length == 0) found = InFile(indexed => indexed.EndsWith(ending, StringComparison.Ordinal));
-        return found.Length == 0 ? (listed, false) : (found, true);
+        ILookup<int, JsonElement> ranked = listed.ToLookup(entry =>
+            PathRank(entry.GetProperty("definition").GetProperty("filePath").GetString() ?? string.Empty, path));
+        int best = ranked.Select(rank => rank.Key).DefaultIfEmpty().Max();
+        return ([.. ranked[best]], best > 0);
     }
 
     private static string RejectedName(string kind) =>
@@ -1270,7 +1268,7 @@ public sealed class CodeLookupService
     }
 
     /// <summary>Fits as many whole lines as the budget allows, then names how many were dropped.</summary>
-    private static string Fit(string provenance, IReadOnlyList<string> lines, int budget, string? narrower = null)
+    private static string Fit(string provenance, IReadOnlyList<string> lines, int budget, string? narrower)
     {
         string full = provenance + "\n" + string.Join('\n', lines);
         if (full.Length <= budget) return full;
@@ -1565,7 +1563,7 @@ public sealed class CodeLookupService
     /// <summary>
     /// The lines of the one definition to answer with, from its location to the next definition's. Each definition of
     /// a name has its own location: a class and its constructor are two. CodeGraph matches a file by any part of its
-    /// path, so a definition in exactly the file given comes first, then one whose path holds it as whole names.
+    /// path, so the best match for the file given is chosen.
     /// </summary>
     private static Range AnsweredDefinition(string[] lines, string? file)
     {
@@ -1573,16 +1571,23 @@ public sealed class CodeLookupService
             .Where(index => lines[index].StartsWith(LocationPrefix, StringComparison.Ordinal))];
         if (locations.Length == 0) return 0..0;
 
-        string[] paths = [.. locations.Select(index => ParsePosition(lines[index][LocationPrefix.Length..]).FilePath)];
-        int chosen = Array.FindIndex(paths, path => string.Equals(path, file, StringComparison.Ordinal));
-        if (chosen < 0 && file is not null) chosen = Array.FindIndex(paths, path => HasPath(path, file));
-        chosen = Math.Max(0, chosen);
+        int chosen = file is null
+            ? 0
+            : Enumerable.Range(0, locations.Length)
+                .MaxBy(index => PathRank(ParsePosition(lines[locations[index]][LocationPrefix.Length..]).FilePath, file));
         return locations[chosen]..(chosen + 1 < locations.Length ? locations[chosen + 1] : lines.Length);
     }
 
-    /// <summary>Whether an indexed path holds the one given as whole names, in any letter case, as this command matches it.</summary>
-    private static bool HasPath(string indexed, string path) =>
-        $"/{indexed}/".Contains($"/{path.Trim('/')}/", StringComparison.OrdinalIgnoreCase);
+    /// <summary>
+    /// How well an indexed path matches the one given: 3 for exactly that path, 2 for it in another letter case, 1 when
+    /// the indexed path holds it as whole names, and 0 when it does not.
+    /// </summary>
+    private static int PathRank(string indexed, string path)
+    {
+        if (string.Equals(indexed, path, StringComparison.Ordinal)) return 3;
+        if (string.Equals(indexed, path, StringComparison.OrdinalIgnoreCase)) return 2;
+        return $"/{indexed}/".Contains($"/{path.Trim('/')}/", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
+    }
 
     private static NodeAnswer? ParseNode(string text, string? file)
     {

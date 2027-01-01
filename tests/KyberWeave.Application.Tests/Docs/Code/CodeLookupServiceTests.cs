@@ -410,6 +410,7 @@ public sealed class CodeLookupServiceTests
         Assert.Contains(" more; pass file, a qualified name or a smaller limit.", await service.CallersAsync("Solo", null, 20, 20_000), StringComparison.Ordinal);
         Assert.EndsWith(" more; raise charBudget.", await service.TraceCallPathAsync(["Explore", "Solo"], 4_000), StringComparison.Ordinal);
         Assert.EndsWith(" more.", await service.TraceCallPathAsync(["Explore", "Solo"], 20_000), StringComparison.Ordinal);
+        Assert.EndsWith(" more; name fewer symbols.", await service.TraceCallPathAsync(["Explore", "Solo", "Run"], 20_000), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -1268,7 +1269,8 @@ public sealed class CodeLookupServiceTests
     [Theory]
     [InlineData("lib/src/A.cs", "src/A.cs")]
     [InlineData("lib/Run.cs", "Run.cs")]
-    public async Task ReadAnswersWithTheDefinitionInExactlyTheFileGiven(string other, string file)
+    [InlineData("lib/Run.cs", "Run.cs", "run.CS")]
+    public async Task ReadAnswersWithTheDefinitionInExactlyTheFileGiven(string other, string file, string? given = null)
     {
         string query = $$"""
             [
@@ -1277,7 +1279,7 @@ public sealed class CodeLookupServiceTests
             ]
             """;
 
-        string response = await Service(FakeByCommand(query: query, node: TwoFiles(other, file))).ReadSymbolAsync("Run", file, 4_000);
+        string response = await Service(FakeByCommand(query: query, node: TwoFiles(other, file))).ReadSymbolAsync("Run", given ?? file, 4_000);
 
         Assert.Equal(
             $"{Provenance}\n**Location:** {file}:9\nAlso defined at {other}:3; pass file to read one in another file.\n\n```csharp\n9\t    void Second() {{ }}\n```",
@@ -1386,6 +1388,7 @@ public sealed class CodeLookupServiceTests
     [InlineData("SRC/a.cs", "src/A.cs")]
     [InlineData("b/A.cs", "src/b/A.cs")]
     [InlineData("src/b", "src/b/A.cs")]
+    [InlineData("LIB/SRC/a.cs", "lib/src/A.cs")]
     public async Task ReadPrefersAWholePathEndingAndAcceptsWhatCodeGraphMatches(string file, string expected)
     {
         string response = await Service(Fake(node: TwoFiles("lib/A.cs", expected))).ReadSymbolAsync("Run", file, 4_000);
@@ -1424,6 +1427,10 @@ public sealed class CodeLookupServiceTests
     [InlineData(@"src\Foo.cs", "lib/src/Foo.cs,src/Foo.cs", "src/Foo.cs")]
     [InlineData(@".\Foo.cs", "BarFoo.cs,Foo.cs,sub/Foo.cs", "Foo.cs")]
     [InlineData("/repo/src/Foo.cs", "lib/src/Foo.cs,src/Foo.cs", "src/Foo.cs")]
+    [InlineData(@"SRC\foo.cs", "lib/src/Foo.cs,src/Foo.cs", "src/Foo.cs")]
+    [InlineData("src/foo.cs", "src/Foo.cs,src/foo.cs", "src/foo.cs")]
+    [InlineData("B/foo.cs", "lib/Foo.cs,src/b/Foo.cs", "src/b/Foo.cs")]
+    [InlineData("src/b", "lib/Foo.cs,src/b/Foo.cs", "src/b/Foo.cs")]
     [InlineData("Foo.cs", "lib/Foo.cs,src/BarFoo.cs,sub/Foo.cs", "lib/Foo.cs,sub/Foo.cs")]
     [InlineData("/Foo.cs", "sub/Foo.cs", "sub/Foo.cs")]
     public async Task CallersAndImpactAnswerOnlyForTheFileGiven(string file, string listed, string expected)
