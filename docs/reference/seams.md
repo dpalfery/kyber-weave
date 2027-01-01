@@ -278,7 +278,8 @@ Task 4.4 leaves these in `Data` outside `Squad/`, each for a named reason:
 - `AnalysisCacheSafety`, `SqliteAnalysisPersistence` and `CodeGraphResolverAdapter` are converted: each takes the
   file-system, path, environment and bounded-process seams by constructor, and SQLite itself stays the system
   `sqlite3` executable behind the process seam. The callers open them through `IAnalysisPersistenceFactory` and
-  `ICodeGraphPortsFactory`, so no caller builds one with `new`.
+  `ICodeGraphPortsFactory`, so no caller builds one with `new`. `CodeGraphSourceIndex` reads the same index for the review's
+  structure rules, behind `ISourceIndex` and over the process seam.
 - `SystemOneClient`, `GitHubReleaseClient` and `OpenAiCompatibleEmbeddingGenerator` are converted: each takes an
   `HttpMessageHandler` (the embedding client takes `IEmbeddingTransport`, which supplies one) and wraps it in a
   private `HttpClient`, so a test answers through `FakeHttpMessageHandler`. `SystemOneProviderFactory` only passes
