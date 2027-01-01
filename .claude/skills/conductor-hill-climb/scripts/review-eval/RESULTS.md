@@ -542,3 +542,27 @@ Round 4 found 13 with the other passes included: the documents pass found the th
 - One run each: part of the difference of four can be chance. It is no sign of an improvement.
 
 Fifteen of the 30 code findings have not been found in any round. The instructions of round 4 are restored. Rewording has not moved the code score in rounds 2, 3 and 5; effort and separate passes did. The model is not the next thing to change (owner, 2026-12-31): the wording and the approach are. [WORKFLOW-DRAFT.md](WORKFLOW-DRAFT.md) takes the skill apart and proposes the next version.
+
+## Round 6: one changed file at a time in a session that stays open, tried on one change
+
+The owner's idea: a reviewer gets a list and works through it in one session, so that the instructions are loaded once and it has one thing in front of it. The new kind `walk` does this with at most four sessions at once: each changed file by itself, then four questions about where the changes meet (`walk.md` and `walk-<part>.md`). Model and effort as in round 4. It was tried on 844 only (8 files, 11 accepted Kilo findings), twice, with a change of the design in between.
+
+| 844 | Round 4 | First version | Second version |
+|---|---|---|---|
+| Kilo's findings also reported | 7 | 7 | 5 |
+| Noticed, but not reported as a finding there | not counted | 1 | 5 |
+| Findings reported | 60 | 91 | 38 |
+| Old problems and not proven | | 60 | 36 |
+| Cost | $3.06 | $8.27 | $3.80 |
+| Sessions for 12 items | | 12 | 9 |
+
+- **No better than round 4, and dearer** on this change: 2.7 times the price for the first version, a quarter more for the second. One run each: a difference of two findings can be chance.
+- **The first version never looped.** One file alone filled a session to between 140,000 and 220,000 tokens, in 14 to 40 steps. Every item therefore started a new session and loaded the instructions again.
+- **The second version looped three times.** It hands over each change inside the text of its file, allows four reading steps for an item, and passes on what was already reported. The model kept to about four steps, but opened 26 to 60 files and searches in them. One item still took about 75,000 tokens.
+- **The list was cut the wrong way.** In the second version 92% of the file text that was opened belongs to files opened for two or more items: `Program.cs` for 11 of the 12, its test for 10. The files of one change need the same surroundings, so a list of files reads them again and again. A list of checks over the same files would read them once.
+- **The model sees more than it reports.** In the second version only the Ctrl-C handler that goes around the guarded `Cancel()` was not noticed at all. The throwing shutdown callback, never found before, the cleanup that can throw and the Windows home folder are under "not proven"; the process-id parser test was dropped; the too-broad sentence was reported for the other document only. The rule to name who makes a problem happen, and the rule to report a problem once, held them back.
+- The clean exit code of the forced exit was reported for the first time.
+
+The other four changes were not run: at this price for each file they would have cost about $35. The two runs used 1,206.3 units ($12.06). In `kilo-round1.json`, round 6 stands for the first version.
+
+Next, if the owner agrees: one session for each part that reads the files once, in chunks of up to 50,000 tokens, and then loops over the checks. A suspicion with a clear line and a clear consequence is reported, and "not proven" is only for what the code could not settle.

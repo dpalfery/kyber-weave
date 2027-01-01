@@ -448,6 +448,90 @@ class Tools(Case):
         self.assertEqual(len(self.analysed(*others, self.result([where]))), 1)
 
 
+class Walk(Case):
+    def change(self):
+        return "".join(patch_for(name, ["x"]) for name in ("src/A.cs", "src/B.cs", "tests/ATests.cs", "docs/a.md", "src/app.lock"))
+
+    def walked(self, reply, held=0):
+        pack = self.put("runs/walk-kw-1-1/pack/diff.patch", self.change()).parent
+        self.put("runs/walk-kw-1-1/pack/rules.md", "# Rules\n")
+        sent = []
+
+        def launch(out, step, prompt, *_, session, **__):
+            sent.append((step, session, prompt))
+            return reply(step, prompt)
+        with mock.patch.object(review_eval, "launch", launch), mock.patch.object(review_eval, "session_tokens", return_value=(held, False)):
+            self.quietly(review_eval.walking, pack.parent, self.work, pack)
+        return pack.parent, sent
+
+    def test_each_file_goes_to_its_own_questions_and_lock_files_to_none(self):
+        parts = [(part, title) for part, title, _ in review_eval.walk_items(self.change(), self.work)]
+        self.assertEqual(parts, [("code", "src/A.cs"), ("code", "src/B.cs"), ("tests", "tests/ATests.cs"), ("docs", "docs/a.md")])
+        for name, part in (("src/latest.cs", "code"), ("src/Contest.cs", "code"), ("dash/Store.Tests/Fake.cs", "tests"), ("ui/a.spec.ts", "tests"), ("scripts/eval-test.py", "tests")):
+            self.assertEqual(review_eval.part_of(name), part, name)
+
+    def test_a_large_change_is_cut_between_hunks_and_a_small_one_is_not(self):
+        diff = patch_for("src/A.cs", ["x" * 60]) + "@@ -9 +9 @@\n+" + "y" * 60 + "\n"
+        self.assertEqual(len(review_eval.walk_items(diff, self.work)), 1)
+        with mock.patch.object(review_eval, "ITEM_TOKENS", 20):
+            self.assertEqual([title for _, title, _ in review_eval.walk_items(diff, self.work)], ["src/A.cs, part 1 of 2", "src/A.cs, part 2 of 2"])
+
+    def test_a_change_is_handed_over_inside_its_file(self):
+        self.put("src/A.cs", "\n".join(f"line {n}" for n in range(1, 1001)))
+        diff = "diff --git a/src/A.cs b/src/A.cs\n--- a/src/A.cs\n+++ b/src/A.cs\n@@ -500,2 +500,2 @@\n line 500\n-old\n+line 501\n"
+        rows = review_eval.walk_items(diff, self.work)[0][2].splitlines()
+        self.assertEqual(rows[1:3], ["...", "   440 line 440"])
+        at = rows.index("-      old")
+        self.assertEqual(rows[at + 1], "+  501 line 501")
+        self.assertNotIn("   600 line 600", rows)
+
+    def test_a_new_session_hears_what_was_reported_before(self):
+        _, sent = self.walked(lambda step, _: "- **Major** — `src/A.cs:1`: breaks" if step == "macro-1" else "Nothing found.", held=review_eval.WALK_TOKENS + 1)
+        prompts = {step: prompt for step, _, prompt in sent}
+        self.assertNotIn("`src/A.cs:1`: breaks", prompts["macro-1"])
+        self.assertIn("`src/A.cs:1`: breaks", prompts["macro-2"])
+
+    def test_instructions_are_sent_once_for_a_session(self):
+        _, sent = self.walked(lambda *_: "Nothing found.")
+        macro = [prompt for step, _, prompt in sent if step.startswith("macro")]
+        self.assertEqual(len(macro), len(review_eval.MACRO))
+        self.assertEqual([("How to work on an item" in prompt) for prompt in macro], [True, False, False, False])
+        self.assertEqual(len({session for step, session, _ in sent if step.startswith("macro")}), 1)
+
+    def test_a_full_session_is_replaced_and_the_new_one_gets_the_instructions(self):
+        _, sent = self.walked(lambda *_: "Nothing found.", held=review_eval.WALK_TOKENS + 1)
+        macro = [(step, "How to work on an item" in prompt) for step, _, prompt in sent if step.startswith("macro")]
+        self.assertEqual(macro, [(f"macro-{n}", True) for n in range(1, 5)])
+
+    def test_promises_reach_the_last_step_and_each_line_its_own_heading(self):
+        answer = "- **Major** — `src/A.cs:1`: breaks\n- **Old minor** — `src/A.cs:2`: was there\n- **Not proven** — `src/A.cs:3`: maybe\n- **Promise** — `src/A.cs:4`: now throws"
+        out, sent = self.walked(lambda step, _: "Nothing found." if step.startswith("macro") else answer)
+        first = next(prompt for step, _, prompt in sent if step.startswith("macro"))
+        self.assertIn("`src/A.cs:4`: now throws", first)
+        review = (out / "review.md").read_text()
+        self.assertLess(review.index("breaks"), review.index("# Old problems"))
+        self.assertLess(review.index("# Old problems"), review.index("was there"))
+        self.assertLess(review.index("# Not proven"), review.index("maybe"))
+        self.assertNotIn("now throws", review)
+
+    def test_an_answer_that_stays_unreadable_is_not_counted(self):
+        out, _ = self.walked(lambda *_: "Looks fine to me.")
+        self.assertIn("FAILED", review_eval.unfinished(out))
+
+    def test_a_failed_launch_gives_the_item_to_a_new_session_once(self):
+        seen = []
+
+        def reply(step, _):
+            seen.append(step)
+            if step == "docs1-1":
+                self.put("runs/walk-kw-1-1/docs1-1.failed", "x")
+                sys.exit("no")
+            return "Nothing found."
+        out, _ = self.walked(reply)
+        self.assertIn("docs1-2", seen)
+        self.assertIsNone(review_eval.unfinished(out))
+
+
 class Coverage(Case):
     def test_a_run_with_an_unanswered_check_is_not_counted(self):
         out = self.work / "runs/listed-a-1"

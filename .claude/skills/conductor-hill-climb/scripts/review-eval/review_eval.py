@@ -2,7 +2,7 @@
 """Compare the draft cheap reviewer with a plain review prompt on past changes with known bugs.
 
 Usage: review_eval.py prepare [case-id ...]
-       review_eval.py run <v2|plain|strong|listed|replay|remerge|joined|single|loop|skeptic|code|tests|docs|second|verify> <case-id> [run-number]
+       review_eval.py run <v2|plain|strong|listed|replay|remerge|joined|single|loop|skeptic|code|tests|docs|walk|second|verify> <case-id> [run-number]
        review_eval.py report
 
 Set KW_REVIEW_EVAL to the work folder. Repositories come from HC_KW_REPO and HC_DEMO_REPO, saved
@@ -16,9 +16,10 @@ second agent try to refute what is broken. "replay" repeats only the checking on
 "loop" hands the same checks to one continuing session, a few at a time; the later steps are the same.
 "skeptic" is the kw-code-skeptic skill as one agent, with the plan and the docs tools; "second" has a second agent, with the docs tool, try to drop its findings.
 "code", "tests" and "docs" are the skeptic told to review only that part (pass-<part>.md).
+"walk" gives one changed file at a time to sessions that stay open (walk.md and walk-<part>.md), then looks at where the changes meet.
 KW_REVIEW_EFFORT sets the model's thinking effort and KW_REVIEW_CAP the most units one launch may use.
 """
-import concurrent.futures, fcntl, functools, json, math, os, pathlib, re, shutil, statistics, subprocess, sys, time, uuid
+import concurrent.futures, fcntl, functools, json, math, os, pathlib, re, shutil, statistics, subprocess, sys, threading, time, uuid
 
 import front
 
@@ -34,7 +35,7 @@ RESERVE = float(os.environ.get("KW_REVIEW_RESERVE", "50"))  # held back for each
 SKILL = pathlib.Path(os.environ.get("KW_REVIEW_SKILL", HERE.parents[2] / "kw-code-skeptic/SKILL.md"))  # another version of the skeptic, to compare
 CASE_FILE = pathlib.Path(os.environ.get("KW_REVIEW_CASES", HERE / "cases.json"))
 PASSES = ("code", "tests", "docs")  # the skeptic on one part of the change
-KINDS = ("v2", "plain", "strong", "listed", "replay", "remerge", "joined", "single", "loop", "skeptic", *PASSES, "second", "verify")
+KINDS = ("v2", "plain", "strong", "listed", "replay", "remerge", "joined", "single", "loop", "skeptic", *PASSES, "walk", "second", "verify")
 EFFORT = os.environ.get("KW_REVIEW_EFFORT")  # unset is the model's own default
 CAP = os.environ.get("KW_REVIEW_CAP")  # units
 CHARTERS = HERE.parents[4] / "products/kyber-squad/skills/code-review/references/lenses"
@@ -171,7 +172,9 @@ def reserve_budget(name):
 
 
 def launch(out, step, prompt, tree, pack, agent, model=MODEL, session=None, docs=False):
-    """Run one agent to its last reply. With a session id, each call is the next turn of that session, in one log."""
+    """Run one agent to its last reply. With a session id, each call is the next turn of that session, in one log.
+    docs gives it the docs tools: True for all of them, or a list of names."""
+    docs = DOCS_TOOLS if docs is True else docs or []
     home = WORK / "home"
     (home / "agents").mkdir(parents=True, exist_ok=True)
     front = "---\nname: kw-reviewer\ndescription: Reviews one finished code change.\n---\n\n"
@@ -180,9 +183,9 @@ def launch(out, step, prompt, tree, pack, agent, model=MODEL, session=None, docs
     marker = reserve_budget(f"{out.name}-{step}")
     command = ["copilot", "-p", prompt, *(["--agent", "kw-reviewer"] if agent else []), "--model", model,
                *(["--reasoning-effort", EFFORT] if EFFORT else []), *(["--max-ai-credits", CAP] if CAP else []),
-               "--available-tools", "view", "rg", "glob", *([f"docs-{tool}" for tool in DOCS_TOOLS] if docs else []), "--allow-all-tools", "--add-dir", str(pack), "--no-ask-user",
+               "--available-tools", "view", "rg", "glob", *[f"docs-{tool}" for tool in docs], "--allow-all-tools", "--add-dir", str(pack), "--no-ask-user",
                "--disable-builtin-mcps", "--disable-mcp-server", "kw-docs", "--disable-mcp-server", "codegraph",
-               "--output-format", "json", *(["--additional-mcp-config", json.dumps({"mcpServers": {"docs": {"type": "local", "command": shutil.which("kyber-weave-mcp"), "args": ["--repo-root", str(tree)], "tools": DOCS_TOOLS}}})] if docs else []),
+               "--output-format", "json", *(["--additional-mcp-config", json.dumps({"mcpServers": {"docs": {"type": "local", "command": shutil.which("kyber-weave-mcp"), "args": ["--repo-root", str(tree)], "tools": docs}}})] if docs else []),
                *([f"--resume={session}" if log.exists() else f"--session-id={session}"] if session else [])]
     before = len(list(events(log))) if log.exists() else 0
     start = time.time()
@@ -460,6 +463,153 @@ def plan_of(tree, pack):
     return "The plan is " + ", ".join(f"`{tree / n}`" for n in plans) + "." if plans else "No plan was handed over with this change."
 
 
+WALKERS = threading.Semaphore(int(os.environ.get("KW_REVIEW_WALKERS", "4")))  # sessions of "walk" running at once, over all cases
+WALK_TOKENS = 100_000  # a session holding more is replaced, before Copilot shortens its history
+ITEM_TOKENS = 50_000  # one file's change is cut between hunks above this, at four characters a token
+WHOLE_FILE = 400  # a changed file up to this many lines is handed over whole
+AROUND = 60  # lines handed over around each change in a longer file
+SPLIT_CODE = 8  # more changed code files than this go to two sessions
+STANDARDS = ["docs_get_coding_standard_for_technology"]
+WALK_LINE = re.compile(r"(?m)^\s*[-*] \*\*(critical|major|minor|old (?:critical|major|minor)|not proven|dropped|promise)\*\* — (`[^`]+`.*)$", re.I)
+MACRO = {
+    "The changed files among themselves": "For each promise, and for each pair of changed files that touch each other: does the other side know? Do two places work out the same path, limit, name, default or rule differently? When one side fails, follow the error to the one that must handle it. In which order do they run, and what if the second runs first, or both at once?",
+    "The files outside the change": "For each promise, search the whole code folder for whoever uses it: callers, readers, settings, workflows, help texts and documents that are not in the change. Who still expects the old behaviour? What should have changed too?",
+    "What no test proves": "Take each changed branch, limit and failure in the product code. Name the test that would fail if it were wrong, after searching all the tests. If there is none, that is a finding: Major for the main behaviour the request asks for, otherwise Minor.",
+    "The request": "Take each thing the request asks for or states. Is it all there, everywhere it applies? What did the change do that nobody asked for?",
+}
+
+
+def part_of(name):
+    """Which questions fit a changed file, or None for one that is not reviewed."""
+    if re.search(r"\.lock$|(^|/)(package-lock|packages\.lock)\.json$", name):
+        return None
+    if name.endswith(".md"):
+        return "docs"
+    return "tests" if re.search(r"Tests?(?![a-z])|(?<![a-z])tests?(?![a-z])|\.spec\.", name) else "code"
+
+
+def in_place(source, hunks):
+    """The changed lines inside the text around them: numbered, "+" added, "-" removed."""
+    added, removed, near = set(), {}, set()
+    for hunk in hunks:
+        line = int(re.match(r"@@ -\S+ \+(\d+)", hunk)[1])
+        first = line
+        for row in hunk.splitlines()[1:]:
+            if row.startswith("-"):
+                removed.setdefault(line, []).append(row[1:])
+            elif not row.startswith("\\"):
+                if row.startswith("+"):
+                    added.add(line)
+                line += 1
+        near.update(range(first - AROUND, line + AROUND))
+    rows, last = [], 0
+    for n in range(1, len(source) + 2):
+        rows += [f"-      {row}" for row in removed.get(n, [])]
+        if n <= len(source) and (len(source) <= WHOLE_FILE or n in near):
+            if n != last + 1:
+                rows.append("...")
+            rows.append(f"{'+' if n in added else ' '}{n:5} {source[n - 1]}")
+            last = n
+    return "\n".join(rows)
+
+
+def walk_items(diff, tree):
+    """One item for each changed file, as (part, title, change). A very large change is cut between hunks."""
+    items = []
+    for chunk in re.split(r"(?m)^(?=diff --git )", diff):
+        head, *hunks = re.split(r"(?m)^(?=@@ )", chunk)
+        named = {row[:4]: front.header_path(row) for row in head.splitlines() if row.startswith(("--- ", "+++ "))}
+        name = named.get("+++ ") or named.get("--- ")
+        part = part_of(name) if name else None
+        if not part or not hunks:
+            continue
+        pieces = [[]]
+        for hunk in hunks:
+            if pieces[-1] and sum(map(len, pieces[-1])) + len(hunk) > ITEM_TOKENS * 4:
+                pieces.append([])
+            pieces[-1].append(hunk)
+        kept = tree / name if named.get("+++ ") else None
+        source = kept.read_text(errors="replace").split("\n") if kept and kept.is_file() else None
+        for n, piece in enumerate(pieces, 1):
+            title = name + (" (deleted)" if not named.get("+++ ") else "") + (f", part {n} of {len(pieces)}" if len(pieces) > 1 else "")
+            items.append((part, title, f"```diff\n{(in_place(source, piece) if source else ''.join(piece)).rstrip()}\n```"))
+    return items
+
+
+def halves(items):
+    """Two lists of about the same size, with neighbouring files kept together."""
+    total, seen, lists = sum(len(text) for _, text in items), 0, ([], [])
+    for item in items:
+        lists[seen >= total / 2].append(item)
+        seen += len(item[1])
+    return [part for part in lists if part]
+
+
+def walk(out, name, tree, pack, intro, items, docs):
+    """Hand one item at a time to one session, which reads its instructions once, and return the answer lines."""
+    lines, session, part = [], None, 0
+
+    def already():
+        """What this walk has reported so far, for a session that did not see it."""
+        told = [f"- {body}" for kind, body, _ in lines if kind not in ("promise", "dropped")]
+        return "\n# Reported for earlier items: do not report these again\n\n" + "\n".join(told) + "\n" if told else ""
+
+    def ask(text):
+        nonlocal session, part
+        for attempt in (1, 2):
+            opening = session is None
+            if opening:
+                session, part = str(uuid.uuid4()), part + 1
+            try:
+                return launch(out, f"{name}-{part}", (intro + already() if opening else "The next item. Same way of working, same answer forms.\n") + text, tree, pack, agent=False, docs=docs, session=session)
+            except SystemExit:
+                if attempt == 2:
+                    raise
+                failed, session = out / f"{name}-{part}.failed", None
+                failed.unlink(missing_ok=True)  # the item is asked again in a new session
+                print(f"{out.name} {name}: a launch failed, the item goes to a new session", flush=True)
+
+    with WALKERS:
+        for n, (title, text) in enumerate(items, 1):
+            item = f"\n# Item {n} of {len(items)}: {title}\n\n{text}\n"
+            reply = ask(item)
+            readable = lambda: WALK_LINE.findall(reply) or re.search(r"(?mi)^\W*nothing found\.?\W*$", reply)
+            if not readable():
+                reply = ask(f"\nYour answer has no line in the agreed forms. Write the whole answer for this item again, in those forms.\n{item}")
+                if not readable():
+                    (out / f"{name}-item-{n}.failed").write_text(title + "\n")
+            lines += [(kind.lower(), body, title) for kind, body in WALK_LINE.findall(reply)]
+            held, shortened = session_tokens(session)
+            print(f"{out.name} {name}: {n} of {len(items)}, {title}, session holds {held} tokens{', history was shortened' if shortened else ''}", flush=True)
+            if held > WALK_TOKENS or shortened:
+                session = None
+    return lines
+
+
+def walking(out, tree, pack):
+    """Every changed file by itself, then where the changes meet."""
+    diff = (pack / "diff.patch").read_text(errors="replace")
+    rules = "\n# The rules of this repository that fit this change\n\n" + front.repository_rules((pack / "rules.md").read_text(), list(front.added_lines(diff)))[0]
+    base = (HERE / "walk.md").read_text().format(PACK=pack, TREE=tree)
+    items, jobs = walk_items(diff, tree), []
+    for part in PASSES:
+        mine = [(title, text) for kind, title, text in items if kind == part]
+        for n, some in enumerate(halves(mine) if part == "code" and len(mine) > SPLIT_CODE else [mine] if mine else [], 1):
+            jobs.append((f"{part}{n}", base + (HERE / f"walk-{part}.md").read_text() + rules, some, [] if part == "docs" else STANDARDS))
+    with concurrent.futures.ThreadPoolExecutor(len(jobs) or 1) as pool:
+        lines = [line for found in pool.map(lambda job: walk(out, job[0], tree, pack, *job[1:]), jobs) for line in found]
+    promises = "\n".join(f"- {body}" for kind, body, _ in lines if kind == "promise") or "None."
+    told = "\n".join(dict.fromkeys(f"- {body}" for kind, body, _ in lines if kind not in ("promise", "dropped"))) or "None."
+    last = (HERE / "walk-macro.md").read_text().format(PROMISES=promises, REPORTED=told)
+    lines += walk(out, "macro", tree, pack, base + last + rules, list(MACRO.items()), [])
+    (out / "answers.json").write_text(json.dumps(lines, indent=1))
+    of = lambda *kinds: list(dict.fromkeys(f"- **{kind.capitalize()}** — {body}" for kind, body, _ in lines if kind in kinds))
+    found, old, open_ = of("critical", "major", "minor"), of("old critical", "old major", "old minor"), of("not proven")
+    show = lambda rows: "\n".join(rows) or "None"
+    (out / "review.md").write_text(f"{show(found) if found else 'No findings.'}\n\n# Old problems\n\n{show(old)}\n\n# Not proven\n\n{show(open_)}\n")
+    print(f"{out.name}: {len(items)} files, {len(found)} findings, {len(old)} old, {len(open_)} not proven, {len(of('dropped'))} dropped", flush=True)
+
+
 # The one form plain.md and skeptic-task.md ask for: - **Major** — `path/File.cs:12`: what goes wrong
 SEVERITY_FIRST = r"\s*(?:[-*]|\d+\.)\s*\W*(critical|major|minor)\b\W*(.+)$"
 PLACE_APART = r"\W*(critical|major|minor)\W+`([^`]+)`[\s:*]*(.+)"
@@ -509,6 +659,9 @@ def run(kind, case_id, number="1"):
         task = (HERE / "skeptic-task.md").read_text().format(PACK=pack, TREE=tree, PLAN=plan_of(tree, pack))
         part = (HERE / f"pass-{kind}.md").read_text() if kind in PASSES else ""
         launch(out, "review", skill + task + part, tree, pack, agent=False, docs=True)
+        return
+    if kind == "walk":
+        walking(out, tree, pack)
         return
     if kind in ("second", "verify"):
         if found:

@@ -16,8 +16,9 @@ reviewer was not worth its cost. No review was scored with it.
 **Next action: get closer to Kilo.** Our reviewer now runs on the commit Kilo first reviewed, and what only Kilo found is the
 feedback. Three rounds on five pull requests found 9 or 10 of Kilo's 57 accepted findings. Round 4, with maximum effort and
 separate passes for code, tests and documents, found 32. The code pass is the weak one (13 of 30). Stricter
-instructions did not help it (round 5), so the next step is a new workflow on the same model: each changed file by itself, then
-where the changes meet (`WORKFLOW-DRAFT.md`, waiting for the owner). Then confirm on the unseen pull requests 837, 846, 848 and 860, and bring the cost from $4.85 to under $3.00.
+instructions did not help it (round 5), and a session that loops over the changed files cost
+more on 844 and found no more (round 6). The next step on the same model is a session that reads the files once and loops over
+the checks (`WORKFLOW-DRAFT.md`, waiting for the owner). Then confirm on the unseen pull requests 837, 846, 848 and 860, and bring the cost from $4.85 to under $3.00.
 `RESULTS.md` has the rounds, and `kilo-round1.json` lists every finding. The rest of this file describes the judge and is kept as a record.
 
 The Code Skeptic is a low-cost, single-agent code reviewer (skill `kw-code-skeptic`, added in

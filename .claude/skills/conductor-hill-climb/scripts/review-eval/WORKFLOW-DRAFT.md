@@ -70,6 +70,10 @@ The owner's limit is 50,000 tokens for one reviewer. Measured on the five change
 - **Five of the 110 changed files are over 50,000 tokens on their own.** Nobody opens those whole; the reviewer opens the changed function and what touches it.
 - **Starting a reviewer costs about 22,000 tokens** before it reads any code: 11,000 for Copilot itself, 3,000 for our text and 8,000 for the repository rules. Sending only the rules that fit the file must bring that down.
 
+## What the first try showed (2026-12-31)
+
+The draft below was built as the kind `walk`, with one list of changed files for each session in place of a new reviewer for each file. It was tried on 844 only; see round 6 in [RESULTS.md](RESULTS.md). The files of one change need the same surroundings, so going file by file reads the same text again for every file and fills the session. The proposal is now to read the files of a part once, up to 50,000 tokens, and to loop over the checks. The owner has not decided this yet.
+
 ## Draft workflow
 
 **Micro: each changed file by itself**
