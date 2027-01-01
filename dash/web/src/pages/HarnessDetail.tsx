@@ -84,9 +84,13 @@ export function HarnessDetail({
     'Harness rollup not built: recorded runs exist but have not been aggregated. ' +
     'Run `kyberdash kyber build` to rebuild the derived tables.'
 
+  const lookedUp = harness?.lookedUpWindowSessions ?? 0
+
   // Construct honest 6-dimension scorecard for this harness (no composite score per D3!)
   const scorecardData: ScorecardData = useMemo(() => {
     const hasPressure = typeof harness?.contextPressureMedian === 'number'
+    const pressureBasis =
+      harness?.measurability.context_pressure_median === 'derived' ? 'Derived across runs' : 'Measured across runs'
     const hasCache = typeof harness?.cacheHitRate === 'number'
     const hasYield = typeof harness?.toolYield === 'number'
     const hasDelegation = typeof harness?.delegationOverhead === 'number'
@@ -100,7 +104,7 @@ export function HarnessDetail({
           formatted: hasPressure ? `${Math.round(harness!.contextPressureMedian! * 100)}%` : undefined,
           status: hasPressure ? 'measured' : 'not_measurable',
           reason: hasPressure
-            ? 'Measured across runs'
+            ? pressureBasis
             : rollupMissing
               ? unbuiltReason
               : 'Telemetry missing: context pressure unrecorded on this harness',
@@ -275,6 +279,11 @@ export function HarnessDetail({
 
       {/* Context Pressure Strip */}
       <ContextPressureStrip
+        label={
+          lookedUp > 0
+            ? `Context Pressure (context size looked up, not reported, for ${lookedUp} session${lookedUp === 1 ? '' : 's'})`
+            : undefined
+        }
         pressureMedian={harness?.contextPressureMedian}
         pressureP95={harness?.contextPressureP95}
         isUnmeasurable={typeof harness?.contextPressureMedian !== 'number'}

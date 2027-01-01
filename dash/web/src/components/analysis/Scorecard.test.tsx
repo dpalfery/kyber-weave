@@ -477,6 +477,24 @@ describe('Pages Smoke Rendering: Context Doctor, HarnessDetail, RunDetail', () =
     expect(html).toContain('Refactor Auth Service')
   })
 
+  it('says on the harness page that a context size was looked up', () => {
+    const html = renderStaticWithQuery(
+      <HarnessDetail
+        harnessId="claude-code"
+        initialHarness={{
+          harness: 'claude-code',
+          sampleCount: 8,
+          contextPressureMedian: 0.72,
+          lookedUpWindowSessions: 3,
+          measurability: { context_pressure_median: 'derived' },
+        }}
+        initialRuns={[]}
+      />,
+    )
+
+    expect(html).toContain('context size looked up, not reported, for 3 sessions')
+  })
+
   it('renders RunDetail page (Level 3)', () => {
     const mockRunDetail: KyberRunDetail = {
       runId: 'run-999',

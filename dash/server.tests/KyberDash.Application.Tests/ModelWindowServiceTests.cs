@@ -1,3 +1,4 @@
+using System.Text.Json;
 using KyberDash.Application.Tests.Fakes;
 using KyberDash.Contracts.Repositories;
 using KyberDash.Contracts.Services;
@@ -32,6 +33,19 @@ public class ModelWindowServiceTests
         Assert.Equal(("reported", 50_000L), world.WindowOf("reported"));
         Assert.Equal("default", world.WindowOf("copilot").Source);
         Assert.Equal("default", world.WindowOf("unlisted").Source);
+    }
+
+    [Fact]
+    public void HarnessAnswer_SaysThatFullnessIsDerivedAndHowManySizesWereLookedUp()
+    {
+        World world = new([Entry(KnownModel, 100_000)]);
+        world.Write("silent", "claude-code", KnownModel);
+        world.Write("reported", "claude-code", KnownModel, reported: 50_000);
+
+        JsonElement harness = Assert.IsType<JsonElement>(world.Bridge.GetHarnessById("claude-code"));
+
+        Assert.Equal(1, harness.GetProperty("lookedUpWindowSessions").GetInt32());
+        Assert.Equal("derived", harness.GetProperty("measurability").GetProperty("context_pressure_median").GetString());
     }
 
     [Fact]
@@ -124,12 +138,10 @@ public class ModelWindowServiceTests
             FakePricingRepository pricing = new();
             ModelWindows = new ModelWindowRepository(store);
             ModelWindows.Save(entries, Later);
-            Projection = new CanonProjectionService(
-                store,
-                store,
-                store,
-                new CanonSessionProjectorEngine(store, store, store, pricing, new FakeTextTokenizer(), store, modelWindows: ModelWindows),
-                new CanonRollupsEngine(store, store, store, pricing));
+            CanonSessionProjectorEngine projector = new(store, store, store, pricing, new FakeTextTokenizer(), store, modelWindows: ModelWindows);
+            CanonRollupsEngine rollups = new(store, store, store, pricing);
+            Projection = new CanonProjectionService(store, store, store, projector, rollups);
+            Bridge = new KyberBridgeEngine(store, store, store, pricing, projector, rollups);
             Jobs.Setup(static jobs => jobs.RunAlone(It.IsAny<Action>()))
                 .Callback<Action>(static work => work())
                 .Returns(new JobOutcome("succeeded"));
@@ -143,6 +155,8 @@ public class ModelWindowServiceTests
         public ModelWindowRepository ModelWindows { get; }
 
         public CanonProjectionService Projection { get; }
+
+        public KyberBridgeEngine Bridge { get; }
 
         public ModelWindowService Service { get; }
 

@@ -1053,6 +1053,31 @@ describe('extractNormalizedContextTurns — server attribution', () => {
   })
 })
 
+describe('SessionSpendCharts context limit source', () => {
+  const chart = (contextLimitSource: string) =>
+    normalizedRenderText(
+      React.createElement(ContextCompositionChart, {
+        context: {
+          measurable: true,
+          contextLimit: 200000,
+          contextLimitSource,
+          turns: [{ index: 1, buckets: { system_prompt: 124 }, reported_input: 1000, pressure: 0.005 }],
+        },
+      }),
+    )
+
+  it('labels a looked-up size and leaves a reported one plain', () => {
+    expect(chart('catalog')).toContain('(looked up)')
+    expect(chart('reported')).toContain('Limit: ')
+    expect(chart('reported')).not.toContain('looked up')
+  })
+
+  it('never shows the placeholder size of an unknown window', () => {
+    expect(chart('default')).toContain('Limit: unknown')
+    expect(chart('default')).not.toContain('200')
+  })
+})
+
 // Issue #187: a turn whose measured input dwarfs its buckets must show the
 // gap as residual — never "Residual: 0.0%" — and a composition with no
 // measured input basis must say so instead of printing a zero.

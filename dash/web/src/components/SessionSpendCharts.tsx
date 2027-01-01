@@ -63,6 +63,8 @@ export interface ContextCompositionData extends KyberTokenizerFigure {
   measurable?: boolean
   reason?: 'no_message_structure' | 'declared_not_measurable' | string
   contextLimit?: number
+  /** Where the limit came from; `default` is a placeholder for an unknown size, never a size to show. */
+  contextLimitSource?: string | null
   turns?: ContextTurnItem[]
   first?: {
     turn: number
@@ -1595,6 +1597,7 @@ export function ContextCompositionChart({
       100
     : 0
   const omissionSummary = buildOmissionSummary(context.missingBuckets, context.residualReasons)
+  const limitUnknown = context.contextLimitSource === 'default'
 
   return (
     <div
@@ -1606,9 +1609,14 @@ export function ContextCompositionChart({
         <div>
           <div className="flex items-center gap-2">
             <h3 className="text-sm font-semibold text-foreground">Context Composition</h3>
-            {context.contextLimit && (
-              <span className="rounded-full bg-interactive-secondary px-2 py-0.5 text-[11px] font-medium text-tertiary-foreground">
-                Limit: {fmtTokens(context.contextLimit)} tok
+            {(limitUnknown || context.contextLimit) && (
+              <span
+                data-testid="context-limit"
+                className="rounded-full bg-interactive-secondary px-2 py-0.5 text-[11px] font-medium text-tertiary-foreground"
+              >
+                {limitUnknown
+                  ? 'Limit: unknown'
+                  : `Limit: ${fmtTokens(context.contextLimit)} tok${context.contextLimitSource === 'catalog' ? ' (looked up)' : ''}`}
               </span>
             )}
           </div>
@@ -1883,11 +1891,13 @@ export function ContextCompositionChart({
                     </td>
 
                     <td className="px-3 py-2 text-right tabular-nums text-tertiary-foreground">
-                      {row.pressure != null
-                        ? `${(row.pressure * 100).toFixed(1)}%`
-                        : context.contextLimit
-                          ? `${((row.total / context.contextLimit) * 100).toFixed(1)}%`
-                          : '—'}
+                      {limitUnknown
+                        ? '—'
+                        : row.pressure != null
+                          ? `${(row.pressure * 100).toFixed(1)}%`
+                          : context.contextLimit
+                            ? `${((row.total / context.contextLimit) * 100).toFixed(1)}%`
+                            : '—'}
                     </td>
                   </tr>
                 )
