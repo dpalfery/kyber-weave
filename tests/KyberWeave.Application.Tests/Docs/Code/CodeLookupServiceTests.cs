@@ -123,7 +123,7 @@ public sealed class CodeLookupServiceTests
     }
 
     [Fact]
-    public async Task CallersAmbiguousResultTellsTheCallerToPassFile()
+    public async Task CallersAmbiguousResultTellsTheCallerHowToChooseOne()
     {
         string ambiguous = Fixture("callers.json").Replace("\"ambiguous\": false", "\"ambiguous\": true", StringComparison.Ordinal);
         CodeLookupService service = Service(Fake(callers: ambiguous));
@@ -131,7 +131,8 @@ public sealed class CodeLookupServiceTests
         string response = await service.CallersAsync("ComputeTopicConfidence", null, 20, 4_000);
 
         Assert.Contains("ambiguous", response, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("pass file to choose one.", response, StringComparison.Ordinal);
+        Assert.Contains(
+            "pass one of the qualified names below, or file if those are the same.", response, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -1376,7 +1376,7 @@ public sealed class CodeLookupService
             if (Ambiguous)
             {
                 lines.Add(
-                    $"ambiguous: more than one definition matches '{symbol}'; pass file to choose one.");
+                    $"ambiguous: more than one definition matches '{symbol}'; pass one of the qualified names below, or file if those are the same.");
             }
 
             foreach (CallersDefinition definition in Definitions)
