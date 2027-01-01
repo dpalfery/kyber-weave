@@ -296,8 +296,8 @@ public sealed class SkepticReviewFlowTests : IDisposable
         string report = await NextAsync();
 
         Assert.Contains("FINDINGS: 0 critical, 2 major", report, StringComparison.Ordinal);
-        Assert.Contains("Proof: a script ran the code and got this: Retry(3) sent 4 times.", report, StringComparison.Ordinal);
-        Assert.Contains("A script ran the code and did not show it: it stopped", report[report.IndexOf("OPINIONS: 1", StringComparison.Ordinal)..], StringComparison.Ordinal);
+        Assert.Contains("Proof: `scripts/F001.cs` ran the code and got this: Retry(3) sent 4 times.", report, StringComparison.Ordinal);
+        Assert.Contains("`scripts/F002.py` ran the code and did not show it: it stopped", report[report.IndexOf("OPINIONS: 1", StringComparison.Ordinal)..], StringComparison.Ordinal);
     }
 
     [Fact]
@@ -374,6 +374,8 @@ public sealed class SkepticReviewFlowTests : IDisposable
         string report = await NextAsync();
 
         Assert.Contains("new rule `no-beep`", report, StringComparison.Ordinal);
+        Assert.Contains("New rules were made from `REVIEW.md`.", report, StringComparison.Ordinal);
+        Assert.DoesNotContain("The change edits `.kyber-weave/review-rules.generated.json`", report, StringComparison.Ordinal);
     }
 
     [Fact]

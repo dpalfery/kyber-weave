@@ -52,7 +52,7 @@ internal static partial class Intent
     [GeneratedRegex(@"\n\s*\n|\n(?=#)|\n(?=\s*(?:[-*]|\d+[.)])\s)|\n(?=\|)", RegexOptions.CultureInvariant)]
     private static partial Regex Blocks();
 
-    [GeneratedRegex(@"<!--.*?-->|^---\n.*?\n---\n", RegexOptions.Singleline | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"<!--.*?-->|^---\n.*?\n---\n|(?m:^ *\|[^\n]*\n(?= *\|[ :|-]+$))", RegexOptions.Singleline | RegexOptions.CultureInvariant)]
     private static partial Regex WithoutHidden();
 
     [GeneratedRegex(@"^#+ *(?:test plan|how (?:this|it) was tested|documentation impact|checks|checklist|not verified|links|references)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]

@@ -19,7 +19,7 @@ public sealed class SkepticWorkFolder(IWritableFileSystem files, IProcessEnviron
     private const string Stamp = "yyyyMMdd-HHmmssfff";
     private const string LastLine = "End of your assignment.";
 
-    private static readonly TimeSpan Kept = TimeSpan.FromDays(14);
+    internal static readonly TimeSpan Kept = TimeSpan.FromDays(14);
 
     /// <summary>Makes the folder of a new review, and removes the ones of reviews long gone.</summary>
     /// <param name="root">The repository root.</param>

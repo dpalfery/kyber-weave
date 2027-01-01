@@ -30,7 +30,7 @@ internal static class SkepticReportWriter
 
         AddList(lines, "DROPPED", report.Dropped);
         AddList(lines, "LOOKS ALIKE, for you to judge", [.. report.Similar.Select(Describe)]);
-        AddList(lines, "CHECKS A TOOL COULD DO, asked for by a worker", report.Wishes);
+        AddList(lines, "CHECKS A TOOL COULD DO, asked for by a worker", [.. report.Wishes.Distinct(StringComparer.OrdinalIgnoreCase)]);
         AddList(lines, "NOTES", report.Notes);
         return lines;
     }

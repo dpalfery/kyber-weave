@@ -78,8 +78,7 @@ public sealed class SkepticTextTests
                 "P2: A failure is never hidden, e.g. Retry says so.",
                 "P3: Retry three times.",
                 "P4: Stop on cancel",
-                "P5: | Case | Result |",
-                "P6: | no network | wait |"
+                "P5: | no network | wait |"
             ],
             Intent.Promises(text).Select(one => $"{one.Id}: {one.Text}"));
     }
@@ -135,8 +134,8 @@ public sealed class SkepticTextTests
     public void AFileWithManyChangesComesInPartsAndAGeneratedOneNotAtAll()
     {
         InMemoryFileSystem files = new();
-        files.WriteAllText(Path.Combine(files.Root, "a.cs"), string.Join('\n', Enumerable.Range(1, 300).Select(line => $"line {line}")));
-        ReviewChangeHunk[] hunks = [new(10, 10, [], ["line 10"]), new(200, 200, [], ["line 200"])];
+        files.WriteAllText(Path.Combine(files.Root, "a.cs"), string.Join('\n', Enumerable.Range(1, 1_000).Select(line => $"line {line}")));
+        ReviewChangeHunk[] hunks = [new(100, 100, [], ["line 100"]), new(120, 120, [], ["line 120"]), new(600, 600, [], ["line 600"])];
         ReviewedChange change = new(
             "base123",
             [
@@ -145,7 +144,11 @@ public sealed class SkepticTextTests
                 new ReviewChangedFile("logo.png", null, ReviewChangeKind.Added, [])
             ]);
 
-        Assert.Equal(["a.cs, part 1 of 2", "a.cs, part 2 of 2"], new ChangeExcerpts(files).Of(files.Root, change, 20).Select(one => one.Title));
+        (string Title, ReviewChangedFile File, string Text)[] parts = [.. new ChangeExcerpts(files).Of(files.Root, change, 3_000)];
+        Assert.Equal(["a.cs, part 1 of 2", "a.cs, part 2 of 2"], parts.Select(one => one.Title));
+        Assert.All(parts, part => Assert.InRange(part.Text.Length, 1, 3_000));
+        Assert.Contains("+  120 line 120", parts[0].Text, StringComparison.Ordinal);
+        Assert.Single(new ChangeExcerpts(files).Of(files.Root, change, 5_000));
         Assert.Equal(["packages.lock.json", "logo.png"], ChangeExcerpts.Unreadable(change));
     }
 

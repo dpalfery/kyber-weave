@@ -67,9 +67,9 @@ public sealed class SkepticProving(ClosedBox box, IFileSystem files)
             if (run is null)
                 (isFinding ? findings : opinions).Add(finding);
             else if (run.Output.StartsWith("SHOWN:", StringComparison.Ordinal))
-                findings.Add(finding with { Proof = $"a script ran the code and got this: {run.Output["SHOWN:".Length..].Trim()}", Details = [.. finding.Details.Where(one => !one.StartsWith("Not proven:", StringComparison.Ordinal))] });
+                findings.Add(finding with { Proof = $"`{SkepticAssignments.ScriptFolder}/{run.Script}` ran the code and got this: {run.Output["SHOWN:".Length..].Trim()}", Details = [.. finding.Details.Where(one => !one.StartsWith("Not proven:", StringComparison.Ordinal))] });
             else
-                opinions.Add(finding with { Details = [.. finding.Details, $"A script ran the code and did not show it: {run.Output["NOT SHOWN:".Length..].Trim()}"] });
+                opinions.Add(finding with { Details = [.. finding.Details, $"`{SkepticAssignments.ScriptFolder}/{run.Script}` ran the code and did not show it: {run.Output["NOT SHOWN:".Length..].Trim()}"] });
         }
 
         string[] failed = [.. state.Runs.Where(run => !run.HasRun).Select(run => run.Script)];

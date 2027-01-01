@@ -150,7 +150,7 @@ public sealed class SkepticSteps(
             Dropped = state.Dropped,
             Similar = state.Similar,
             Wishes = state.Wishes,
-            Notes = state.Notes
+            Notes = [.. state.Notes, $"This report, the answers and the scripts stay in `{work}` for {SkepticWorkFolder.Kept.Days} days."]
         };
         IReadOnlyList<string> lines = SkepticReportWriter.Lines(report);
         folder.Write(work, "report.md", string.Join('\n', lines) + "\n");

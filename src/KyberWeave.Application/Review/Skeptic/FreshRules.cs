@@ -23,7 +23,9 @@ public sealed class FreshRules(IGuidanceRuleMaker guidance, IReviewChangeReader 
         if (guidance.Accept(state.Root, answer) is { } refused)
             return (state, refused);
 
-        ReviewedChange change = await changes.ReadAsync(state.Root, state.Request.BaseRef ?? ConfigRegConfig.DefaultBaseBranch, cancellationToken).ConfigureAwait(false);
+        // The file with the rules is now part of the change, but this review wrote it, not the author.
+        ReviewedChange read = await changes.ReadAsync(state.Root, state.Request.BaseRef ?? ConfigRegConfig.DefaultBaseBranch, cancellationToken).ConfigureAwait(false);
+        ReviewedChange change = read with { Files = [.. read.Files.Where(file => file.Path != ReviewRuleSet.GeneratedFile)] };
         IReadOnlyList<string> files = await lister.ListAsync(state.Root, cancellationToken).ConfigureAwait(false);
         (_, List<SkepticFinding> findings, List<string> notes) =
             await structure.FindAsync(state.Root, files, change, commit: null, cancellationToken).ConfigureAwait(false);
@@ -35,7 +37,12 @@ public sealed class FreshRules(IGuidanceRuleMaker guidance, IReviewChangeReader 
                     .. findings.Where(finding => finding.Severity <= state.Settings.MinimumSeverity),
                     .. state.Findings.Where(finding => finding.Kind != SkepticKind.Structure)
                 ],
-                Notes = [.. state.Notes, .. notes.Except(state.Notes, StringComparer.Ordinal)]
+                Notes =
+                [
+                    .. state.Notes,
+                    $"New rules were made from `{ReviewRuleSet.GuidanceFile}`. Commit `{ReviewRuleSet.GeneratedFile}`, so that they count from the next review on.",
+                    .. notes.Except(state.Notes, StringComparer.Ordinal)
+                ]
             },
             null);
     }

@@ -16,12 +16,15 @@ public sealed partial class ChangeExcerpts(IFileSystem files)
     private const int AroundCode = 60;
     private const int AroundText = 10;
 
+    // The mark, the line number, a space and the line end.
+    private const int NumberWidth = 8;
+
     /// <summary>Changed files that hold nothing to read: binary, empty, only moved, or made by a tool.</summary>
     /// <param name="change">The change.</param>
     internal static IEnumerable<string> Unreadable(ReviewedChange change) =>
         change.Files.Where(file => file.Hunks.Count == 0 || MadeByATool().IsMatch(file.Path)).Select(file => file.Path);
 
-    /// <summary>One or more excerpts for each file, none longer than asked unless a single hunk is.</summary>
+    /// <summary>One or more excerpts for each file, none longer than asked unless a short file or a single hunk is.</summary>
     /// <param name="root">The repository root.</param>
     /// <param name="change">The change.</param>
     /// <param name="longest">The most characters in one excerpt.</param>
@@ -29,14 +32,15 @@ public sealed partial class ChangeExcerpts(IFileSystem files)
     {
         foreach (ReviewChangedFile file in change.Files.Where(file => file.Hunks.Count > 0 && !MadeByATool().IsMatch(file.Path)))
         {
-            List<List<ReviewChangeHunk>> pieces = Cut(file.Hunks, longest);
             string[] source = file.Kind == ReviewChangeKind.Deleted ? [] : files.ReadAllText(Path.Combine(root, file.Path)).ReplaceLineEndings("\n").Split('\n');
+            int around = IsText(file.Path) ? AroundText : AroundCode;
+            List<List<ReviewChangeHunk>> pieces = Cut(source, file.Hunks, longest, around);
             for (int piece = 0; piece < pieces.Count; piece++)
             {
                 string title = file.Path
                     + (file.Kind == ReviewChangeKind.Deleted ? " (deleted)" : file.OldPath is { } old ? $" (was {old})" : string.Empty)
                     + (pieces.Count > 1 ? string.Create(CultureInfo.InvariantCulture, $", part {piece + 1} of {pieces.Count}") : string.Empty);
-                yield return (title, file, Show(source, pieces[piece], IsText(file.Path) ? AroundText : AroundCode));
+                yield return (title, file, Show(source, pieces[piece], around));
             }
         }
     }
@@ -45,25 +49,42 @@ public sealed partial class ChangeExcerpts(IFileSystem files)
     /// <param name="path">The file.</param>
     internal static bool IsText(string path) => path.EndsWith(".md", StringComparison.OrdinalIgnoreCase);
 
-    private static List<List<ReviewChangeHunk>> Cut(IReadOnlyList<ReviewChangeHunk> hunks, int longest)
+    /// <summary>Divides the hunks, so that what is shown for each part, the lines around the hunks included, stays within the limit.</summary>
+    private static List<List<ReviewChangeHunk>> Cut(string[] source, IReadOnlyList<ReviewChangeHunk> hunks, int longest, int around)
     {
+        if (IsShort(source))
+            return [[.. hunks]];
+
         List<List<ReviewChangeHunk>> pieces = [[]];
         int size = 0;
+        int shown = 0;
         foreach (ReviewChangeHunk hunk in hunks)
         {
-            int mine = hunk.Added.Concat(hunk.Removed).Sum(line => line.Length + 8);
+            int mine = SizeOf(hunk, shown);
             if (pieces[^1].Count > 0 && size + mine > longest)
             {
                 pieces.Add([]);
                 size = 0;
+                mine = SizeOf(hunk, 0);
             }
 
             pieces[^1].Add(hunk);
             size += mine;
+            shown = LastShown(hunk);
         }
 
         return pieces;
+
+        int LastShown(ReviewChangeHunk hunk) => Math.Min(source.Length, hunk.NewStart + hunk.Added.Count + around - 1);
+
+        int SizeOf(ReviewChangeHunk hunk, int alreadyShown)
+        {
+            int first = Math.Max(alreadyShown + 1, hunk.NewStart - around);
+            return source.Take(LastShown(hunk)).Skip(first - 1).Concat(hunk.Removed).Sum(line => line.Length + NumberWidth);
+        }
     }
+
+    private static bool IsShort(string[] source) => source.Length <= WholeLines && source.Sum(line => line.Length) <= WholeCharacters;
 
     private static string Show(string[] source, List<ReviewChangeHunk> hunks, int around)
     {
@@ -72,7 +93,7 @@ public sealed partial class ChangeExcerpts(IFileSystem files)
         // Git names the line that removed lines stood after, so they are shown before the next one.
         ILookup<int, IReadOnlyList<string>> removed = hunks.Where(hunk => hunk.Removed.Count > 0)
             .ToLookup(hunk => hunk.Added.Count > 0 ? hunk.NewStart : hunk.NewStart + 1, hunk => hunk.Removed);
-        bool isWhole = source.Length <= WholeLines && source.Sum(line => line.Length) <= WholeCharacters;
+        bool isWhole = IsShort(source);
 
         StringBuilder text = new();
         int last = 0;
