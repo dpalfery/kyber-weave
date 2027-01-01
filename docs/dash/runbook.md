@@ -2041,9 +2041,9 @@ payload: the status-line host renders stdout and may disable a command that keep
 so the recorder has to stay invisible to the line it feeds. On a recorder I/O failure it
 writes at most one line to stderr and still exits 0.
 
-An accepted payload appends one JSON line to `antigravity-statusline.jsonl` under
-KyberDash's cache directory (`~/.kyberdash/cache`, overridable with `KYBERDASH_CACHE_DIR`),
-created with directory mode `0700` and file mode `0600`. Refresh discovers that file as a
+An accepted payload appends one JSON line to `cache/antigravity-statusline.jsonl` in
+KyberDash's state directory (`~/.kyberdash`, overridable with `KYBERDASH_STATE_DIR`). The file gets
+your account's default permissions. Refresh discovers that file as a
 source with `project: 'antigravity-cli'`, so `agy` status-line data is attributed to harness
 `antigravity-cli`, never `gemini` (see
 [telemetry inventory](telemetry-inventory.md)).
@@ -2127,17 +2127,12 @@ here.
 
 ### 8. Warp doctor says permission denied, or Warp checkpoints stay at 0 records
 
-- **Cause**: the Warp sqlite path exists but the process cannot read it (typically macOS
-  TCC on Group Containers), *or* kyberdash could not write its own sqlite cache copy.
-- **Behavior**: a readable database that only failed `copyfile(2)` is copied via read/write
-  and produces records. A true source-unreadable `EPERM`/`EACCES` is surfaced as
-  `<path> is not readable — permission denied` (Full Disk Access on macOS; owner/permissions
-  otherwise). Discovery returns no sessions; the 0-record checkpoint is the parsed count.
-  An unwritable `KYBERDASH_CACHE_DIR` is kyberdash's cache, not a Warp TCC denial — doctor
-  must not prescribe Full Disk Access for that case.
+- **Cause**: the Warp sqlite path exists but the process cannot read it, typically because macOS
+  privacy protection (TCC) covers Group Containers.
+- **Behavior**: the import records `SQLITE_SOURCE_UNREADABLE` with the database path
+  ([§8a](#8a-a-sqlite-harness-import-records-sqlite_source_unreadable-or-sqlite_source_schema_missing)).
 - **Fix**: on macOS grant Full Disk Access to the process reading Warp. There is no TCC
-  workaround and no retry as another user. Check cache-directory ownership if the denial
-  is kyberdash's own write.
+  workaround and no retry as another user.
 
 ### 8a. A SQLite harness import records SQLITE_SOURCE_UNREADABLE or SQLITE_SOURCE_SCHEMA_MISSING
 

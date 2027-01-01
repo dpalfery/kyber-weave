@@ -839,7 +839,7 @@ The transcript is read on every parse, through the shared capped reader (`readSe
 `MAX_SESSION_FILE_BYTES`). The reader reads the whole file before it checks the cap (todo
 [readsessionfile-stat-before-cap](../todo/readsessionfile-stat-before-cap.md)). A transcript over
 the cap is treated as absent: its calls get no tool or
-skill activity, and the skip is logged only under `KYBERDASH_VERBOSE=1`. The provider attaches
+skill activity. The provider attaches
 activity to shallow copies of the cached calls and clears the transcript-derived fields (`tools`,
 `toolSequence`, `skills`) on every call with a pairing id before any lookup. The session cache
 therefore never holds transcript-derived data, and a transcript that has since vanished, grown past
@@ -1128,7 +1128,7 @@ per-server schema bands.
 5. `GET /api/kyber/findings` has no `harness` query. HarnessDetail filters findings in
    `fetchFindings` on the client; unstamped legacy finding rows are visible on every tab.
 6. Kilo Code collection has not been exercised against the owner's live store. Run
-   `KYBERDASH_VERBOSE=1 kyberdash kyber import-history --db /tmp/kilo-check.db --state-dir /tmp/kilo-check
+   `kyberdash kyber import-history --db /tmp/kilo-check.db --state-dir /tmp/kilo-check
    --harness kilo-shared-runtime --weeks 16` against a **temporary** store, confirm records for the
    2026-07 to 2026-10 sessions, then open a Kilo session's Context view and confirm
    conversation and tool-result content. The kilo.db reader, the parser contract `4` bump and

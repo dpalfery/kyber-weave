@@ -19,15 +19,23 @@ public sealed partial class DocumentedDashCommandsAndSettingsExistTests
 
     private static readonly ICorpusSource Corpus = CheckoutCorpusSource.Checkout;
 
-    private static readonly string[] SourceRoots = ["src", "dash", "scripts", ".github", "products", "tests"];
+    /// <summary>
+    /// The programs and install scripts a user can run. The dashboard's own scripts and tests are left out: they set or
+    /// clear settings for the program they start, so a name there does not show that anything reads it.
+    /// </summary>
+    private static readonly string[] ProductRoots = ["src", "dash/server", "dash/tray/src-tauri/src", "products", "scripts", "npm"];
+
+    /// <summary>The prefix of the settings this repository's own tests read.</summary>
+    private const string TestSettingPrefix = "KW_";
 
     private static readonly string[] SourceExtensions = [".cs", ".ts", ".tsx", ".js", ".mjs", ".sh", ".ps1", ".py", ".rs", ".yml", ".yaml"];
 
-    /// <summary>Settings a document may name although nothing in this repository reads them, and why.</summary>
+    /// <summary>Settings a document may name although the product does not read them, and why.</summary>
     private static readonly Dictionary<string, string> AllowedSettings = new(StringComparer.Ordinal)
     {
         ["KYBERDASH_OPENCODE_CONTEXT"] = "read by the OpenCode capture plugin, which the documents say is not in the current program",
         ["KYBERDASH_FACTORY_CONTEXT"] = "read by the Factory capture plugin, which the documents say is not in the current program",
+        ["KYBERDASH_VERSION"] = "named only to say that it is gone",
     };
 
     /// <summary>Commands a document names only to say that they are gone.</summary>
@@ -76,8 +84,11 @@ public sealed partial class DocumentedDashCommandsAndSettingsExistTests
     [Fact]
     public void EveryDocumentedEnvironmentSettingExists()
     {
-        HashSet<string> defined = [.. SourceFiles()
-            .SelectMany(path => SettingPattern().Matches(Corpus.ReadText(path)).Select(match => match.Value))];
+        HashSet<string> defined =
+        [
+            .. SettingsIn(ProductRoots),
+            .. SettingsIn(["tests"]).Where(name => name.StartsWith(TestSettingPrefix, StringComparison.Ordinal))
+        ];
         Dictionary<string, string> documented = new(StringComparer.Ordinal);
         foreach (string path in DocumentedCommandScanner.CurrentDocuments(Corpus))
         {
@@ -97,11 +108,20 @@ public sealed partial class DocumentedDashCommandsAndSettingsExistTests
         Assert.True(stale.Length == 0, "remove these allowances, which no document needs any more: " + string.Join(", ", stale));
     }
 
-    private static IEnumerable<string> SourceFiles() => SourceRoots
+    [Theory]
+    [InlineData("KYBERDASH_STATE_DIR", true)]
+    [InlineData("KYBERDASH_CACHE_DIR", false)]
+    [InlineData("KYBERDASH_VERBOSE", false)]
+    public void ASettingOnlyATestOrADashboardScriptNamesIsNotRead(string name, bool expected)
+    {
+        Assert.Equal(expected, SettingsIn(ProductRoots).Contains(name, StringComparer.Ordinal));
+    }
+
+    private static IEnumerable<string> SettingsIn(IEnumerable<string> roots) => roots
         .SelectMany(root => Corpus.EnumerateFiles(root))
         .Where(path => SourceExtensions.Contains(Path.GetExtension(path), StringComparer.Ordinal))
         .Where(path => !path.Contains("/vendor/", StringComparison.Ordinal))
-        .Where(path => !path.EndsWith($"/{nameof(DocumentedDashCommandsAndSettingsExistTests)}.cs", StringComparison.Ordinal));
+        .SelectMany(path => SettingPattern().Matches(Corpus.ReadText(path)).Select(match => match.Value));
 
     private static DashCommands ReadDashCommands()
     {
