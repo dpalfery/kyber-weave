@@ -686,3 +686,15 @@ All four at effort `max`. The Terra columns are saved runs: a comparison run of 
 **What changed after it.** A worker now writes after each item, under the name of the item. The script compares those names with the list, and sends a worker back once for only the files it left out. A file that is still missing makes the review incomplete. No run has tried this yet.
 
 Spent so far: 8,706.8 units.
+
+## A case from another repository: work-hours, pull request 1
+
+Added on 2027-01-01 at the owner's request. No model has run on it. It is the first change in Swift, shell and Python, and the reviewer's text was not written after reading it. The case is in `cases-work-hours.json` and Kilo's 29 findings are in `kilo-work-hours.json`. All 29 are on one commit, `eea1e6de3`, so later fixes do not change the case.
+
+- **The answer list is not finished.** `accepted` is `null` until the owner has fixed or rejected each finding. Fill it in before scoring.
+- **The whole change is too big for one cheap run:** 218 files and 14 workers, and their assignments are about 584,000 tokens, next to 96,000 on 847. At the same price per token, that is about $5 at effort `high` and $29 at `max`.
+- **One worker covers half of it.** The list of `code1`, 34 files and 51,000 tokens, holds 14 of the 29 findings. The kit cannot start one worker alone yet.
+- **Kilo did not see the first version.** The last commit before its review fixes three findings of an earlier skeptic review. What that review found is not in Kilo's list, so a low score here says less than one on 847.
+- **No repository rules.** The base has no `REVIEW.md`; the change adds it. Our reviewer takes the rules from the base, so it gets none.
+
+To prepare it, set `KW_REVIEW_CASES` to the case file, and `HC_WORK_HOURS_REPO` when the repository is not in `~/git/personal/work-hours`. Do not force-push that branch: the case needs the commit.
