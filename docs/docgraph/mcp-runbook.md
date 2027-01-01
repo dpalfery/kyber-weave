@@ -1609,8 +1609,11 @@ a source line.
 The limits are part of the contract:
 
 - **`find` and `callers` return 20 matches by default, 100 at most.** `callers` lists
-  production callers before test callers, and `file` narrows an ambiguous name to one path
-  or suffix.
+  production callers before test callers.
+- **`file` narrows `callers` and `impact` to one path, or to the end of one.** Exactly that path
+  comes first, so a file at the repository root can be chosen by its name. If no definition is in
+  the file given, the answer says so and is about definitions in other files: omit `file` to cover
+  all of them.
 - **`read` gives the whole source of a type or a long method.** CodeGraph prints only the
   member list of a type that has members, and cuts any answer over 15,000 characters. In both
   cases the tool takes the symbol's last line from `codegraph query` and reads the source from

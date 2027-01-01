@@ -189,6 +189,45 @@ public sealed class CodeLookupServiceRealCodeGraphTests
         }
     }
 
+    /// <summary>
+    /// CodeGraph matches a file by any ending of its path, so the name of a file at the repository root also matches
+    /// a file of that name in a folder and a file whose name ends with it.
+    /// </summary>
+    [Fact]
+    public async Task CallersAndImpactCanBeNarrowedToAFileAtTheRepositoryRoot()
+    {
+        using TempDirectory temp = new();
+        await RequireCodeGraphAsync(temp.Path);
+        string repositoryRoot = await CreateIndexedFixtureAsync(temp.Path);
+        foreach ((string file, string type) in new[] { ("Gate.cs", "RootGate"), ("src/Gate.cs", "NestedGate"), ("src/BigGate.cs", "BigGate") })
+        {
+            await File.WriteAllTextAsync(
+                Path.Combine(repositoryRoot, file),
+                $"public class {type}\n{{\n    public void Open() {{ }}\n    public void Use{type}()\n    {{\n        Open();\n    }}\n}}\n");
+        }
+
+        await RunAsync(repositoryRoot, "codegraph", "sync", "-q", repositoryRoot);
+
+        CodeLookupService service = new(
+            repositoryRoot,
+            new StubQueryService(repositoryRoot),
+            new CodeGraphCliAdapter(DocsPorts.Process),
+            DocsPorts.Disk,
+            DocsPorts.Process);
+
+        foreach ((string file, string used) in new[] { ("Gate.cs", "UseRootGate"), ("src/Gate.cs", "UseNestedGate") })
+        {
+            string callers = await service.CallersAsync("Open", file, limit: 20, CodeLookupService.DefaultCharBudget);
+            string impact = await service.ImpactAsync("Open", file, depth: 1, CodeLookupService.DefaultCharBudget);
+
+            foreach ((string tool, string answer) in new[] { ("callers", callers), ("impact", impact) })
+            {
+                AssertAnswer($"{tool} in {file}", answer, $"method {used} — {file}:4");
+                Assert.Equal(used, Assert.Single(Regex.Matches(answer, "Use(Root|Nested|Big)Gate").Select(match => match.Value).Distinct()));
+            }
+        }
+    }
+
     private static void AssertAnswer(string tool, string answer, string expected)
     {
         Assert.True(

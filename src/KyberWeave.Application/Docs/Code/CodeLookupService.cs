@@ -177,7 +177,7 @@ public sealed class CodeLookupService
         if (!string.IsNullOrWhiteSpace(file))
         {
             arguments.Add("-f");
-            arguments.Add(NarrowFile(file));
+            arguments.Add(file);
         }
 
         arguments.Add("--");
@@ -192,7 +192,7 @@ public sealed class CodeLookupService
         CallersAnswer answer;
         try
         {
-            answer = ParseCallers(result.StandardOutput);
+            answer = ParseCallers(result.StandardOutput, file);
         }
         catch (Exception exception) when (IsUnparsable(exception))
         {
@@ -210,7 +210,8 @@ public sealed class CodeLookupService
             shown,
             "callers",
             cancellationToken).ConfigureAwait(false);
-        return FitWithTail(provenance, [.. answer.Lines(symbol, shown), .. unlinked.Lines], unlinked.Summary, budget, MoreLine);
+        string[] note = answer.InFile ? [] : [NotInFile(symbol, file)];
+        return FitWithTail(provenance, [.. note, .. answer.Lines(symbol, shown), .. unlinked.Lines], unlinked.Summary, budget, MoreLine);
     }
 
     /// <summary>One symbol's location and line-numbered source, with the follow-on trail removed.</summary>
@@ -497,7 +498,7 @@ public sealed class CodeLookupService
         if (!string.IsNullOrWhiteSpace(file))
         {
             arguments.Add("-f");
-            arguments.Add(NarrowFile(file));
+            arguments.Add(file);
         }
 
         arguments.Add("-d");
@@ -514,7 +515,7 @@ public sealed class CodeLookupService
         ImpactAnswer answer;
         try
         {
-            answer = ParseImpact(result.StandardOutput);
+            answer = ParseImpact(result.StandardOutput, file);
         }
         catch (Exception exception) when (IsUnparsable(exception))
         {
@@ -523,7 +524,7 @@ public sealed class CodeLookupService
 
         if (!answer.Found) return NotInIndex(provenance, symbol);
 
-        List<string> lines = [];
+        List<string> lines = answer.InFile ? [] : [NotInFile(symbol, file)];
         Dependent[] production = [.. answer.Dependents.Where(dependent => !IsTestPath(dependent.FilePath))];
         Dependent[] tests = [.. answer.Dependents.Where(dependent => IsTestPath(dependent.FilePath))];
 
@@ -1027,13 +1028,13 @@ public sealed class CodeLookupService
             : $"Text match over the files that reference '{member}', narrowed by receiver name and initialiser type: a write through a receiver named differently is missed.";
 
     /// <summary>
-    ///     The file filter for <c>codegraph node</c>. It reads a leading <c>/</c> as an absolute path, so the
-    ///     <c>/name</c> narrowing the other commands use returns no source: a bare file name is resolved to the
-    ///     indexed path of the definition whose file has exactly that name, and is passed unchanged when the index
-    ///     names no such file. A path with a <c>/</c> already narrows exactly and is passed as given.
+    ///     The file filter for <c>codegraph node</c>. A bare file name is resolved to the indexed path of the
+    ///     definition whose file has exactly that name, and is passed unchanged when the index names no such file.
+    ///     A path with a <c>/</c> is passed without a leading <c>./</c>, which this command does not match.
     /// </summary>
     private async Task<NodeFile> NodeFileAsync(string symbol, string file, CancellationToken cancellationToken)
     {
+        file = WithoutCurrentDirectory(file);
         if (file.Contains('/', StringComparison.Ordinal)) return new NodeFile(file, []);
 
         CliRun lookup = await RunAsync(["query", "-j", "-l", DefinitionQueryLimit, "--", symbol], cancellationToken)
@@ -1060,7 +1061,31 @@ public sealed class CodeLookupService
     /// <summary>The file filter a read passes to <c>codegraph node</c>, and every indexed path that matched a bare name.</summary>
     private sealed record NodeFile(string Path, IReadOnlyList<string> Ambiguous);
 
-    private static string NarrowFile(string file) => file.Contains('/', StringComparison.Ordinal) ? file : "/" + file;
+    private static string WithoutCurrentDirectory(string file) =>
+        file.StartsWith("./", StringComparison.Ordinal) ? file[2..] : file;
+
+    private static string NotInFile(string symbol, string? file) =>
+        $"No definition of '{symbol}' is in '{file}', so this is about definitions in other files. Omit file to cover all of them.";
+
+    /// <summary>
+    /// The definitions in the file given, or every one listed and false when none is in it. CodeGraph matches a file
+    /// by any ending of its path, so its answer for <c>A.cs</c> can hold <c>BarA.cs</c>, and it lists every definition
+    /// when nothing matches. Exactly that path comes before paths that end with it as a whole.
+    /// </summary>
+    private static (IReadOnlyList<JsonElement> Definitions, bool InFile) DefinitionsIn(string? file, JsonElement definitions)
+    {
+        JsonElement[] listed = [.. definitions.EnumerateArray()];
+        if (string.IsNullOrWhiteSpace(file)) return (listed, true);
+
+        string path = WithoutCurrentDirectory(file);
+        string ending = path.StartsWith('/') ? path : "/" + path;
+        JsonElement[] InFile(Func<string, bool> matches) =>
+            [.. listed.Where(entry => matches(entry.GetProperty("definition").GetProperty("filePath").GetString() ?? string.Empty))];
+
+        JsonElement[] found = InFile(indexed => string.Equals(indexed, path, StringComparison.Ordinal));
+        if (found.Length == 0) found = InFile(indexed => indexed.EndsWith(ending, StringComparison.Ordinal));
+        return found.Length == 0 ? (listed, false) : (found, true);
+    }
 
     private static string RejectedName(string kind) =>
         $"The {kind} name must not start with '-'; pass it without the dash.";
@@ -1290,7 +1315,7 @@ public sealed class CodeLookupService
         return symbols;
     }
 
-    private static ImpactAnswer ParseImpact(string json)
+    private static ImpactAnswer ParseImpact(string json, string? file)
     {
         using JsonDocument document = JsonDocument.Parse(json);
         JsonElement root = document.RootElement;
@@ -1301,7 +1326,8 @@ public sealed class CodeLookupService
         HashSet<SourceLocation> linked = [];
         List<Dependent> dependents = [];
         HashSet<(string, string, int)> seen = [];
-        foreach (JsonElement definition in root.GetProperty("definitions").EnumerateArray())
+        (IReadOnlyList<JsonElement> answered, bool inFile) = DefinitionsIn(file, root.GetProperty("definitions"));
+        foreach (JsonElement definition in answered)
         {
             JsonElement target = definition.GetProperty("definition");
             targets.Add(target.GetProperty("id").GetString() ?? string.Empty);
@@ -1310,7 +1336,7 @@ public sealed class CodeLookupService
                 target.GetProperty("startLine").GetInt32()));
         }
 
-        foreach (JsonElement definition in root.GetProperty("definitions").EnumerateArray())
+        foreach (JsonElement definition in answered)
         {
             linked.UnionWith(LinkedLines(definition, "affected", targets));
             foreach (JsonElement affected in definition.GetProperty("affected").EnumerateArray())
@@ -1328,7 +1354,7 @@ public sealed class CodeLookupService
             }
         }
 
-        return new ImpactAnswer(definitions, linked, dependents);
+        return new ImpactAnswer(definitions, linked, dependents, inFile);
     }
 
     /// <summary>
@@ -1415,7 +1441,7 @@ public sealed class CodeLookupService
     private static string Format(Dependent dependent) =>
         $"{dependent.Kind} {dependent.Name} — {dependent.FilePath}:{dependent.StartLine.ToString(CultureInfo.InvariantCulture)}";
 
-    private static CallersAnswer ParseCallers(string json)
+    private static CallersAnswer ParseCallers(string json, string? file = null)
     {
         using JsonDocument document = JsonDocument.Parse(json);
         JsonElement root = document.RootElement;
@@ -1423,10 +1449,12 @@ public sealed class CodeLookupService
             && ambiguousValue.ValueKind == JsonValueKind.True;
 
         List<CallersDefinition> definitions = [];
+        bool inFile = true;
         if (root.TryGetProperty("definitions", out JsonElement definitionsValue)
             && definitionsValue.ValueKind == JsonValueKind.Array)
         {
-            foreach (JsonElement entry in definitionsValue.EnumerateArray())
+            (IReadOnlyList<JsonElement> answered, inFile) = DefinitionsIn(file, definitionsValue);
+            foreach (JsonElement entry in answered)
             {
                 JsonElement definition = entry.GetProperty("definition");
                 string qualifiedName = definition.GetProperty("qualifiedName").GetString() ?? string.Empty;
@@ -1452,7 +1480,7 @@ public sealed class CodeLookupService
             }
         }
 
-        return new CallersAnswer(ambiguous, definitions);
+        return new CallersAnswer(ambiguous && definitions.Count > 1, definitions, inFile);
     }
 
     /// <summary>
@@ -1584,7 +1612,8 @@ public sealed class CodeLookupService
     private sealed record ImpactAnswer(
         IReadOnlyList<SourceLocation> Definitions,
         IReadOnlySet<SourceLocation> LinkedLines,
-        IReadOnlyList<Dependent> Dependents)
+        IReadOnlyList<Dependent> Dependents,
+        bool InFile)
     {
         public bool Found => Definitions.Count > 0;
     }
@@ -1606,7 +1635,7 @@ public sealed class CodeLookupService
         IReadOnlyList<Caller> Callers,
         IReadOnlyList<SourceLocation> LinkedLines);
 
-    private sealed record CallersAnswer(bool Ambiguous, IReadOnlyList<CallersDefinition> Definitions)
+    private sealed record CallersAnswer(bool Ambiguous, IReadOnlyList<CallersDefinition> Definitions, bool InFile)
     {
         public IEnumerable<SourceLocation> LinkedLines() =>
             Definitions.SelectMany(definition => definition.LinkedLines);

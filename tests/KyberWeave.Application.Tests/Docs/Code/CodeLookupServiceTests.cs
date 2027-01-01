@@ -126,10 +126,9 @@ public sealed class CodeLookupServiceTests
     [Fact]
     public async Task CallersAmbiguousResultTellsTheCallerHowToChooseOne()
     {
-        string ambiguous = Fixture("callers.json").Replace("\"ambiguous\": false", "\"ambiguous\": true", StringComparison.Ordinal);
-        CodeLookupService service = Service(Fake(callers: ambiguous));
+        CodeLookupService service = Service(Fake(callers: DefinedIn("callers", "src/A.cs,src/B.cs")));
 
-        string response = await service.CallersAsync("ComputeTopicConfidence", null, 20, 4_000);
+        string response = await service.CallersAsync("Solo", null, 20, 4_000);
 
         Assert.Contains("ambiguous", response, StringComparison.OrdinalIgnoreCase);
         Assert.Contains(
@@ -366,14 +365,14 @@ public sealed class CodeLookupServiceTests
     }
 
     [Fact]
-    public async Task ImpactPassesTheNarrowedFileAndDepthToCodeGraph()
+    public async Task ImpactPassesTheFileAndDepthToCodeGraph()
     {
         FakeCodeGraphCli cli = FakeByCommand(impact: Fixture("impact.json"));
         CodeLookupService service = Service(cli, query: new StubQuery(CitingAnswer));
 
         _ = await service.ImpactAsync("ComputeTopicConfidence", "DocumentIndex.Explore.cs", 9, 4_000);
 
-        Assert.Equal(["impact", "-j", "-f", "/DocumentIndex.Explore.cs", "-d", "3", "--", "ComputeTopicConfidence"], cli.Calls[0]);
+        Assert.Equal(["impact", "-j", "-f", "DocumentIndex.Explore.cs", "-d", "3", "--", "ComputeTopicConfidence"], cli.Calls[0]);
     }
 
     [Fact]
@@ -1329,14 +1328,75 @@ public sealed class CodeLookupServiceTests
     }
 
     [Fact]
-    public async Task CallersUsesTheSameFileNarrowing()
+    public async Task ReadDropsALeadingCurrentDirectoryThatCodeGraphDoesNotMatch()
+    {
+        FakeCodeGraphCli cli = Fake(node: TwoFiles("lib/src/A.cs", "src/A.cs"));
+
+        string response = await Service(cli).ReadSymbolAsync("Run", "./src/A.cs", 4_000);
+
+        Assert.Equal(["node", "-f", "src/A.cs", "--", "Run"], cli.Arguments);
+        Assert.Contains("**Location:** src/A.cs:9", response, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task CallersPassesTheFileToCodeGraph()
     {
         FakeCodeGraphCli cli = Fake(callers: Fixture("callers.json"));
         CodeLookupService service = Service(cli);
 
         _ = await service.CallersAsync("ComputeTopicConfidence", "JobRepository.cs", 20, 4_000);
 
-        Assert.Equal(["callers", "-j", "-l", "100000", "-f", "/JobRepository.cs", "--", "ComputeTopicConfidence"], cli.Calls[0]);
+        Assert.Equal(["callers", "-j", "-l", "100000", "-f", "JobRepository.cs", "--", "ComputeTopicConfidence"], cli.Calls[0]);
+    }
+
+    /// <summary>A callers or impact answer with one definition of <c>Solo</c>, and one use of it, for each file.</summary>
+    private static string DefinedIn(string uses, string files) =>
+        "{ \"ambiguous\": true, \"definitions\": ["
+        + string.Join(",", files.Split(',').Select((file, index) => string.Create(
+            CultureInfo.InvariantCulture,
+            $$"""
+            {
+              "definition": { "id": "d{{index}}", "qualifiedName": "NS::Solo", "filePath": "{{file}}", "startLine": 4 },
+              "{{uses}}": [ { "id": "u{{index}}", "kind": "method", "name": "Uses", "filePath": "use/{{file}}", "startLine": 7 } ]
+            }
+            """)))
+        + "] }";
+
+    [Theory]
+    [InlineData("Foo.cs", "BarFoo.cs,Foo.cs,sub/Foo.cs", "Foo.cs")]
+    [InlineData("./Foo.cs", "BarFoo.cs,Foo.cs,sub/Foo.cs", "Foo.cs")]
+    [InlineData("src/Foo.cs", "lib/src/Foo.cs,src/Foo.cs", "src/Foo.cs")]
+    [InlineData("Foo.cs", "lib/Foo.cs,src/BarFoo.cs,sub/Foo.cs", "lib/Foo.cs,sub/Foo.cs")]
+    [InlineData("/Foo.cs", "sub/Foo.cs", "sub/Foo.cs")]
+    public async Task CallersAndImpactAnswerOnlyForTheFileGiven(string file, string listed, string expected)
+    {
+        FakeCodeGraphCli cli = FakeByCommand(callers: DefinedIn("callers", listed), impact: DefinedIn("affected", listed));
+
+        string callers = await Service(cli).CallersAsync("Solo", file, 20, 4_000);
+        string impact = await Service(cli).ImpactAsync("Solo", file, 2, 4_000);
+
+        string[] files = expected.Split(',');
+        Assert.Equal(files, Regex.Matches(callers, "^definition: NS::Solo — (?<file>.+):4$", RegexOptions.Multiline).Select(match => match.Groups["file"].Value));
+        Assert.Equal(files, Regex.Matches(callers, "^method Uses — use/(?<file>.+):7$", RegexOptions.Multiline).Select(match => match.Groups["file"].Value));
+        Assert.Equal(files, Regex.Matches(impact, "^method Uses — use/(?<file>.+):7$", RegexOptions.Multiline).Select(match => match.Groups["file"].Value));
+        Assert.Equal(files.Length > 1, callers.Contains("ambiguous", StringComparison.Ordinal));
+        Assert.DoesNotContain("No definition of", callers + impact, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("src/A.cs,src/B.cs")]
+    [InlineData("src/BarFoo.cs")]
+    public async Task CallersAndImpactSayWhenNoDefinitionIsInTheFileGiven(string listed)
+    {
+        const string note = "No definition of 'Solo' is in 'Foo.cs', so this is about definitions in other files. Omit file to cover all of them.\n";
+        FakeCodeGraphCli cli = FakeByCommand(callers: DefinedIn("callers", listed), impact: DefinedIn("affected", listed));
+
+        string callers = await Service(cli).CallersAsync("Solo", "Foo.cs", 20, 4_000);
+        string impact = await Service(cli).ImpactAsync("Solo", "Foo.cs", 2, 4_000);
+
+        Assert.StartsWith($"{Provenance}\n{note}", callers, StringComparison.Ordinal);
+        Assert.StartsWith($"{Provenance}\n{note}dependents:\n", impact, StringComparison.Ordinal);
+        Assert.All(listed.Split(','), file => Assert.Contains($"definition: NS::Solo — {file}:4", callers, StringComparison.Ordinal));
     }
 
     private const string UnlinkedCallers = """
