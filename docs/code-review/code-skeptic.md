@@ -11,6 +11,7 @@ code-refs:
   - ISkepticFactCollector
   - IReviewRuleChecker
   - IDeliberateMistakeRunner
+  - ISourceIndex
   - ITestProofService
 ---
 
@@ -81,8 +82,17 @@ what is still missing then makes the review `INCOMPLETE`. A change to the code w
 
 `review skeptic check` runs all of them and prints the report without any model. It costs nothing.
 
-Repeated code, untested lines by file and deliberate mistakes read C# today. The rules about file names and folders hold
-for every language.
+What works in which language today:
+
+| Check | C# | Swift, TypeScript, React, Rust |
+|---|---|---|
+| Rules about folders and file names | yes | yes |
+| Rules about types, imports, uses and texts | yes, with the C# parser | yes, through the code index (`codegraph init`, then `codegraph sync`) |
+| Rule about optional services | yes | no |
+| Proof that the tests passed | yes | yes: `swift test`, vitest, jest, Playwright and `cargo test` |
+| Repeated code, untested lines, deliberate mistakes | yes | no |
+
+A file the index has not seen as it is now is named in the report as not checked. It never looks like a pass.
 
 ### Structure rules
 
@@ -136,7 +146,7 @@ higher setting is also cheaper and faster.
 
 ## Scripts
 
-A worker may write a short Python script to show a serious bug. The command runs it in the sandbox of the operating system
+A worker may write a short script in C#, Python or JavaScript to show a serious bug. The command runs it in the sandbox of the operating system
 (`sandbox-exec` on macOS, `bwrap` on Linux): no network, no home folder, no secrets from the environment, and a copy of the
 code instead of the code. Without such a sandbox no script runs, and the report says so. The sandbox on macOS is tested
 against the real system; the one on Linux is not yet.
