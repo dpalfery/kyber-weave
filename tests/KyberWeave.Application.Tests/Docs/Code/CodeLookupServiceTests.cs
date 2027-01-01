@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 using KyberWeave.Application.Tests.Hooks;
 using KyberWeave.Contracts.Docs;
 using KyberWeave.Contracts.Repositories;
@@ -901,6 +902,253 @@ public sealed class CodeLookupServiceTests
         Assert.Contains("src/Data/JobRepository.cs changed after it was indexed", response, StringComparison.Ordinal);
         Assert.Contains("kyber-weave doctor --ensure", response, StringComparison.Ordinal);
         Assert.DoesNotContain("could not be read as JSON", response, StringComparison.Ordinal);
+    }
+
+    private const string GateOutline = """
+        **Gate** (class)
+
+        **Location:** src/Gate.cs:3
+
+        <summary>One gate.</summary>
+
+        **Members (2):**
+
+        - Include (property):5 — `IReadOnlyList<string> Include`
+        - Run (method):7 — `void ()`
+
+        > Structural outline only. Read `src/Gate.cs` or call codegraph_node on a specific member for its body.
+        **Trail — codegraph_node any of these to follow it (no Read needed)**
+        **Called by ←** ParseGates (src/Parser.cs:82)
+        """;
+
+    private const string GateQuery = """
+        [
+          { "node": { "kind": "class", "name": "GateRunner", "qualifiedName": "NS::GateRunner", "filePath": "src/Gate.cs", "language": "csharp", "startLine": 3, "endLine": 99 } },
+          { "node": { "kind": "class", "name": "Gate", "qualifiedName": "Other::Gate", "filePath": "other/Gate.cs", "language": "csharp", "startLine": 3, "endLine": 4 } },
+          { "node": { "kind": "class", "name": "Gate", "qualifiedName": "NS::Gate", "filePath": "src/Gate.cs", "language": "csharp", "startLine": 3, "endLine": 8 } }
+        ]
+        """;
+
+    // The form feed is not a line break to CodeGraph, so it must not shift the line numbers.
+    private const string GateFile =
+        "namespace NS;\r\n\f\r\npublic class Gate\r\n{\r\n    public IReadOnlyList<string> Include { get; }\r\n\r\n    public void Run() { }\r\n}\r\npublic class After;\r\n";
+
+    private const string GateSource =
+        "```csharp\n3\tpublic class Gate\n4\t{\n5\t    public IReadOnlyList<string> Include { get; }\n6\t\n7\t    public void Run() { }\n8\t}\n```";
+
+    [Fact]
+    public async Task ReadReturnsTheSourceOfATypeCodeGraphOnlyOutlines()
+    {
+        FakeCodeGraphCli cli = FakeByCommand(query: GateQuery, node: GateOutline);
+
+        string response = await Service(cli, new FakeFileSystem().WithFile("src/Gate.cs", GateFile))
+            .ReadSymbolAsync("Gate", null, 4_000);
+
+        Assert.Equal($"{Provenance}\n**Location:** src/Gate.cs:3\n\n{GateSource}", response);
+        Assert.Equal(["query", "-j", "-l", "200", "-k", "class", "--", "Gate"], cli.Arguments);
+    }
+
+    [Fact]
+    public async Task ReadListsTheMembersOfATypeThatDoesNotFitAndNamesABudgetThatDoes()
+    {
+        string file = "\n\npublic class Gate\n{\n" + string.Concat(Enumerable.Repeat("    // a deliberately long line of source\n", 60)) + "}\n";
+        string query = GateQuery.Replace("\"endLine\": 8 ", "\"endLine\": 65 ", StringComparison.Ordinal);
+        CodeLookupService service = Service(
+            FakeByCommand(query: query, node: GateOutline), new FakeFileSystem().WithFile("src/Gate.cs", file));
+
+        string response = await service.ReadSymbolAsync("Gate", null, 1_000);
+
+        Assert.True(response.Length <= 1_000, $"response was {response.Length} characters");
+        Assert.DoesNotContain("STATUS: TOOL_FAILURE", response, StringComparison.Ordinal);
+        Assert.Contains("**Location:** src/Gate.cs:3", response, StringComparison.Ordinal);
+        Assert.Contains("**Members (2):**\n- Include (property):5 — `IReadOnlyList<string> Include`\n- Run (method):7", response, StringComparison.Ordinal);
+        Assert.Contains("read one member, for example symbol 'Gate.Include'", response, StringComparison.Ordinal);
+        Assert.DoesNotContain("codegraph_node", response, StringComparison.Ordinal);
+        Assert.Contains("63 lines", response, StringComparison.Ordinal);
+        Assert.Contains("charBudget 3000", response, StringComparison.Ordinal);
+
+        string whole = await service.ReadSymbolAsync("Gate", null, 3_000);
+
+        Assert.EndsWith("65\t}\n```", whole, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ReadKeepsTheMemberHintWhenTheListItselfDoesNotFit()
+    {
+        string members = string.Concat(Enumerable.Range(1, 200).Select(index =>
+            string.Create(CultureInfo.InvariantCulture, $"- Member{index} (method):{index} — `void (int value)`\n")));
+        string node = $"**Gate** (class)\n\n**Location:** src/Gate.cs:3\n\n**Members (400):**\n\n{members}\n\n... (output truncated)";
+
+        string response = await Service(FakeByCommand(query: "[]", node: node)).ReadSymbolAsync("Gate", null, 1_000);
+        string largest = await Service(FakeByCommand(query: "[]", node: node)).ReadSymbolAsync("Gate", null, 20_000);
+
+        Assert.True(response.Length <= 1_000, $"response was {response.Length} characters");
+        Assert.Contains("more; raise charBudget.", response, StringComparison.Ordinal);
+        Assert.Contains("for example symbol 'Gate.Member1'", response, StringComparison.Ordinal);
+        Assert.Contains("- Member200 (method):200 — `void (int value)`\n… CodeGraph cut the list here.", largest, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("this is not json", "src/Gate.cs")]
+    [InlineData("[]", "src/Gate.cs")]
+    [InlineData(GateQuery, "src/Moved.cs")]
+    public async Task ReadListsTheMembersWhenTheSourceCannotBeRead(string query, string file)
+    {
+        string response = await Service(
+                FakeByCommand(query: query, node: GateOutline), new FakeFileSystem().WithFile(file, GateFile))
+            .ReadSymbolAsync("Gate", null, 4_000);
+
+        Assert.DoesNotContain("STATUS: TOOL_FAILURE", response, StringComparison.Ordinal);
+        Assert.Contains("- Include (property):5", response, StringComparison.Ordinal);
+        Assert.Contains("read one member, for example symbol 'Gate.Include'", response, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ReadDoesNotMixThisCheckoutsFileWithAnotherWorktreesIndex()
+    {
+        const string notice = "⚠ CodeGraph results below come from a different git worktree (/main), not where you're working (/repo) — they may reflect another branch.\n\n";
+
+        string response = await Service(
+                FakeByCommand(query: GateQuery, node: notice + GateOutline),
+                new FakeFileSystem().WithFile("src/Gate.cs", GateFile))
+            .ReadSymbolAsync("Gate", null, 4_000);
+
+        string method = await Service(Fake(node: notice + Fixture("node.txt"))).ReadSymbolAsync("ComputeTopicConfidence", null, 4_000);
+
+        const string warning = "This comes from another worktree's index and may differ from this checkout; run: kyber-weave doctor --ensure . to index this one.";
+        Assert.DoesNotContain("```", response, StringComparison.Ordinal);
+        Assert.Contains("- Include (property):5", response, StringComparison.Ordinal);
+        Assert.Contains($"**Location:** src/Gate.cs:3\n{warning}\n", response, StringComparison.Ordinal);
+        Assert.Contains($"DocumentIndex.Explore.cs:957\n{warning}\n", method, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ReadAtTheLargestBudgetSaysWhichLineToContinueFromInsteadOfAskingForMore()
+    {
+        string response = await Service(Fake(node: LongNode(600))).ReadSymbolAsync("Big", null, CodeLookupService.MaxCharBudget);
+
+        Match note = Regex.Match(response, "more lines left out; read src/Big.cs from line (?<line>[0-9]+) for the rest\\.$");
+        Assert.True(note.Success, response[^200..]);
+        int next = int.Parse(note.Groups["line"].Value, CultureInfo.InvariantCulture);
+        Assert.Contains(string.Create(CultureInfo.InvariantCulture, $"\n{next - 1}\tline {next - 1} "), response, StringComparison.Ordinal);
+        Assert.DoesNotContain(string.Create(CultureInfo.InvariantCulture, $"\n{next}\t"), response, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ReadOfATypeOverTheLargestBudgetPointsOnlyAtItsMembers()
+    {
+        string file = "\n\npublic class Gate\n{\n" + string.Concat(Enumerable.Repeat("    // a deliberately long line of source\n", 600)) + "}\n";
+        string query = GateQuery.Replace("\"endLine\": 8 ", "\"endLine\": 605 ", StringComparison.Ordinal);
+
+        string response = await Service(
+                FakeByCommand(query: query, node: GateOutline), new FakeFileSystem().WithFile("src/Gate.cs", file))
+            .ReadSymbolAsync("Gate", null, CodeLookupService.MaxCharBudget);
+
+        Assert.EndsWith(
+            "The source is 603 lines, more than the largest charBudget holds: read one member, for example symbol 'Gate.Include'.",
+            response,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ReadDoesNotGiveAClassTheSourceOfItsConstructor()
+    {
+        string node = "**2 definitions named \"Gate\"**\nReturning 2 in full — pick the one you need (no Read required).\n\n"
+            + GateOutline
+            + "\n\n---\n\n**Gate** (method)\n\n**Location:** src/Gate.cs:6\n\n```csharp\n6\t    public Gate() { }\n```";
+
+        string withFile = await Service(
+                FakeByCommand(query: GateQuery, node: node), new FakeFileSystem().WithFile("src/Gate.cs", GateFile))
+            .ReadSymbolAsync("Gate", null, 4_000);
+        string withoutFile = await Service(FakeByCommand(query: GateQuery, node: node)).ReadSymbolAsync("Gate", null, 4_000);
+
+        Assert.Equal($"{Provenance}\n**Location:** src/Gate.cs:3\n\n{GateSource}", withFile);
+        Assert.DoesNotContain("public Gate()", withoutFile, StringComparison.Ordinal);
+        Assert.Contains("- Include (property):5", withoutFile, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ReadNamesTheOtherDefinitionsOfAnAmbiguousName()
+    {
+        const string node = """
+            **4 definitions named "Run"**
+            Returning 2 in full; 2 more listed below — pick the one you need (no Read required).
+
+            **Run** (method)
+
+            **Location:** src/A.cs:3
+
+            ```csharp
+            3	    void Run() { }
+            ```
+
+            ---
+
+            **Run** (method)
+
+            **Location:** src/B.cs:9
+
+            ```csharp
+            9	    void Run() { }
+            ```
+
+            **Other definitions**
+            - `Run` (method) — src/C.cs:12
+            - `Run` (method) — src/D.cs:15
+            """;
+
+        string response = await Service(Fake(node: node)).ReadSymbolAsync("Run", null, 4_000);
+
+        Assert.Contains(
+            "**Location:** src/A.cs:3\nAlso defined at src/B.cs:9, src/C.cs:12, src/D.cs:15; pass file to read one in another file.\n",
+            response,
+            StringComparison.Ordinal);
+        Assert.DoesNotContain("9\t", response, StringComparison.Ordinal);
+    }
+
+    /// <summary>A method CodeGraph stopped printing, as it does for any answer over 15,000 characters.</summary>
+    private const string CutNode =
+        "**Create** (method)\n\n**Location:** src/App.cs:2\n\n```csharp\n2\tvoid Create()\n3\t{\n4\t    One();\n5\t    Tw\n\n... (output truncated)";
+
+    [Fact]
+    public async Task ReadReturnsTheWholeOfASourceCodeGraphCut()
+    {
+        const string query = """
+            [ { "node": { "kind": "method", "name": "Create", "qualifiedName": "NS::App::Create", "filePath": "src/App.cs", "language": "csharp", "startLine": 2, "endLine": 6 } } ]
+            """;
+        FakeFileSystem files = new FakeFileSystem()
+            .WithFile("src/App.cs", "class App {\nvoid Create()\n{\n    One();\n    Two();\n}\n}\n");
+
+        string response = await Service(FakeByCommand(query: query, node: CutNode), files)
+            .ReadSymbolAsync("App.Create", null, 4_000);
+
+        Assert.Equal(
+            $"{Provenance}\n**Location:** src/App.cs:2\n\n```csharp\n2\tvoid Create()\n3\t{{\n4\t    One();\n5\t    Two();\n6\t}}\n```",
+            response);
+    }
+
+    [Fact]
+    public async Task ReadSaysWhereTheSourceStopsWhenCodeGraphCutItAndTheFileCannotBeRead()
+    {
+        string response = await Service(FakeByCommand(query: "[]", node: CutNode))
+            .ReadSymbolAsync("App.Create", null, 20_000);
+
+        Assert.DoesNotContain("STATUS: TOOL_FAILURE", response, StringComparison.Ordinal);
+        Assert.Contains("CodeGraph cut this source; read src/App.cs from line 5 for the rest.", response, StringComparison.Ordinal);
+        Assert.EndsWith("4\t    One();\n```", response, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("something CodeGraph never printed before")]
+    [InlineData("**Gate** (class)\n\n**Location:** src/Gate.cs:3")]
+    [InlineData("**Gate** (class)\n\n**Location:** src/Gate.cs:3\n\n```csharp\n3\tpublic class Gate")]
+    public async Task ReadOutputWithNeitherSourceNorMembersIsAToolFailureThatDoesNotBlameJson(string node)
+    {
+        string response = await Service(Fake(node: node)).ReadSymbolAsync("Gate", null, 4_000);
+
+        AssertToolFailure(response);
+        Assert.Contains("codegraph node returned neither the source nor the members of 'Gate'", response, StringComparison.Ordinal);
+        Assert.DoesNotContain("JSON", response, StringComparison.Ordinal);
     }
 
     [Fact]

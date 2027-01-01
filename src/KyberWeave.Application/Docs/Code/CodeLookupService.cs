@@ -249,8 +249,134 @@ public sealed class CodeLookupService
                 + "and a sync did not refresh it. Run: kyber-weave doctor --ensure . to repair the code index, then retry.";
         }
 
-        if (answer is null) return Unparsable(provenance);
-        return FitSource(provenance, answer, budget);
+        if (answer is null)
+        {
+            return provenance + "\n" + Block(
+                $"codegraph node returned neither the source nor the members of '{symbol}', so its answer could not be read.");
+        }
+
+        return await FitNodeAsync(provenance, symbol, answer, budget, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Fits the symbol's whole source into the budget. CodeGraph answers a type with its member list instead of
+    /// its source, and cuts any answer over 15,000 characters; the source is then read from the file. A type that
+    /// still does not fit is answered by its member list, which says more than the type's first lines would.
+    /// </summary>
+    private async Task<string> FitNodeAsync(
+        string provenance,
+        string symbol,
+        NodeAnswer answer,
+        int budget,
+        CancellationToken cancellationToken)
+    {
+        bool outlined = answer.Members.Count > 0;
+        NodeAnswer? whole = outlined || answer.Cut
+            ? await SourceFromFileAsync(symbol, answer, cancellationToken).ConfigureAwait(false)
+            : answer;
+
+        // Without the source, the end of a type is unknown: a same-named definition below it is taken as its constructor.
+        int lastLine = outlined && whole is null ? int.MaxValue : answer.Line + (whole ?? answer).Source.Count - 1;
+        string location = answer.Location + OtherDefinitions(answer, lastLine);
+        if (answer.FromAnotherWorktree)
+            location += "\nThis comes from another worktree's index and may differ from this checkout; run: kyber-weave doctor --ensure . to index this one.";
+
+        if (!outlined)
+        {
+            if (whole is null)
+            {
+                location += string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"\nCodeGraph cut this source; read {answer.FilePath} from line {lastLine + 1} for the rest.");
+            }
+
+            return FitSource(provenance, (whole ?? answer) with { Location = location }, budget);
+        }
+
+        string reason = $"The source could not be read from {answer.FilePath}:";
+        if (whole is not null)
+        {
+            string source = FitSource(provenance, whole with { Location = location }, int.MaxValue);
+            if (source.Length <= budget) return source;
+
+            int roomy = Math.Min(((source.Length / 500) + 1) * 500, MaxCharBudget);
+            reason = source.Length > MaxCharBudget
+                ? string.Create(CultureInfo.InvariantCulture, $"The source is {whole.Source.Count} lines, more than the largest charBudget holds:")
+                : string.Create(CultureInfo.InvariantCulture, $"The source is {whole.Source.Count} lines: pass charBudget {roomy} for all of it, or");
+        }
+
+        return FitWithTail(
+            provenance,
+            [location, string.Empty, .. answer.Members],
+            $"{reason} read one member, for example symbol '{symbol}.{ExampleMember(answer)}'.",
+            budget);
+    }
+
+    /// <summary>The symbol's source read from its file, or null when the index or the file does not give it.</summary>
+    private async Task<NodeAnswer?> SourceFromFileAsync(
+        string symbol,
+        NodeAnswer answer,
+        CancellationToken cancellationToken)
+    {
+        // Another worktree's line numbers do not describe this checkout's file.
+        if (answer.FromAnotherWorktree || answer.Kind.Length == 0) return null;
+
+        CliRun lookup = await RunAsync(
+            ["query", "-j", "-l", DefinitionQueryLimit, "-k", answer.Kind, "--", symbol],
+            cancellationToken).ConfigureAwait(false);
+        if (lookup.Result is not { ExitCode: 0, TimedOut: false } result) return null;
+
+        try
+        {
+            if (ParseSourceRange(result.StandardOutput, answer) is not { } range
+                || !TryResolveContainedFile(answer.FilePath, out string fullPath)
+                || _files.GetLength(fullPath) > MaxCandidateFileBytes)
+            {
+                return null;
+            }
+
+            // CodeGraph counts lines by '\n' alone, so any other separator must not shift the numbers.
+            string[] lines = _files.ReadAllText(fullPath).Split('\n');
+            if (answer.Line < 1 || range.EndLine < answer.Line || range.EndLine > lines.Length) return null;
+
+            return answer with
+            {
+                OpeningFence = "```" + range.Language,
+                Source = [.. lines[(answer.Line - 1)..range.EndLine].Select((line, index) =>
+                    string.Create(CultureInfo.InvariantCulture, $"{answer.Line + index}\t{line.TrimEnd('\r')}"))]
+            };
+        }
+        catch (Exception exception) when (IsUnparsable(exception)
+                                              || exception is IOException or UnauthorizedAccessException
+                                                  or ArgumentException or NotSupportedException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>The line naming a symbol's other definitions, or nothing when the answer shows the only one.</summary>
+    private static string OtherDefinitions(NodeAnswer answer, int lastLine)
+    {
+        string[] others = [.. answer.Others
+            .Where(other => !string.Equals(other.FilePath, answer.FilePath, StringComparison.Ordinal)
+                || other.Line < answer.Line
+                || other.Line > lastLine)
+            .Select(other => string.Create(CultureInfo.InvariantCulture, $"{other.FilePath}:{other.Line}"))
+            .Distinct(StringComparer.Ordinal)];
+        return others.Length == 0
+            ? string.Empty
+            : $"\nAlso defined at {FirstFew(others)}; pass file to read one in another file.";
+    }
+
+    /// <summary>A member to show in the hint: the first that is not the type's constructor.</summary>
+    private static string ExampleMember(NodeAnswer answer)
+    {
+        string[] names = [.. answer.Members
+            .Where(line => line.StartsWith("- ", StringComparison.Ordinal) && line.Contains(" (", StringComparison.Ordinal))
+            .Select(line => line[2..line.IndexOf(" (", StringComparison.Ordinal)])];
+        return names.FirstOrDefault(name => !string.Equals(name, answer.Name, StringComparison.Ordinal))
+            ?? names.FirstOrDefault()
+            ?? "<member>";
     }
 
     /// <summary>The file a <c>codegraph node</c> answer says changed on disk after indexing, or null when it says none did.</summary>
@@ -880,7 +1006,8 @@ public sealed class CodeLookupService
     /// <summary>Fits whole source lines into the budget and says how many were left out.</summary>
     private static string FitSource(string provenance, NodeAnswer answer, int budget)
     {
-        static string Compose(string provenance, NodeAnswer answer, int shown)
+        // At the largest budget there is no more to ask for, so the note names the line to continue from.
+        string Compose(string provenance, NodeAnswer answer, int shown)
         {
             StringBuilder text = new(provenance);
             text.Append('\n').Append(answer.Location).Append('\n').Append('\n').Append(answer.OpeningFence);
@@ -889,7 +1016,10 @@ public sealed class CodeLookupService
             text.Append('\n').Append("```");
             if (shown < answer.Source.Count)
             {
-                text.Append(CultureInfo.InvariantCulture, $"\n… {answer.Source.Count - shown} more lines left out; raise charBudget.");
+                string next = budget < MaxCharBudget
+                    ? "raise charBudget."
+                    : $"read {answer.FilePath} from line {answer.Source[shown].Split('\t', 2)[0]} for the rest.";
+                text.Append(CultureInfo.InvariantCulture, $"\n… {answer.Source.Count - shown} more lines left out; {next}");
             }
 
             return text.ToString();
@@ -898,7 +1028,15 @@ public sealed class CodeLookupService
         string full = Compose(provenance, answer, answer.Source.Count);
         if (full.Length <= budget) return full;
 
-        for (int shown = answer.Source.Count - 1; shown >= 0; shown--)
+        // Source read from a file can be far longer than the budget, so start at the most lines that could fit.
+        int most = 0;
+        for (int used = 0; most < answer.Source.Count - 1; most++)
+        {
+            used += answer.Source[most].Length + 1;
+            if (used > budget) break;
+        }
+
+        for (int shown = most; shown >= 0; shown--)
         {
             string candidate = Compose(provenance, answer, shown);
             if (candidate.Length <= budget) return candidate;
@@ -1049,18 +1187,97 @@ public sealed class CodeLookupService
 
     private static NodeAnswer? ParseNode(string text)
     {
+        const string LocationPrefix = "**Location:**";
+
         string[] lines = text.ReplaceLineEndings("\n").Split('\n');
-        int location = Array.FindIndex(lines, line => line.StartsWith("**Location:**", StringComparison.Ordinal));
-        int opening = Array.FindIndex(lines, line => line.StartsWith("```", StringComparison.Ordinal));
-        if (location < 0 || opening < 0) return null;
+        int location = Array.FindIndex(lines, line => line.StartsWith(LocationPrefix, StringComparison.Ordinal));
+        if (location < 0) return null;
 
-        int closing = Array.FindIndex(lines, opening + 1, line => line.StartsWith("```", StringComparison.Ordinal));
-        if (closing < 0) return null;
+        // Each definition of the name has its own location: a class and its constructor are two. Source after the
+        // second location belongs to the second definition.
+        int next = Array.FindIndex(lines, location + 1, line => line.StartsWith(LocationPrefix, StringComparison.Ordinal));
+        string[] own = next < 0 ? lines[location..] : lines[location..next];
+        int opening = Array.FindIndex(own, line => line.StartsWith("```", StringComparison.Ordinal));
+        int members = Array.FindIndex(own, line => line.StartsWith("**Members (", StringComparison.Ordinal));
+        int cut = Array.FindIndex(own, line => line.StartsWith("... (output truncated)", StringComparison.Ordinal));
 
-        return new NodeAnswer(
-            lines[location],
-            lines[opening],
-            [.. lines[(opening + 1)..closing]]);
+        (string filePath, int line) = ParsePosition(lines[location][LocationPrefix.Length..]);
+        (string name, string kind) = ParseHeading(
+            lines[..location].LastOrDefault(line => line.StartsWith("**", StringComparison.Ordinal)) ?? string.Empty);
+        NodeAnswer answer = new(lines[location], string.Empty, [])
+        {
+            Name = name,
+            Kind = kind,
+            FilePath = filePath,
+            Line = line,
+            Cut = cut >= 0,
+            FromAnotherWorktree = lines[..location].Any(line =>
+                line.Contains("come from a different git worktree", StringComparison.Ordinal)),
+            Others = [.. lines[(location + 1)..]
+                .Where(line => line.StartsWith(LocationPrefix, StringComparison.Ordinal)
+                    || line.StartsWith("- `", StringComparison.Ordinal))
+                .Select(line => ParsePosition(line.StartsWith('-')
+                    ? line[(line.LastIndexOf(" — ", StringComparison.Ordinal) + 3)..]
+                    : line[LocationPrefix.Length..]))
+                .Where(position => position.Line > 0)]
+        };
+
+        if (members >= 0)
+        {
+            int note = Array.FindIndex(own, members, line => line.StartsWith("> Structural outline only", StringComparison.Ordinal));
+            int end = note >= 0 ? note : cut >= 0 ? cut : own.Length;
+            string[] listed = [.. own[members..end].Where(line => !string.IsNullOrWhiteSpace(line))];
+            return answer with { Members = cut < 0 ? listed : [.. listed, "… CodeGraph cut the list here."] };
+        }
+
+        if (opening < 0) return null;
+
+        int closing = Array.FindIndex(own, opening + 1, line => line.StartsWith("```", StringComparison.Ordinal));
+        if (closing >= 0) return answer with { OpeningFence = own[opening], Source = own[(opening + 1)..closing], Cut = false };
+        if (cut < 0) return null;
+
+        // The last line CodeGraph printed before it stopped may be only part of a line.
+        string[] printed = [.. own[(opening + 1)..cut].Where(line => line.Length > 0)];
+        return answer with { OpeningFence = own[opening], Source = printed[..Math.Max(0, printed.Length - 1)] };
+    }
+
+    /// <summary>Splits <c>**Name** (kind)</c>; both parts are empty when the line has another shape.</summary>
+    private static (string Name, string Kind) ParseHeading(string line)
+    {
+        int split = line.LastIndexOf("** (", StringComparison.Ordinal);
+        return split < 2 || !line.EndsWith(')')
+            ? (string.Empty, string.Empty)
+            : (line[2..split], line[(split + 4)..^1]);
+    }
+
+    /// <summary>Splits <c>path:line</c>, ignoring a note after it; the line is 0 when there is none.</summary>
+    private static (string FilePath, int Line) ParsePosition(string text)
+    {
+        string position = text.Split(" — ", 2)[0].Trim();
+        int colon = position.LastIndexOf(':');
+        return colon > 0 && int.TryParse(position[(colon + 1)..], NumberStyles.None, CultureInfo.InvariantCulture, out int line)
+            ? (position[..colon], line)
+            : (position, 0);
+    }
+
+    /// <summary>The last line and the language of the symbol an answer located, or null when the query does not list it.</summary>
+    private static (int EndLine, string Language)? ParseSourceRange(string json, NodeAnswer answer)
+    {
+        using JsonDocument document = JsonDocument.Parse(json);
+        foreach (JsonElement entry in document.RootElement.EnumerateArray())
+        {
+            JsonElement node = entry.GetProperty("node");
+            if (string.Equals(node.GetProperty("name").GetString(), answer.Name, StringComparison.Ordinal)
+                && string.Equals(node.GetProperty("filePath").GetString(), answer.FilePath, StringComparison.Ordinal)
+                && node.GetProperty("startLine").GetInt32() == answer.Line)
+            {
+                return (
+                    node.GetProperty("endLine").GetInt32(),
+                    node.GetProperty("language").GetString() ?? string.Empty);
+            }
+        }
+
+        return null;
     }
 
     private static bool IsTestPath(string path)
@@ -1129,5 +1346,26 @@ public sealed class CodeLookupService
             $"{caller.Kind} {caller.Name} — {caller.FilePath}:{caller.StartLine.ToString(CultureInfo.InvariantCulture)}";
     }
 
-    private sealed record NodeAnswer(string Location, string OpeningFence, IReadOnlyList<string> Source);
+    private sealed record NodeAnswer(string Location, string OpeningFence, IReadOnlyList<string> Source)
+    {
+        public string Name { get; init; } = string.Empty;
+
+        public string Kind { get; init; } = string.Empty;
+
+        public string FilePath { get; init; } = string.Empty;
+
+        public int Line { get; init; }
+
+        /// <summary>The member list CodeGraph gave in place of the source, or empty when it gave the source.</summary>
+        public IReadOnlyList<string> Members { get; init; } = [];
+
+        /// <summary>Whether CodeGraph stopped at its output limit before the end of this definition.</summary>
+        public bool Cut { get; init; }
+
+        /// <summary>Whether the answer describes another worktree's files, because this one has no index.</summary>
+        public bool FromAnotherWorktree { get; init; }
+
+        /// <summary>Where the name's other definitions are.</summary>
+        public IReadOnlyList<(string FilePath, int Line)> Others { get; init; } = [];
+    }
 }

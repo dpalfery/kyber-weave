@@ -1611,6 +1611,16 @@ The limits are part of the contract:
 - **`find` and `callers` return 20 matches by default, 100 at most.** `callers` lists
   production callers before test callers, and `file` narrows an ambiguous name to one path
   or suffix.
+- **`read` gives the whole source of a type or a long method.** CodeGraph prints only the
+  member list of a type that has members, and cuts any answer over 15,000 characters. In both
+  cases the tool takes the symbol's last line from `codegraph query` and reads the source from
+  the file. A type that does not fit `charBudget` is answered by its member list with line
+  numbers, the `charBudget` that would fit it (if one does), and the name to pass to read one
+  member. The same list comes back when the file cannot be read, so neither case is a
+  `TOOL_FAILURE`.
+- **`read` says when the answer is not the only or the local one.** A name with several
+  definitions is answered by the first, followed by where the others are. In a worktree with no
+  index, CodeGraph answers from the parent checkout's index, and the answer says so.
 - **`impact` follows at most three caller hops; the default is two.** It reports dependents,
   the tests among them, and the documents whose `code-refs` formally claim the symbol, so a
   rename is planned from one answer.
