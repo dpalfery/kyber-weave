@@ -57,9 +57,6 @@ public sealed class CodeLookupService
     private const string Repair =
         "fix: run: kyber-weave doctor --ensure . to repair the code index, then retry.";
 
-    private const string AskForLess =
-        "fix: narrow the query with file, or with a smaller depth or limit where the tool has one, then retry.";
-
     private static readonly TimeSpan GitGrepTimeout = TimeSpan.FromSeconds(30);
 
     private const string DefinitionQueryLimit = "200";
@@ -136,7 +133,7 @@ public sealed class CodeLookupService
         CliRun run = await RunAsync(arguments, cancellationToken).ConfigureAwait(false);
         if (run.Result is null) return StartFailureResponse(provenance, run.StartFailure);
         CodeGraphCliResult result = run.Result;
-        if (Failure(result) is { } failure) return provenance + "\n" + failure;
+        if (Failure(result, "pass kind or a smaller limit") is { } failure) return provenance + "\n" + failure;
 
         List<string> lines;
         try
@@ -184,7 +181,7 @@ public sealed class CodeLookupService
         CliRun run = await RunAsync(arguments, cancellationToken).ConfigureAwait(false);
         if (run.Result is null) return StartFailureResponse(provenance, run.StartFailure);
         CodeGraphCliResult result = run.Result;
-        if (Failure(result) is { } failure) return provenance + "\n" + failure;
+        if (Failure(result, "pass file or a qualified name (a smaller limit does not shrink this query)") is { } failure) return provenance + "\n" + failure;
         if (LooksNotFound(result.StandardOutput)) return NotInIndex(provenance, symbol);
 
         CallersAnswer answer;
@@ -249,7 +246,7 @@ public sealed class CodeLookupService
         CliRun run = await RunAsync(arguments, cancellationToken).ConfigureAwait(false);
         if (run.Result is null) return StartFailureResponse(provenance, run.StartFailure);
         CodeGraphCliResult result = run.Result;
-        if (Failure(result) is { } failure) return provenance + "\n" + failure;
+        if (Failure(result, "pass file") is { } failure) return provenance + "\n" + failure;
         if (LooksNotFound(result.StandardOutput)) return NotInIndex(provenance, symbol);
 
         NodeAnswer? answer = ParseNode(result.StandardOutput);
@@ -259,7 +256,7 @@ public sealed class CodeLookupService
             // CodeGraph omits the body of a symbol whose file changed after indexing. One sync picks the change up.
             CliRun retry = await RunAsync(arguments, cancellationToken).ConfigureAwait(false);
             if (retry.Result is null) return StartFailureResponse(provenance, retry.StartFailure);
-            if (Failure(retry.Result) is { } retryFailure) return provenance + "\n" + retryFailure;
+            if (Failure(retry.Result, "pass file") is { } retryFailure) return provenance + "\n" + retryFailure;
 
             result = retry.Result;
             answer = ParseNode(result.StandardOutput);
@@ -349,7 +346,7 @@ public sealed class CodeLookupService
         CliRun run = await RunAsync(arguments, cancellationToken).ConfigureAwait(false);
         if (run.Result is null) return StartFailureResponse(provenance, run.StartFailure);
         CodeGraphCliResult result = run.Result;
-        if (Failure(result) is { } failure) return provenance + "\n" + failure;
+        if (Failure(result, "pass file or a smaller depth") is { } failure) return provenance + "\n" + failure;
         if (LooksNotFound(result.StandardOutput)) return NotInIndex(provenance, symbol);
 
         ImpactAnswer answer;
@@ -456,7 +453,7 @@ public sealed class CodeLookupService
         IReadOnlyList<SymbolMention> mentions;
         try
         {
-            mentions = SymbolMentionScanner.Unlinked(SymbolMentionScanner.Parse(grep.Text), known, defining);
+            mentions = SymbolMentionScanner.Unlinked(name, SymbolMentionScanner.Parse(grep.Text), known, defining);
         }
         catch (FormatException exception)
         {
@@ -543,7 +540,7 @@ public sealed class CodeLookupService
         CliRun run = await RunAsync(["explore", "--max-files", "3", "--", .. named], cancellationToken).ConfigureAwait(false);
         if (run.Result is null) return StartFailureResponse(provenance, run.StartFailure);
         CodeGraphCliResult result = run.Result;
-        if (Failure(result) is { } failure) return provenance + "\n" + failure;
+        if (Failure(result, "name fewer symbols") is { } failure) return provenance + "\n" + failure;
 
         if (FlowLines(result.StandardOutput) is { } flow) return Fit(provenance, flow, budget, MoreLine);
 
@@ -552,7 +549,7 @@ public sealed class CodeLookupService
         {
             CliRun lookup = await RunAsync(["query", "-j", "-l", "1", "--", symbol], cancellationToken).ConfigureAwait(false);
             if (lookup.Result is null) return StartFailureResponse(provenance, lookup.StartFailure);
-            if (Failure(lookup.Result) is { } lookupFailure) return provenance + "\n" + lookupFailure;
+            if (Failure(lookup.Result, "name fewer symbols") is { } lookupFailure) return provenance + "\n" + lookupFailure;
 
             List<string> found;
             try
@@ -921,13 +918,19 @@ public sealed class CodeLookupService
         }
     }
 
-    private static string? Failure(CodeGraphCliResult result)
+    /// <param name="result">The run to check.</param>
+    /// <param name="narrower">How this tool's caller can ask CodeGraph for a smaller answer, or null when it cannot.</param>
+    private static string? Failure(CodeGraphCliResult result, string? narrower = null)
     {
         if (result.TimedOut)
             return Block("codegraph did not finish in its time limit");
 
         if (result.OutputLimitExceeded)
-            return Block("codegraph returned a larger answer than this tool reads", AskForLess);
+        {
+            return Block(
+                "codegraph returned a larger answer than this tool reads",
+                "fix: " + (narrower is null ? string.Empty : narrower + ", or ") + "search the source for the name instead.");
+        }
 
         if (result.ExitCode != 0)
         {

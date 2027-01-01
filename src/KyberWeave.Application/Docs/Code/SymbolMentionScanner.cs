@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 
 namespace KyberWeave.Core.Docs.Code;
 
@@ -30,7 +31,13 @@ public static class SymbolMentionScanner
     ];
 
     private static readonly (string Open, string Close)[] BlockComments =
-        [("/*", "*/"), ("<!--", "-->"), ("@*", "*@"), ("{/*", "*/}")];
+        [("/*", "*/"), ("<!--", "-->"), ("@*", "*@")];
+
+    // Two words in a row are prose, except after an operator keyword: "* Writer does this", not "* Factor + 1".
+    private static readonly Regex Prose = new(
+        @"(?<!\bnew)(?<!\bawait)(?<=[\w,.:;])\s+\w",
+        RegexOptions.CultureInvariant,
+        TimeSpan.FromSeconds(1));
 
     // The index can put a definition's start on the first of several attribute lines. A longer gap means
     // the file changed after it was indexed, and a use further down must not be taken for the declaration.
@@ -96,15 +103,18 @@ public static class SymbolMentionScanner
     }
 
     /// <summary>Keeps the mentions that are code, are not a definition and are not already linked.</summary>
+    /// <param name="name">The symbol's name, as written in source.</param>
     /// <param name="mentions">Every line that names the symbol.</param>
     /// <param name="linked">The lines the index links to the symbol.</param>
     /// <param name="definitions">Where the index says each definition starts, which can be an attribute above the name.</param>
     /// <returns>The mentions left, ordered by file and line.</returns>
     public static IReadOnlyList<SymbolMention> Unlinked(
+        string name,
         IEnumerable<SymbolMention> mentions,
         IReadOnlySet<SourceLocation> linked,
         IEnumerable<SourceLocation> definitions)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentNullException.ThrowIfNull(mentions);
         ArgumentNullException.ThrowIfNull(linked);
         ArgumentNullException.ThrowIfNull(definitions);
@@ -123,7 +133,7 @@ public static class SymbolMentionScanner
                     mention.Location.FilePath.Equals(definition.FilePath, StringComparison.Ordinal)
                     && mention.Location.Line >= definition.Line
                     && mention.Location.Line - definition.Line <= MaxLinesToDeclaration
-                    && !IsAttributeLine(mention.Source)))
+                    && !IsAttributeLine(mention.Source, name)))
                 .OfType<SymbolMention>()
                 .Select(mention => mention.Location)
         ];
@@ -131,26 +141,75 @@ public static class SymbolMentionScanner
         return [.. code.Where(mention => !linked.Contains(mention.Location) && !defining.Contains(mention.Location))];
     }
 
-    private static bool IsAttributeLine(string source) =>
-        (source.StartsWith('[') && source.EndsWith(']')) || (source.StartsWith('@') && source.EndsWith(')'));
+    /// <summary>
+    /// Whether the line is part of an attribute or a decorator and names the symbol only inside its brackets, so
+    /// the declaration is on a later line.
+    /// </summary>
+    private static bool IsAttributeLine(string source, string name)
+    {
+        bool closesAnEarlierLine = source.Count(character => character == ']') > source.Count(character => character == '[');
+        if (!source.StartsWith('[') && !source.StartsWith('@') && !closesAnEarlierLine) return false;
+
+        // Brackets opened on an earlier line count as open from the start of this one.
+        int depth = Math.Max(
+            0,
+            source.Count(character => character is ']' or ')') - source.Count(character => character is '[' or '('));
+        for (int index = 0; index < source.Length; index++)
+        {
+            char character = source[index];
+            if (character is '[' or '(')
+            {
+                depth++;
+            }
+            else if (character is ']' or ')')
+            {
+                depth = Math.Max(0, depth - 1);
+            }
+            else if (depth == 0)
+            {
+                if (string.CompareOrdinal(source, index, "//", 0, 2) == 0) return true;
+                if (IsWordAt(source, index, name)) return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool IsWordAt(string source, int index, string word)
+    {
+        int end = index + word.Length;
+        return string.CompareOrdinal(source, index, word, 0, word.Length) == 0
+            && (index == 0 || !IsWordCharacter(source[index - 1]))
+            && (end >= source.Length || !IsWordCharacter(source[end]));
+    }
+
+    private static bool IsWordCharacter(char character) => char.IsLetterOrDigit(character) || character == '_';
 
     /// <summary>
-    /// Whether the line starts as a comment and holds nothing after it. Only the line is known, so text inside
-    /// a longer comment that carries no marker is kept: one line too many is safer than a hidden use.
+    /// Whether the line holds only a comment. Only the line is known, so text inside a longer comment that
+    /// carries no marker, or a short line after an asterisk, is kept: one line too many is safer than a hidden use.
     /// </summary>
     private static bool IsComment(SymbolMention mention)
     {
         string source = mention.Source;
-        while (Array.Find(BlockComments, block => source.StartsWith(block.Open, StringComparison.Ordinal)) is { Open: not null } comment)
+        while (true)
         {
-            int close = source.IndexOf(comment.Close, comment.Open.Length, StringComparison.Ordinal);
-            if (close < 0) return true;
-            source = source[(close + comment.Close.Length)..].TrimStart();
+            // JSX writes a comment as an expression: {/* text */}, with or without white space inside the braces.
+            string inner = source.StartsWith('{') ? source[1..].TrimStart() : source;
+            (string open, string close) = Array.Find(BlockComments, block => inner.StartsWith(block.Open, StringComparison.Ordinal));
+            if (open is null) break;
+
+            int end = inner.IndexOf(close, open.Length, StringComparison.Ordinal);
+            if (end < 0) return true;
+
+            bool braced = inner.Length != source.Length;
+            source = inner[(end + close.Length)..].TrimStart();
+            if (braced && source.StartsWith('}')) source = source[1..].TrimStart();
         }
 
         return source.Length == 0
             || source.StartsWith("//", StringComparison.Ordinal)
-            || (MemberWriteScanner.IsBlockCommentLine(source) && !source.EndsWith(';'))
+            || (MemberWriteScanner.IsBlockCommentLine(source) && !source.EndsWith(';') && Prose.IsMatch(source[1..].Trim()))
             || (source.StartsWith('#') && Path.GetExtension(mention.Location.FilePath).ToUpperInvariant() is (".PY" or ".PYI"));
     }
 }

@@ -1623,10 +1623,11 @@ The limits are part of the contract:
   the rest are counted. When the symbol is in the index, the last line of the answer says what
   that search found, or why it could not run, even when the budget cuts the list. An answer that
   stops earlier (an unknown or rejected name, or a CodeGraph failure) says that instead, and no
-  search runs. It is a text match: another symbol with the same name can appear. Lines that start
-  as a comment are left out, but text inside a longer comment can still appear. With `file` or a
-  qualified name, `codegraph callers` runs once more for every symbol of that name, so a line that
-  belongs to another one is not listed.
+  search runs. It is a text match: another symbol with the same name can appear. Lines that hold
+  only a comment are left out, but text inside a longer comment can still appear. With `file` or a
+  qualified name, `codegraph callers` runs once more for every symbol of that name, so the lines
+  the index links to another one are left out too. If that run fails, the last line says they can
+  be included. A line the index links to no symbol is always listed, whichever one it uses.
 - **`trace` needs two to four symbols.** It returns the path with `file:line` per step and
   no source; when the index finds no path, it returns each symbol's location instead.
 - **`writes` is a text match, not an index.** CodeGraph records no write edge, so the tool
@@ -1638,7 +1639,8 @@ The limits are part of the contract:
 These six read the index directly and do not run the server's CodeGraph refresh gate. A
 failed or timed-out `codegraph` call is reported in the answer as a `STATUS: TOOL_FAILURE`
 line followed by `tool:`, `reason:` and `fix:` lines. The fix is the index repair, except for an
-answer over the 16 MiB limit, where it is to ask for less.
+answer over the 16 MiB limit, where it says how that tool can ask for less. `limit` does not help
+`callers`, which always reads every caller.
 
 ### `docs_find_duplicates_conflicts_ambiguous_terms(kind?, cursor?, limit = 20, charBudget = 12000, projectPath = null)`
 

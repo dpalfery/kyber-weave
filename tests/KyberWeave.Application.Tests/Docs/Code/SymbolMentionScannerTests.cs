@@ -16,6 +16,8 @@ public sealed class SymbolMentionScannerTests
     [InlineData("src/A.razor", "@* Writer *@")]
     [InlineData("src/A.xaml", "<!-- Writer -->")]
     [InlineData("src/A.tsx", "{/* Writer */}")]
+    [InlineData("src/A.tsx", "{ /* Writer */ }")]
+    [InlineData("src/A.ts", "* @see Writer")]
     [InlineData("src/a.pyi", "# Writer")]
     [InlineData("src/A.PY", "# Writer")]
     public void ACommentLineIsNotAUse(string file, string source) =>
@@ -25,17 +27,40 @@ public sealed class SymbolMentionScannerTests
     [InlineData("src/A.cs", "/* legacy */ new Writer();")]
     [InlineData("src/A.cs", "*/ new Writer();")]
     [InlineData("src/A.cs", "* Writer.Factor;")]
+    [InlineData("src/A.cs", "* Writer.Factor")]
+    [InlineData("src/A.cs", "* (Writer.Factor + 1)")]
+    [InlineData("src/A.cs", "* new Writer().Factor")]
+    [InlineData("src/A.tsx", "{/* note */ } <Writer/>")]
     [InlineData("src/a.ts", "#writer = new Writer();")]
     public void CodeThatOnlyLooksLikeACommentIsAUse(string file, string source) =>
         Assert.Single(Unlinked(new SymbolMention(new SourceLocation(file, 9), source)));
 
-    [Fact]
-    public void AnAttributeThatNamesTheTypeIsNotTakenForItsDeclaration()
+    [Theory]
+    [InlineData("[JsonConverter(typeof(Writer))]")]
+    [InlineData("[JsonConverter(typeof(Writer))] // converter")]
+    [InlineData("[Serializable] // Writer")]
+    [InlineData("@attribute [JsonConverter(typeof(Writer))]")]
+    [InlineData("[JsonConverter(typeof(Writer),")]
+    [InlineData("typeof(Writer))]")]
+    [InlineData("@Component(Writer)")]
+    public void AnAttributeThatNamesTheTypeIsNotTakenForItsDeclaration(string source)
     {
-        SymbolMention attribute = new(new SourceLocation("src/Writer.cs", 3), "[JsonConverter(typeof(Writer))]");
+        SymbolMention attribute = new(new SourceLocation("src/Writer.cs", 3), source);
         SymbolMention declaration = new(new SourceLocation("src/Writer.cs", 4), "public sealed class Writer");
 
         Assert.Equal([attribute], Unlinked(attribute, declaration));
+    }
+
+    [Theory]
+    [InlineData("[Serializable] public sealed class Writer")]
+    [InlineData("@Injectable() export class Writer {")]
+    [InlineData("const [Writer, setWriter] = useState();")]
+    public void ADeclarationThatSharesItsLineWithBracketsIsStillTheDeclaration(string source)
+    {
+        SymbolMention declaration = new(new SourceLocation("src/Writer.cs", 3), source);
+        SymbolMention use = new(new SourceLocation("src/Writer.cs", 9), "new Writer();");
+
+        Assert.Equal([use], Unlinked(declaration, use));
     }
 
     [Fact]
@@ -54,5 +79,5 @@ public sealed class SymbolMentionScannerTests
     }
 
     private static IReadOnlyList<SymbolMention> Unlinked(params SymbolMention[] mentions) =>
-        SymbolMentionScanner.Unlinked(mentions, new HashSet<SourceLocation>(), [Definition]);
+        SymbolMentionScanner.Unlinked("Writer", mentions, new HashSet<SourceLocation>(), [Definition]);
 }

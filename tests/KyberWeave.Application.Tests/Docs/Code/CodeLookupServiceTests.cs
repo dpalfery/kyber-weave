@@ -1189,17 +1189,31 @@ public sealed class CodeLookupServiceTests
     }
 
     [Fact]
-    public async Task AnAnswerOverTheOutputLimitAsksForLessInsteadOfAnIndexRepair()
+    public async Task AnAnswerOverTheOutputLimitSaysHowThatToolCanAskForLess()
     {
         FakeCodeGraphCli cli = new(_ =>
             new CodeGraphCliResult(-1, string.Empty, "too much", TimedOut: false) { OutputLimitExceeded = true });
 
-        string response = await Service(cli).CallersAsync("Writer", null, 20, 4_000);
+        CodeLookupService service = Service(cli);
 
-        AssertToolFailure(response);
-        Assert.Contains("larger answer than this tool reads", response, StringComparison.Ordinal);
-        Assert.Contains("fix: narrow the query with file", response, StringComparison.Ordinal);
-        Assert.DoesNotContain("doctor", response, StringComparison.Ordinal);
+        foreach ((string response, string fix) in new[]
+                 {
+                     (await service.FindSymbolAsync("Writer", null, 20, 4_000), "pass kind or a smaller limit"),
+                     (await service.CallersAsync("Writer", null, 20, 4_000), "pass file or a qualified name (a smaller limit does not shrink this query)"),
+                     (await service.ReadSymbolAsync("Writer", null, 4_000), "pass file"),
+                     (await service.ImpactAsync("Writer", null, 2, 4_000), "pass file or a smaller depth"),
+                     (await service.TraceCallPathAsync(["Writer", "Build"], 4_000), "name fewer symbols"),
+                 })
+        {
+            AssertToolFailure(response);
+            Assert.Contains("larger answer than this tool reads", response, StringComparison.Ordinal);
+            Assert.EndsWith($"fix: {fix}, or search the source for the name instead.", response, StringComparison.Ordinal);
+        }
+
+        Assert.EndsWith(
+            "fix: search the source for the name instead.",
+            await service.WritesAsync("Value", null, 4_000),
+            StringComparison.Ordinal);
     }
 
     [Fact]
@@ -1268,6 +1282,7 @@ public sealed class CodeLookupServiceTests
         Assert.Contains("unused.", found, StringComparison.Ordinal);
         Assert.True(failed.Length <= 1_000, $"response was {failed.Length} characters");
         Assert.Contains("git grep exited with code 128", failed, StringComparison.Ordinal);
+        Assert.EndsWith("e….", failed, StringComparison.Ordinal);
     }
 
     private static string LimitLine(string member) =>
