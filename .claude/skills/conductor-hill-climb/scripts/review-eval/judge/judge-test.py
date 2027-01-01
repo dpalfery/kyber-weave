@@ -207,6 +207,21 @@ class Steps(unittest.TestCase):
         with mock.patch.object(judge, "MODEL", "another"):
             ask()
         self.assertEqual(len(self.prompts), 4)
+        (self.work / "cases/kw-1/pack/diff.patch").write_text("another change")
+        ask()
+        self.assertEqual(len(self.prompts), 5)
+        for broken in ("{", "[]", "{}", '{"C001": {"id": "C001", "true": "maybe"}}'):
+            for path in (self.work / "judge/s/answers").iterdir():
+                path.write_text(broken)
+            self.assertEqual(ask()["C001"]["true"], "no", broken)
+        self.assertEqual(len(self.prompts), 9)
+
+    def test_a_case_may_have_a_dot_in_its_name(self):
+        for part in ("tree", "pack"):
+            (self.work / "cases/a.b" / part).mkdir(parents=True)
+        (self.work / "cases/a.b/pack/diff.patch").write_text("")
+        self.replies = {"again": self.lines(C001=answer())}
+        self.assertIn("C001", judge.ask("s", "a.b", "again", "judge.md", "", ["C001"], judge.usable))
 
     def test_a_case_cannot_lead_out_of_the_work_folder(self):
         with self.assertRaisesRegex(SystemExit, "cannot name a case"):
@@ -222,6 +237,21 @@ class Steps(unittest.TestCase):
         report = self.quietly(judge.score, "s")
         self.assertIn("right failure, wrong file, not counted as caught: C001 (kw-1-run7) describes crash", report)
         self.assertIn("at most 0 of 2", report)
+
+    def matched(self, a, b, c=None):
+        self.claims("kw-1-run7")
+        judge.save("s", "judged", {"C001": both(answer())})
+        row = lambda items, other: self.lines(C001={"items": items, "other_file": other, "same_as": None})
+        self.replies = {"match-a": [row(*a)] * 2, "match-b": [row(*b)] * 2, **({"match-c": row(*c)} if c else {})}
+        self.quietly(judge.match, "s")
+        return judge.load("s", "matched")["C001"]
+
+    def test_a_third_agent_decides_on_the_wrong_file_too(self):
+        self.assertEqual(self.matched(([], ["crash"]), ([], []), ([], ["crash"]))["other_file"], ["crash"])
+
+    def test_one_problem_cannot_be_in_the_right_and_the_wrong_file(self):
+        with self.assertRaisesRegex(SystemExit, "no usable answer"):
+            self.matched((["crash"], ["crash"]), (["crash"], []))
 
     def test_repeats_with_different_answers_are_judged_again_side_by_side(self):
         self.claims("kw-1-run7", "kw-1-run8")

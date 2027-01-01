@@ -62,17 +62,23 @@ def rows(reply):
     return found
 
 
+def kept_answers(path, wanted, check):
+    """The answers of a finished step, or None when they cannot be read or do not pass the check of today."""
+    try:
+        answers = json.loads(path.read_text())
+    except (OSError, ValueError):
+        return None
+    whole = isinstance(answers, dict) and all(isinstance(row := answers.get(i), dict) and row.get("id") == i and check(row) for i in wanted)
+    return answers if whole else None
+
+
 def ask(name, case, step, prompt, sheet, wanted, check):
     """One agent's checked answers by id. It is asked once more for what is missing or cannot be read, then the step stops.
 
-    An answer is kept under what was asked: after a change to the instructions, the claims or the model, the agent is asked again.
+    An answer is kept under what was asked: after a change to the instructions, the claims, the model or the reviewed change, the agent is asked again.
     """
-    if not re.fullmatch(r"\w[\w-]*", case):
+    if not re.fullmatch(r"\w[\w.-]*", case):  # the rule of load_cases
         sys.exit(f"{case!r} cannot name a case")
-    asked = hashlib.sha256("\0".join((MODEL, (HERE / prompt).read_text(), sheet)).encode()).hexdigest()[:12]
-    kept = folder(name) / "answers" / f"{case}-{step}-{asked}.json"
-    if kept.is_file():
-        return json.loads(kept.read_text())
     tree, pack = (review_eval.WORK / "cases" / case / part for part in ("tree", "pack"))
     if not tree.is_dir():
         sys.exit(f"{tree} is missing; run review_eval.py prepare {case} first")
@@ -80,6 +86,11 @@ def ask(name, case, step, prompt, sheet, wanted, check):
     text = (HERE / prompt).read_text()
     for key, value in {"PACK": str(pack), "TREE": str(tree), "SHEET": f"{name}-{step}.md", "PLAN": review_eval.plan_of(tree, pack)}.items():
         text = text.replace("{" + key + "}", value)
+    change = [(pack / part).read_text(errors="replace") if (pack / part).is_file() else "" for part in ("diff.patch", "request.md")]
+    asked = hashlib.sha256("\0".join((MODEL, text, sheet, *wanted, *change)).encode()).hexdigest()[:12]
+    kept = folder(name) / "answers" / f"{case}-{step}-{asked}.json"
+    if (answers := kept_answers(kept, wanted, check)) is not None:
+        return answers
     out = review_eval.WORK / "runs" / f"judge-{name}-{case}"
     out.mkdir(parents=True, exist_ok=True)
     session, answers, log = str(uuid.uuid4()), {}, step
@@ -281,13 +292,13 @@ def match(name):
             same = row.get("same_as")
             lists = [row.get("items"), row.get("other_file")]
             return (all(isinstance(some, list) and all(isinstance(i, str) and i in items for i in some) for some in lists)
-                    and (same is None or same in ids and ids.index(same) < ids.index(row["id"])))
+                    and not set(lists[0]) & set(lists[1]) and (same is None or same in ids and ids.index(same) < ids.index(row["id"])))
         sheet = "# Known problems\n\n" + "".join(f"{i} | {text}\n" for i, text in items.items()) + "\n# Claims\n\n" + "".join(f"{c['id']} | {c['claim']}\n" for c in part)
         return ask(name, case, who, "match.md", sheet, ids, check)
 
     first = together([lambda case=case, part=part, who=who: one(who, case, part) for case, part in by_case.items() for who in ("match-a", "match-b")])
     a, b = ({k: v for part in half for k, v in part.items()} for half in (first[::2], first[1::2]))
-    differ = {c["case"] for c in claims if set(a[c["id"]]["items"]) != set(b[c["id"]]["items"]) or a[c["id"]]["same_as"] != b[c["id"]]["same_as"]}
+    differ = {c["case"] for c in claims if any(set(a[c["id"]][part]) != set(b[c["id"]][part]) for part in ("items", "other_file")) or a[c["id"]]["same_as"] != b[c["id"]]["same_as"]}
     third = {k: v for part in together([lambda case=case: one("match-c", case, by_case[case]) for case in by_case if case in differ]) for k, v in part.items()}
     matched = {}
     for claim in claims:
