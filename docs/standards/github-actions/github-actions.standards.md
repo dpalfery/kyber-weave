@@ -270,8 +270,9 @@ are the rules a workflow edit has to keep.
 - **The docs gate builds its own CodeGraph index** with a pinned CodeGraph version, then runs
   `docs drift .`. Without an index `docs drift` fails closed on `KW-DOC-DRIFT-001`, so a workflow does
   not run it without building one. Authors still run it before a pull request (root `AGENTS.md`).
-- **The docs gate fails on repeated or conflicting text the change itself wrote**, with
-  `docs integrity-check . --base <base> --fail-on warning`. Older entries do not fail it.
+- **The docs gate fails on a word-for-word repeat the change itself wrote**, with
+  `docs integrity-check . --base <base> --fail-on warning`. Older entries do not fail it. Near-repeats and
+  possible conflicts are Info, so they do not fail it either.
 
 ## Security and data handling
 

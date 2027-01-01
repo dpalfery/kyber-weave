@@ -109,6 +109,8 @@ since the merge base with that ref; commits, uncommitted edits and untracked fil
 gate on a corpus that already has findings. Ambiguous terminology is left out, because a term's senses
 come from the whole corpus and not from one change. When git cannot describe the change — an unknown
 ref, a shallow checkout, no git — the run fails with `KW-DOC-ANALYSIS-007` whatever `--fail-on` says.
+Word-for-word repeats are matched before any candidate limit. Near-repeats and conflicts come from the best
+`max-candidates` pairs of each source over the whole corpus, so a run that reports `truncated` can miss some.
 
 JSON, SARIF, and Markdown output include related locations for clustered evidence; table
 output shows the primary location and a related-location count. When the table would bury
