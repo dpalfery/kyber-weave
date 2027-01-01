@@ -9,7 +9,7 @@ namespace KyberDash.Data.LocalModels;
 /// Reads the context size each model is loaded with from a running LM Studio. Any failure is "no size", and it is
 /// remembered for <see cref="AnswerLifetime"/> like an answer, so a server that is off does not slow each batch.
 /// </summary>
-public sealed class LmStudioLoadedModels : ILoadedModelSizes, IDisposable
+public class LmStudioLoadedModels : ILoadedModelSizes, IDisposable
 {
     /// <summary>Time allowed for one whole request, body included.</summary>
     public static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(1);
@@ -73,7 +73,21 @@ public sealed class LmStudioLoadedModels : ILoadedModelSizes, IDisposable
     }
 
     /// <inheritdoc />
-    public void Dispose() => client.Dispose();
+    public void Dispose()
+    {
+        Dispose(true);
+        GC.SuppressFinalize(this);
+    }
+
+    /// <summary>Releases the connection to the server.</summary>
+    /// <param name="disposing">Whether the call comes from <see cref="Dispose()"/>.</param>
+    protected virtual void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            client.Dispose();
+        }
+    }
 
     private static HttpClient CreateDirectClient()
     {
@@ -176,5 +190,5 @@ public sealed class LmStudioLoadedModels : ILoadedModelSizes, IDisposable
             : null;
     }
 
-    private sealed record LoadedModel(string? Key, string? InstanceId, CollectedContextWindow? Size);
+    private record LoadedModel(string? Key, string? InstanceId, CollectedContextWindow? Size);
 }
