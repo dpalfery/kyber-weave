@@ -73,7 +73,6 @@ its `tasks.yml` is caught rather than carried as dead weight.
 
 | Plan | Status | Component | Goal |
 | --- | --- | --- | --- |
-| [Store the Context Size Each Tool Reports for New Runs](2027-01-01-context-size-from-tools.md) | Completed | KyberDash | A new run keeps the context size its own tool reported, turn by turn, with the field it came from. |
 
 ## Archived Plans
 

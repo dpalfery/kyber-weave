@@ -94,7 +94,7 @@ Tools with no size:
 - **Copilot CLI** reports its size only in the session file, not in its telemetry.
 
 A size that exists only in a tool's files reaches a run only when those files are imported. The merge that hands a
-file copy's size to a telemetry copy does not apply to Copilot CLI, Codex or Antigravity
+file copy's size to a telemetry copy does not apply to Copilot CLI, VS Code Copilot, Codex or Antigravity
 ([why](architecture.md#sessions-seen-under-two-names)). The importer does not search VS Code Insiders session
 files; its telemetry is unaffected.
 

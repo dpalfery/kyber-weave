@@ -2576,10 +2576,10 @@ remain provenance; the join applies when derived tables rebuild.
 
 #### Sessions seen under two names
 
-Copilot CLI (`copilot` and `copilot-cli`), Codex (`codex` and `codex-cli`) and Antigravity (`antigravity` and
-`antigravity-cli`) are stored under a different name per source. A session seen by both gets one id per name
+Copilot CLI (`copilot` and `copilot-cli`), VS Code Copilot (`copilot` and `copilot-vscode`), Codex (`codex` and
+`codex-cli`) and Antigravity (`antigravity` and `antigravity-cli`) are stored under a different name per source. A session seen by both gets one id per name
 (`SessionIdentities`), and no session row exists under either, so `ProjectGroups` skips it and its last calculated
-version stays as it was. Its turns are therefore never merged, and a size that only the file holds does not reach the
+version stays as it was, also when new turns arrive. Its turns are therefore never merged, and a size that only the file holds does not reach the
 telemetry copy. This was so before the context size was stored. Joining the two needs its own design.
 
 A Copilot CLI session known only from its file has sizes but no fullness: the importer does not read the prompt

@@ -55,7 +55,8 @@ the whole session gives a percentage that no turn had.
 6. **Antigravity's status line size is stored as declared.** ADR 0030 decision 1 names it as declared.
 7. **The size travels when a file copy of a turn merges into its telemetry copy.** Otherwise a size read from a
    file is lost for the runs that arrive by telemetry. The merge happens only for a tool stored under one name from
-   both sources; the [known limit](../dash/architecture.md#sessions-seen-under-two-names) names the tools that are not.
+   both sources. No tool that writes its size to a file is stored that way today, so the rule helps none of them until the
+   [known limit](../dash/architecture.md#sessions-seen-under-two-names) is removed.
 
 ## Alternatives rejected
 
