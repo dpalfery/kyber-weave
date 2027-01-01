@@ -1,0 +1,190 @@
+using KyberWeave.Core.Docs.Code;
+using Xunit;
+
+namespace KyberWeave.Application.Tests.Docs.Code;
+
+/// <summary>Pins which source lines count as a use the code index did not link.</summary>
+public sealed class SymbolMentionScannerTests
+{
+    private static readonly SourceLocation Definition = new("src/Writer.cs", 3);
+
+    [Theory]
+    [InlineData("src/A.cs", "// Writer")]
+    [InlineData("src/A.cs", "/* Writer */")]
+    [InlineData("src/A.cs", "/* Writer starts here")]
+    [InlineData("src/A.cs", "*\tWriter does this")]
+    [InlineData("src/A.razor", "@* Writer *@")]
+    [InlineData("src/A.xaml", "<!-- Writer -->")]
+    [InlineData("src/A.tsx", "{/* Writer */}")]
+    [InlineData("src/A.tsx", "{ /* Writer */ }")]
+    [InlineData("src/A.ts", "* @see Writer")]
+    [InlineData("src/a.pyi", "# Writer")]
+    [InlineData("src/A.PY", "# Writer")]
+    [InlineData("src/a.ts", "* Writer pushed (R5.2). A miss becomes `{ status }` here")]
+    [InlineData("src/a.ts", "* Writer (see {@link Writer}) does this")]
+    [InlineData("src/a.ts", "* List<Writer> does this")]
+    [InlineData("src/a.ts", "* Map<string, List<Writer>> does this")]
+    [InlineData("src/a.ts", "* `Writer` does this")]
+    [InlineData("src/a.ts", "* {@link Writer}")]
+    [InlineData("src/a.ts", "* @param {Writer} w")]
+    [InlineData("src/a.ts", "* the writer's text and Writer's own lines")]
+    [InlineData("src/a.ts", "* \"quoted text\" that Writer puts here")]
+    [InlineData("src/a.ts", "* Writer extends the base class")]
+    [InlineData("src/a.ts", "* count < limit: Writer is skipped entirely here")]
+    [InlineData("src/a.ts", "* count <= limit: Writer is skipped entirely here")]
+    public void ACommentLineIsNotAUse(string file, string source) =>
+        Assert.Empty(Unlinked(new SymbolMention(new SourceLocation(file, 9), source)));
+
+    [Theory]
+    [InlineData("src/A.cs", "/* legacy */ new Writer();")]
+    [InlineData("src/A.cs", "*/ new Writer();")]
+    [InlineData("src/A.cs", "* Writer.Factor;")]
+    [InlineData("src/A.cs", "* Writer.Factor")]
+    [InlineData("src/A.cs", "* (Writer.Factor + 1)")]
+    [InlineData("src/A.cs", "* new Writer().Factor")]
+    [InlineData("src/A.cs", "* Writer.Create(a, b)")]
+    [InlineData("src/A.cs", "* new Writer(a, b).Build()")]
+    [InlineData("src/A.cs", "* Scale(x as Writer)")]
+    [InlineData("src/A.ts", "* b as Writer)")]
+    [InlineData("src/A.cs", "* b is not Writer")]
+    [InlineData("src/A.cs", "* b is Writer w")]
+    [InlineData("src/A.cs", "* b is not Writer w")]
+    [InlineData("src/A.cs", "* b switch { Writer w => w.Factor, Reader r => 1 }")]
+    [InlineData("src/A.cs", "* b == Writer.Factor select b")]
+    [InlineData("src/A.cs", "* b select new Writer() into y")]
+    [InlineData("src/A.cs", "* b group Writer by w into g")]
+    [InlineData("src/A.cs", "* b join w in Writer.All on b equals w.Id into all from x in all let y = x")]
+    [InlineData("src/A.cs", "* b orderby Writer.Rank descending select b")]
+    [InlineData("src/A.kt", "* b until Writer.max step two")]
+    [InlineData("src/A.cs", "* Writer class")]
+    [InlineData("src/A.js", "* b instanceof Writer)")]
+    [InlineData("src/A.js", "* typeof Writer)")]
+    [InlineData("src/A.ts", "* b satisfies Writer)")]
+    [InlineData("src/A.py", "* b not in Writer)")]
+    [InlineData("src/A.py", "* b if Writer else c)")]
+    [InlineData("src/A.py", "* b for b in Writer]")]
+    [InlineData("src/A.py", "* b async for b in Writer]")]
+    [InlineData("src/A.py", "* Writer.factor for b")]
+    [InlineData("src/A.py", "* len(b), key=lambda w: Writer.rank")]
+    [InlineData("src/A.py", "* len(f'two words') + Writer.factor")]
+    [InlineData("src/A.py", "* f'two words'.count(b) + Writer.factor")]
+    [InlineData("src/A.rs", "* b as &dyn Writer")]
+    [InlineData("src/A.cs", "* \"two (words\".Length + Writer.Factor")]
+    [InlineData("src/A.js", "* `two words`.length + Writer.factor")]
+    [InlineData("src/A.cs", "* b switch { Writer => 1 }")]
+    [InlineData("src/A.js", "* yield Writer")]
+    [InlineData("src/A.js", "* items() { yield Writer.Create() }")]
+    [InlineData("src/A.js", "* items() { for (const w of all) yield new Writer(w); }")]
+    [InlineData("src/A.js", "* [Symbol.iterator]() { const w = new Writer(); yield w; }")]
+    [InlineData("src/A.ts", "* items<T>() { const w = new Writer(); yield w; }")]
+    [InlineData("src/A.ts", "* items<T extends Writer>() {")]
+    [InlineData("src/A.ts", "* items<T extends Writer>(")]
+    [InlineData("src/A.ts", "* items<T extends Writer> (")]
+    [InlineData("src/A.ts", "* items<T extends Writer>")]
+    [InlineData("src/A.ts", "* items <T extends Writer,")]
+    [InlineData("src/A.ts", "* items < T extends Writer>(")]
+    [InlineData("src/A.ts", "* items < const T extends Writer>")]
+    [InlineData("src/A.ts", "* items < A, const B extends Writer,")]
+    [InlineData("src/A.ts", "* items < const T = Writer,")]
+    [InlineData("src/A.ts", "* items(): Generator <readonly Writer[]>")]
+    [InlineData("src/A.ts", "* items(): Generator < readonly Writer[] >")]
+    [InlineData("src/A.ts", "* items(): Generator < keyof Writer,")]
+    [InlineData("src/A.ts", "* items < in out T extends Writer")]
+    [InlineData("src/A.ts", "* items < T > () { const w = new Writer(); yield w; }")]
+    [InlineData("src/A.ts", "* items< T extends Writer>() { const w = make(); yield w; }")]
+    [InlineData("src/A.ts", "* items(): Generator<readonly Writer[]>")]
+    [InlineData("src/A.ts", "* items(): Generator<{ w: Writer }> { const w = make(); yield w; }")]
+    [InlineData("src/A.js", "* items(opts = {}) { const w = new Writer(); yield w; }")]
+    [InlineData("src/A.js", "* 'all items'() { const w = new Writer(); yield w; }")]
+    [InlineData("src/A.js", "* 'all the \\'items\\''() { const w = new Writer(); yield w; }")]
+    [InlineData("src/A.ts", "* 'all items'(): Generator<Writer>")]
+    [InlineData("src/A.ts", "* \"all items\"(): Generator<Writer>")]
+    [InlineData("src/A.cs", "* Writer")]
+    [InlineData("src/A.tsx", "{/* note */ } <Writer/>")]
+    [InlineData("src/a.ts", "#writer = new Writer();")]
+    public void CodeThatOnlyLooksLikeACommentIsAUse(string file, string source) =>
+        Assert.Single(Unlinked(new SymbolMention(new SourceLocation(file, 9), source)));
+
+    [Theory]
+    [InlineData("[JsonConverter(typeof(Writer))]")]
+    [InlineData("[JsonConverter(typeof(Writer))] // converter")]
+    [InlineData("[Serializable] // Writer")]
+    [InlineData("@attribute [JsonConverter(typeof(Writer))]")]
+    [InlineData("[JsonConverter(typeof(Writer),")]
+    [InlineData("typeof(Writer))]")]
+    [InlineData("typeof(Writer),")]
+    [InlineData("nameof(NS.Writer),")]
+    [InlineData("typeof(List<Writer>),")]
+    [InlineData("typeof(Dictionary<string, Writer>),")]
+    [InlineData("[Serializable] /* Writer */")]
+    [InlineData("/* json */ [JsonConverter(typeof(Writer))]")]
+    [InlineData("Writer.Name,")]
+    [InlineData("Justification = \"Writer owns it\",")]
+    [InlineData("[Description(\"Writer (\")]")]
+    [InlineData("@Component(Writer)")]
+    public void AnAttributeThatNamesTheTypeIsNotTakenForItsDeclaration(string source)
+    {
+        SymbolMention attribute = new(new SourceLocation("src/Writer.cs", 3), source);
+        SymbolMention declaration = new(new SourceLocation("src/Writer.cs", 4), "public sealed class Writer");
+
+        Assert.Equal([attribute], Unlinked(attribute, declaration));
+    }
+
+    [Theory]
+    [InlineData("[Serializable] public sealed class Writer")]
+    [InlineData("[Description(\"(\")] public sealed class Writer")]
+    [InlineData("public sealed class Writer // see typeof(Writer)")]
+    [InlineData("/* see http://example.test */ public sealed class Writer")]
+    [InlineData("/* don't */ public sealed class Writer // it's sealed")]
+    [InlineData("@Injectable() export class Writer {")]
+    [InlineData("const [Writer, setWriter] = useState();")]
+    public void ADeclarationThatSharesItsLineWithBracketsIsStillTheDeclaration(string source)
+    {
+        SymbolMention declaration = new(new SourceLocation("src/Writer.cs", 3), source);
+        SymbolMention use = new(new SourceLocation("src/Writer.cs", 9), "new Writer();");
+
+        Assert.Equal([use], Unlinked(declaration, use));
+    }
+
+    [Theory]
+    [InlineData("Writer,")]
+    [InlineData("Writer")]
+    [InlineData("Writer, // first")]
+    public void ABareNameInsideASplitDecoratorIsNotTakenForTheDeclaration(string source)
+    {
+        SymbolMention insideDecorator = new(new SourceLocation("src/Writer.cs", 4), source);
+        SymbolMention declaration = new(new SourceLocation("src/Writer.cs", 6), "export class Writer {}");
+
+        Assert.Equal([insideDecorator], Unlinked(insideDecorator, declaration));
+    }
+
+    [Theory]
+    [InlineData(3, "export class Writer {}")]
+    [InlineData(4, "case Writer:")]
+    [InlineData(4, "return new Writer();")]
+    public void AnEnumMemberIsStillTheDeclaration(int line, string later)
+    {
+        SymbolMention member = new(new SourceLocation("src/Writer.cs", line), "Writer,");
+        SymbolMention use = new(new SourceLocation("src/Writer.cs", 9), later);
+
+        Assert.Equal([use], Unlinked(member, use));
+    }
+
+    [Fact]
+    public void AUseFarBelowAMissingDeclarationIsKept()
+    {
+        SymbolMention use = new(new SourceLocation("src/Writer.cs", 90), "new Writer();");
+
+        Assert.Equal([use], Unlinked(use));
+    }
+
+    [Fact]
+    public void GlobsIgnoreLetterCaseAndRepeats()
+    {
+        Assert.Equal([":(icase)*.PY"], SymbolMentionScanner.Globs(["a/Foo.PY", "b/other.py"]));
+        Assert.Empty(SymbolMentionScanner.Globs(["bin/tool", string.Empty]));
+    }
+
+    private static IReadOnlyList<SymbolMention> Unlinked(params SymbolMention[] mentions) =>
+        SymbolMentionScanner.Unlinked("Writer", mentions, new HashSet<SourceLocation>(), [Definition]);
+}
