@@ -40,6 +40,9 @@ public sealed class ProjectFileOutliner : ISourceOutliner
         };
     }
 
+    /// <inheritdoc />
+    public IReadOnlyList<SourceMethod> Methods(string text) => [];
+
     private static IEnumerable<SourceName> References(XDocument document, string element) =>
         from reference in document.Descendants()
         where reference.Name.LocalName == element

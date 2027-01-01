@@ -36,6 +36,12 @@ public static class ReviewConfigParser
     /// <summary>Keys the typed reader maps on <c>review.council</c>. Any other key is ignored and reported.</summary>
     private static readonly string[] CouncilKeys = ["enabled"];
 
+    /// <summary>Keys the typed reader maps on <c>review.skeptic</c>. Any other key is ignored and reported.</summary>
+    private static readonly string[] SkepticKeys =
+    [
+        "minimum-severity", "require-test-proof", "test-command", "coverage", "deliberate-mistakes", "mistake-test-projects", "max-cost-usd"
+    ];
+
     /// <summary>Merges the parsed <c>review:</c> section over the defaults.</summary>
     /// <param name="defaults">The configuration a host gets when a key is absent.</param>
     /// <param name="section">The parsed section, or null when the host declares none.</param>
@@ -74,6 +80,7 @@ public static class ReviewConfigParser
                 ParseCouncilDeadlineSeconds(section.CouncilDeadlineSeconds, defaults.CouncilDeadlineSeconds),
             Parallelism = ParseParallelism(section.Parallelism, defaults.Parallelism),
             Policy = ParsePolicy(section.Policy, defaults.Policy),
+            Skeptic = ParseSkeptic(section.Skeptic, defaults.Skeptic),
             CouncilEnabled = section.Council?.Enabled ?? defaults.CouncilEnabled,
             Warnings = warnings ?? defaults.Warnings
         };
@@ -628,6 +635,9 @@ public static class ReviewConfigParser
             AddUnknownKeys(council, CouncilKeys, "review.council", warnings);
         }
 
+        if (ChildOf(review, "skeptic") is YamlMappingNode skeptic)
+            AddUnknownKeys(skeptic, SkepticKeys, "review.skeptic", warnings);
+
         if (ChildOf(review, "task-gates") is YamlMappingNode taskGates)
         {
             AddGateKeyWarnings(taskGates, "review.task-gates", warnings);
@@ -896,6 +906,32 @@ public static class ReviewConfigParser
         return gates;
     }
 
+    internal static ReviewSkeptic ParseSkeptic(ReviewSkepticYaml? skeptic, ReviewSkeptic defaults)
+    {
+        if (skeptic is null)
+            return defaults;
+
+        if (skeptic.MaxCostUsd is <= 0)
+            throw new YamlException("review.skeptic.max-cost-usd must be greater than zero.");
+        if (skeptic.TestCommand is { } command && (command.Count == 0 || command.Exists(string.IsNullOrWhiteSpace)))
+            throw new YamlException("review.skeptic.test-command must be a list without empty entries: [dotnet, test, -c, Release].");
+        if (skeptic.MistakeTestProjects?.Exists(string.IsNullOrWhiteSpace) == true)
+            throw new YamlException("review.skeptic.mistake-test-projects has an empty path pattern.");
+
+        return new ReviewSkeptic
+        {
+            MinimumSeverity = skeptic.MinimumSeverity is null
+                ? defaults.MinimumSeverity
+                : ParseFixLevel(skeptic.MinimumSeverity, "review.skeptic.minimum-severity"),
+            RequireTestProof = skeptic.RequireTestProof ?? defaults.RequireTestProof,
+            TestCommand = skeptic.TestCommand ?? defaults.TestCommand,
+            Coverage = skeptic.Coverage ?? defaults.Coverage,
+            DeliberateMistakes = skeptic.DeliberateMistakes ?? defaults.DeliberateMistakes,
+            MistakeTestProjects = skeptic.MistakeTestProjects ?? defaults.MistakeTestProjects,
+            MaxCostUsd = skeptic.MaxCostUsd ?? defaults.MaxCostUsd
+        };
+    }
+
     private static ReviewPolicy ParsePolicy(ReviewPolicyYaml? policy, ReviewPolicy defaults)
     {
         if (policy is null)
@@ -929,7 +965,7 @@ public static class ReviewConfigParser
             MajorCountBlocks = majorBlocks,
             MinConfidence = minConfidence,
             FixLevel = policy.FixLevel is not null
-                ? ParseFixLevel(policy.FixLevel)
+                ? ParseFixLevel(policy.FixLevel, "review.policy.fix-level")
                 : policy.MinorFindings is null ? defaults.FixLevel : ParseLegacyMinorFindings(policy.MinorFindings),
             Suppressions = policy.Suppressions is null
                 ? defaults.Suppressions
@@ -937,13 +973,13 @@ public static class ReviewConfigParser
         };
     }
 
-    private static ReviewFixLevel ParseFixLevel(string value) => value.Trim() switch
+    private static ReviewFixLevel ParseFixLevel(string value, string key) => value.Trim() switch
     {
         "critical" => ReviewFixLevel.Critical,
         "major" => ReviewFixLevel.Major,
         "minor" => ReviewFixLevel.Minor,
         "nitpick" => ReviewFixLevel.Nitpick,
-        _ => throw new YamlException($"review.policy.fix-level '{value}' is not recognised; use critical, major, minor or nitpick.")
+        _ => throw new YamlException($"{key} '{value}' is not recognised; use critical, major, minor or nitpick.")
     };
 
     /// <summary>The key before <c>fix-level</c>, which never shipped: <c>follow-up</c> stood for <c>major</c>, <c>fix</c> for <c>minor</c>.</summary>

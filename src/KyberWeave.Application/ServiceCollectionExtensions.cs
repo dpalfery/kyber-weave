@@ -5,6 +5,7 @@ using KyberWeave.Application.Doctor;
 using KyberWeave.Application.Hooks;
 using KyberWeave.Application.Review;
 using KyberWeave.Application.Review.Rules;
+using KyberWeave.Application.Review.Skeptic;
 using KyberWeave.Application.RunIntegrate;
 using KyberWeave.Application.RunStart;
 using KyberWeave.Application.Skills;
@@ -351,6 +352,21 @@ internal static class ApplicationAdapterRegistration
         services.TryAddSingleton<IReviewRuleSource, ReviewRuleSource>();
         services.TryAddSingleton<IReviewRulesService, ReviewRulesService>();
         services.TryAddSingleton<IGuidanceRuleMaker, GuidanceRuleMaker>();
+        services.TryAddSingleton<ICodeFingerprinter, CodeFingerprinter>();
+        services.TryAddSingleton<ITestProofService, TestProofService>();
+        services.TryAddSingleton<IUntestedLineFinder, UntestedLineFinder>();
+        services.TryAddSingleton<ISimilarCodeFinder, SimilarCodeFinder>();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IMistakePlanter, CSharpMistakePlanter>());
+        services.TryAddSingleton<TestProjectMap>();
+        services.TryAddSingleton<LikelyTests>();
+        services.TryAddSingleton<MistakeTrials>();
+        services.TryAddSingleton<IDeliberateMistakeRunner, DeliberateMistakeRunner>();
+        services.TryAddSingleton<MistakeProofs>();
+        services.TryAddSingleton<SkepticSettingsSource>();
+        services.TryAddSingleton<StructureFacts>();
+        services.TryAddSingleton<TestFacts>();
+        services.TryAddSingleton<ISkepticFactCollector, SkepticFactCollector>();
+        services.TryAddSingleton<ISkepticCheckService, SkepticCheckService>();
         services.TryAddSingleton<IReviewSuppressionsService>(sp => new ReviewSuppressionsService(
             sp.GetRequiredService<ISuppressionScanService>(),
             sp.GetRequiredService<IFileSystem>(),

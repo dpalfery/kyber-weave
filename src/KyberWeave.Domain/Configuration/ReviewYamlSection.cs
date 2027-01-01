@@ -23,6 +23,9 @@ internal sealed class ReviewYamlSection
     /// <summary>The experimental end-of-run review council, off unless the host turns it on.</summary>
     public ReviewCouncilYaml? Council { get; init; }
 
+    /// <summary>The skeptic review: what it needs before it starts, and what it skips.</summary>
+    public ReviewSkepticYaml? Skeptic { get; init; }
+
     /// <summary>Maximum concurrent workers the ready-queue dispatcher may run.</summary>
     public int? MaxConcurrentWorkers { get; init; }
 
@@ -37,6 +40,24 @@ internal sealed class ReviewYamlSection
 internal sealed class ReviewCouncilYaml
 {
     public bool? Enabled { get; init; }
+}
+
+/// <summary>The <c>review.skeptic</c> mapping.</summary>
+internal sealed class ReviewSkepticYaml
+{
+    public string? MinimumSeverity { get; init; }
+
+    public bool? RequireTestProof { get; init; }
+
+    public List<string>? TestCommand { get; init; }
+
+    public bool? Coverage { get; init; }
+
+    public bool? DeliberateMistakes { get; init; }
+
+    public List<string>? MistakeTestProjects { get; init; }
+
+    public decimal? MaxCostUsd { get; init; }
 }
 
 /// <summary>The <c>review.duplicates</c> mapping.</summary>

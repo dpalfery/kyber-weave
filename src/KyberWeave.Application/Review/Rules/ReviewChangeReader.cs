@@ -63,9 +63,10 @@ public sealed class ReviewChangeReader(IGitChangeReader changes, IProcessRunner 
                     lines = [.. text.ReplaceLineEndings("\n").TrimEnd('\n').Split('\n')];
             }
         }
+        // slopwatch-ignore: SW003 a file that went away or cannot be read stays on the list of changed files, without lines to read
         catch (Exception ex) when (FileFailure.Is(ex))
         {
-            // It went away or cannot be read: it stays on the list, without lines to read.
+            // The empty list of lines says it.
         }
 
         return new ReviewChangedFile(path, null, ReviewChangeKind.Added, lines.Length == 0 ? [] : [new ReviewChangeHunk(0, 1, [], lines)]);

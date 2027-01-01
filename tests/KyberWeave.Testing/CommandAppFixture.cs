@@ -92,6 +92,10 @@ internal static class CommandAppFixture
     public static CommandApp ReviewRules(Action<IServiceCollection>? configure = null, IAnsiConsole? console = null) =>
         Build(strictParsing: true, configure, console, ReviewRulesBranch);
 
+    /// <summary>The <c>review test-proof</c> and <c>review skeptic</c> boundary, strict for the same reason as <see cref="ReviewGates"/>.</summary>
+    public static CommandApp ReviewSkeptic(Action<IServiceCollection>? configure = null, IAnsiConsole? console = null) =>
+        Build(strictParsing: true, configure, console, ReviewSkepticBranch);
+
     /// <summary>The <c>arbiter tune</c> boundary: the <c>arbiter</c> branch with its single <c>tune</c> command.</summary>
     public static CommandApp ArbiterTune() => Build(strictParsing: true, null, null, ArbiterTuneBranch);
 
@@ -173,6 +177,13 @@ internal static class CommandAppFixture
 
     private static void ReviewRulesBranch(IConfigurator config) =>
         config.AddBranch("review", review => { review.AddCommand<ReviewRulesCommand>("rules"); });
+
+    private static void ReviewSkepticBranch(IConfigurator config) =>
+        config.AddBranch("review", review =>
+        {
+            review.AddCommand<ReviewTestProofCommand>("test-proof");
+            review.AddBranch("skeptic", skeptic => skeptic.AddCommand<ReviewSkepticCheckCommand>("check"));
+        });
 
     private static void ArbiterTuneBranch(IConfigurator config) =>
         config.AddBranch("arbiter", arbiter => { arbiter.AddCommand<ArbiterTuneCommand>("tune"); });

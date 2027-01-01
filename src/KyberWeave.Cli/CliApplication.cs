@@ -385,6 +385,19 @@ internal static class CliApplication
                     .WithExample("review", "rules", ".", "--base", "origin/main")
                     .WithExample("review", "rules", ".", "--all");
 
+                review.AddCommand<ReviewTestProofCommand>("test-proof")
+                    .WithDescription("Run the tests and keep the proof that they passed on exactly this code. The test command follows '--'.")
+                    .WithExample("review", "test-proof", ".", "--", "dotnet", "test", "-c", "Release");
+
+                review.AddBranch("skeptic", skeptic =>
+                {
+                    skeptic.SetDescription("Review a change, with code for what code can check and workers for what needs judgment.");
+                    skeptic.AddCommand<ReviewSkepticCheckCommand>("check")
+                        .WithDescription("Report what code alone can find in a change: broken project rules, untested lines and methods that look alike.")
+                        .WithExample("review", "skeptic", "check", ".")
+                        .WithExample("review", "skeptic", "check", ".", "--base", "origin/main");
+                });
+
                 review.AddCommand<ReviewMigrateTaskGatesCommand>("migrate-task-gates")
                     .WithDescription("Rewrite the host's agent-keyed task gates as technology-keyed gates, showing the " +
                                      "change before writing it.")

@@ -147,6 +147,31 @@ public sealed record ReviewDuplicates(int MinimumLines = 4)
 /// </remarks>
 public sealed record ReviewSuppression(string Id, string Reason, DateOnly Expires);
 
+/// <summary>What a skeptic review needs before it starts, what it skips, and what it may cost.</summary>
+public sealed record ReviewSkeptic
+{
+    /// <summary>The lowest severity the review reports. Checks that find only less are not run at all.</summary>
+    public ReviewFixLevel MinimumSeverity { get; init; } = ReviewFixLevel.Minor;
+
+    /// <summary>Whether a project with tests must prove that they passed on exactly the code under review.</summary>
+    public bool RequireTestProof { get; init; } = true;
+
+    /// <summary>The command <c>review test-proof</c> runs when it is given none.</summary>
+    public IReadOnlyList<string> TestCommand { get; init; } = [];
+
+    /// <summary>Whether the review lists the changed lines that no test ran.</summary>
+    public bool Coverage { get; init; }
+
+    /// <summary>Whether the review breaks the changed lines on purpose, in a copy, to see whether a test notices.</summary>
+    public bool DeliberateMistakes { get; init; }
+
+    /// <summary>The test projects that must notice a deliberate mistake, as globs; empty takes every unit test project that reaches the code.</summary>
+    public IReadOnlyList<string> MistakeTestProjects { get; init; } = [];
+
+    /// <summary>The most one review may cost, in US dollars.</summary>
+    public decimal MaxCostUsd { get; init; } = 6m;
+}
+
 /// <summary>How hard the council and the verdict engine lean on a change.</summary>
 /// <remarks>
 /// A named preset over two thresholds, not a third mechanism: <see cref="ReviewPolicy.MinConfidence"/>
@@ -297,6 +322,9 @@ public sealed class ReviewConfig
     /// pile them onto one machine's cores at once. Two matches one sequential gate beside one concurrent gate.
     /// </remarks>
     public int Parallelism { get; init; } = 2;
+
+    /// <summary>The settings of the skeptic review.</summary>
+    public ReviewSkeptic Skeptic { get; init; } = new();
 
     /// <summary>The rules the verdict engine may not override.</summary>
     public ReviewPolicy Policy { get; init; } = ReviewPolicy.ProductDefaults;

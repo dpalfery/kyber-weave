@@ -13,4 +13,8 @@ public interface ISourceOutliner
     /// <param name="text">The text of the file.</param>
     /// <exception cref="InvalidDataException">The text cannot be read as this kind of file.</exception>
     SourceOutline Outline(string text);
+
+    /// <summary>Lists the methods of one file with their bodies; none for a file that holds no code.</summary>
+    /// <param name="text">The text of the file.</param>
+    IReadOnlyList<SourceMethod> Methods(string text);
 }

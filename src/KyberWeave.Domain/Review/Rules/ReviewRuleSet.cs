@@ -1,3 +1,5 @@
+using KyberWeave.Core.FileSystem;
+
 namespace KyberWeave.Domain.Review.Rules;
 
 /// <summary>The rules a review uses, and what was wrong with the files they came from.</summary>
@@ -6,10 +8,10 @@ namespace KyberWeave.Domain.Review.Rules;
 public sealed record ReviewRuleSet(IReadOnlyList<ReviewRule> Rules, IReadOnlyList<ReviewRuleFileProblem> Problems)
 {
     /// <summary>Where a project keeps the rules it wrote.</summary>
-    public const string WrittenFile = ".kyber-weave/review-rules.json";
+    public const string WrittenFile = UserStatePaths.ReviewRulesRelativePath;
 
     /// <summary>Where the rules made from <see cref="GuidanceFile"/> are kept.</summary>
-    public const string GeneratedFile = ".kyber-weave/review-rules.generated.json";
+    public const string GeneratedFile = UserStatePaths.GeneratedReviewRulesRelativePath;
 
     /// <summary>The project's review guidance, in prose.</summary>
     public const string GuidanceFile = "REVIEW.md";

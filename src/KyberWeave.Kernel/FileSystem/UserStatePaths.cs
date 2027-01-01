@@ -19,6 +19,18 @@ public static class UserStatePaths
     /// <summary>The analysis cache, relative to a repository root.</summary>
     public const string AnalysisCacheRelativeDirectory = DirectoryName + "/cache";
 
+    /// <summary>The structure rules a project wrote, relative to a repository root.</summary>
+    public const string ReviewRulesRelativePath = DirectoryName + "/review-rules.json";
+
+    /// <summary>The structure rules made from the review guidance, relative to a repository root.</summary>
+    public const string GeneratedReviewRulesRelativePath = DirectoryName + "/review-rules.generated.json";
+
+    /// <summary>The receipt of the last passing test run, relative to a repository root.</summary>
+    public const string TestProofRelativePath = AnalysisCacheRelativeDirectory + "/test-proof.json";
+
+    /// <summary>What the last test run printed, relative to a repository root.</summary>
+    public const string TestProofLogRelativePath = AnalysisCacheRelativeDirectory + "/test-proof.log";
+
     /// <summary>The gitignore that keeps the analysis cache out of the index, relative to a repository root.</summary>
     public const string AnalysisCacheIgnoreRelativePath = DirectoryName + "/.gitignore";
 

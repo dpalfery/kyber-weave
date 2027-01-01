@@ -60,3 +60,16 @@ public static class ReviewRuleOutcome
     /// <summary>The change could not be read, so nothing was checked.</summary>
     public const string ChangeUnreadable = "KW-REVIEW-070";
 }
+
+/// <summary>Rule identifiers for the skeptic review.</summary>
+public static class ReviewSkepticOutcome
+{
+    /// <summary>The project has tests, and nothing proves that they passed on exactly this code.</summary>
+    public const string NoTestProof = "KW-REVIEW-071";
+
+    /// <summary>The review could not start: nothing changed, or something it was given cannot be read.</summary>
+    public const string CannotStart = "KW-REVIEW-072";
+
+    /// <summary>A part of the review did not finish, so the report says which.</summary>
+    public const string Unfinished = "KW-REVIEW-073";
+}

@@ -72,6 +72,43 @@ public sealed class CSharpSourceOutliner : ISourceOutliner
         return new SourceOutline { Types = types, Uses = uses, Imports = imports, Texts = texts, OptionalServices = optional };
     }
 
+    /// <inheritdoc />
+    public IReadOnlyList<SourceMethod> Methods(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        List<SourceMethod> methods = [];
+        foreach (SyntaxNode node in CSharpSyntaxTree.ParseText(text, Parsing).GetRoot().DescendantNodes())
+        {
+            (string? name, SyntaxNode? body) = node switch
+            {
+                MethodDeclarationSyntax method => (method.Identifier.Text, (SyntaxNode?)method.Body ?? method.ExpressionBody),
+                ConstructorDeclarationSyntax constructor => (constructor.Identifier.Text, (SyntaxNode?)constructor.Body ?? constructor.ExpressionBody),
+                LocalFunctionStatementSyntax local => (local.Identifier.Text, (SyntaxNode?)local.Body ?? local.ExpressionBody),
+                _ => (null, null)
+            };
+            if (name is null || body is null)
+                continue;
+
+            FileLinePositionSpan place = node.GetLocation().GetLineSpan();
+            methods.Add(new SourceMethod(
+                name,
+                place.StartLinePosition.Line + 1,
+                place.EndLinePosition.Line + 1,
+                [.. body.DescendantTokens().Select(token => new SourceWord(token.Text, WordKindOf(token)))]));
+        }
+
+        return methods;
+    }
+
+    private static SourceWordKind WordKindOf(SyntaxToken token) => token.Kind() switch
+    {
+        SyntaxKind.IdentifierToken => SourceWordKind.Name,
+        SyntaxKind.NumericLiteralToken => SourceWordKind.Number,
+        SyntaxKind.StringLiteralToken or SyntaxKind.CharacterLiteralToken or SyntaxKind.InterpolatedStringTextToken
+            or SyntaxKind.SingleLineRawStringLiteralToken or SyntaxKind.MultiLineRawStringLiteralToken => SourceWordKind.Text,
+        _ => SourceWordKind.Shape
+    };
+
     private static SourceType TypeOf(string kind, SyntaxToken name, SyntaxTokenList modifiers) =>
         new(kind, name.Text, LineOf(name.GetLocation()), [.. modifiers.Select(modifier => modifier.Text)]);
 

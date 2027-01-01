@@ -848,6 +848,15 @@ review:
   duplicates:
     minimum-lines: 4
 
+  # The skeptic review (kw-code-skeptic-v3). Coverage and deliberate mistakes are off unless a project asks for them.
+  skeptic:
+    minimum-severity: minor
+    require-test-proof: true
+    test-command: [bash, scripts/unit-tests-with-coverage.sh]
+    coverage: true
+    deliberate-mistakes: true
+    max-cost-usd: 6.00
+
   policy:
     # strict: min-confidence 5, and one surviving major requests changes. The preset supplies
     # both thresholds, so major-count-blocks and min-confidence are deliberately not set here.
