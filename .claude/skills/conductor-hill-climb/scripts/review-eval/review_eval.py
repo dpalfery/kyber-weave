@@ -553,7 +553,10 @@ def walking(out, tree, pack):
 
 def in_tracks(out, tree, pack, intro, tracks, hint=""):
     """Four tracks side by side: code, tests, documents and plan. Returns (severity, "`place`: text") for each finding."""
-    jobs = skeptic.assignments(tree, pack, intro, tracks, hint)
+    try:
+        jobs = skeptic.assignments(tree, pack, intro, tracks, hint)
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError) as error:  # without it the run would test another input
+        sys.exit(f"{out.name}: the documentation check did not run ({error}), so nothing was started")
 
     def ask(job):
         name, part, text = job
@@ -573,6 +576,15 @@ def flow(out, tree, pack):
     (out / "review.md").write_text(listed_findings(in_tracks(out, tree, pack, (HERE / "flow.md").read_text(), tracks, hint)))
 
 
+def keep_work(out, scratch):
+    """Move what the workers wrote to the run: from the code folder, or from where the script put it when Git does not ignore that folder."""
+    log = out / "team.jsonl"
+    outside = re.search(r'work: (/[^\\"]*/kw-skeptic-[^\\"/]+)', log.read_text(errors="replace")) if log.exists() else None
+    for place, name in ((scratch, "work"), (pathlib.Path(outside[1]) if outside else None, "work-outside")):
+        if place and place.exists():
+            shutil.move(place, out / name)
+
+
 def team(out, tree, pack, base):
     """The new version as anyone would use it: one call to the kw-skeptic agent, which starts its own workers."""
     agents = WORK / "home/agents"
@@ -582,9 +594,10 @@ def team(out, tree, pack, base):
     scratch = tree / ".agent_scratchpad/kw-skeptic"
     if scratch.exists():
         sys.exit(f"{scratch}: left by an earlier run, and a worker could read it; move it away first")
-    reply = launch(out, "team", f"repo: {tree}\nbase: {base}\nrequest: {pack}/request.md", tree, pack, agent="kw-skeptic", docs=sorted({tool for tools in (*TRACK_TOOLS.values(), SETTLE_TOOLS) for tool in tools}))
-    if scratch.exists():
-        shutil.move(scratch, out / "work")
+    try:
+        reply = launch(out, "team", f"repo: {tree}\nbase: {base}\nrequest: {pack}/request.md", tree, pack, agent="kw-skeptic", docs=sorted({tool for tools in (*TRACK_TOOLS.values(), SETTLE_TOOLS) for tool in tools}))
+    finally:  # also when Copilot stopped: the answers are paid for
+        keep_work(out, scratch)
     (out / "review.md").write_text(reply + "\n")
     if not reply.startswith("STATUS: COMPLETE"):
         (out / "team.failed").write_text(f"{reply.splitlines()[0] if reply else 'no reply'}\n")
@@ -623,6 +636,13 @@ def findings_in(source, pattern):
     return found
 
 
+def case_named(case_id):
+    cases = load_cases()
+    if case_id not in cases:
+        sys.exit(f"no case {case_id} in {CASE_FILE}")
+    return cases[case_id]
+
+
 def run(kind, case_id, number="1"):
     if kind not in KINDS:
         sys.exit(f"no kind of run {kind!r}; use one of {', '.join(KINDS)}")
@@ -636,14 +656,13 @@ def run(kind, case_id, number="1"):
         source = WORK / "runs" / f"{os.environ.get('KW_REVIEW_SECOND_OF', 'flow')}-{case_id}-{number}"
         found = [(s.capitalize(), body) for s, body in findings_in(source / "review.md", FOUND_LINE)]
     elif kind == "team":
-        base = base_of(load_cases()[case_id])
+        base = base_of(case_named(case_id))
     elif kind == "listed":
-        cases = load_cases()
-        if case_id not in cases:
-            sys.exit(f"no case {case_id} in {CASE_FILE}")
-        case, scan = cases[case_id], scan_of(case_id)
+        case, scan = case_named(case_id), scan_of(case_id)
     elif kind in ("replay", "single", "loop"):
         saved = saved_checks(case_id)
+    if out.exists():
+        sys.exit(f"{out}: there is a run with this number already; give another number")
     out.mkdir(parents=True)
     tree, pack = case_dir / "tree", out / "pack"
     shutil.copytree(case_dir / "pack", pack)

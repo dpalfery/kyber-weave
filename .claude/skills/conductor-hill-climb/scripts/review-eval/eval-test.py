@@ -3,7 +3,7 @@
 
 No test starts an agent or a scanner: every outside program is replaced.
 """
-import io, json, os, pathlib, re, subprocess, sys, tempfile, unittest
+import io, json, os, pathlib, re, shutil, subprocess, sys, tempfile, unittest
 from contextlib import redirect_stdout
 from unittest import mock
 
@@ -634,6 +634,42 @@ class Team(Case):
         _, out, tree = self.team("STATUS: COMPLETE")
         self.assertTrue((out / "work/x/review.md").is_file())
         self.assertFalse((tree / ".agent_scratchpad/kw-skeptic").exists())
+
+    def test_what_the_workers_wrote_is_kept_when_the_run_stops_or_the_folder_is_outside_the_code(self):
+        tree, pack = self.work / "cases/a/tree", self.work / "runs/team-a-1/pack"
+        tree.mkdir(parents=True)
+        outside = pathlib.Path(tempfile.mkdtemp(prefix="kw-skeptic-")).resolve()
+        self.addCleanup(shutil.rmtree, outside, True)
+        (outside / "code1.answer.md").write_text("found\n")
+        self.put("runs/team-a-1/pack/request.md", "do it\n")
+
+        def launch(out, *_, **__):
+            self.put("cases/a/tree/.agent_scratchpad/kw-skeptic/x/review.md", "x")
+            self.put("runs/team-a-1/team.jsonl", json.dumps({"result": f"work: {outside}\nstart: plan1"}) + "\n")
+            sys.exit("copilot stopped")
+        with mock.patch.object(review_eval, "launch", launch), self.assertRaisesRegex(SystemExit, "copilot stopped"):
+            review_eval.team(pack.parent, tree, pack, "abc123")
+        self.assertTrue((pack.parent / "work/x/review.md").is_file())
+        self.assertTrue((pack.parent / "work-outside/code1.answer.md").is_file())
+        self.assertFalse((tree / ".agent_scratchpad/kw-skeptic").exists())
+
+    def test_a_run_says_what_is_wrong_with_its_name_or_number(self):
+        with mock.patch.object(review_eval, "load_cases", return_value={"a": {"id": "a"}}):
+            for kind in ("team", "listed"):
+                with self.assertRaisesRegex(SystemExit, "no case b in"):
+                    review_eval.run(kind, "b")
+        self.put("runs/flow-a-1/review.md", "No findings.\n")
+        with self.assertRaisesRegex(SystemExit, "flow-a-1: there is a run with this number"):
+            review_eval.run("flow", "a", "1")
+
+    def test_a_run_without_the_documentation_check_stops_before_it_costs_anything(self):
+        pack = self.put("runs/flow-a-1/pack/diff.patch", patch_for("docs/a.md", ["x"])).parent
+        for name in ("rules.md", "request.md"):
+            self.put(f"runs/flow-a-1/pack/{name}", "x\n")
+        with mock.patch.object(skeptic.subprocess, "run", side_effect=FileNotFoundError("kyber-weave")), mock.patch.object(review_eval, "launch") as launch:
+            with self.assertRaisesRegex(SystemExit, "documentation check"):
+                review_eval.flow(pack.parent, self.work, pack)
+        launch.assert_not_called()
 
     def test_a_review_that_is_not_complete_is_not_counted(self):
         _, out, _ = self.team("STATUS: INCOMPLETE \u2014 tests1")
