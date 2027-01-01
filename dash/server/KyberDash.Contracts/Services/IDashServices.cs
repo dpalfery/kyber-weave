@@ -211,6 +211,56 @@ public interface ICanonProjectionService
 
     /// <summary>Executes both incremental session projection and run/harness rollups.</summary>
     (ProjectionPassReport Projection, IReadOnlyList<HarnessRollupRow> Rollups) ProjectAll();
+
+    /// <summary>Rebuilds the named sessions although their records did not change, and the totals that follow.</summary>
+    /// <param name="sessionKeys">Sessions to rebuild.</param>
+    ProjectionPassReport RebuildSessions(IReadOnlyCollection<string> sessionKeys);
+}
+
+/// <summary>A model the tool gave no context size for and the public list does not know.</summary>
+/// <param name="Harness">Tool that ran the model.</param>
+/// <param name="Model">Model name as the tool wrote it.</param>
+public record UnknownModelWindow(string Harness, string Model);
+
+/// <summary>The public model list in use.</summary>
+/// <param name="RowCount">Models the list has a size for.</param>
+/// <param name="LastRefreshAt">When it was last downloaded, or <see langword="null"/> when the shipped copy was never refreshed.</param>
+/// <param name="UnknownModels">Models that ran without any known size.</param>
+public record ModelWindowStatus(
+    int RowCount,
+    DateTimeOffset? LastRefreshAt,
+    IReadOnlyList<UnknownModelWindow> UnknownModels);
+
+/// <summary>A list that could not be refreshed.</summary>
+/// <param name="Vendor">Name of the list.</param>
+/// <param name="Reason">One of a fixed set of reasons; never text from the remote side.</param>
+public record ModelWindowRefreshFailure(string Vendor, string Reason);
+
+/// <summary>What a refresh of the model list did.</summary>
+/// <param name="RowCount">Models the list in use has a size for.</param>
+/// <param name="LastRefreshAt">When the list in use was last downloaded.</param>
+/// <param name="VendorsUpdated">Lists that were replaced.</param>
+/// <param name="VendorsFailed">Lists that could not be downloaded; the stored one stays as it was.</param>
+/// <param name="DerivedRebuildCount">Sessions rebuilt because a size they use changed.</param>
+/// <param name="UnknownModels">Models that ran without any known size.</param>
+public record ModelWindowRefreshReport(
+    int RowCount,
+    DateTimeOffset? LastRefreshAt,
+    IReadOnlyList<string> VendorsUpdated,
+    IReadOnlyList<ModelWindowRefreshFailure> VendorsFailed,
+    int DerivedRebuildCount,
+    IReadOnlyList<UnknownModelWindow> UnknownModels);
+
+/// <summary>Shows and refreshes the public model list context sizes are looked up in.</summary>
+public interface IModelWindowService
+{
+    /// <summary>Returns the list in use and the models without a size.</summary>
+    ModelWindowStatus GetStatus();
+
+    /// <summary>Downloads the list, stores it and rebuilds the sessions whose looked-up size changed.</summary>
+    /// <param name="cancellationToken">Stops the download.</param>
+    /// <returns>The report, which also covers a failed download, and how the job ended. There is no report when the job did not run.</returns>
+    Task<(ModelWindowRefreshReport? Report, JobOutcome Job)> RefreshAsync(CancellationToken cancellationToken);
 }
 
 /// <summary>Dashboard read/query service contract consumed by Minimal APIs and reporting commands.</summary>
@@ -388,9 +438,6 @@ public interface IDashboardQueryService
 
     /// <summary>Returns prediction calibration payload.</summary>
     JsonElement GetCalibration();
-
-    /// <summary>Returns model context-window catalog payload.</summary>
-    JsonElement GetModelCatalog();
 
     /// <summary>
     /// Returns the content-free stored-fields inventory for a session — every catalog table's

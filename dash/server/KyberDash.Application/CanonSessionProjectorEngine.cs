@@ -102,6 +102,7 @@ public partial class CanonSessionProjectorEngine
     private readonly IProjectionStore projections;
     private readonly IOperationalStore operationalStore;
     private readonly IPricingRepository pricing;
+    private readonly IModelWindowRepository? modelWindows;
     private readonly ITextTokenizer tokenizer;
     private readonly SessionProjectionProblems problems;
     private readonly Lock updateGate = new();
@@ -122,6 +123,7 @@ public partial class CanonSessionProjectorEngine
     /// <param name="readPathSessionRecordBudget">Per-session record count a read-path pass may rebuild before deferring the session.</param>
     /// <param name="readPathPassRecordBudget">Total record count one read-path pass may rebuild before deferring every later session.</param>
     /// <param name="time">Clock that dates those problems; the system clock when omitted.</param>
+    /// <param name="modelWindows">The public model list a context size is looked up in; no size is looked up when omitted.</param>
     public CanonSessionProjectorEngine(
         IRelationalStoreReader reader,
         IProjectionStore projections,
@@ -131,7 +133,8 @@ public partial class CanonSessionProjectorEngine
         IRelationalStoreWriter writer,
         int readPathSessionRecordBudget = DefaultReadPathSessionRecordBudget,
         int readPathPassRecordBudget = DefaultReadPathPassRecordBudget,
-        TimeProvider? time = null)
+        TimeProvider? time = null,
+        IModelWindowRepository? modelWindows = null)
     {
         ArgumentNullException.ThrowIfNull(reader);
         ArgumentNullException.ThrowIfNull(projections);
@@ -146,6 +149,7 @@ public partial class CanonSessionProjectorEngine
         this.projections = projections;
         this.operationalStore = operationalStore;
         this.pricing = pricing;
+        this.modelWindows = modelWindows;
         this.tokenizer = tokenizer;
         problems = new SessionProjectionProblems(writer, time ?? TimeProvider.System);
         this.readPathSessionRecordBudget = readPathSessionRecordBudget;
@@ -243,7 +247,7 @@ public partial class CanonSessionProjectorEngine
 
         // Each text counts under the model its own record was sent to; a record that names no
         // model counts under the tokenizer's labelled stand-in (D19).
-        SessionSummaryRow row = BuildSessionSummary(sessionId, records, counter.Count);
+        SessionSummaryRow row = BuildSessionSummary(sessionId, records, counter.Count, modelWindows: LoadModelWindows());
         counter.Flush();
         return row;
     }
@@ -270,6 +274,7 @@ public partial class CanonSessionProjectorEngine
     /// <param name="agentName">Delegated agent name when available.</param>
     /// <param name="label">Display label override.</param>
     /// <param name="includedInParent">Whether this subagent's spend is included in its parent.</param>
+    /// <param name="modelWindows">Sizes of the public model list; no size is looked up when omitted.</param>
     /// <returns>Projected <see cref="SessionSummaryRow"/>.</returns>
     public static SessionSummaryRow BuildSessionSummary(
         string sessionId,
@@ -279,7 +284,8 @@ public partial class CanonSessionProjectorEngine
         string? parentSession = null,
         string? agentName = null,
         string? label = null,
-        bool includedInParent = false) =>
+        bool includedInParent = false,
+        ModelWindowLookup? modelWindows = null) =>
         SessionSummaryBuilder.Build(
             sessionId,
             records,
@@ -288,7 +294,8 @@ public partial class CanonSessionProjectorEngine
             parentSession,
             agentName,
             label,
-            includedInParent);
+            includedInParent,
+            modelWindows ?? ModelWindowLookup.Empty);
 
 
     /// <summary>
@@ -416,6 +423,61 @@ public partial class CanonSessionProjectorEngine
             projectTotals?.Invoke(pass);
             return pass;
         }
+    }
+
+    /// <summary>
+    /// Rebuilds the named sessions although their records did not change, together with everything a maintenance pass
+    /// finds to do. It waits for a pass that is running.
+    /// </summary>
+    /// <param name="sessionKeys">Sessions to rebuild.</param>
+    /// <param name="projectTotals">Projects the totals that follow the pass, before another pass can start.</param>
+    /// <returns>What the pass did.</returns>
+    public ProjectionPassReport RebuildSessions(
+        IReadOnlyCollection<string> sessionKeys,
+        Action<ProjectionPassReport>? projectTotals = null)
+    {
+        ArgumentNullException.ThrowIfNull(sessionKeys);
+        lock (updateGate)
+        {
+            bool claimed = TryBeginProjectionPass();
+            try
+            {
+                MarkDirty(sessionKeys);
+                ProjectionPassReport pass = ProjectIncrementalRelational(forReads: false);
+                projectTotals?.Invoke(pass);
+                return pass;
+            }
+            finally
+            {
+                if (claimed)
+                {
+                    EndProjectionPass();
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Adds sessions to those the next pass rebuilds. When the stored range does not continue the last pass, that pass
+    /// rebuilds every session anyway and nothing is added.
+    /// </summary>
+    private void MarkDirty(IReadOnlyCollection<string> sessionKeys)
+    {
+        long marker = operationalStore.GetWriteMarker();
+        DirtyProjectionState? dirty = operationalStore.GetProjectionDirtyState();
+        if (operationalStore.GetProjectionState() is not { } projected
+            || (dirty is null && projected.RecordsMarker != marker)
+            || (dirty is not null
+                && (dirty.IsWildcard || dirty.Keys is null || dirty.FromSeq != projected.RecordsMarker || dirty.ToSeq != marker)))
+        {
+            return;
+        }
+
+        operationalStore.SetProjectionDirtyState(new DirtyProjectionState(
+            FromSeq: projected.RecordsMarker,
+            ToSeq: marker,
+            Keys: [.. sessionKeys.Union(dirty?.Keys ?? [], StringComparer.Ordinal).Order(StringComparer.Ordinal)],
+            IsWildcard: false));
     }
 
     /// <summary>Claims the single projection pass slot; <see langword="false"/> when a pass is already in flight.</summary>
@@ -591,7 +653,10 @@ public partial class CanonSessionProjectorEngine
         List<string> RebuildKeys,
         List<string> DeferredKeys,
         List<string> SkippedKeys,
-        HashSet<string> LiveSessionIds);
+        HashSet<string> LiveSessionIds,
+        ModelWindowLookup ModelWindows);
+
+    private ModelWindowLookup LoadModelWindows() => modelWindows?.Load().Lookup ?? ModelWindowLookup.Empty;
 
     private IncrementalPlan ResolveIncrementalPlan(
         bool forReads,
@@ -738,7 +803,14 @@ public partial class CanonSessionProjectorEngine
             }
         }
 
-        return new ProjectionPlan(identities, sessionsByKey, rebuildKeys, deferredKeys, skippedKeys, liveSessionIds);
+        return new ProjectionPlan(
+            identities,
+            sessionsByKey,
+            rebuildKeys,
+            deferredKeys,
+            skippedKeys,
+            liveSessionIds,
+            rebuildKeys.Count > 0 ? LoadModelWindows() : ModelWindowLookup.Empty);
     }
 
     /// <summary>What a pass did with the sessions it planned to rebuild.</summary>
@@ -842,8 +914,8 @@ public partial class CanonSessionProjectorEngine
             // Same rule as the summary path: each text counts under its own record's model,
             // and a record naming no model uses the stand-in.
             projected.Add(new ProjectedSession(
-                BuildStoredSessionProjection(sessionId, merged, counter.Count, session.Title),
-                DeriveFindings(sessionId, merged, plan.Identities, textDeletion.IsAny ? groupRecords : null)));
+                BuildStoredSessionProjection(sessionId, merged, counter.Count, plan.ModelWindows, session.Title),
+                DeriveFindings(sessionId, merged, plan, textDeletion.IsAny ? groupRecords : null)));
         }
 
         return projected;
@@ -1237,7 +1309,7 @@ public partial class CanonSessionProjectorEngine
     /// <summary>Works out a session's findings. It stores nothing: they are written together with the session's projection.</summary>
     /// <param name="sessionId">Session the findings belong to.</param>
     /// <param name="sessionRecords">Records of the session.</param>
-    /// <param name="identities">Identities of all sessions.</param>
+    /// <param name="plan">The pass: identities of all sessions, and the sizes of the public model list.</param>
     /// <param name="textDeletedRecords">
     /// All records of the session when the text of some was deleted, else <see langword="null"/>. Without the text a
     /// detector misses what it found before, so <see cref="TextDeletion.JoinFindings"/> decides what stays.
@@ -1246,7 +1318,7 @@ public partial class CanonSessionProjectorEngine
     private IReadOnlyList<StoredFinding> DeriveFindings(
         string sessionId,
         IReadOnlyList<CanonicalRecord> sessionRecords,
-        SessionIdentities identities,
+        ProjectionPlan plan,
         IReadOnlyList<CanonicalRecord>? textDeletedRecords)
     {
         OutcomeBlock outcome = CanonFindings.DeriveOutcome(sessionRecords);
@@ -1257,7 +1329,8 @@ public partial class CanonSessionProjectorEngine
                 SessionId: sessionId,
                 Records: sessionRecords,
                 Outcome: outcome,
-                SessionIdentityLookup: identities.IdFor)).Select(ToStoredFinding),
+                SessionIdentityLookup: plan.Identities.IdFor,
+                ModelWindows: plan.ModelWindows)).Select(ToStoredFinding),
         ];
         if (textDeletedRecords is not null)
         {
@@ -1279,7 +1352,8 @@ internal static class SessionSummaryBuilder
         string? parentSession,
         string? agentName,
         string? label,
-        bool includedInParent)
+        bool includedInParent,
+        ModelWindowLookup modelWindows)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
         ArgumentNullException.ThrowIfNull(records);
@@ -1289,7 +1363,7 @@ internal static class SessionSummaryBuilder
             throw new ArgumentException("At least one record is required to build a session summary.", nameof(records));
         }
 
-        SummaryInputs inputs = PrepareInputs(records);
+        SummaryInputs inputs = PrepareInputs(records, modelWindows);
         bool paired = inputs.Paired;
         List<CanonicalRecord> turnRecords = inputs.TurnRecords;
         IReadOnlyList<CanonicalRecord> structureRecords = inputs.StructureRecords;
@@ -1297,7 +1371,7 @@ internal static class SessionSummaryBuilder
         string harness = inputs.Harness;
         List<CanonicalRecord> measuredTurns = inputs.MeasuredTurns;
 
-        List<ContextTurn> contextTurns = BuildContextTurns(measuredTurns);
+        List<ContextTurn> contextTurns = BuildContextTurns(inputs);
 
         ContextParts contextParts = BuildContextParts(records, inputs, contextTurns, countTokens);
 
@@ -1429,8 +1503,7 @@ internal static class SessionSummaryBuilder
         List<ContextTurn> contextTurns,
         TextTokenCounter countTokens)
     {
-        IReadOnlyList<CanonicalRecord> windowRecords = inputs.ContextRecords.Count > 0 ? inputs.ContextRecords : records;
-        ContextWindowResult window = CanonPricing.ContextLimitOf(windowRecords);
+        ContextWindowResult window = inputs.Windows.Session;
         long analysisLimit = window.ContextLimit > 0 ? window.ContextLimit : CanonPricing.DefaultContextLimit;
 
         Dictionary<string, JsonElement>? measurability = MergeMeasurability(records);
@@ -1567,9 +1640,10 @@ internal static class SessionSummaryBuilder
         List<CanonicalRecord> ContextRecords,
         List<CanonicalRecord> MeasuredTurns,
         int UnmeasuredTurns,
-        long? CounterInput);
+        long? CounterInput,
+        SessionContextWindows Windows);
 
-    private static SummaryInputs PrepareInputs(IReadOnlyList<CanonicalRecord> records)
+    private static SummaryInputs PrepareInputs(IReadOnlyList<CanonicalRecord> records, ModelWindowLookup modelWindows)
     {
         DroidSessionSplit split = SplitDroidSessionRecords(records);
         bool paired = split.TurnRecords.Count > 0 && split.CounterRecords.Count > 0;
@@ -1600,14 +1674,15 @@ internal static class SessionSummaryBuilder
             contextRecords,
             measuredTurns,
             unmeasuredTurns,
-            counterInput);
+            counterInput,
+            new SessionContextWindows(contextRecords.Count > 0 ? contextRecords : records, modelWindows));
     }
 
-    private static List<ContextTurn> BuildContextTurns(List<CanonicalRecord> measuredTurns)
+    private static List<ContextTurn> BuildContextTurns(SummaryInputs inputs)
     {
+        List<CanonicalRecord> measuredTurns = inputs.MeasuredTurns;
         List<ContextPart> lastSystem = [];
         List<ContextTurn> contextTurns = new(measuredTurns.Count);
-        ReportedContextWindows windows = new(measuredTurns);
         foreach (CanonicalRecord record in measuredTurns)
         {
             List<ContextPart> parts = PartsOf(record);
@@ -1622,7 +1697,7 @@ internal static class SessionSummaryBuilder
                 Parts: effective,
                 InputTokens: CanonPricing.MeasuredInput(record.Tokens),
                 FreshInput: MeasuredFreshInput(record.Tokens),
-                ContextLimit: windows.SizeOf(record)));
+                ContextLimit: inputs.Windows.SizeOf(record)));
         }
 
         return contextTurns;
@@ -3947,12 +4022,14 @@ internal static class StoredProjectionHelpers
     /// <param name="sessionId">Canonical session identifier (a <c>session</c> table key).</param>
     /// <param name="records">Deduplicated session records in timestamp order.</param>
     /// <param name="countTokens">Counts a text with the tokenizer of the model it was sent to.</param>
+    /// <param name="modelWindows">Sizes of the public model list.</param>
     /// <param name="title">Session title from the relational <c>session</c> row, when present.</param>
     /// <returns>Projected typed session row.</returns>
     internal static StoredSessionProjection BuildStoredSessionProjection(
         string sessionId,
         IReadOnlyList<CanonicalRecord> records,
         TextTokenCounter countTokens,
+        ModelWindowLookup modelWindows,
         string? title = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
@@ -3984,12 +4061,14 @@ internal static class StoredProjectionHelpers
             .ToList();
         List<CanonicalRecord> contextRecords = mainThreadRecords.Count > 0 ? mainThreadRecords : turnRecords;
 
+        SessionContextWindows windows = new(contextRecords.Count > 0 ? contextRecords : records, modelWindows);
         List<ContextTurn> contextTurns = IsClaudeHarness(harness)
-            ? BuildClaudeContextTurns(contextRecords, countTokens)
-            : BuildStandardContextTurns(contextRecords.Where(static record => CanonPricing.MeasuredInput(record.Tokens) > 0).ToList());
+            ? BuildClaudeContextTurns(contextRecords, windows, countTokens)
+            : BuildStandardContextTurns(
+                contextRecords.Where(static record => CanonPricing.MeasuredInput(record.Tokens) > 0).ToList(),
+                windows);
 
-        IReadOnlyList<CanonicalRecord> windowRecords = contextRecords.Count > 0 ? contextRecords : records;
-        ContextWindowResult window = CanonPricing.ContextLimitOf(windowRecords);
+        ContextWindowResult window = windows.Session;
         long analysisLimit = window.ContextLimit > 0 ? window.ContextLimit : CanonPricing.DefaultContextLimit;
 
         ContextAnalysis context = CanonContextAnalysis.AnalyzeContext(
@@ -4043,11 +4122,12 @@ internal static class StoredProjectionHelpers
             TimelineAuxiliarySpanIds: TimelineAuxiliarySpanIdsOf(timeline));
     }
 
-    internal static List<ContextTurn> BuildStandardContextTurns(IReadOnlyList<CanonicalRecord> measuredTurns)
+    internal static List<ContextTurn> BuildStandardContextTurns(
+        IReadOnlyList<CanonicalRecord> measuredTurns,
+        SessionContextWindows windows)
     {
         List<ContextTurn> contextTurns = new(measuredTurns.Count);
         List<ContextPart> lastSystem = [];
-        ReportedContextWindows windows = new(measuredTurns);
         foreach (CanonicalRecord record in measuredTurns)
         {
             List<ContextPart> parts = PartsOf(record);
@@ -4070,10 +4150,10 @@ internal static class StoredProjectionHelpers
 
     internal static List<ContextTurn> BuildClaudeContextTurns(
         IReadOnlyList<CanonicalRecord> contextRecords,
+        SessionContextWindows windows,
         TextTokenCounter countTokens)
     {
         List<ContextTurn> contextTurns = new(contextRecords.Count);
-        ReportedContextWindows windows = new(contextRecords);
         Dictionary<CumulativeSummaryKey, CumulativeBucketEntry> cumulative = [];
 
         foreach (CanonicalRecord record in contextRecords)

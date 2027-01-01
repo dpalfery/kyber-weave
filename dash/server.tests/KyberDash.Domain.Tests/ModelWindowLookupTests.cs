@@ -24,10 +24,8 @@ public class ModelWindowLookupTests
     [Theory]
     [InlineData("claude-code", "claude-opus-5-5", 1_000_000)]
     [InlineData("claude-desktop", "claude-opus-5-5", 1_000_000)]
-    [InlineData("copilot", "claude-opus-5-5", 936_000)]
-    [InlineData("copilot", "claude-opus-5.5", 936_000)]
-    [InlineData("copilot-cli", "Claude-Opus-5.5", 936_000)]
-    [InlineData("copilot-vscode", "github_copilot/gemini-4-neon", 200_000)]
+    [InlineData("claude-code", "Claude-Opus-5.5", 1_000_000)]
+    [InlineData("claude-code", "anthropic/claude-haiku-5-5", 200_000)]
     [InlineData("codex", "gpt-6-sol", 922_000)]
     public void SizeOf_UsesTheServiceOfTheTool(string harness, string model, int expected) =>
         Assert.Equal(expected, Windows.SizeOf(harness, model));
@@ -41,44 +39,100 @@ public class ModelWindowLookupTests
     [InlineData("opencode", "rare-model")]
     [InlineData("opencode", "only-host/rare-model")]
     [InlineData("antigravity", "Gemini 4 Neon (High)")]
-    [InlineData("copilot", "")]
+    [InlineData("copilot", "claude-opus-5.5")]
+    [InlineData("copilot-cli", "github_copilot/claude-opus-5.5")]
+    [InlineData("copilot-vscode", "gemini-4-neon")]
+    [InlineData("claude-code", "")]
     public void SizeOf_IsUnknownRatherThanAGuess(string harness, string model) =>
         Assert.Null(Windows.SizeOf(harness, model));
 
     /// <summary>A looked-up size comes last in the order and carries its own source.</summary>
     [Fact]
-    public void ContextLimitOf_LooksUpOnlyWhatTheToolDidNotSay()
+    public void Session_LooksUpOnlyWhatTheToolDidNotSay()
     {
         CanonicalRecord silent = Turn("claude-opus-5-5");
         CanonicalRecord declared = Turn("claude-opus-5-5", (CanonPricing.DeclaredContextLimitKey, 300_000));
         CanonicalRecord reported = Turn("claude-opus-5-5", ("model_context_window", 250_000));
 
-        Assert.Equal(new ContextWindowResult(1_000_000, "catalog"), CanonPricing.ContextLimitOf([silent], Windows));
-        Assert.Equal(new ContextWindowResult(300_000, "declared"), CanonPricing.ContextLimitOf([silent, declared], Windows));
-        Assert.Equal(new ContextWindowResult(250_000, "reported"), CanonPricing.ContextLimitOf([silent, declared, reported], Windows));
-        Assert.Equal("default", CanonPricing.ContextLimitOf([Turn("unlisted")], Windows).ContextLimitSource);
+        Assert.Equal(new ContextWindowResult(1_000_000, "catalog"), SessionOf(silent));
+        Assert.Equal(new ContextWindowResult(300_000, "declared"), SessionOf(silent, declared));
+        Assert.Equal(new ContextWindowResult(250_000, "reported"), SessionOf(silent, declared, reported));
         Assert.Equal("default", CanonPricing.ContextLimitOf([silent]).ContextLimitSource);
     }
 
-    /// <summary>Turns on models of different sizes, or on an unlisted model, leave the whole session unknown.</summary>
+    /// <summary>Each turn is compared with the size of its own model, and the session takes the fullest turn's.</summary>
+    [Fact]
+    public void SizeOf_IsPerTurnWhenModelsDiffer()
+    {
+        CanonicalRecord large = Turn("claude-opus-5-5", input: 300_000);
+        CanonicalRecord small = Turn("claude-haiku-5-5", input: 150_000);
+        SessionContextWindows windows = new([large, small], Windows);
+
+        Assert.Equal(1_000_000, windows.SizeOf(large));
+        Assert.Equal(200_000, windows.SizeOf(small));
+        Assert.Equal(new ContextWindowResult(200_000, "catalog"), windows.Session);
+    }
+
+    /// <summary>One turn on a model the list does not know leaves the session unknown, not measured against another model.</summary>
     [Theory]
-    [InlineData("claude-haiku-5-5")]
     [InlineData("unlisted")]
     [InlineData(null)]
-    public void WindowOf_IsUnknownWhenTheTurnsDoNotAgree(string? other) =>
-        Assert.Null(Windows.WindowOf([Turn("claude-opus-5-5"), Turn(other)]));
+    public void Session_IsUnknownWhenTheListMissesATurn(string? other)
+    {
+        CanonicalRecord listed = Turn("claude-opus-5-5");
+        SessionContextWindows windows = new([listed, Turn(other)], Windows);
+
+        Assert.Equal("default", windows.Session.ContextLimitSource);
+        Assert.Null(windows.SizeOf(listed));
+    }
+
+    /// <summary>A session in which the tool reported some sizes is never topped up from the list.</summary>
+    [Fact]
+    public void SizeOf_DoesNotMixReportedAndLookedUp()
+    {
+        CanonicalRecord silent = Turn("claude-haiku-5-5");
+        SessionContextWindows windows = new([silent, Turn("claude-opus-5-5", ("model_context_window", 250_000))], Windows);
+
+        Assert.Equal("reported", windows.Session.ContextLimitSource);
+        Assert.Null(windows.SizeOf(silent));
+    }
 
     /// <summary>A record that sent no input, such as a synthetic error turn, has no say.</summary>
     [Fact]
-    public void WindowOf_IgnoresARecordWithoutInput()
+    public void Session_IgnoresARecordWithoutInput()
     {
-        CanonicalRecord synthetic = Turn("<synthetic>") with { Tokens = new TokenUsage(0, 0, 0, 0, 0, 0) };
+        CanonicalRecord synthetic = Turn("<synthetic>", input: 0);
 
-        Assert.Equal(1_000_000, Windows.WindowOf([Turn("claude-opus-5-5"), synthetic])?.ContextLimit);
-        Assert.Null(Windows.WindowOf([synthetic]));
+        Assert.Equal(1_000_000, SessionOf(Turn("claude-opus-5-5"), synthetic).ContextLimit);
+        Assert.Equal("default", SessionOf(synthetic).ContextLimitSource);
     }
 
-    private static CanonicalRecord Turn(string? model, (string Key, int Value)? window = null)
+    /// <summary>A warning from a looked-up size says so and is inferred, and uses the size of the fullest turn.</summary>
+    [Fact]
+    public void Warning_SaysTheSizeWasLookedUp()
+    {
+        CompactionHazardInput input = new(
+            SessionId: "session",
+            Records: [Turn("claude-opus-5-5", input: 300_000), Turn("claude-haiku-5-5", input: 190_000, span: "full")],
+            ModelWindows: Windows);
+
+        Finding finding = Assert.Single(CanonFindings.DetectCompactionHazard(input));
+
+        Assert.Equal("inferred", finding.MeasurementClass);
+        Assert.Contains("looked up in the public model list", finding.Mechanism, StringComparison.Ordinal);
+        Assert.Equal(200_000L, finding.Payload?["contextLimit"]);
+        Assert.Equal("catalog", finding.Payload?["contextLimitSource"]);
+        Assert.Empty(CanonFindings.DetectCompactionHazard(input with { ModelWindows = null }));
+    }
+
+    private static ContextWindowResult SessionOf(params CanonicalRecord[] records) =>
+        new SessionContextWindows(records, Windows).Session;
+
+    private static CanonicalRecord Turn(
+        string? model,
+        (string Key, int Value)? window = null,
+        long input = 1_000,
+        string span = "span")
     {
         Dictionary<string, JsonElement> raw = new(StringComparer.Ordinal);
         if (model is not null)
@@ -88,7 +142,7 @@ public class ModelWindowLookupTests
 
         return new CanonicalRecord
         {
-            SpanId = "span",
+            SpanId = span,
             Source = "test",
             Harness = "claude-code",
             SessionId = "session",
@@ -98,7 +152,7 @@ public class ModelWindowLookupTests
             Timestamp = "2027-01-01T00:00:00Z",
             DurationMs = 1,
             Status = "ok",
-            Tokens = new TokenUsage(1_000, 0, 0, 10, 1_000, 10),
+            Tokens = new TokenUsage(input, 0, 0, 10, input, 10),
             Content = new Dictionary<string, string>(StringComparer.Ordinal),
             Cost = new CostBlock(CostBasis.Published, CostStatus.NoRate),
             Raw = raw,

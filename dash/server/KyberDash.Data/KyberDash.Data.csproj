@@ -25,6 +25,7 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Pricing\litellm-snapshot.json" LogicalName="KyberDash.Data.Pricing.litellm-snapshot.json" />
+    <EmbeddedResource Include="Pricing\litellm-model-windows.json" LogicalName="KyberDash.Data.Pricing.litellm-model-windows.json" />
     <EmbeddedResource Include="Pricing\pricing-fallback.json" LogicalName="KyberDash.Data.Pricing.pricing-fallback.json" />
   </ItemGroup>
 

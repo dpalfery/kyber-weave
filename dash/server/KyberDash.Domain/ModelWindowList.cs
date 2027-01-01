@@ -7,7 +7,7 @@ namespace KyberDash.Domain;
 /// <param name="ListKey">Name of the row in the public list.</param>
 /// <param name="Service">Service the row is for, as the list names it.</param>
 /// <param name="MaxInputTokens">Largest input, in tokens.</param>
-public sealed record ModelWindowEntry(string ListKey, string Service, int MaxInputTokens);
+public record ModelWindowEntry(string ListKey, string Service, int MaxInputTokens);
 
 /// <summary>
 /// Reads the public model list LiteLLM publishes. The copy that ships with KyberDash has the same format, cut down
@@ -15,6 +15,9 @@ public sealed record ModelWindowEntry(string ListKey, string Service, int MaxInp
 /// </summary>
 public static partial class ModelWindowList
 {
+    /// <summary>Name the list has as one unit of refresh.</summary>
+    public const string Name = "litellm";
+
     /// <summary>
     /// Fewest usable rows a real list has. The list held more than 5,000 in January 2027; a document with far fewer
     /// is broken, and must not replace a good list.

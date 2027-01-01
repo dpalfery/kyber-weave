@@ -1276,21 +1276,6 @@ public static partial class CanonPricing
         source is "declared" or CatalogContextLimitSource;
 
     /// <summary>
-    /// Derives a record group's context window as <see cref="ContextLimitOf(IReadOnlyList{CanonicalRecord})"/> does,
-    /// and looks the size up only when the tool gave none.
-    /// </summary>
-    /// <param name="records">Records of one session.</param>
-    /// <param name="windows">Sizes of the public model list.</param>
-    public static ContextWindowResult ContextLimitOf(IReadOnlyList<CanonicalRecord> records, ModelWindowLookup windows)
-    {
-        ArgumentNullException.ThrowIfNull(windows);
-        ContextWindowResult given = ContextLimitOf(records);
-        return string.Equals(given.ContextLimitSource, "default", StringComparison.Ordinal)
-            ? windows.WindowOf(records) ?? given
-            : given;
-    }
-
-    /// <summary>
     /// Derives a record group's context window: the reported window of its fullest turn wins
     /// (<see cref="ReportedContextWindows"/>), else the first usable declared window, else <c>absent</c> for pure Antigravity bridge spans, else
     /// <see cref="DefaultContextLimit"/> (<c>default</c>).

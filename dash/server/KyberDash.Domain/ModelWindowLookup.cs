@@ -6,10 +6,8 @@ namespace KyberDash.Domain;
 /// Looks up the largest input a model accepts on the service a tool runs through. It answers only when the tool's
 /// service is known and the list gives one size for the model there; anything else is unknown, never a guess.
 /// </summary>
-public sealed class ModelWindowLookup
+public class ModelWindowLookup
 {
-    private const string LlmInvokeOp = "llm.invoke";
-
     private readonly Dictionary<(string Service, string Model), int?> sizes = [];
 
     /// <summary>Initializes a lookup over the rows of a model list.</summary>
@@ -54,41 +52,15 @@ public sealed class ModelWindowLookup
         return size;
     }
 
-    /// <summary>Returns the one size that holds for every turn of a session.</summary>
-    /// <param name="records">Records of the session; only model calls that sent input count.</param>
-    /// <returns>The size, or <see langword="null"/> when a turn has none or the turns differ.</returns>
-    public ContextWindowResult? WindowOf(IReadOnlyList<CanonicalRecord> records)
-    {
-        ArgumentNullException.ThrowIfNull(records);
-
-        int? size = null;
-        foreach (CanonicalRecord record in records)
-        {
-            if (!string.Equals(record.Op, LlmInvokeOp, StringComparison.Ordinal)
-                || (record.Tokens.ReportedInput <= 0 && CanonPricing.MeasuredInput(record.Tokens) <= 0))
-            {
-                continue;
-            }
-
-            int? found = CanonPricing.ModelIdentityOf(record) is { } model ? SizeOf(record.Harness, model) : null;
-            if (found is null || (size is not null && size != found))
-                return null;
-
-            size = found;
-        }
-
-        return size is int limit ? new ContextWindowResult(limit, CanonPricing.CatalogContextLimitSource) : null;
-    }
-
     /// <summary>
     /// Names the services a tool runs its models through, as the list spells them. A tool that can use any service,
-    /// or a model on the local machine, has none: its model names do not say where the model ran.
+    /// or a model on the local machine, has none: its model names do not say where the model ran. Copilot has none
+    /// either: it reports its own size, which can differ from the listed one.
     /// </summary>
     private static string[] ServicesOf(string harness) =>
         CanonPricing.NormalizeHarnessName(harness) switch
         {
             "claude-code" or "claude-cli" or "claude-unclassified" => ["anthropic"],
-            "copilot" or "copilot-cli" or "copilot-vscode" or "copilot-jetbrains" or "copilot-agent" => ["github_copilot"],
             "codex" or "codex-cli" or "codex-desktop" or "codex-unclassified" => ["openai", "chatgpt"],
             _ => [],
         };

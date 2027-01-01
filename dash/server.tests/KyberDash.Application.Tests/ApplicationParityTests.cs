@@ -188,7 +188,6 @@ public class ApplicationParityTests
         Assert.Equal(JsonValueKind.Array, query.GetPredictions().ValueKind);
         Assert.Equal(0, query.GetCalibration().GetProperty("totalPredictions").GetInt32());
         Assert.True(query.GetCompare().TryGetProperty("harnesses", out _));
-        Assert.True(query.GetModelCatalog().TryGetProperty("source", out _));
     }
 
     [Fact]
@@ -875,6 +874,9 @@ public class ApplicationParityTests
         public IReadOnlyList<HarnessRollupRow> ProjectRunsAndHarnesses() => throw new StoredDataException("projection exploded");
 
         public (ProjectionPassReport Projection, IReadOnlyList<HarnessRollupRow> Rollups) ProjectAll() =>
+            throw new StoredDataException("projection exploded");
+
+        public ProjectionPassReport RebuildSessions(IReadOnlyCollection<string> sessionKeys) =>
             throw new StoredDataException("projection exploded");
     }
 

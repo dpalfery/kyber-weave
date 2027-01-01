@@ -188,7 +188,7 @@ public record CompactionHazardInput(
     long? ContextLimit = null,
     OutcomeBlock? Outcome = null,
     Func<string, string, string?>? SessionIdentityLookup = null,
-    Func<IReadOnlyList<CanonicalRecord>, ContextWindowResult?>? ResolveWindow = null);
+    ModelWindowLookup? ModelWindows = null);
 
 /// <summary>Inputs for <see cref="CanonFindings.DetectUnboundedDelegation"/>.</summary>
 public record UnboundedDelegationInput(
@@ -219,7 +219,7 @@ public record DetectFindingsInput(
     OutcomeBlock? Outcome = null,
     long? ContextLimit = null,
     Func<string, string, string?>? SessionIdentityLookup = null,
-    Func<IReadOnlyList<CanonicalRecord>, ContextWindowResult?>? ResolveWindow = null,
+    ModelWindowLookup? ModelWindows = null,
     DormantToolSchemaInput? DormantToolSchema = null,
     DuplicateToolCallInput? DuplicateToolCall = null,
     OversizedToolResultInput? OversizedToolResult = null,
@@ -1634,24 +1634,20 @@ public static partial class CanonFindings
         if (group.Turns.Count == 0)
             return null;
 
-        ContextWindowResult telemetryWindow = input.ContextLimit.HasValue
+        SessionContextWindows windows = new(group.Records, input.ModelWindows ?? ModelWindowLookup.Empty);
+        ContextWindowResult window = input.ContextLimit.HasValue
             ? new ContextWindowResult(input.ContextLimit.Value, "reported")
-            : CanonPricing.ContextLimitOf(group.Records);
-
-        ContextWindowResult? catalogWindow = string.Equals(telemetryWindow.ContextLimitSource, "default", StringComparison.Ordinal)
-            ? input.ResolveWindow?.Invoke(group.Records)
-            : null;
-        ContextWindowResult window = catalogWindow ?? telemetryWindow;
+            : windows.Session;
         if (CanonPricing.IsUnnamedContextWindow(window.ContextLimitSource))
             return null;
 
-        Dictionary<string, long> reportedSizes = input.ContextLimit.HasValue ? [] : ReportedSizesBySpan(group.Records);
+        Dictionary<string, long> turnSizes = input.ContextLimit.HasValue ? [] : SizesBySpan(group.Records, windows);
         long sessionLimit = window.ContextLimit;
         long LimitOf((string SpanId, int TurnIndex, long Tokens) turn) =>
-            reportedSizes.GetValueOrDefault(turn.SpanId, sessionLimit);
+            turnSizes.GetValueOrDefault(turn.SpanId, sessionLimit);
 
         bool isDeclared = string.Equals(window.ContextLimitSource, "declared", StringComparison.Ordinal);
-        bool isCatalog = string.Equals(window.ContextLimitSource, "catalog", StringComparison.Ordinal);
+        bool isCatalog = string.Equals(window.ContextLimitSource, CanonPricing.CatalogContextLimitSource, StringComparison.Ordinal);
 
         (string SpanId, int TurnIndex, long Tokens) peak = group.Turns.MaxBy(turn => (double)turn.Tokens / LimitOf(turn));
         long limit = LimitOf(peak);
@@ -1683,7 +1679,7 @@ public static partial class CanonFindings
             input.Outcome,
             "compaction-hazard",
             isCatalog
-                ? $"{baseCaveat} The window is a vendor catalog value, not a harness-reported measurement, so the percentage is inferred, never measured."
+                ? $"{baseCaveat} The window was looked up in the public model list, not reported by the harness, so the percentage is inferred, never measured."
                 : baseCaveat);
 
         return CreateCompactionFinding(
@@ -1705,9 +1701,8 @@ public static partial class CanonFindings
             measurementClass);
     }
 
-    private static Dictionary<string, long> ReportedSizesBySpan(List<CanonicalRecord> records)
+    private static Dictionary<string, long> SizesBySpan(List<CanonicalRecord> records, SessionContextWindows windows)
     {
-        ReportedContextWindows windows = new(records);
         Dictionary<string, long> sizes = new(StringComparer.Ordinal);
         foreach (CanonicalRecord record in records)
         {
@@ -1726,11 +1721,11 @@ public static partial class CanonFindings
         string phrase = input.ContextLimit.HasValue
             ? "declared by the caller"
             : isCatalog
-                ? "taken from the vendor catalog"
+                ? "looked up in the public model list"
                 : isDeclared
                     ? "declared for the session"
                     : "reported by session telemetry";
-        string kind = isCatalog ? "vendor catalog" : isDeclared ? "declared" : "reported";
+        string kind = isCatalog ? "looked-up" : isDeclared ? "declared" : "reported";
         return (phrase, kind);
     }
 
@@ -1760,7 +1755,7 @@ public static partial class CanonFindings
             ? " The window is a declared window, not a harness-reported measurement, so the percentage is inferred."
             : string.Empty;
         string catalogCaveat = isCatalog
-            ? " The window is a vendor catalog value, not a harness-reported measurement, so the percentage is inferred."
+            ? " The window was looked up in the public model list, not reported by the harness, so the percentage is inferred."
             : string.Empty;
 
         CultureInfo enUs = CultureInfo.GetCultureInfo("en-US");
@@ -1784,7 +1779,7 @@ public static partial class CanonFindings
             ConfidenceBasis: overWindow
                 ? $"Peak turn input tokens exceed the {windowKind} context window, so single-turn attribution is inferred (likely aggregate of child calls) rather than measured."
                 : isCatalog
-                    ? "Compared against a vendor catalog window; the spend is measured, but the percentage against a vendor catalog is inferred rather than measured."
+                    ? "Compared against a window looked up in the public model list; the spend is measured, but the percentage against a looked-up window is inferred rather than measured."
                     : isDeclared
                         ? "Compared against the session-declared window; the spend is measured, but the percentage against a declared window is inferred rather than measured."
                         : "Deterministically measured by comparing the session peak turn input tokens against the context window in effect for that session.",
@@ -2172,7 +2167,7 @@ public static partial class CanonFindings
                 ContextLimit: input.ContextLimit,
                 Outcome: input.Outcome,
                 SessionIdentityLookup: input.SessionIdentityLookup,
-                ResolveWindow: input.ResolveWindow);
+                ModelWindows: input.ModelWindows);
         }
 
         return input.CompactionHazard with
@@ -2183,7 +2178,7 @@ public static partial class CanonFindings
             Outcome = input.CompactionHazard.Outcome ?? input.Outcome,
             ContextLimit = input.CompactionHazard.ContextLimit ?? input.ContextLimit,
             SessionIdentityLookup = input.CompactionHazard.SessionIdentityLookup ?? input.SessionIdentityLookup,
-            ResolveWindow = input.CompactionHazard.ResolveWindow ?? input.ResolveWindow,
+            ModelWindows = input.CompactionHazard.ModelWindows ?? input.ModelWindows,
         };
     }
 

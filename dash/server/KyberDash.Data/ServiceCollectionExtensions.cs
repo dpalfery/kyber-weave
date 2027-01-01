@@ -19,6 +19,7 @@ using KyberDash.Data.Harnesses.Pi;
 using KyberDash.Data.Harnesses.RooCode;
 using KyberDash.Data.Harnesses.Warp;
 using KyberDash.Data.LocalModels;
+using KyberDash.Data.Pricing;
 using KyberDash.Data.Repositories;
 using KyberDash.Data.Tokenization;
 using KyberDash.Domain;
@@ -71,8 +72,10 @@ public static class ServiceCollectionExtensions
                 stateDirectory);
         });
 
-        services.TryAddSingleton<IPricingRepository>(provider =>
-            new PricingRepository(provider.GetRequiredService<IOperationalStore>()));
+        services.TryAddSingleton<IPricingRepository, PricingRepository>();
+        services.TryAddSingleton<IModelWindowRepository, ModelWindowRepository>();
+        services.TryAddSingleton<IModelWindowSource>(static provider =>
+            new LiteLlmModelWindowSource(provider.GetService<TimeProvider>() ?? TimeProvider.System));
 
         services.TryAddSingleton<ISettingsRepository>(provider =>
             new SettingsRepository(provider.GetRequiredService<IOperationalStore>()));
@@ -164,6 +167,7 @@ public static class ServiceCollectionExtensions
         services.TryAddSingleton<ISessionToolReader, SessionToolReader>();
         services.TryAddSingleton<ISessionFigureReader, SessionFigureReader>();
         services.TryAddSingleton<IRelationalStoreReader, RelationalStoreReader>();
+        services.TryAddSingleton<IModelUsageReader, ModelUsageReader>();
     }
 
     /// <summary>
