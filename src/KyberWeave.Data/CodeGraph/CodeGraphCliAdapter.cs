@@ -1,5 +1,6 @@
 using KyberWeave.Contracts.Docs;
 using KyberWeave.Contracts.Repositories;
+using KyberWeave.Core.Processes;
 using KyberWeave.Domain.Docs;
 using KyberWeave.Domain.Processes;
 
@@ -88,6 +89,10 @@ public sealed class CodeGraphCliAdapter : ICodeGraphCli
             // The port reports a start failure as a result, so the service decides the tool's answer
             // and a caller never has to tell "not installed" apart from a failed query by exception type.
             return new CodeGraphCliResult(127, string.Empty, exception.Message, TimedOut: false);
+        }
+        catch (OutputLimitExceededException exception)
+        {
+            return new CodeGraphCliResult(-1, string.Empty, exception.Message, TimedOut: false) { OutputLimitExceeded = true };
         }
     }
 }

@@ -43,8 +43,8 @@ public sealed partial class DocsTools
     [McpServerTool(Name = "code_list_callers_of_symbol", ReadOnly = true, OpenWorld = false)]
     [Description("""
         Who calls this method or uses this type? One line per caller with file:line, production code
-        before tests, then the source lines that name it and that the index did not link, such as
-        service registrations. Use instead of codegraph_explore or repeated text searches for 'who calls X'.
+        before tests, then source lines that name it and that the index did not link, such as
+        service registrations, for up to 'limit' files. Use instead of codegraph_explore or repeated text searches for 'who calls X'.
         """)]
     public async Task<string> ListCallersOfCodeSymbolAsync(
         [Description("The symbol to find callers of, e.g. 'ComputeTopicConfidence'.")] string symbol,
@@ -81,8 +81,8 @@ public sealed partial class DocsTools
     [McpServerTool(Name = "code_show_impact_of_changing_symbol", ReadOnly = true, OpenWorld = false)]
     [Description("""
         What breaks if I change this symbol? Dependents, the tests that cover it, the documents that
-        cite it, and the source lines that name it and that the index did not link, in one short
-        answer. Use before changing a method, type or endpoint.
+        cite it, and source lines that name it and that the index did not link (up to 20 files), in
+        one short answer. Use before changing a method, type or endpoint.
         """)]
     public async Task<string> ShowImpactOfChangingCodeSymbolAsync(
         [Description("The symbol about to change, e.g. 'ComputeTopicConfidence'.")] string symbol,

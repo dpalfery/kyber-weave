@@ -29,6 +29,13 @@ public static class SymbolMentionScanner
         [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs", ".vue", ".svelte"],
     ];
 
+    private static readonly (string Open, string Close)[] BlockComments =
+        [("/*", "*/"), ("<!--", "-->"), ("@*", "*@"), ("{/*", "*/}")];
+
+    // The index can put a definition's start on the first of several attribute lines. A longer gap means
+    // the file changed after it was indexed, and a use further down must not be taken for the declaration.
+    private const int MaxLinesToDeclaration = 30;
+
     /// <summary>Whether <paramref name="name"/> is one identifier, which a whole-word search can find.</summary>
     /// <param name="name">The name to check.</param>
     /// <returns>True when every character is a letter, a digit, <c>_</c> or <c>$</c>, and the first is not a digit.</returns>
@@ -42,7 +49,10 @@ public static class SymbolMentionScanner
 
     /// <summary>The file globs that can use a symbol defined in <paramref name="definitionPaths"/>.</summary>
     /// <param name="definitionPaths">The files that define the symbol.</param>
-    /// <returns>The globs of each definition's own language, without repeats.</returns>
+    /// <returns>
+    /// The globs of each definition's own language, in either letter case and without repeats; empty when no
+    /// path has an extension.
+    /// </returns>
     public static IReadOnlyList<string> Globs(IEnumerable<string> definitionPaths)
     {
         ArgumentNullException.ThrowIfNull(definitionPaths);
@@ -55,8 +65,8 @@ public static class SymbolMentionScanner
                 .SelectMany(extension =>
                     LanguageFamilies.FirstOrDefault(family => family.Contains(extension, StringComparer.OrdinalIgnoreCase))
                     ?? [extension])
-                .Select(extension => "*" + extension)
-                .Distinct(StringComparer.Ordinal)
+                .Select(extension => ":(icase)*" + extension)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
         ];
     }
 
@@ -111,7 +121,9 @@ public static class SymbolMentionScanner
             .. definitions
                 .Select(definition => code.FirstOrDefault(mention =>
                     mention.Location.FilePath.Equals(definition.FilePath, StringComparison.Ordinal)
-                    && mention.Location.Line >= definition.Line))
+                    && mention.Location.Line >= definition.Line
+                    && mention.Location.Line - definition.Line <= MaxLinesToDeclaration
+                    && !IsAttributeLine(mention.Source)))
                 .OfType<SymbolMention>()
                 .Select(mention => mention.Location)
         ];
@@ -119,12 +131,26 @@ public static class SymbolMentionScanner
         return [.. code.Where(mention => !linked.Contains(mention.Location) && !defining.Contains(mention.Location))];
     }
 
+    private static bool IsAttributeLine(string source) =>
+        (source.StartsWith('[') && source.EndsWith(']')) || (source.StartsWith('@') && source.EndsWith(')'));
+
+    /// <summary>
+    /// Whether the line starts as a comment and holds nothing after it. Only the line is known, so text inside
+    /// a longer comment that carries no marker is kept: one line too many is safer than a hidden use.
+    /// </summary>
     private static bool IsComment(SymbolMention mention)
     {
         string source = mention.Source;
-        return source.StartsWith("//", StringComparison.Ordinal)
-            || source.StartsWith("/*", StringComparison.Ordinal)
-            || source.StartsWith("* ", StringComparison.Ordinal)
-            || (source.StartsWith('#') && mention.Location.FilePath.EndsWith(".py", StringComparison.Ordinal));
+        while (Array.Find(BlockComments, block => source.StartsWith(block.Open, StringComparison.Ordinal)) is { Open: not null } comment)
+        {
+            int close = source.IndexOf(comment.Close, comment.Open.Length, StringComparison.Ordinal);
+            if (close < 0) return true;
+            source = source[(close + comment.Close.Length)..].TrimStart();
+        }
+
+        return source.Length == 0
+            || source.StartsWith("//", StringComparison.Ordinal)
+            || (MemberWriteScanner.IsBlockCommentLine(source) && !source.EndsWith(';'))
+            || (source.StartsWith('#') && Path.GetExtension(mention.Location.FilePath).ToUpperInvariant() is (".PY" or ".PYI"));
     }
 }

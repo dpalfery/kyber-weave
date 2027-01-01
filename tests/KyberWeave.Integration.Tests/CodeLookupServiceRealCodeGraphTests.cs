@@ -69,6 +69,11 @@ public sealed class CodeLookupServiceRealCodeGraphTests
         string registered = await service.CallersAsync(
             "JobService", file: null, limit: 20, charBudget: CodeLookupService.DefaultCharBudget);
         AssertAnswer("callers of a type only named as a type argument", registered, Registration);
+        Assert.Contains("callers: none linked by the index", registered, StringComparison.Ordinal);
+        Assert.Contains("not in the list above, found by text search for 'JobService':", registered, StringComparison.Ordinal);
+
+        // SetStatus is called on a line the index links, so the text search must not list that line again.
+        Assert.DoesNotContain("src/JobService.cs:9  ", callers, StringComparison.Ordinal);
 
         string bareNameRead = await service.ReadSymbolAsync(
             "SetStatus", file: "JobService.cs", charBudget: CodeLookupService.DefaultCharBudget);

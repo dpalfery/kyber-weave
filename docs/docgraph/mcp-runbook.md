@@ -1600,9 +1600,9 @@ a source line.
 | Tool | Question | CodeGraph command it wraps |
 |---|---|---|
 | `code_find_symbol_definition(name, kind = null, limit = 20, charBudget = 4000, projectPath = null)` | Where is this class, method or property defined? | `codegraph query <name> -j -l <limit> [-k <kind>]` |
-| `code_list_callers_of_symbol(symbol, file = null, limit = 20, charBudget = 4000, projectPath = null)` | Who calls this method, or uses this type? | `codegraph callers <symbol> -j [-f <file>]`, then a `git grep` for uses the index did not link |
+| `code_list_callers_of_symbol(symbol, file = null, limit = 20, charBudget = 4000, projectPath = null)` | Who calls this method, or uses this type? | `codegraph callers <symbol> -j -l 100000 [-f <file>]`, then `git grep --untracked -n -w -F -e <name>` over the definition's language for uses the index did not link. `limit` only cuts what is shown |
 | `code_read_symbol_source(symbol, file = null, charBudget = 4000, projectPath = null)` | Read this symbol's line-numbered source. | `codegraph node <symbol> [-f <file>]` |
-| `code_show_impact_of_changing_symbol(symbol, file = null, depth = 2, charBudget = 4000, projectPath = null)` | What breaks if this symbol changes? | `codegraph impact <symbol> -j -d <depth> [-f <file>]`, then `docs_find_documents_citing_code_symbol` and the same `git grep` |
+| `code_show_impact_of_changing_symbol(symbol, file = null, depth = 2, charBudget = 4000, projectPath = null)` | What breaks if this symbol changes? | `codegraph impact <symbol> -j -d <depth> [-f <file>]`, then `docs_find_documents_citing_code_symbol` and the same `git grep --untracked` |
 | `code_trace_call_path_between_symbols(symbols, charBudget = 4000, projectPath = null)` | How does A reach B? | `codegraph explore --max-files 3 <symbols>`, falling back to `codegraph query` per symbol when no path exists |
 | `code_find_writes_to_member(member, type = null, charBudget = 4000, projectPath = null)` | Where is this field or property assigned? | `codegraph query` and `codegraph callers` for the definition and caller files, plus `git grep -l -w -e <member> -- <globs>` on every call, then a text scan of the union |
 
@@ -1618,9 +1618,15 @@ The limits are part of the contract:
   link a C# type that is named only as a type argument (`AddSingleton<IWriter, Writer>()`),
   most `typeof(X)` expressions, or a static call's receiver, so a used type can come back with
   no caller. Both tools therefore also search the source for the name, in the definition's own
-  language, and list each line the index did not link. The last line of the answer always says
-  what that search found, or why it could not run, even when the budget cuts the list. It is a
-  text match: another symbol with the same name can appear, and comment lines are left out.
+  language, and list the lines the index did not link, one row per file: the first line's text,
+  then the other line numbers. `callers` shows at most `limit` files and `impact` at most 20;
+  the rest are counted. When the symbol is in the index, the last line of the answer says what
+  that search found, or why it could not run, even when the budget cuts the list. An answer that
+  stops earlier (an unknown or rejected name, or a CodeGraph failure) says that instead, and no
+  search runs. It is a text match: another symbol with the same name can appear. Lines that start
+  as a comment are left out, but text inside a longer comment can still appear. With `file` or a
+  qualified name, `codegraph callers` runs once more for every symbol of that name, so a line that
+  belongs to another one is not listed.
 - **`trace` needs two to four symbols.** It returns the path with `file:line` per step and
   no source; when the index finds no path, it returns each symbol's location instead.
 - **`writes` is a text match, not an index.** CodeGraph records no write edge, so the tool
@@ -1631,7 +1637,8 @@ The limits are part of the contract:
 
 These six read the index directly and do not run the server's CodeGraph refresh gate. A
 failed or timed-out `codegraph` call is reported in the answer as a `STATUS: TOOL_FAILURE`
-line followed by `tool:`, `reason:` and `fix:` lines, with the index repair named.
+line followed by `tool:`, `reason:` and `fix:` lines. The fix is the index repair, except for an
+answer over the 16 MiB limit, where it is to ask for less.
 
 ### `docs_find_duplicates_conflicts_ambiguous_terms(kind?, cursor?, limit = 20, charBudget = 12000, projectPath = null)`
 

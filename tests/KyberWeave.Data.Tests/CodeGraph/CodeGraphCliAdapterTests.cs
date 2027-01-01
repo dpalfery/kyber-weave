@@ -1,3 +1,4 @@
+using KyberWeave.Core.Processes;
 using KyberWeave.Data.CodeGraph;
 using KyberWeave.Domain.Docs;
 using KyberWeave.Domain.Processes;
@@ -80,5 +81,18 @@ public sealed class CodeGraphCliAdapterTests
         CodeGraphCliResult result = await adapter.RunAsync("/repo", ["node", "X"]);
 
         Assert.True(result.TimedOut);
+    }
+
+    [Fact]
+    public async Task AnAnswerOverTheOutputLimitIsReportedAsAResult()
+    {
+        ScriptedProcessRunner runner = new();
+        runner.Script(CodeGraphCliAdapter.Program, _ => throw new OutputLimitExceededException("too much"));
+        CodeGraphCliAdapter adapter = new(runner);
+
+        CodeGraphCliResult result = await adapter.RunAsync("/repo", ["callers", "X", "-j"]);
+
+        Assert.True(result.OutputLimitExceeded);
+        Assert.NotEqual(0, result.ExitCode);
     }
 }

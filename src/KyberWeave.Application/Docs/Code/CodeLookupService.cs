@@ -48,10 +48,17 @@ public sealed class CodeLookupService
 
     private const int MaxMentionSourceLength = 160;
 
+    private const int MaxSummaryNameLength = 80;
+
+    private const int MaxSummaryDetailLength = 300;
+
     private const string NotInIndexHint = " Try code_find_symbol_definition to check the name.";
 
     private const string Repair =
         "fix: run: kyber-weave doctor --ensure . to repair the code index, then retry.";
+
+    private const string AskForLess =
+        "fix: narrow the query with file, or with a smaller depth or limit where the tool has one, then retry.";
 
     private static readonly TimeSpan GitGrepTimeout = TimeSpan.FromSeconds(30);
 
@@ -406,30 +413,45 @@ public sealed class CodeLookupService
         CancellationToken cancellationToken)
     {
         string name = MemberWriteScanner.SimpleTypeName(symbol);
+        string shownName = Clip(name, MaxSummaryNameLength);
         if (!SymbolMentionScanner.IsIdentifier(name))
-            return new UnlinkedUses([], $"Uses the index did not link were not searched: '{name}' is not a plain identifier.");
+            return new UnlinkedUses([], $"Uses the index did not link were not searched: '{shownName}' is not a plain identifier.");
 
         List<SourceLocation> defining = [.. definitions];
-        HashSet<SourceLocation> known = [.. linked];
-        if (narrowed)
+        IReadOnlyList<string> globs = SymbolMentionScanner.Globs(defining.Select(definition => definition.FilePath));
+        if (globs.Count == 0)
         {
-            // A line linked to a same-named symbol in another file is known, so it is not a missing use.
-            CallersAnswer? everywhere = await EveryCallerAsync(name, cancellationToken).ConfigureAwait(false);
-            if (everywhere is null)
-                return new UnlinkedUses([], "Uses the index did not link were not searched: codegraph could not list every caller.");
+            return new UnlinkedUses(
+                [],
+                $"Uses the index did not link were not searched: no file that defines '{shownName}' has an extension to search by.");
+        }
+
+        // A line linked to a same-named symbol elsewhere is known, so it is not a missing use. A file or a
+        // qualified name leaves those symbols out of the first answer, so they are asked for here.
+        bool othersLeftOut = narrowed || !name.Equals(symbol.Trim(), StringComparison.Ordinal);
+        Task<CallersAnswer?> everyCaller = othersLeftOut
+            ? EveryCallerAsync(name, cancellationToken)
+            : Task.FromResult<CallersAnswer?>(null);
+        Task<GitGrepOutput> search = GitGrepAsync(
+            ["--untracked", "-n", "-z", "-I", "-w", "-F", "-e", name, "--", .. globs],
+            cancellationToken);
+        await Task.WhenAll(everyCaller, search).ConfigureAwait(false);
+        CallersAnswer? everywhere = await everyCaller.ConfigureAwait(false);
+        GitGrepOutput grep = await search.ConfigureAwait(false);
+        if (grep.Failure is { } failure)
+        {
+            return new UnlinkedUses(
+                [],
+                $"Uses the index did not link are missing from this answer: {Clip(failure, MaxSummaryDetailLength)}.");
+        }
+
+        HashSet<SourceLocation> known = [.. linked];
+        if (everywhere is not null)
+        {
             known.UnionWith(everywhere.LinkedLines());
             defining.AddRange(everywhere.Definitions.Select(definition =>
                 new SourceLocation(definition.FilePath, definition.StartLine)));
         }
-
-        GitGrepOutput grep = await GitGrepAsync(
-            [
-                "--untracked", "-n", "-z", "-I", "-w", "-F", "-e", name, "--",
-                .. SymbolMentionScanner.Globs(defining.Select(definition => definition.FilePath)),
-            ],
-            cancellationToken).ConfigureAwait(false);
-        if (grep.Failure is { } failure)
-            return new UnlinkedUses([], $"Uses the index did not link are missing from this answer: {failure}.");
 
         IReadOnlyList<SymbolMention> mentions;
         try
@@ -442,7 +464,7 @@ public sealed class CodeLookupService
         }
 
         if (mentions.Count == 0)
-            return new UnlinkedUses([], $"Text search: no other source line names '{name}'.");
+            return new UnlinkedUses([], $"Text search: no other source line names '{shownName}'.");
 
         IGrouping<string, SymbolMention>[] files =
         [
@@ -450,7 +472,7 @@ public sealed class CodeLookupService
                 .GroupBy(mention => mention.Location.FilePath, StringComparer.Ordinal)
                 .OrderBy(group => IsTestPath(group.Key))
         ];
-        List<string> lines = [$"not in the list above, found by text search for '{name}':"];
+        List<string> lines = [$"not in the list above, found by text search for '{shownName}':"];
         lines.AddRange(files.Take(fileLimit).Select(Format));
         if (files.Length > fileLimit)
         {
@@ -463,7 +485,10 @@ public sealed class CodeLookupService
             lines,
             string.Create(
                 CultureInfo.InvariantCulture,
-                $"Text search: {mentions.Count} more line(s) in {files.Length} file(s) name '{name}' and are not among the {listName} above. Another symbol can share the name: read them before calling '{name}' unused."));
+                $"Text search: {mentions.Count} more line(s) in {files.Length} file(s) name '{shownName}' and are not among the {listName} above. Another symbol can share the name: read them before calling '{shownName}' unused.")
+            + (othersLeftOut && everywhere is null
+                ? " codegraph could not list the callers of every symbol with this name, so their lines can be included."
+                : string.Empty));
     }
 
     private async Task<CallersAnswer?> EveryCallerAsync(string name, CancellationToken cancellationToken)
@@ -483,9 +508,7 @@ public sealed class CodeLookupService
     private static string Format(IGrouping<string, SymbolMention> file)
     {
         SymbolMention first = file.First();
-        string source = first.Source.Length <= MaxMentionSourceLength
-            ? first.Source
-            : first.Source[..MaxMentionSourceLength] + "…";
+        string source = Clip(first.Source, MaxMentionSourceLength);
         string others = string.Join(
             ", ",
             file.Skip(1).Select(mention => mention.Location.Line.ToString(CultureInfo.InvariantCulture)));
@@ -770,6 +793,7 @@ public sealed class CodeLookupService
                     Arguments = ["grep", .. arguments],
                     WorkingDirectory = _repositoryRoot,
                     Timeout = GitGrepTimeout,
+                    MaxOutputBytes = ProcessRunRequest.DefaultMaxOutputBytes,
                 },
                 cancellationToken).ConfigureAwait(false);
 
@@ -902,6 +926,9 @@ public sealed class CodeLookupService
         if (result.TimedOut)
             return Block("codegraph did not finish in its time limit");
 
+        if (result.OutputLimitExceeded)
+            return Block("codegraph returned a larger answer than this tool reads", AskForLess);
+
         if (result.ExitCode != 0)
         {
             string detail = OneLine(string.IsNullOrWhiteSpace(result.StandardError) ? result.StandardOutput : result.StandardError);
@@ -916,13 +943,13 @@ public sealed class CodeLookupService
     private static string StartFailureResponse(string provenance, string? startFailure) =>
         provenance + "\n" + Block("codegraph could not be started: " + (string.IsNullOrWhiteSpace(startFailure) ? "unknown error" : startFailure));
 
-    private static string Block(string reason) =>
+    private static string Block(string reason, string fix = Repair) =>
         string.Join(
             '\n',
             ReturnStatus.ToolFailureLine,
             "tool: codegraph",
             "reason: " + OneLine(reason),
-            Repair);
+            fix);
 
     private string NotInIndex(string provenance, string name) =>
         provenance
@@ -957,6 +984,9 @@ public sealed class CodeLookupService
 
     private static string OneLine(string text) =>
         string.Join(' ', text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+
+    private static string Clip(string text, int length) =>
+        text.Length <= length ? text : text[..length] + "…";
 
     private static string MoreLine(int remaining) =>
         string.Create(
@@ -1016,7 +1046,7 @@ public sealed class CodeLookupService
             if (candidate.Length <= budget) return candidate;
         }
 
-        return provenance + "\n" + tail;
+        return Clip(provenance + "\n" + tail, budget - 1);
     }
 
     /// <summary>Fits whole source lines into the budget and says how many were left out.</summary>
@@ -1098,7 +1128,7 @@ public sealed class CodeLookupService
 
         foreach (JsonElement definition in root.GetProperty("definitions").EnumerateArray())
         {
-            linked.UnionWith(LinkedLines(definition, targets));
+            linked.UnionWith(LinkedLines(definition, "affected", targets));
             foreach (JsonElement affected in definition.GetProperty("affected").EnumerateArray())
             {
                 if (targets.Contains(affected.GetProperty("id").GetString() ?? string.Empty)) continue;
@@ -1117,30 +1147,50 @@ public sealed class CodeLookupService
         return new ImpactAnswer(definitions, linked, dependents);
     }
 
-    /// <summary>The lines whose link in the impact answer ends on one of <paramref name="targets"/>.</summary>
-    private static IEnumerable<SourceLocation> LinkedLines(JsonElement definition, HashSet<string> targets)
+    /// <summary>
+    /// The lines the index links to a definition, read from the answer's <c>edges</c>. An entry that cannot
+    /// be read is skipped: it only means its line can be listed a second time.
+    /// </summary>
+    /// <param name="definition">One definition's part of a callers or impact answer.</param>
+    /// <param name="sources">The property that lists the symbols the links start from.</param>
+    /// <param name="targets">The symbols a link must end on, or null when every link counts.</param>
+    private static IEnumerable<SourceLocation> LinkedLines(
+        JsonElement definition,
+        string sources,
+        HashSet<string>? targets)
     {
-        if (!definition.TryGetProperty("edges", out JsonElement edges) || edges.ValueKind != JsonValueKind.Array)
+        if (!definition.TryGetProperty("edges", out JsonElement edges) || edges.ValueKind != JsonValueKind.Array
+            || !definition.TryGetProperty(sources, out JsonElement symbols) || symbols.ValueKind != JsonValueKind.Array)
+        {
             yield break;
+        }
 
         Dictionary<string, string> files = [];
-        foreach (JsonElement affected in definition.GetProperty("affected").EnumerateArray())
+        foreach (JsonElement symbol in symbols.EnumerateArray())
         {
-            files[affected.GetProperty("id").GetString() ?? string.Empty] =
-                affected.GetProperty("filePath").GetString() ?? string.Empty;
+            if (TextOf(symbol, "id") is { } id && TextOf(symbol, "filePath") is { } path) files[id] = path;
         }
 
         foreach (JsonElement edge in edges.EnumerateArray())
         {
-            if (targets.Contains(edge.GetProperty("target").GetString() ?? string.Empty)
-                && files.TryGetValue(edge.GetProperty("source").GetString() ?? string.Empty, out string? file)
+            if (TextOf(edge, "source") is { } source
+                && files.TryGetValue(source, out string? file)
+                && (targets is null || (TextOf(edge, "target") is { } target && targets.Contains(target)))
                 && edge.TryGetProperty("line", out JsonElement line)
-                && line.ValueKind == JsonValueKind.Number)
+                && line.ValueKind == JsonValueKind.Number
+                && line.TryGetInt32(out int number))
             {
-                yield return new SourceLocation(file, line.GetInt32());
+                yield return new SourceLocation(file, number);
             }
         }
     }
+
+    private static string? TextOf(JsonElement element, string property) =>
+        element.ValueKind == JsonValueKind.Object
+        && element.TryGetProperty(property, out JsonElement value)
+        && value.ValueKind == JsonValueKind.String
+            ? value.GetString()
+            : null;
 
     private static List<string>? FlowLines(string text)
     {
@@ -1209,22 +1259,17 @@ public sealed class CodeLookupService
                             caller.GetProperty("kind").GetString() ?? string.Empty,
                             caller.GetProperty("name").GetString() ?? string.Empty,
                             caller.GetProperty("filePath").GetString() ?? string.Empty,
-                            caller.GetProperty("startLine").GetInt32(),
-                            CallLines(caller)));
+                            caller.GetProperty("startLine").GetInt32()));
                     }
                 }
 
-                definitions.Add(new CallersDefinition(qualifiedName, filePath, startLine, callers));
+                definitions.Add(new CallersDefinition(
+                    qualifiedName, filePath, startLine, callers, [.. LinkedLines(entry, "callers", targets: null)]));
             }
         }
 
         return new CallersAnswer(ambiguous, definitions);
     }
-
-    private static int[] CallLines(JsonElement caller) =>
-        caller.TryGetProperty("lines", out JsonElement lines) && lines.ValueKind == JsonValueKind.Array
-            ? [.. lines.EnumerateArray().Select(line => line.GetInt32())]
-            : [];
 
     private static NodeAnswer? ParseNode(string text)
     {
@@ -1256,7 +1301,7 @@ public sealed class CodeLookupService
             || path.EndsWith(".spec.ts", StringComparison.Ordinal);
     }
 
-    private sealed record Caller(string Kind, string Name, string FilePath, int StartLine, IReadOnlyList<int> CallLines);
+    private sealed record Caller(string Kind, string Name, string FilePath, int StartLine);
 
     private sealed record Dependent(string Kind, string Name, string FilePath, int StartLine);
 
@@ -1282,14 +1327,13 @@ public sealed class CodeLookupService
         string QualifiedName,
         string FilePath,
         int StartLine,
-        IReadOnlyList<Caller> Callers);
+        IReadOnlyList<Caller> Callers,
+        IReadOnlyList<SourceLocation> LinkedLines);
 
     private sealed record CallersAnswer(bool Ambiguous, IReadOnlyList<CallersDefinition> Definitions)
     {
         public IEnumerable<SourceLocation> LinkedLines() =>
-            Definitions
-                .SelectMany(definition => definition.Callers)
-                .SelectMany(caller => caller.CallLines.Select(line => new SourceLocation(caller.FilePath, line)));
+            Definitions.SelectMany(definition => definition.LinkedLines);
 
         public List<string> Lines(string symbol, int limit)
         {
