@@ -1619,10 +1619,10 @@ The limits are part of the contract:
   member. The same list comes back when the file cannot be read, so neither case is a
   `TOOL_FAILURE`.
 - **`read` says when the answer is not the only or the local one.** A name with several
-  definitions is answered by the first, followed by where the others are. `file` reaches one in
-  another file; it cannot choose between overloads in one file, so the answer gives their lines
-  to read there. In a worktree with no index, CodeGraph answers from the parent checkout's
-  index, and the answer says so.
+  definitions is answered by the first, or by the one in exactly the `file` given, followed by
+  where the others are. `file` cannot choose between definitions in one file, so for those the
+  answer gives the lines to read there. In a worktree with no index, CodeGraph answers from the
+  parent checkout's index, and the answer says so.
 - **`read` syncs once when the symbol's file changed after it was indexed.** If the sync does not
   help, the answer names the changed file instead of showing lines that may hold other code.
 - **`impact` follows at most three caller hops; the default is two.** It reports dependents,

@@ -1214,12 +1214,15 @@ public sealed class CodeLookupServiceTests
     [Theory]
     [InlineData(
         "src/A.cs:9",
-        "Also defined in the same file at src/A.cs:9; file cannot choose between these, so read the file from the line you need.")]
+        "Also defined at src/A.cs:9; file cannot choose between definitions in one file, so read the file from the line you need.")]
     [InlineData(
-        "src/A.cs:9,src/B.cs:4,src/A.cs:20",
+        "src/B.cs:9,src/B.cs:20",
+        "Also defined at src/B.cs:9, src/B.cs:20; file cannot choose between definitions in one file, so read the file from the line you need.")]
+    [InlineData(
+        "src/A.cs:9,src/B.cs:4,src/C.cs:7,src/C.cs:8",
         "Also defined at src/B.cs:4; pass file to read one in another file.\n"
-        + "Also defined in the same file at src/A.cs:9, src/A.cs:20; file cannot choose between these, so read the file from the line you need.")]
-    public async Task ReadDoesNotSayToPassFileForADefinitionInTheSameFile(string others, string expected)
+        + "Also defined at src/A.cs:9, src/C.cs:7, src/C.cs:8; file cannot choose between definitions in one file, so read the file from the line you need.")]
+    public async Task ReadSaysToPassFileOnlyForADefinitionThatFileAloneReaches(string others, string expected)
     {
         string node = "**Run** (method)\n\n**Location:** src/A.cs:3\n\n```csharp\n3\t    void Run() { }\n```"
             + string.Concat(others.Split(',').Select(other => $"\n\n---\n\n**Run** (method)\n\n**Location:** {other}\n\n```csharp\n9\t    void Run(int a) {{ }}\n```"));
@@ -1227,6 +1230,44 @@ public sealed class CodeLookupServiceTests
         string response = await Service(Fake(node: node)).ReadSymbolAsync("Run", null, 4_000);
 
         Assert.Equal($"{Provenance}\n**Location:** src/A.cs:3\n{expected}\n\n```csharp\n3\t    void Run() {{ }}\n```", response);
+    }
+
+    /// <summary>CodeGraph matches a file by the end of its path, so one path can select definitions in several files.</summary>
+    private static string TwoFiles(string first, string second) =>
+        $"**2 definitions named \"Run\"**\n\n**Run** (method)\n\n**Location:** {first}:3\n\n```csharp\n3\t    void First() {{ }}\n```"
+        + $"\n\n---\n\n**Run** (method)\n\n**Location:** {second}:9\n\n```csharp\n9\t    void Second() {{ }}\n```";
+
+    [Theory]
+    [InlineData("lib/src/A.cs", "src/A.cs")]
+    [InlineData("lib/Run.cs", "Run.cs")]
+    public async Task ReadAnswersWithTheDefinitionInExactlyTheFileGiven(string other, string file)
+    {
+        string query = $$"""
+            [
+              { "node": { "kind": "method", "name": "Run", "qualifiedName": "A::Run", "filePath": "{{other}}", "startLine": 3 } },
+              { "node": { "kind": "method", "name": "Run", "qualifiedName": "B::Run", "filePath": "{{file}}", "startLine": 9 } }
+            ]
+            """;
+
+        string response = await Service(FakeByCommand(query: query, node: TwoFiles(other, file))).ReadSymbolAsync("Run", file, 4_000);
+
+        Assert.Equal(
+            $"{Provenance}\n**Location:** {file}:9\nAlso defined at {other}:3; pass file to read one in another file.\n\n```csharp\n9\t    void Second() {{ }}\n```",
+            response);
+    }
+
+    [Fact]
+    public async Task ReadSyncsWhenTheFileGivenChangedEvenIfAnotherDefinitionIsListedFirst()
+    {
+        string node = TwoFiles("lib/src/Gate.cs", "src/Gate.cs").Replace(":9\n\n", ":9\n\n" + StaleGateNotice, StringComparison.Ordinal);
+        FakeProcessRunner given = new(new FakeClock());
+        FakeProcessRunner other = new(new FakeClock());
+
+        _ = await Service(Fake(node: node), runner: given).ReadSymbolAsync("Run", "src/Gate.cs", 4_000);
+        _ = await Service(Fake(node: node), runner: other).ReadSymbolAsync("Run", "lib/src/Gate.cs", 4_000);
+
+        Assert.Single(given.Calls);
+        Assert.Empty(other.Calls);
     }
 
     /// <summary>A method CodeGraph stopped printing, as it does for any answer over 15,000 characters.</summary>

@@ -224,8 +224,9 @@ public sealed class CodeLookupService
                     + string.Join(", ", narrowed.Ambiguous);
             }
 
+            file = narrowed.Path;
             arguments.Add("-f");
-            arguments.Add(narrowed.Path);
+            arguments.Add(file);
         }
 
         arguments.Add("--");
@@ -239,8 +240,8 @@ public sealed class CodeLookupService
         if (IsOtherWorktreeNotice(result.StandardOutput) && LooksNotFound(result.StandardOutput.Split('\n', 2)[^1]))
             return NotInIndex(provenance, symbol) + OtherWorktreeWarning;
 
-        NodeAnswer? answer = ParseNode(result.StandardOutput);
-        if (StaleFile(result.StandardOutput) is not null
+        NodeAnswer? answer = ParseNode(result.StandardOutput, file);
+        if (StaleFile(result.StandardOutput, file) is not null
             && await SyncIndexAsync(cancellationToken).ConfigureAwait(false))
         {
             // CodeGraph omits the body of a symbol whose file changed after indexing, or prints the whole file when
@@ -251,11 +252,11 @@ public sealed class CodeLookupService
 
             result = retry.Result;
             if (LooksNotFound(result.StandardOutput)) return NotInIndex(provenance, symbol);
-            answer = ParseNode(result.StandardOutput);
+            answer = ParseNode(result.StandardOutput, file);
         }
 
         // Anything but source CodeGraph printed in full would be read from the file by the indexed line numbers.
-        if ((answer is null || answer.Members.Count > 0 || answer.Cut) && StaleFile(result.StandardOutput) is { } stale)
+        if ((answer is null || answer.Members.Count > 0 || answer.Cut) && StaleFile(result.StandardOutput, file) is { } stale)
         {
             return provenance + "\n"
                 + $"{stale} changed after it was indexed, so the lines indexed for '{symbol}' may now hold other code, "
@@ -368,26 +369,29 @@ public sealed class CodeLookupService
 
     /// <summary>
     /// The lines naming a symbol's other definitions, or nothing when the answer shows the only one. Passing a file
-    /// answers with the first definition in it, so it cannot reach another one in the file already shown.
+    /// answers with the first definition in it, so it reaches a definition for certain only when that is the one
+    /// definition in a file other than the one already shown.
     /// </summary>
     private static string OtherDefinitions(NodeAnswer answer, int lastLine)
     {
+        bool IsShownFile(string path) => string.Equals(path, answer.FilePath, StringComparison.Ordinal);
+
         ILookup<bool, string> others = answer.Others
             .Distinct()
-            .Select(other => (
-                other.Line,
-                SameFile: string.Equals(other.FilePath, answer.FilePath, StringComparison.Ordinal),
-                Position: string.Create(CultureInfo.InvariantCulture, $"{other.FilePath}:{other.Line}")))
-            .Where(other => !other.SameFile || other.Line < answer.Line || other.Line > lastLine)
-            .ToLookup(other => other.SameFile, other => other.Position);
+            .Where(other => !IsShownFile(other.FilePath) || other.Line < answer.Line || other.Line > lastLine)
+            .GroupBy(other => other.FilePath, StringComparer.Ordinal)
+            .SelectMany(file => file.Select(other => (
+                FileReachesIt: !IsShownFile(file.Key) && file.Count() == 1,
+                Position: string.Create(CultureInfo.InvariantCulture, $"{other.FilePath}:{other.Line}"))))
+            .ToLookup(other => other.FileReachesIt, other => other.Position);
 
         string text = string.Empty;
-        if (others[false].Any())
-            text += $"\nAlso defined at {FirstFew([.. others[false]])}; pass file to read one in another file.";
         if (others[true].Any())
+            text += $"\nAlso defined at {FirstFew([.. others[true]])}; pass file to read one in another file.";
+        if (others[false].Any())
         {
-            text += $"\nAlso defined in the same file at {FirstFew([.. others[true]])}; "
-                + "file cannot choose between these, so read the file from the line you need.";
+            text += $"\nAlso defined at {FirstFew([.. others[false]])}; "
+                + "file cannot choose between definitions in one file, so read the file from the line you need.";
         }
 
         return text;
@@ -406,15 +410,13 @@ public sealed class CodeLookupService
 
     /// <summary>
     /// The file a <c>codegraph node</c> answer says changed on disk after indexing, or null when it says none did.
-    /// Only the first definition is answered, so a change to another definition's file is not reported.
+    /// Only one definition is answered, so a change to another definition's file is not reported.
     /// </summary>
-    private static string? StaleFile(string output)
+    private static string? StaleFile(string output, string? file)
     {
-        int definitions = 0;
-        foreach (string line in output.ReplaceLineEndings("\n").Split('\n'))
+        string[] lines = output.ReplaceLineEndings("\n").Split('\n');
+        foreach (string line in lines[AnsweredDefinition(lines, file)])
         {
-            if (line.StartsWith(LocationPrefix, StringComparison.Ordinal) && ++definitions > 1) return null;
-
             // The notice is a quote; source that happens to contain the phrase is numbered.
             if (!line.StartsWith("> ", StringComparison.Ordinal)) continue;
 
@@ -891,7 +893,10 @@ public sealed class CodeLookupService
                 .Select(located => located.FilePath)
                 .Where(path => string.Equals(Path.GetFileName(path), file, StringComparison.OrdinalIgnoreCase))
                 .Distinct(StringComparer.Ordinal)];
-            return matches.Length == 0 ? new NodeFile(file, []) : new NodeFile(matches[0], matches);
+            // A file at the repository root has its bare name as its path, so that name already chooses it.
+            return matches.Length == 0 || matches.Contains(file, StringComparer.Ordinal)
+                ? new NodeFile(file, [])
+                : new NodeFile(matches[0], matches);
         }
         catch (Exception exception) when (IsUnparsable(exception))
         {
@@ -1223,16 +1228,30 @@ public sealed class CodeLookupService
         return new CallersAnswer(ambiguous, definitions);
     }
 
-    private static NodeAnswer? ParseNode(string text)
+    /// <summary>
+    /// The lines of the one definition to answer with, from its location to the next definition's. Each definition of
+    /// a name has its own location: a class and its constructor are two. CodeGraph matches a file by the end of its
+    /// path, so a definition in exactly the file given comes before the first one listed.
+    /// </summary>
+    private static Range AnsweredDefinition(string[] lines, string? file)
+    {
+        int[] locations = [.. Enumerable.Range(0, lines.Length)
+            .Where(index => lines[index].StartsWith(LocationPrefix, StringComparison.Ordinal))];
+        if (locations.Length == 0) return 0..0;
+
+        int chosen = Math.Max(0, Array.FindIndex(locations, index =>
+            string.Equals(ParsePosition(lines[index][LocationPrefix.Length..]).FilePath, file, StringComparison.Ordinal)));
+        return locations[chosen]..(chosen + 1 < locations.Length ? locations[chosen + 1] : lines.Length);
+    }
+
+    private static NodeAnswer? ParseNode(string text, string? file)
     {
         string[] lines = text.ReplaceLineEndings("\n").Split('\n');
-        int location = Array.FindIndex(lines, line => line.StartsWith(LocationPrefix, StringComparison.Ordinal));
-        if (location < 0) return null;
+        Range definition = AnsweredDefinition(lines, file);
+        string[] own = lines[definition];
+        if (own.Length == 0) return null;
 
-        // Each definition of the name has its own location: a class and its constructor are two. Source after the
-        // second location belongs to the second definition.
-        int next = Array.FindIndex(lines, location + 1, line => line.StartsWith(LocationPrefix, StringComparison.Ordinal));
-        string[] own = next < 0 ? lines[location..] : lines[location..next];
+        int location = definition.Start.Value;
         int opening = Array.FindIndex(own, line => line.StartsWith("```", StringComparison.Ordinal));
         int members = Array.FindIndex(own, line => line.StartsWith("**Members (", StringComparison.Ordinal));
         int cut = Array.FindIndex(own, line => line.StartsWith("... (output truncated)", StringComparison.Ordinal));
@@ -1248,7 +1267,8 @@ public sealed class CodeLookupService
             Line = line,
             Cut = cut >= 0,
             FromAnotherWorktree = lines[..location].Any(IsOtherWorktreeNotice),
-            Others = [.. lines[(location + 1)..]
+            Others = [.. lines
+                .Where((_, index) => index != location)
                 .Where(line => line.StartsWith(LocationPrefix, StringComparison.Ordinal)
                     || line.StartsWith("- `", StringComparison.Ordinal))
                 .Select(line => ParsePosition(line.StartsWith('-')
