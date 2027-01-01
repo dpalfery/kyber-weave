@@ -1600,9 +1600,9 @@ a source line.
 | Tool | Question | CodeGraph command it wraps |
 |---|---|---|
 | `code_find_symbol_definition(name, kind = null, limit = 20, charBudget = 4000, projectPath = null)` | Where is this class, method or property defined? | `codegraph query <name> -j -l <limit> [-k <kind>]` |
-| `code_list_callers_of_symbol(symbol, file = null, limit = 20, charBudget = 4000, projectPath = null)` | Who calls this method, or uses this type? | `codegraph callers <symbol> -j -l <limit> [-f <file>]` |
+| `code_list_callers_of_symbol(symbol, file = null, limit = 20, charBudget = 4000, projectPath = null)` | Who calls this method, or uses this type? | `codegraph callers <symbol> -j [-f <file>]`, then a `git grep` for uses the index did not link |
 | `code_read_symbol_source(symbol, file = null, charBudget = 4000, projectPath = null)` | Read this symbol's line-numbered source. | `codegraph node <symbol> [-f <file>]` |
-| `code_show_impact_of_changing_symbol(symbol, file = null, depth = 2, charBudget = 4000, projectPath = null)` | What breaks if this symbol changes? | `codegraph impact <symbol> -j -d <depth> [-f <file>]`, then `docs_find_documents_citing_code_symbol` |
+| `code_show_impact_of_changing_symbol(symbol, file = null, depth = 2, charBudget = 4000, projectPath = null)` | What breaks if this symbol changes? | `codegraph impact <symbol> -j -d <depth> [-f <file>]`, then `docs_find_documents_citing_code_symbol` and the same `git grep` |
 | `code_trace_call_path_between_symbols(symbols, charBudget = 4000, projectPath = null)` | How does A reach B? | `codegraph explore --max-files 3 <symbols>`, falling back to `codegraph query` per symbol when no path exists |
 | `code_find_writes_to_member(member, type = null, charBudget = 4000, projectPath = null)` | Where is this field or property assigned? | `codegraph query` and `codegraph callers` for the definition and caller files, plus `git grep -l -w -e <member> -- <globs>` on every call, then a text scan of the union |
 
@@ -1614,6 +1614,13 @@ The limits are part of the contract:
 - **`impact` follows at most three caller hops; the default is two.** It reports dependents,
   the tests among them, and the documents whose `code-refs` formally claim the symbol, so a
   rename is planned from one answer.
+- **`callers` and `impact` never report "no uses" from the index alone.** CodeGraph does not
+  link a C# type that is named only as a type argument (`AddSingleton<IWriter, Writer>()`),
+  most `typeof(X)` expressions, or a static call's receiver, so a used type can come back with
+  no caller. Both tools therefore also search the source for the name, in the definition's own
+  language, and list each line the index did not link. The last line of the answer always says
+  what that search found, or why it could not run, even when the budget cuts the list. It is a
+  text match: another symbol with the same name can appear, and comment lines are left out.
 - **`trace` needs two to four symbols.** It returns the path with `file:line` per step and
   no source; when the index finds no path, it returns each symbol's location instead.
 - **`writes` is a text match, not an index.** CodeGraph records no write edge, so the tool

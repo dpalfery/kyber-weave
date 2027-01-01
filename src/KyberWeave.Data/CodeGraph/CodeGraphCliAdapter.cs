@@ -24,7 +24,7 @@ public sealed class CodeGraphCliAdapter : ICodeGraphCli
     public static readonly TimeSpan Timeout = TimeSpan.FromSeconds(30);
 
     /// <summary>The most output one query may produce before it is cut off.</summary>
-    public const long MaxOutputBytes = 1024 * 1024;
+    public const long MaxOutputBytes = 16 * 1024 * 1024;
 
     private readonly IProcessRunner _processes;
 

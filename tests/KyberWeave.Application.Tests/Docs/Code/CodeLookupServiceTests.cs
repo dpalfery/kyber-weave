@@ -370,7 +370,7 @@ public sealed class CodeLookupServiceTests
 
         _ = await service.ImpactAsync("ComputeTopicConfidence", "DocumentIndex.Explore.cs", 9, 4_000);
 
-        Assert.Equal(["impact", "-j", "-f", "/DocumentIndex.Explore.cs", "-d", "3", "--", "ComputeTopicConfidence"], cli.Arguments);
+        Assert.Equal(["impact", "-j", "-f", "/DocumentIndex.Explore.cs", "-d", "3", "--", "ComputeTopicConfidence"], cli.Calls[0]);
     }
 
     [Fact]
@@ -922,7 +922,210 @@ public sealed class CodeLookupServiceTests
 
         _ = await service.CallersAsync("ComputeTopicConfidence", "JobRepository.cs", 20, 4_000);
 
-        Assert.Equal(["callers", "-j", "-l", "20", "-f", "/JobRepository.cs", "--", "ComputeTopicConfidence"], cli.Arguments);
+        Assert.Equal(["callers", "-j", "-l", "100000", "-f", "/JobRepository.cs", "--", "ComputeTopicConfidence"], cli.Calls[0]);
+    }
+
+    private const string UnlinkedCallers = """
+        {
+          "ambiguous": false,
+          "definitions": [
+            {
+              "definition": { "id": "w", "name": "Writer", "kind": "class", "qualifiedName": "NS::Writer", "filePath": "src/Writer.cs", "startLine": 3 },
+              "callers": [
+                { "id": "b", "name": "Build", "kind": "method", "filePath": "src/Factory.cs", "startLine": 8, "lines": [8, 9] }
+              ]
+            }
+          ]
+        }
+        """;
+
+    private const string NoCallers = """
+        {
+          "ambiguous": false,
+          "definitions": [
+            { "definition": { "id": "w", "name": "Writer", "kind": "class", "qualifiedName": "NS::Writer", "filePath": "src/Writer.cs", "startLine": 3 }, "callers": [] }
+          ]
+        }
+        """;
+
+    private static string Mentions(params (string File, int Line, string Text)[] mentions) =>
+        string.Concat(mentions.Select(mention =>
+            string.Create(CultureInfo.InvariantCulture, $"{mention.File}\0{mention.Line}\0{mention.Text}\n")));
+
+    [Fact]
+    public async Task CallersListsARegistrationTheIndexDidNotLink()
+    {
+        FakeProcessRunner runner = ProcessRunner(Mentions(
+            ("src/Writer.cs", 5, "public sealed class Writer"),
+            ("src/Services.cs", 12, "    services.AddSingleton<IWriter, Writer>();"),
+            ("src/Services.cs", 40, "    _ = typeof(Writer);"),
+            ("tests/WriterTests.cs", 7, "    Assert.IsType<Writer>(actual);")));
+        CodeLookupService service = Service(Fake(callers: NoCallers), runner: runner);
+
+        string response = await service.CallersAsync("Writer", null, 20, 4_000);
+
+        Assert.Contains("callers: none linked by the index", response, StringComparison.Ordinal);
+        Assert.Contains(
+            "src/Services.cs:12  services.AddSingleton<IWriter, Writer>();  (also lines 40)\ntests/WriterTests.cs:7  Assert.IsType<Writer>(actual);",
+            response,
+            StringComparison.Ordinal);
+        Assert.Contains("Text search: 3 more line(s) in 2 file(s) name 'Writer'", response, StringComparison.Ordinal);
+        Assert.DoesNotContain("src/Writer.cs:5", response, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task CallersLeavesOutLinkedLinesAndCommentsFromTheTextSearch()
+    {
+        FakeProcessRunner runner = ProcessRunner(Mentions(
+            ("src/Factory.cs", 8, "public Writer Build() =>"),
+            ("src/Factory.cs", 9, "new Writer();"),
+            ("src/Factory.cs", 2, "/// <see cref=\"Writer\"/>"),
+            ("src/Writer.cs", 3, "public sealed class Writer")));
+
+        string response = await Service(Fake(callers: UnlinkedCallers), runner: runner)
+            .CallersAsync("Writer", null, 20, 4_000);
+
+        Assert.Contains("method Build — src/Factory.cs:8", response, StringComparison.Ordinal);
+        Assert.EndsWith("Text search: no other source line names 'Writer'.", response, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task CallersSearchesOnlyTheLanguageOfTheDefinition()
+    {
+        FakeProcessRunner runner = ProcessRunner(string.Empty);
+
+        _ = await Service(Fake(callers: NoCallers), runner: runner).CallersAsync("NS.Writer", null, 20, 4_000);
+
+        Assert.Equal(
+            ["git", "grep", "--untracked", "-n", "-z", "-I", "-w", "-F", "-e", "Writer", "--", "*.cs", "*.razor", "*.cshtml", "*.xaml", "*.axaml"],
+            Assert.Single(runner.Calls).Argv);
+    }
+
+    [Fact]
+    public async Task CallersSaysTheTextSearchFailedInsteadOfReportingNoUse()
+    {
+        FakeProcessRunner runner = new(new FakeClock())
+        {
+            Respond = _ => new ProcessRunResult(128, string.Empty, false) { StandardError = "fatal: not a git repository" },
+        };
+
+        string response = await Service(Fake(callers: NoCallers), runner: runner).CallersAsync("Writer", null, 20, 4_000);
+
+        Assert.Contains("Uses the index did not link are missing from this answer", response, StringComparison.Ordinal);
+        Assert.Contains("fatal: not a git repository", response, StringComparison.Ordinal);
+        Assert.DoesNotContain("no other source line", response, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("src/Services.cs:12:text\n")]
+    [InlineData("src/Services.cs\0twelve\0text\n")]
+    [InlineData("src/Services.cs\00\0text\n")]
+    [InlineData("\012\0text\n")]
+    public async Task CallersSaysTheTextSearchCouldNotBeReadInsteadOfDroppingALine(string output)
+    {
+        string response = await Service(Fake(callers: NoCallers), runner: ProcessRunner(output))
+            .CallersAsync("Writer", null, 20, 4_000);
+
+        Assert.Contains("git grep returned a line that is not a path, a line number and text", response, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task CallersNarrowedToAFileDoesNotListLinesLinkedToTheOtherDefinitions()
+    {
+        const string other = """
+            {
+              "ambiguous": false,
+              "definitions": [
+                {
+                  "definition": { "id": "o", "name": "Writer", "kind": "class", "qualifiedName": "Other::Writer", "filePath": "other/Writer.cs", "startLine": 1 },
+                  "callers": [ { "id": "u", "name": "Use", "kind": "method", "filePath": "other/Use.cs", "startLine": 4, "lines": [5] } ]
+                }
+              ]
+            }
+            """;
+        FakeCodeGraphCli cli = new(arguments =>
+            new CodeGraphCliResult(0, arguments.Contains("-f") ? NoCallers : other, string.Empty, TimedOut: false));
+        FakeProcessRunner runner = ProcessRunner(Mentions(
+            ("other/Writer.cs", 1, "class Writer"),
+            ("other/Use.cs", 5, "new Writer();"),
+            ("src/Writer.cs", 3, "class Writer"),
+            ("src/Services.cs", 12, "Add<Writer>();")));
+
+        string response = await Service(cli, runner: runner).CallersAsync("Writer", "src/Writer.cs", 20, 4_000);
+
+        Assert.Contains("src/Services.cs:12", response, StringComparison.Ordinal);
+        Assert.DoesNotContain("other/", response, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task CallersPastTheLimitAreCountedAndNotReportedAsUnlinked()
+    {
+        const string two = """
+            {
+              "definitions": [
+                {
+                  "definition": { "id": "w", "name": "Writer", "kind": "class", "qualifiedName": "NS::Writer", "filePath": "src/Writer.cs", "startLine": 3 },
+                  "callers": [
+                    { "id": "t", "name": "Checks", "kind": "method", "filePath": "tests/WriterTests.cs", "startLine": 4, "lines": [5] },
+                    { "id": "b", "name": "Build", "kind": "method", "filePath": "src/Factory.cs", "startLine": 8, "lines": [9] }
+                  ]
+                }
+              ]
+            }
+            """;
+        FakeProcessRunner runner = ProcessRunner(Mentions(
+            ("src/Factory.cs", 9, "new Writer();"),
+            ("tests/WriterTests.cs", 5, "new Writer();")));
+
+        string response = await Service(Fake(callers: two), runner: runner).CallersAsync("Writer", null, 1, 4_000);
+
+        Assert.Contains("method Build", response, StringComparison.Ordinal);
+        Assert.DoesNotContain("method Checks", response, StringComparison.Ordinal);
+        Assert.Contains("… 1 more callers of this definition; raise limit.", response, StringComparison.Ordinal);
+        Assert.Contains("no other source line names 'Writer'", response, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task CallersKeepsTheTextSearchSummaryWhenTheBudgetCutsTheList()
+    {
+        FakeProcessRunner runner = ProcessRunner(Mentions(
+            [.. Enumerable.Range(1, 60).Select(index =>
+                (FormattableString.Invariant($"src/Registration{index}.cs"), index, "services.AddSingleton<IWriter, Writer>();"))]));
+
+        string response = await Service(Fake(callers: NoCallers), runner: runner).CallersAsync("Writer", null, 100, 1_000);
+
+        Assert.True(response.Length <= 1_000, $"response was {response.Length} characters");
+        Assert.Contains("Text search: 60 more line(s) in 60 file(s) name 'Writer'", response, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ImpactListsUsesTheIndexDidNotLinkAndLeavesOutTheLinkedOnes()
+    {
+        const string impact = """
+            {
+              "definitions": [
+                {
+                  "definition": { "id": "w", "name": "IWriter", "kind": "interface", "qualifiedName": "NS::IWriter", "filePath": "src/IWriter.cs", "startLine": 1 },
+                  "affected": [ { "id": "c", "name": "Writer", "kind": "class", "filePath": "src/Writer.cs", "startLine": 3 } ],
+                  "edges": [
+                    { "source": "c", "target": "w", "kind": "implements", "line": 3 },
+                    { "source": "c", "target": "x", "kind": "calls", "line": 9 },
+                    { "source": "c", "target": "w", "kind": "contains" }
+                  ]
+                }
+              ]
+            }
+            """;
+        FakeProcessRunner runner = ProcessRunner(Mentions(
+            ("src/IWriter.cs", 1, "public interface IWriter"),
+            ("src/Writer.cs", 3, "public sealed class Writer : IWriter"),
+            ("src/Writer.cs", 9, "Register<IWriter>();")));
+
+        string response = await Service(FakeByCommand(impact: impact), runner: runner).ImpactAsync("IWriter", null, 2, 4_000);
+
+        Assert.Contains("class Writer — src/Writer.cs:3", response, StringComparison.Ordinal);
+        Assert.Contains("src/Writer.cs:9  Register<IWriter>();", response, StringComparison.Ordinal);
+        Assert.Contains("Text search: 1 more line(s) in 1 file(s) name 'IWriter' and are not among the dependents above.", response, StringComparison.Ordinal);
     }
 
     private static string LimitLine(string member) =>
