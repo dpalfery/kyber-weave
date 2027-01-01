@@ -110,9 +110,12 @@ as a gate on a corpus that already has findings. Ambiguous terminology is left o
 come from the whole corpus and not from one change. When git cannot describe the change — an unknown
 ref, a shallow checkout, no git — the run fails with `KW-DOC-ANALYSIS-007` whatever `--fail-on` says.
 
-`max-candidates` limits a run in two places, and a run that reached either limit reports `truncated`. Each
-source (graph, lexical, embedding) keeps its `max-candidates` highest-scoring pairs from the whole corpus, so a
-near-repeat or a conflict can be missed; word-for-word repeats do not come from these sources. The report
+`max-candidates` limits a run in two places, and a run that exceeded either limit reports `truncated`. Each
+source (graph, lexical, embedding) first selects pairs: the graph and lexical sources, and the embedding source in
+`high-recall` mode, take at most `max-neighbors-per-claim` for each claim, and in the other modes the embedding
+source scores only the pairs the first two found. Of the pairs it selected, each source keeps the `max-candidates`
+with the highest scores. A near-repeat or a conflict can therefore be missed; word-for-word repeats do not come from
+these sources. The report
 then lists at most `max-candidates` findings, word-for-word repeats included. `--base` is applied before this
 second limit, so only a change with more findings than that can lose one.
 
