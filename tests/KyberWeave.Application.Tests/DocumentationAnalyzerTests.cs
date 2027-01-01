@@ -660,6 +660,33 @@ public sealed class DocumentationAnalyzerTests
         Assert.Equal("trimmed", Assert.Single(result.Candidates).Claims[0].DocumentIdentity);
     }
 
+    /// <summary>
+    /// Text with no blank line above it can belong to the block above: under a table it is one more row. Removing that
+    /// block makes it a claim, so the change created the repeat. Where it was a claim before, the repeat is an old one.
+    /// </summary>
+    [Theory]
+    [InlineData("| a | b |\n|---|---|\n| 1 | 2 |", false)]
+    [InlineData("| a | b |\n|---|---|\n| 1 | 2 |\n", true)]
+    [InlineData("<div>note</div>", false)]
+    [InlineData("Its first words", false)]
+    [InlineData("```\ncode\n```", true)]
+    [InlineData("A heading\n---", true)]
+    public void RemovingTheBlockAboveTouchesOnlyTextThatWasNotAClaimBefore(string above, bool wasAClaim)
+    {
+        const string text = "The processor must retain every approved verdict.";
+        DocumentModel before = Document("cut", "docs/cut.md", Status.Current, $"{above}\n{text}");
+        Claim after = Assert.Single(Extract(Set(Document("cut", "docs/cut.md", Status.Current, text))));
+        string[] removed = above.Split('\n');
+
+        ChangedLineScope scope = ChangedLineScope.FromPatch(
+            "/repo",
+            $"+++ b/docs/cut.md\n@@ -{after.StartLine},{removed.Length} +{after.StartLine - 1},0 @@\n-{string.Join("\n-", removed)}\n",
+            [new ChangedPath("docs/cut.md", ChangeKind.Modified)]);
+
+        Assert.Equal(wasAClaim, Extract(Set(before)).Any(claim => claim.Text == after.Text));
+        Assert.Equal(!wasAClaim, scope.Touches(after));
+    }
+
     [Fact]
     public async Task AnalyzeWithAChangeScopeLeavesOutTerminology()
     {

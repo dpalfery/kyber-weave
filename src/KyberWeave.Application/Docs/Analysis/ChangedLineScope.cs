@@ -192,7 +192,10 @@ public sealed class ChangedLineScope
                 .First() is var block && (block is HeadingBlock || block.Span.End > above.Length);
         }
 
-        /// <summary>Whether the line below the removed text went on from it. A code fence above it was the end of a block.</summary>
+        /// <summary>
+        /// Whether the line below the removed text went on from it. The last removed line decides: text with no blank line
+        /// above it was one more row of a table there, and not a claim of its own. A code fence there ended a block.
+        /// </summary>
         private bool RanOnInto() =>
             Markdown.Parse($"{Removed[^1]}\n{QuoteMarker(Removed[^1])}x", ClaimExtractor.Pipeline)
                 .Descendants<LeafBlock>()
