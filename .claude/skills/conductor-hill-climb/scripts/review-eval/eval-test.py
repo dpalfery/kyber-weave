@@ -685,17 +685,25 @@ class Team(Case):
         self.assertTrue((inside / "of-another-run/review.md").is_file())
         self.assertFalse((out / "work").exists())
 
-    def test_a_work_folder_that_cannot_be_moved_hides_nothing(self):
-        inside = self.work / "cases/a/tree/.agent_scratchpad/kw-skeptic"
+    def test_a_work_folder_that_cannot_be_moved_is_named_and_stops_nothing(self):
+        inside, move = self.work / "cases/a/tree/.agent_scratchpad/kw-skeptic", shutil.move
 
         def launch(*_, **__):
-            self.put(inside / "mine/review.md", "x")
-            self.said(inside / "mine")
+            for name in ("one", "two", "three"):
+                self.put(inside / name / "review.md", "x")
+            self.said(inside / "one", inside / "two", inside / "three")
             return "STATUS: COMPLETE"
-        with mock.patch.object(shutil, "move", side_effect=PermissionError("no")):
+
+        def moved(place, goal):
+            if place.name == "two":
+                raise PermissionError("locked")
+            return move(place, goal)
+        with mock.patch.object(shutil, "move", moved), mock.patch("builtins.print") as said:
             out, _, why = self.stopped(launch)
         self.assertIsNone(why)
         self.assertEqual((out / "review.md").read_text(), "STATUS: COMPLETE\n")
+        self.assertEqual(sorted(path.name for path in (out / "work").iterdir()), ["one", "three"])
+        self.assertIn(f"{inside / 'two'} could not be moved: locked", " ".join(str(call.args[0]) for call in said.call_args_list))
 
     def test_a_run_says_what_is_wrong_with_its_name_or_number(self):
         with mock.patch.object(review_eval, "load_cases", return_value={"a": {"id": "a"}}):

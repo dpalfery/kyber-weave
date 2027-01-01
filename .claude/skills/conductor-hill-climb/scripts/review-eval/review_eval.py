@@ -586,17 +586,21 @@ def keep_work(out, scratch):
 
     Another run may use either place, so a folder that the log does not name stays. What goes wrong here hides neither the reply nor why a run stopped.
     """
-    temporary, log = pathlib.Path(tempfile.gettempdir()), out / "team.jsonl"
+    temporary = pathlib.Path(tempfile.gettempdir())
     try:
-        names = own_folders(log.read_text(errors="replace")) if log.is_file() else set()
-        places = [place for place in (*scratch.glob("*"), *temporary.glob("kw-skeptic-*")) if place.name in names]
-        for place in places:
+        names = own_folders((out / "team.jsonl").read_text(errors="replace"))
+    except OSError as error:
+        names = set()
+        print(f"{out.name}: its log cannot be read: {error}", flush=True)
+    places = [place for place in (*scratch.glob("*"), *temporary.glob("kw-skeptic-*")) if place.name in names]
+    if not places:
+        print(f"{out.name}: no work folder was moved; if there is one, it is in {scratch} or {temporary}", flush=True)
+    for place in places:
+        try:
             (out / "work").mkdir(exist_ok=True)
             shutil.move(place, out / "work" / place.name)
-        if not places:
-            print(f"{out.name}: its log names no work folder that is there", flush=True)
-    except OSError as error:
-        print(f"{out.name}: not every work folder could be moved; look in {scratch} and {temporary}: {error}", flush=True)
+        except OSError as error:
+            print(f"{out.name}: {place} could not be moved: {error}", flush=True)
     with contextlib.suppress(OSError):  # only an empty folder goes
         scratch.rmdir()
 
