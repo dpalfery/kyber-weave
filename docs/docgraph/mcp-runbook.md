@@ -1617,19 +1617,20 @@ The limits are part of the contract:
   file given, the answer says so and is about definitions in other files: omit `file` to cover all
   of them.
 - **`read` gives the whole source of a type or a long method.** CodeGraph prints only the
-  member list of a type that has members, and cuts any answer over 15,000 characters. In both
-  cases the tool takes the symbol's last line from `codegraph query` and reads the source from
-  the file. A type that does not fit `charBudget` is answered by its member list with line
-  numbers, the `charBudget` that would fit it (if one does), and the name to pass to read one
-  member. The same list comes back when the file cannot be read, so neither case is a
-  `TOOL_FAILURE`.
+  member list of a type that has members, and cuts any answer over 15,000 characters. The tool
+  then takes the symbol's last line from `codegraph query` and tries to read the source from the
+  file. When a type has members and its source cannot be read or does not fit `charBudget`, the
+  answer is the member list with line numbers and the name to pass to read one member. It names a
+  `charBudget` that fits the whole source when it knows one. Any other source that does not fit is
+  cut at a whole line.
 - **`read` says when the answer is not the only or the local one.** A name with several
   definitions is answered by the first, or by the one in exactly the `file` given, followed by
   where the others are. `file` cannot choose between definitions in one file, so for those the
   answer gives the lines to read there. In a worktree with no index, CodeGraph answers from the
-  parent checkout's index, and the answer says so.
-- **`read` syncs once when the symbol's file changed after it was indexed.** If the sync does not
-  help, the answer names the changed file instead of showing lines that may hold other code.
+  parent checkout's index, and a source or member list that comes from there says so.
+- **`read` syncs once when the symbol's file changed after it was indexed.** If CodeGraph
+  still reports the change after that, the answer shows lines only when CodeGraph printed the current
+  file in full, and otherwise names the changed file.
 - **`impact` follows at most three caller hops; the default is two.** It reports dependents,
   the tests among them, and the documents whose `code-refs` formally claim the symbol, so a
   rename is planned from one answer.
@@ -1641,17 +1642,17 @@ The limits are part of the contract:
   per file: the first line's text, then the other line numbers. `callers` shows at most `limit` files
   and `impact` at most 20; the rest are counted. When the symbol is in the index, the last line of
   the answer says what that search found, or why it could not run, even when the budget cuts the
-  list. When it ran, that line also names the file extensions searched, because a file in another
-  language can name the symbol too. An answer that stops earlier (an unknown or rejected name, or a
-  CodeGraph failure) says that instead, and no search runs. It is a text match: another symbol with the same name can appear. Lines that hold
-  only a comment are left out when the line itself shows it. A line inside a longer comment is
+  list. When the search gave a result, that line also names the file extensions searched, because a
+  file in another language can name the symbol too. An answer that stops earlier (an unknown or
+  rejected name, or a CodeGraph failure) says that instead, and no search runs. It is a text match:
+  another symbol with the same name can appear. Lines that hold only a comment are left out when the
+  line itself shows it. A line inside a longer comment is
   left out only when it starts with `*` and has a documentation tag or three plain words in a row,
   because `* Writer` can also be a multiplication. With `file` or a qualified name, `codegraph
-  callers` runs once more for every symbol of that name, so the lines the index links to another one
-  are left out too. It does not when the callers of the narrowed symbol were already too many to
-  list. If that run fails and the search found lines to list, the last line says theirs can be among
-  them. A line the index links to no symbol is not left out by this step, whichever symbol it
-  uses; the comment rule and the limits above still apply to it.
+  callers` runs once more for every symbol of that name, so that their declarations and the lines the
+  index links to them are left out too. `callers` skips that run when it
+  could not list every caller of the narrowed symbol. If the run fails and the search found lines to list, the last
+  line says theirs can be among them.
 - **`trace` needs two to four symbols.** It returns the path with `file:line` per step and
   no source; when the index finds no path, it returns each symbol's location instead.
 - **`writes` is a text match, not an index.** CodeGraph records no write edge, so the tool
@@ -1663,12 +1664,11 @@ The limits are part of the contract:
 
 These six read the index directly and do not run the server's CodeGraph refresh gate. A
 failed or timed-out `codegraph` call is reported in the answer as a `STATUS: TOOL_FAILURE`
-line followed by `tool:`, `reason:` and `fix:` lines. The fix is the index repair. After a timeout
-it also says what that tool can still narrow by. For an answer over the 16 MiB limit it says that
-instead of the repair, or to search the source. `callers` first asks for every caller. When that is
-over the size or the time limit, as it can be for a symbol with thousands of callers, it asks again
-for `limit` of them; the answer then says how many more there are, and that lines of those callers
-can appear among the uses the index did not link.
+line followed by `tool:`, `reason:` and `fix:` lines. The fix is the index repair or, for an answer
+over the 16 MiB limit, a search of the source. After a timeout or an answer over that limit, it also
+names what the call can still narrow by, if anything. `callers` first asks for every caller. When that
+is over the size or the time limit, as it can be for a symbol with thousands of callers, it asks again
+for `limit` of them. Lines of callers left out that way can appear among the uses the index did not link.
 
 ### `docs_find_duplicates_conflicts_ambiguous_terms(kind?, cursor?, limit = 20, charBudget = 12000, projectPath = null)`
 
