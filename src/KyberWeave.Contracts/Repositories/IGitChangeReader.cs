@@ -51,6 +51,18 @@ public interface IGitChangeReader
     /// <returns>The merge-base commit and the patch text.</returns>
     Task<(string MergeBase, string Patch)> DiffSinceMergeBaseAsync(string workingDirectory, string baseRef, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// The diff, without context lines, of the files matching <paramref name="pathspec"/> from the merge base of
+    /// <paramref name="baseRef"/> and <c>HEAD</c> to the files on disk. Paths keep the <c>a/</c> and <c>b/</c>
+    /// prefixes and a renamed file is compared with its old name, whatever the user's git configuration says; untracked
+    /// files are not in it.
+    /// </summary>
+    /// <param name="workingDirectory">The repository root.</param>
+    /// <param name="baseRef">The ref the merge base is resolved against.</param>
+    /// <param name="pathspec">The git pathspec that selects the files, such as <c>*.md</c>.</param>
+    /// <param name="cancellationToken">Cancels the run and kills git's process tree.</param>
+    Task<string> DiffMatchingSinceMergeBaseAsync(string workingDirectory, string baseRef, string pathspec, CancellationToken cancellationToken);
+
     /// <summary>The unified diff from <paramref name="commit"/> to the files on disk; untracked files are not in it.</summary>
     string DiffSince(string workingDirectory, string commit);
 

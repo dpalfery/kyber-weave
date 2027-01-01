@@ -388,7 +388,8 @@ public sealed class DocsAnalysisCompositionTests
             factories,
             provider.GetRequiredService<IManagedGlossaryFactory>(),
             provider.GetRequiredService<IDocumentSourceFactory>(),
-            provider.GetRequiredService<IKyberWeaveConfigRepository>());
+            provider.GetRequiredService<IKyberWeaveConfigRepository>(),
+            provider.GetRequiredService<IGitChangeReader>());
     }
 
     private string[] Files() => _host.Files

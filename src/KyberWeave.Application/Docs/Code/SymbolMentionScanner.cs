@@ -25,21 +25,27 @@ public sealed record SymbolMention(SourceLocation Location, string Source);
 /// </remarks>
 public static class SymbolMentionScanner
 {
+    // CodeGraph reads each of these as PHP.
+    private static readonly string[] PhpExtensions = [".php", ".module", ".install", ".theme", ".inc"];
+
     // The languages that can use each other's symbols.
     private static readonly string[][] LanguageFamilies =
     [
         [".cs", ".razor", ".cshtml", ".xaml", ".axaml"],
-        [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs", ".vue", ".svelte"],
+        [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs", ".vue", ".svelte", ".astro", ".ets", ".xsjs", ".xsjslib"],
         [".py", ".pyi", ".pyw"],
-        [".c", ".h", ".cc", ".cpp", ".cxx", ".hpp", ".hxx", ".m", ".mm"],
-        [".java", ".kt", ".kts", ".scala"],
+        [".c", ".h", ".cc", ".cpp", ".cxx", ".hpp", ".hxx", ".m", ".mm", ".metal", ".cu", ".cuh"],
+        [".java", ".kt", ".kts", ".scala", ".sc"],
         [".rb", ".rake"],
+        PhpExtensions,
+        [".tf", ".tfvars", ".tofu"],
     ];
 
     // Elsewhere a line that starts with "#" is code: a C directive, a Rust attribute, a JavaScript private field.
-    private static readonly HashSet<string> HashCommentExtensions = new(StringComparer.OrdinalIgnoreCase)
+    // CodeGraph indexes no shell, PowerShell, Perl or TOML file, so none of those is ever searched.
+    private static readonly HashSet<string> HashCommentExtensions = new(PhpExtensions, StringComparer.OrdinalIgnoreCase)
     {
-        ".py", ".pyi", ".pyw", ".rb", ".rake", ".r", ".php", ".yml", ".yaml", ".nix", ".properties", ".tf", ".tfvars", ".tofu",
+        ".py", ".pyi", ".pyw", ".rb", ".rake", ".r", ".yml", ".yaml", ".nix", ".properties", ".tf", ".tfvars", ".tofu",
     };
 
     private static readonly (string Open, string Close)[] BlockComments =
@@ -56,6 +62,11 @@ public static class SymbolMentionScanner
     // The words that stand before an operand or a type.
     private const string PrefixWords =
         "abstract|await|const|delete|dyn|impl|infer|keyof|lambda|mut|new|out|readonly|ref|return|throw|typeof|void|yield";
+
+    // The words after which a name and "(" are a call. "async" also stands before a method's own name.
+    private const string CallWords = $@"assert|await|case|new|return|throw|yield|(?!async\b)(?:{InfixWords})";
+
+    private const string TypeArgumentList = "<(?:[^<>()=]|<[^<>()=]*>)*>";
 
     // The gap between two words in a row that are neither of these.
     private const string PlainGap = $@"(?<!\b(?:{PrefixWords}|{InfixWords}))(?<=\w)\s+(?!(?:{InfixWords})\b)\w";
@@ -215,11 +226,18 @@ public static class SymbolMentionScanner
                 : first;
     }
 
-    /// <summary>Whether the line declares the name after a keyword, or as a method with its body: <c>async Writer(options) {</c>.</summary>
+    /// <summary>
+    /// Whether the line declares the name after a keyword, or as a method: after its return type or a modifier,
+    /// <c>public void Writer(</c>, or with its body, <c>Writer(options) {</c>. A bare <c>Writer(</c> can be a call,
+    /// and the line above it is not known here, so a signature split just before its name is not recognised.
+    /// An infix call of a method the program names itself, <c>x shouldBe Writer(</c>, cannot be told from a declaration.
+    /// </summary>
     private static bool OnlyDeclares(string source, string name) => Regex.IsMatch(
         CodeOnly(source),
-        $@"\b(?:class|const|def|delegate|enum|fn|function|interface|let|record|struct|trait|type|val|var)\s+{Regex.Escape(name)}(?![\w$])"
-        + $@"|^(?:(?!(?:await|case|else|new|return|throw|yield)\b)[\w$]+\s+)*{Regex.Escape(name)}\s*\(.*\{{$",
+        @"\b(?:class|const|def|delegate|enum|fn|fun|func|function|interface|let|object|record|struct|trait|type|val|var)"
+        + $@"\s+(?:{TypeArgumentList}\s*)?{Regex.Escape(name)}(?![\w$])"
+        + $@"|^(?:(?!(?:{CallWords})\b)[\w$.]+(?:{TypeArgumentList})?[\[\]?*&]*\s+)+{Regex.Escape(name)}\s*(?:{TypeArgumentList})?\s*\("
+        + $@"|^{Regex.Escape(name)}\s*\(.*\{{$",
         RegexOptions.CultureInvariant,
         MatchTimeout);
 
@@ -326,5 +344,5 @@ public static class SymbolMentionScanner
     /// <summary>Whether <c>#</c> starts a comment in the language; in PHP, <c>#[</c> starts an attribute instead.</summary>
     private static bool IsHashComment(string source, string extension) =>
         HashCommentExtensions.Contains(extension)
-        && !(extension.Equals(".php", StringComparison.OrdinalIgnoreCase) && source.StartsWith("#[", StringComparison.Ordinal));
+        && !(PhpExtensions.Contains(extension, StringComparer.OrdinalIgnoreCase) && source.StartsWith("#[", StringComparison.Ordinal));
 }

@@ -172,16 +172,11 @@ The setting, its two values and what the stop is for are in
 [Configuration § Onboarding](configuration.md#onboarding).
 
 KyberDash shares one settings store across the CLI, the web dashboard, and the tray. Read it with
-`kyberdash kyber settings`; change it in the dashboard, in the tray (all but the port and the deletion of old text), or with `PUT /api/kyber/settings`. The seven values are `folder_import.scheduled`,
+`kyberdash kyber settings` (add `--json` for machine output); change it in the dashboard, in the tray (all but the port and the deletion of old text), or with `PUT /api/kyber/settings`. The seven values are `folder_import.scheduled`,
 `jobs.paused`, `jobs.refresh_cadence_minutes`, `receiver.hosted`, `dashboard.port`, `textDeletionEnabled` and `textRetentionDays`. The
 configure walkthrough is in the
 [KyberDash adoption guide](dash/onboarding.md#configure). The command and the API use camelCase
 names, such as `dashboardPort`.
-
-```bash
-kyberdash kyber settings
-kyberdash kyber settings --json
-```
 
 ## Command sequences for agents
 
@@ -333,7 +328,7 @@ Owned by [Documentation governance gates](docgraph/governance.md), with analysis
 | [`docs drift`](docgraph/governance.md#entity-drift--docs-drift) | validate flags + `--docs-root` | Resolve documented symbols against the CodeGraph index (`KW-DOC-DRIFT-*`). |
 | [`docs export-graph`](docgraph/architecture.md) | validate flags + `--docs-root`, `-o\|--out <DIR>` (default `./build/doc-graph`) | Export the documentation graph as `nodes.jsonl` and `edges.jsonl`. |
 | [`docs catalog`](docgraph/governance.md#coverage--docs-catalog) | validate flags + `--docs-root` | Display doc-type coverage by component. |
-| [`docs integrity-check`](docgraph/analysis.md#cli-and-exit-behavior) | validate flags + `--docs-root`, `--fail-on <SEVERITY>` (default `none`) | Find duplicate claims, potential conflicts, and ambiguous terminology. |
+| [`docs integrity-check`](docgraph/analysis.md#cli-and-exit-behavior) | validate flags + `--docs-root`, `--fail-on <SEVERITY>` (default `none`), `--base <REF>` | Find duplicate claims, potential conflicts, and ambiguous terminology. `--base` limits the report to duplicates and conflicts on lines changed since that ref. |
 | [`docs review export`](docgraph/analysis.md#cli-and-exit-behavior) | integrity flags + `--out <PATH>` | Export pending analysis candidates for agent review. |
 | [`docs review import`](docgraph/analysis.md#cli-and-exit-behavior) | integrity flags + `--in <PATH>` | Validate and atomically cache an agent verdict bundle. |
 | [`docs glossary`](docgraph/analysis.md#managed-glossary) | validate flags + `--docs-root`, `--write` | Preview or merge managed glossary proposals. |
@@ -818,7 +813,7 @@ risk. The three rules below mirror the contract in
 | `validate`, `lint`, `sync-check`, `drift` | any error |
 | `scan` | any critical, raised by `--fail-on warning\|error` (case-insensitive) |
 | `route` | accuracy below `--min-accuracy` |
-| `docs integrity-check` | a finding at or above `--fail-on` (default `none` gates nothing) |
+| `docs integrity-check` | a finding at or above `--fail-on` (default `none` gates nothing), or a `--base` whose change git cannot read |
 | `docs init` | `1` on a scaffold failure or a configuration failure (`KW-CONFIG-001`). MCP wiring findings — missing, differing, unlaunchable, undetectable, declined, or refused — never fail the run |
 | `docs mcp-wire` | `0` when every named target was written, already held every declared server and was reported as `nothing to write`, or nothing was named; `1` when any named target was refused or the configuration could not load. A refusal includes a configuration that is a symbolic link, which is refused before it is read, a configuration this process may not inspect, and a receipt that could not be persisted — the record lands before the file, so a write it cannot record is a write it does not make. `--dry-run` exits what the real run would have exited |
 | `docs mcp-unwire` | `0` when every named file was restored or deleted, or when no target was named; `1` on any refusal — no receipt record, a file that is gone, a digest that differs from the recorded one, a file that is a symbolic link, or a file this process may not read. A record whose file still holds the pre-write bytes is an interrupted write, not drift, and is reported at `0` |

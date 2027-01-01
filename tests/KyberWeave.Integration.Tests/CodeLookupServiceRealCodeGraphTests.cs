@@ -45,6 +45,26 @@ public sealed class CodeLookupServiceRealCodeGraphTests
 
     private const string SecondJobDefinition = "other/Job.cs:1";
 
+    private const string FirstJobSource = "public class Job { public int Status { get; set; } }\n";
+
+    private const string SecondJobSource = "public class Job { public string Name { get; set; } }\n";
+
+    private const string JobServiceContractSource = "public interface IJobService { void SetStatus(Job job); }\n";
+
+    private const string JobServiceSource =
+        "public class JobService : IJobService\n"
+        + "{\n"
+        + "    public void SetStatus(Job job)\n"
+        + "    {\n"
+        + "        job.Status = 2;\n"
+        + "        Broadcast();\n"
+        + "    }\n"
+        + "\n"
+        + "    public void Run(Job job) => SetStatus(job);\n"
+        + "\n"
+        + "    private void Broadcast() { }\n"
+        + "}\n";
+
     [Fact]
     public async Task AllSixCodeToolsAnswerFromAFreshlyIndexedFixture()
     {
@@ -76,6 +96,7 @@ public sealed class CodeLookupServiceRealCodeGraphTests
             "\ncallers: none linked by the index\nnot in the list above, found by text search for 'JobService':\n"
             + Registration
             + "\nText search of .cs, .razor, .cshtml, .xaml, .axaml files: 1 more line(s) in 1 file(s) name 'JobService'");
+        Assert.Single(Regex.Matches(registered, Regex.Escape(Registration)));
 
         // SetStatus is called on a line the index links, so the text search must not list that line again.
         Assert.DoesNotContain("src/JobService.cs:9  ", callers, StringComparison.Ordinal);
@@ -112,11 +133,11 @@ public sealed class CodeLookupServiceRealCodeGraphTests
         using TempDirectory temp = new();
         await RequireCodeGraphAsync(temp.Path);
         string repositoryRoot = await CreateIndexedFixtureAsync(temp.Path);
-        await File.WriteAllTextAsync(
-            Path.Combine(repositoryRoot, "src", "Generated.cs"),
-            "public class Generated\n{\n    public void Fill()\n    {\n"
-            + string.Concat(Enumerable.Repeat("        System.Console.WriteLine(12345);\n", 380))
-            + "    }\n}\n");
+        string generated = "public class Generated\n{\n    public void Fill()\n    {\n"
+            + string.Concat(Enumerable.Range(1, 380).Select(index =>
+                string.Create(CultureInfo.InvariantCulture, $"        System.Console.WriteLine({index:D5});\n")))
+            + "    }\n}\n";
+        await File.WriteAllTextAsync(Path.Combine(repositoryRoot, "src", "Generated.cs"), generated);
         await RunAsync(repositoryRoot, "codegraph", "sync", "-q", repositoryRoot);
 
         CodeLookupService service = new(
@@ -127,20 +148,23 @@ public sealed class CodeLookupServiceRealCodeGraphTests
             DocsPorts.Process);
 
         string type = await service.ReadSymbolAsync("JobService", file: null, CodeLookupService.DefaultCharBudget);
-        AssertAnswer("read a class", type, "1\tpublic class JobService : IJobService\n2\t{\n3\t    public void SetStatus(Job job)");
-        Assert.EndsWith("11\t    private void Broadcast() { }\n12\t}\n```", type, StringComparison.Ordinal);
+        AssertAnswer("read a class", type, "**Location:** src/JobService.cs:1\n\n" + Fenced(JobServiceSource));
 
         string contract = await service.ReadSymbolAsync("IJobService", file: null, CodeLookupService.DefaultCharBudget);
-        AssertAnswer("read an interface", contract, "1\tpublic interface IJobService");
+        AssertAnswer("read an interface", contract, "**Location:** src/IJobService.cs:1\n\n" + Fenced(JobServiceContractSource));
 
+        // CodeGraph chooses which of the two to answer with; the source must be the one of the file it names.
         string ambiguous = await service.ReadSymbolAsync("Job", file: null, CodeLookupService.DefaultCharBudget);
-        AssertAnswer("read one of two classes", ambiguous, "1\tpublic class Job");
-        Assert.Contains(FirstJobDefinition, ambiguous, StringComparison.Ordinal);
-        Assert.Contains(SecondJobDefinition, ambiguous, StringComparison.Ordinal);
+        (string shown, string other, string source) = ambiguous.Contains($"**Location:** {FirstJobDefinition}\n", StringComparison.Ordinal)
+            ? (FirstJobDefinition, SecondJobDefinition, FirstJobSource)
+            : (SecondJobDefinition, FirstJobDefinition, SecondJobSource);
+        AssertAnswer(
+            "read one of two classes",
+            ambiguous,
+            $"**Location:** {shown}\nAlso defined at {other}; pass file to read one in another file.\n\n{Fenced(source)}");
 
         string method = await service.ReadSymbolAsync("Generated.Fill", file: null, CodeLookupService.MaxCharBudget);
-        Assert.DoesNotContain(ReturnStatus.ToolFailureLine, method, StringComparison.Ordinal);
-        Assert.EndsWith("384\t        System.Console.WriteLine(12345);\n385\t    }\n```", method, StringComparison.Ordinal);
+        AssertAnswer("read a long method", method, Fenced(generated, firstLine: 3, lastLine: 385), CodeLookupService.MaxCharBudget);
 
         string large = await service.ReadSymbolAsync("Generated", file: null, CodeLookupService.DefaultCharBudget);
         AssertAnswer("read a class over the budget", large, "- Fill (method):3");
@@ -151,9 +175,9 @@ public sealed class CodeLookupServiceRealCodeGraphTests
             hint.Groups["symbol"].Value, file: null, CodeLookupService.DefaultCharBudget);
         AssertAnswer("read the member the hint names", member, "3\t    public void Fill()");
 
-        string whole = await service.ReadSymbolAsync(
-            "Generated", file: null, int.Parse(hint.Groups["budget"].Value, CultureInfo.InvariantCulture));
-        Assert.EndsWith("386\t}\n```", whole, StringComparison.Ordinal);
+        int hinted = int.Parse(hint.Groups["budget"].Value, CultureInfo.InvariantCulture);
+        string whole = await service.ReadSymbolAsync("Generated", file: null, hinted);
+        AssertAnswer("read the whole class at the budget the hint names", whole, Fenced(generated), hinted);
     }
 
     /// <summary>
@@ -168,8 +192,10 @@ public sealed class CodeLookupServiceRealCodeGraphTests
         string repositoryRoot = await CreateIndexedFixtureAsync(temp.Path);
         await File.WriteAllTextAsync(
             Path.Combine(repositoryRoot, "src", "Gates.cs"),
-            "public class FirstGate\n{\n    public void Open() { }\n    public void Open(int count) { }\n}\n"
-            + "public class SecondGate\n{\n    public void Open() { }\n}\n");
+            "public class FirstGate\n{\n    public void Open() { }\n    public void Open(int count) { }\n"
+            + "    public void UseFirstGate()\n    {\n        Open();\n    }\n}\n"
+            + "public class SecondGate\n{\n    public void Open() { }\n"
+            + "    public void UseSecondGate()\n    {\n        Open();\n    }\n}\n");
         await RunAsync(repositoryRoot, "codegraph", "sync", "-q", repositoryRoot);
 
         CodeLookupService service = new(
@@ -189,6 +215,8 @@ public sealed class CodeLookupServiceRealCodeGraphTests
             string one = await service.CallersAsync(name, file: null, limit: 20, CodeLookupService.DefaultCharBudget);
             AssertAnswer("callers of a qualified name", one, $"definition: {name} ");
             Assert.DoesNotContain("ambiguous", one, StringComparison.Ordinal);
+            string gate = name.Split("::")[0];
+            Assert.Equal([gate, $"Use{gate}"], Regex.Matches(one, "(Use)?(First|Second)Gate").Select(match => match.Value));
         }
     }
 
@@ -226,15 +254,28 @@ public sealed class CodeLookupServiceRealCodeGraphTests
             foreach ((string tool, string answer) in new[] { ("callers", callers), ("impact", impact) })
             {
                 AssertAnswer($"{tool} in {file}", answer, $"method {used} — {file}:4");
-                Assert.Equal(used, Assert.Single(Regex.Matches(answer, "Use(Root|Nested|Big)Gate").Select(match => match.Value).Distinct()));
+                Assert.Equal([used], Regex.Matches(answer, "Use(Root|Nested|Big)Gate").Select(match => match.Value));
             }
         }
     }
 
-    private static void AssertAnswer(string tool, string answer, string expected)
+    /// <summary>The source as the read tool answers it: the numbered lines of a file, all of them unless bounded.</summary>
+    private static string Fenced(string file, int firstLine = 1, int? lastLine = null)
+    {
+        string[] lines = file.TrimEnd('\n').Split('\n')[(firstLine - 1)..(lastLine ?? ^0)];
+        return "```csharp\n"
+            + string.Concat(lines.Select((line, index) => string.Create(CultureInfo.InvariantCulture, $"{firstLine + index}\t{line}\n")))
+            + "```";
+    }
+
+    private static void AssertAnswer(
+        string tool,
+        string answer,
+        string expected,
+        int charBudget = CodeLookupService.DefaultCharBudget)
     {
         Assert.True(
-            answer.Length <= CodeLookupService.DefaultCharBudget,
+            answer.Length <= charBudget,
             $"the {tool} answer was {answer.Length} characters");
         Assert.DoesNotContain(ReturnStatus.ToolFailureLine, answer, StringComparison.Ordinal);
         Assert.Contains(expected, answer, StringComparison.Ordinal);
@@ -288,35 +329,16 @@ public sealed class CodeLookupServiceRealCodeGraphTests
         Directory.CreateDirectory(Path.Combine(repositoryRoot, "src"));
         Directory.CreateDirectory(Path.Combine(repositoryRoot, "other"));
 
-        await File.WriteAllTextAsync(
-            Path.Combine(repositoryRoot, "src", "Job.cs"),
-            "public class Job { public int Status { get; set; } }\n");
-        await File.WriteAllTextAsync(
-            Path.Combine(repositoryRoot, "src", "IJobService.cs"),
-            "public interface IJobService { void SetStatus(Job job); }\n");
-        await File.WriteAllTextAsync(
-            Path.Combine(repositoryRoot, "src", "JobService.cs"),
-            "public class JobService : IJobService\n"
-            + "{\n"
-            + "    public void SetStatus(Job job)\n"
-            + "    {\n"
-            + "        job.Status = 2;\n"
-            + "        Broadcast();\n"
-            + "    }\n"
-            + "\n"
-            + "    public void Run(Job job) => SetStatus(job);\n"
-            + "\n"
-            + "    private void Broadcast() { }\n"
-            + "}\n");
+        await File.WriteAllTextAsync(Path.Combine(repositoryRoot, "src", "Job.cs"), FirstJobSource);
+        await File.WriteAllTextAsync(Path.Combine(repositoryRoot, "src", "IJobService.cs"), JobServiceContractSource);
+        await File.WriteAllTextAsync(Path.Combine(repositoryRoot, "src", "JobService.cs"), JobServiceSource);
         await File.WriteAllTextAsync(
             Path.Combine(repositoryRoot, "src", "Startup.cs"),
             "public class Startup\n"
             + "{\n"
             + "    public void Add(Services services) => services.AddSingleton<IJobService, JobService>();\n"
             + "}\n");
-        await File.WriteAllTextAsync(
-            Path.Combine(repositoryRoot, "other", "Job.cs"),
-            "public class Job { public string Name { get; set; } }\n");
+        await File.WriteAllTextAsync(Path.Combine(repositoryRoot, "other", "Job.cs"), SecondJobSource);
 
         await RunAsync(repositoryRoot, "git", "init", "-q", "-b", "main");
         // Staged files are tracked, so the writes tool's git grep fallback can see them.
