@@ -54,6 +54,8 @@ Goal: Make "Refresh model windows" download real context sizes, and use them as 
 | H4 | The stored source of a looked-up size is `catalog`; people see "looked up". |
 | H5 | `POST /api/kyber/model-catalog/refresh` answers the refresh, `GET /api/kyber/model-catalog` the list in use, when it was last refreshed and the models without a size. |
 | H6 | A looked-up size is the most the service accepts for the model, not proof of what the tool was set to use. |
+| H7 | The refresh route keeps the rule of every route that changes something: a request with an `Origin` header gets 403. Browsers add that header to every `POST`, so the button on the dashboard page is refused too, and says so. The route works for a local program such as `curl`. |
+| H8 | A session whose captured text was deleted and that gets no new records is not rebuilt by a refresh. |
 
 ## Tasks
 
@@ -78,4 +80,5 @@ Targeted tests per task, no network in any unit test. Then the real service in a
 
 - The list is edited by the public. A wrong size gives a wrong percentage, which is why it is labelled and never outranks the tool.
 - Sessions stored before this change stay unknown until they get new records or a refresh changes their size.
+- The button cannot work from a browser page until the owner decides whether the server may accept its own page (H7).
 - `docs/dash/runbook.md` is being edited on another branch; a small conflict is likely.
