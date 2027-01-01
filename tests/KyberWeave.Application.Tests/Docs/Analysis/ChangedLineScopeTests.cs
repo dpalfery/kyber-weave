@@ -31,7 +31,7 @@ public sealed class ChangedLineScopeTests
     [InlineData(1, 2, false)]
     [InlineData(1, 3, true)]
     [InlineData(4, 9, true)]
-    [InlineData(5, 19, false)]
+    [InlineData(6, 19, false)]
     [InlineData(5, 30, true)]
     [InlineData(21, 30, false)]
     public async Task AClaimIsTouchedWhenItCoversAnAddedLineOrARemovedOne(int start, int end, bool expected)
@@ -41,7 +41,10 @@ public sealed class ChangedLineScopeTests
         Assert.Equal(expected, scope.Touches(Claim("docs/guide.md", start, end)));
     }
 
-    /// <summary>The claim is on line 5 in each case, and the text beside it is what the change removed.</summary>
+    /// <summary>
+    /// The claim is on line 5 in each case, and the text beside it is what the change removed. Markdown decides what
+    /// belonged to it: a list that does not start at 1 cannot end a paragraph, and an underline makes it a heading.
+    /// </summary>
     [Theory]
     [InlineData(ClaimKind.Paragraph, "@@ -6 +5,0 @@\n-its last words.", true)]
     [InlineData(ClaimKind.ListItem, "@@ -6 +5,0 @@\n-  its last words.", true)]
@@ -52,6 +55,17 @@ public sealed class ChangedLineScopeTests
     [InlineData(ClaimKind.Paragraph, "@@ -6 +5,0 @@\n-> - a quoted item", false)]
     [InlineData(ClaimKind.Paragraph, "@@ -6 +5,0 @@\n-<div>note</div>", false)]
     [InlineData(ClaimKind.Paragraph, "@@ -6 +5,0 @@\n-<b>its</b> last words.", true)]
+    [InlineData(ClaimKind.Paragraph, "@@ -6 +5,0 @@\n-***its*** last words.", true)]
+    [InlineData(ClaimKind.Paragraph, "@@ -6 +5,0 @@\n-2. its last words.", true)]
+    [InlineData(ClaimKind.Paragraph, "@@ -6 +5,0 @@\n-1. a list", false)]
+    [InlineData(ClaimKind.ListItem, "@@ -6 +5,0 @@\n-2. the next item", false)]
+    [InlineData(ClaimKind.Paragraph, "@@ -6 +5,0 @@\n-* * *", false)]
+    [InlineData(ClaimKind.Paragraph, "@@ -6 +5,0 @@\n----", true)]
+    [InlineData(ClaimKind.Paragraph, "@@ -6,3 +5,0 @@\n-```\n-code\n-```", false)]
+    [InlineData(ClaimKind.Paragraph, "@@ -5 +4,0 @@\n-```", false)]
+    [InlineData(ClaimKind.Paragraph, "@@ -5 +4,0 @@\n-* * *", false)]
+    [InlineData(ClaimKind.Paragraph, "@@ -5,2 +4,0 @@\n-Another paragraph.\n-", false)]
+    [InlineData(ClaimKind.Paragraph, "@@ -6,4 +5,0 @@\n-\n-| a | b |\n-|---|---|\n-| 1 | 2 |", false)]
     [InlineData(ClaimKind.Paragraph, "@@ -5 +4,0 @@\n-## Heading", false)]
     [InlineData(ClaimKind.Paragraph, "@@ -5 +4,0 @@\n-\uFEFF## Heading", false)]
     [InlineData(ClaimKind.ListItem, "@@ -6 +5,0 @@\n-- the next item", false)]

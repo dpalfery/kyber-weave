@@ -1,14 +1,15 @@
 using System.ComponentModel;
-using System.Text.RegularExpressions;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Arbiter.Facts;
 using KyberWeave.Core.Docs.Analysis.Claims;
 using KyberWeave.Core.Review;
+using Markdig;
+using Markdig.Syntax;
 
 namespace KyberWeave.Core.Docs.Analysis;
 
 /// <summary>The documentation a change adds, edits or shortens, so an analysis can be limited to what the change wrote.</summary>
-public sealed partial class ChangedLineScope
+public sealed class ChangedLineScope
 {
     private readonly string _repositoryRoot;
 
@@ -154,13 +155,6 @@ public sealed partial class ChangedLineScope
         return blocks;
     }
 
-    /// <summary>The HTML tags that CommonMark lets end a paragraph. Any other tag is part of the prose around it.</summary>
-    private const string HtmlBlockNames =
-        "address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|"
-        + "fieldset|figcaption|figure|footer|form|frame|frameset|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|menu|"
-        + "menuitem|nav|noframes|ol|optgroup|option|p|param|pre|script|search|section|style|summary|table|tbody|td|textarea|"
-        + "tfoot|th|thead|title|tr|track|ul";
-
     private static InvalidOperationException Unreadable(string reason, Exception? inner = null) =>
         new($"{DocumentationAnalysisRuleIds.ChangeScopeRuleCode}: the changed lines could not be read: {reason.TrimEnd('.')}. "
             + "If the ref is missing, fetch the full history and re-run.", inner);
@@ -184,21 +178,27 @@ public sealed partial class ChangedLineScope
             // that test, removing the next list item or table row would report an old repeat.
             bool cutInside = claim.StartLine < First && claim.EndLine > Last;
             bool cutAtEnd = claim.Kind is ClaimKind.Paragraph or ClaimKind.ListItem
-                && claim.EndLine == First - 1 && ContinuesProse(Removed[0]);
-            bool cutAtStart = claim.Kind == ClaimKind.Paragraph
-                && claim.StartLine == Last + 1 && ContinuesProse(Removed[^1]);
+                && claim.EndLine == First - 1 && RanOnFrom(claim.Kind);
+            bool cutAtStart = claim.Kind == ClaimKind.Paragraph && claim.StartLine == Last + 1 && RanOnInto();
             return cutInside || cutAtEnd || cutAtStart;
         }
 
-        private static bool ContinuesProse(string line) => !BlockStartPattern().IsMatch(line);
-    }
+        /// <summary>Whether the removed text went on from the line above it. An underline made that line a heading.</summary>
+        private bool RanOnFrom(ClaimKind kind)
+        {
+            string above = QuoteMarker(Removed[0]) + (kind == ClaimKind.ListItem ? "- x" : "x");
+            return Markdown.Parse(string.Join('\n', [above, .. Removed]), ClaimExtractor.Pipeline)
+                .Descendants<LeafBlock>()
+                .First() is var block && (block is HeadingBlock || block.Span.End > above.Length);
+        }
 
-    /// <summary>
-    /// A line that ends the paragraph above it: a blank line, or a heading, list item, table row, fence, rule or HTML
-    /// block. Quote markers are read past, because a claim inside a quote has them on every line.
-    /// </summary>
-    [GeneratedRegex(
-        @"^\s*(?:>\s*)*(?:$|#{1,6}(?:\s|$)|[-*+](?:\s|$)|\d+[.)](?:\s|$)|\||`{3}|~{3}|[-*_=]{3}|<[!?]|</?(?:" + HtmlBlockNames + @")(?:[\s/>]|$))",
-        RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
-    private static partial Regex BlockStartPattern();
+        /// <summary>Whether the line below the removed text went on from it. A code fence above it was the end of a block.</summary>
+        private bool RanOnInto() =>
+            Markdown.Parse($"{Removed[^1]}\n{QuoteMarker(Removed[^1])}x", ClaimExtractor.Pipeline)
+                .Descendants<LeafBlock>()
+                .Last() is var block && block is not FencedCodeBlock && block.Span.Start < Removed[^1].Length;
+
+        /// <summary>A claim inside a quote has the marker on every line, so the text beside it is read in a quote too.</summary>
+        private static string QuoteMarker(string line) => line.TrimStart().StartsWith('>') ? "> " : string.Empty;
+    }
 }
