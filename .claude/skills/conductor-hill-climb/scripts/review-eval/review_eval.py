@@ -22,7 +22,7 @@ second agent try to refute what is broken. "replay" repeats only the checking on
 "settle" runs only its last step, on the saved findings of a flow run (or of the kind in KW_REVIEW_SECOND_OF).
 KW_REVIEW_EFFORT sets the model's thinking effort and KW_REVIEW_CAP the most units one launch may use.
 """
-import concurrent.futures, fcntl, functools, json, math, os, pathlib, re, shutil, statistics, subprocess, sys, threading, time, uuid
+import concurrent.futures, fcntl, functools, json, math, os, pathlib, re, shutil, statistics, subprocess, sys, tempfile, threading, time, uuid
 
 import front
 import skeptic  # front.py puts its folder on the path
@@ -555,7 +555,7 @@ def in_tracks(out, tree, pack, intro, tracks, hint=""):
     """Four tracks side by side: code, tests, documents and plan. Returns (severity, "`place`: text") for each finding."""
     try:
         jobs = skeptic.assignments(tree, pack, intro, tracks, hint)
-    except (OSError, subprocess.SubprocessError, ValueError, KeyError) as error:  # without it the run would test another input
+    except skeptic.CHECK_FAILED as error:  # without it the run would test another input
         sys.exit(f"{out.name}: the documentation check did not run ({error}), so nothing was started")
 
     def ask(job):
@@ -576,13 +576,29 @@ def flow(out, tree, pack):
     (out / "review.md").write_text(listed_findings(in_tracks(out, tree, pack, (HERE / "flow.md").read_text(), tracks, hint)))
 
 
-def keep_work(out, scratch):
-    """Move what the workers wrote to the run: from the code folder, or from where the script put it when Git does not ignore that folder."""
-    log = out / "team.jsonl"
-    outside = re.search(r'work: (/[^\\"]*/kw-skeptic-[^\\"/]+)', log.read_text(errors="replace")) if log.exists() else None
-    for place, name in ((scratch, "work"), (pathlib.Path(outside[1]) if outside else None, "work-outside")):
-        if place and place.exists():
-            shutil.move(place, out / name)
+def work_outside(tree):
+    """The folders of reviews of this code that are outside it, where the script puts them when Git does not ignore its scratch folder."""
+    found = set()
+    for state in pathlib.Path(tempfile.gettempdir()).glob("kw-skeptic-*/state.json"):
+        try:
+            if json.loads(state.read_text())["repo"] == str(tree.resolve()):
+                found.add(state.parent)
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+    return found
+
+
+def keep_work(out, scratch, earlier):
+    """Move what the workers wrote to the run. A folder that cannot be moved is named, and hides neither the reply nor why a run stopped."""
+    places = [(scratch, out / "work")] if scratch.exists() else []
+    places += [(place, out / place.name) for place in sorted(work_outside(scratch.parents[1]) - earlier)]
+    if not places:
+        print(f"{out.name}: the workers left no folder", flush=True)
+    for place, goal in places:
+        try:
+            shutil.move(place, goal)
+        except OSError as error:
+            print(f"{out.name}: {place} is still there and could not be moved: {error}", flush=True)
 
 
 def team(out, tree, pack, base):
@@ -594,10 +610,11 @@ def team(out, tree, pack, base):
     scratch = tree / ".agent_scratchpad/kw-skeptic"
     if scratch.exists():
         sys.exit(f"{scratch}: left by an earlier run, and a worker could read it; move it away first")
+    earlier = work_outside(tree)
     try:
         reply = launch(out, "team", f"repo: {tree}\nbase: {base}\nrequest: {pack}/request.md", tree, pack, agent="kw-skeptic", docs=sorted({tool for tools in (*TRACK_TOOLS.values(), SETTLE_TOOLS) for tool in tools}))
     finally:  # also when Copilot stopped: the answers are paid for
-        keep_work(out, scratch)
+        keep_work(out, scratch, earlier)
     (out / "review.md").write_text(reply + "\n")
     if not reply.startswith("STATUS: COMPLETE"):
         (out / "team.failed").write_text(f"{reply.splitlines()[0] if reply else 'no reply'}\n")
@@ -661,8 +678,15 @@ def run(kind, case_id, number="1"):
         case, scan = case_named(case_id), scan_of(case_id)
     elif kind in ("replay", "single", "loop"):
         saved = saved_checks(case_id)
+    elif kind == "remerge":
+        source = WORK / f"runs/listed-{case_id}-1/review.md"
+        if not source.is_file():
+            sys.exit(f"{source}: no saved reply; make that run first")
+        found = [line for line in source.read_text().splitlines() if line.startswith("- ")]
     if out.exists():
         sys.exit(f"{out}: there is a run with this number already; give another number")
+    if not all((case_dir / part).is_dir() for part in ("pack", "tree")):
+        sys.exit(f"{case_dir}: this case is not prepared; run prepare first")
     out.mkdir(parents=True)
     tree, pack = case_dir / "tree", out / "pack"
     shutil.copytree(case_dir / "pack", pack)
@@ -701,7 +725,7 @@ def run(kind, case_id, number="1"):
         checking(out, tree, pack, numbered(listing(out, tree, pack, case, scan)))
         return
     if kind == "remerge":  # only the last step, on an earlier full run
-        merge(out, tree, pack, [l for l in (WORK / f"runs/listed-{case_id}-1/review.md").read_text().splitlines() if l.startswith("- ")])
+        merge(out, tree, pack, found)
         return
     if kind in ("single", "loop"):
         checking(out, tree, pack, saved, size=len(saved) if kind == "single" else CHECK_BATCH, loop=kind == "loop")

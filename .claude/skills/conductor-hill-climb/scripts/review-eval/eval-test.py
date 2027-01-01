@@ -35,6 +35,11 @@ class Case(unittest.TestCase):
         path.write_text(text)
         return path
 
+    def case(self):
+        """A case as "prepare" leaves it: the code and what the reviewer is given."""
+        self.put("cases/a/pack/request.md", "do it\n")
+        (self.work / "cases/a/tree").mkdir(exist_ok=True)
+
     def quietly(self, call, *args):
         out = io.StringIO()
         with redirect_stdout(out):
@@ -113,7 +118,7 @@ class Completion(Case):
             self.assertEqual(sent[start:sent.index("--available-tools")], wanted)
 
     def test_a_pass_gets_the_whole_skill_and_only_its_own_part(self):
-        self.put("cases/a/pack/request.md", "do it\n")
+        self.case()
         self.put("cases/a/pack/diff.patch", patch_for("a.cs", ["x"]))
         prompts = {}
         with mock.patch.object(review_eval, "launch", side_effect=lambda out, step, prompt, *_, **__: prompts.update({out.name: prompt})):
@@ -170,9 +175,6 @@ class Completion(Case):
 
 
 class Replies(Case):
-    def case(self):
-        self.put("cases/a/pack/request.md", "do it\n")
-
     def test_the_form_the_prompts_ask_for_is_the_form_the_parsers_read(self):
         for name in ("plain.md", "skeptic-task.md"):
             example = next(line for line in (review_eval.HERE / name).read_text().splitlines() if line.startswith("- **"))
@@ -280,14 +282,14 @@ class Inputs(Case):
         launch.assert_not_called()
 
     def test_runs_that_need_saved_checks_stop_without_them(self):
-        self.put("cases/a/pack/request.md", "do it\n")
+        self.case()
         for kind in ("replay", "single", "loop"):
             with self.assertRaises(SystemExit, msg=kind):
                 review_eval.run(kind, "a")
             self.assertFalse((self.work / f"runs/{kind}-a-1").exists())
 
     def test_replay_checks_what_the_listed_run_saved(self):
-        self.put("cases/a/pack/request.md", "do it\n")
+        self.case()
         self.put("runs/listed-a-1/pack/check-1.md", "C001 | B01 | f:1 | x | y\n")
         with mock.patch.object(review_eval, "checking") as checking:
             review_eval.run("replay", "a")
@@ -635,23 +637,44 @@ class Team(Case):
         self.assertTrue((out / "work/x/review.md").is_file())
         self.assertFalse((tree / ".agent_scratchpad/kw-skeptic").exists())
 
-    def test_what_the_workers_wrote_is_kept_when_the_run_stops_or_the_folder_is_outside_the_code(self):
+    def stopped(self, launch, **more):
+        """A run whose temporary folder is its own, as (the run's folder, the code, what it said when it stopped)."""
         tree, pack = self.work / "cases/a/tree", self.work / "runs/team-a-1/pack"
         tree.mkdir(parents=True)
-        outside = pathlib.Path(tempfile.mkdtemp(prefix="kw-skeptic-")).resolve()
-        self.addCleanup(shutil.rmtree, outside, True)
-        (outside / "code1.answer.md").write_text("found\n")
+        (self.work / "tmp").mkdir(exist_ok=True)
         self.put("runs/team-a-1/pack/request.md", "do it\n")
+        with mock.patch.object(tempfile, "tempdir", str(self.work / "tmp")), mock.patch.object(review_eval, "launch", launch):
+            try:
+                self.quietly(review_eval.team, pack.parent, tree, pack, "abc123")
+            except SystemExit as stop:
+                return pack.parent, tree, str(stop)
+        return pack.parent, tree, None
 
-        def launch(out, *_, **__):
+    def test_what_the_workers_wrote_is_kept_when_the_run_stops_or_the_folder_is_outside_the_code(self):
+        def made(name, tree):
+            self.put(f"tmp/kw-skeptic-{name}/state.json", json.dumps({"repo": str(tree)}))
+
+        def launch(*_, **__):
             self.put("cases/a/tree/.agent_scratchpad/kw-skeptic/x/review.md", "x")
-            self.put("runs/team-a-1/team.jsonl", json.dumps({"result": f"work: {outside}\nstart: plan1"}) + "\n")
+            made("mine", self.work / "cases/a/tree")
+            made("other", self.work / "cases/b/tree")
+            self.put("tmp/kw-skeptic-blocked/diff.patch", "x")
             sys.exit("copilot stopped")
-        with mock.patch.object(review_eval, "launch", launch), self.assertRaisesRegex(SystemExit, "copilot stopped"):
-            review_eval.team(pack.parent, tree, pack, "abc123")
-        self.assertTrue((pack.parent / "work/x/review.md").is_file())
-        self.assertTrue((pack.parent / "work-outside/code1.answer.md").is_file())
+        made("earlier", self.work / "cases/a/tree")
+        out, tree, why = self.stopped(launch)
+        self.assertEqual(why, "copilot stopped")
+        self.assertTrue((out / "work/x/review.md").is_file())
         self.assertFalse((tree / ".agent_scratchpad/kw-skeptic").exists())
+        self.assertEqual([path.name for path in out.glob("kw-skeptic-*")], ["kw-skeptic-mine"])
+
+    def test_a_work_folder_that_cannot_be_moved_hides_nothing(self):
+        def launch(*_, **__):
+            self.put("cases/a/tree/.agent_scratchpad/kw-skeptic/x/review.md", "x")
+            return "STATUS: COMPLETE"
+        with mock.patch.object(shutil, "move", side_effect=PermissionError("no")):
+            out, _, why = self.stopped(launch)
+        self.assertIsNone(why)
+        self.assertEqual((out / "review.md").read_text(), "STATUS: COMPLETE\n")
 
     def test_a_run_says_what_is_wrong_with_its_name_or_number(self):
         with mock.patch.object(review_eval, "load_cases", return_value={"a": {"id": "a"}}):
@@ -661,22 +684,30 @@ class Team(Case):
         self.put("runs/flow-a-1/review.md", "No findings.\n")
         with self.assertRaisesRegex(SystemExit, "flow-a-1: there is a run with this number"):
             review_eval.run("flow", "a", "1")
+        with self.assertRaisesRegex(SystemExit, "cases/b: this case is not prepared"):
+            review_eval.run("flow", "b")
+        self.case()
+        with self.assertRaisesRegex(SystemExit, "listed-a-1/review.md: no saved reply"):
+            review_eval.run("remerge", "a")
+        self.assertEqual([path.name for path in (self.work / "runs").iterdir()], ["flow-a-1"])
 
     def test_a_run_without_the_documentation_check_stops_before_it_costs_anything(self):
         pack = self.put("runs/flow-a-1/pack/diff.patch", patch_for("docs/a.md", ["x"])).parent
         for name in ("rules.md", "request.md"):
             self.put(f"runs/flow-a-1/pack/{name}", "x\n")
-        with mock.patch.object(skeptic.subprocess, "run", side_effect=FileNotFoundError("kyber-weave")), mock.patch.object(review_eval, "launch") as launch:
-            with self.assertRaisesRegex(SystemExit, "documentation check"):
-                review_eval.flow(pack.parent, self.work, pack)
-        launch.assert_not_called()
+        said = lambda text: {"return_value": mock.Mock(stdout=text)}
+        for result in ({"side_effect": FileNotFoundError("kyber-weave")}, said("[]"), said('{"findings": [1]}'), said("no JSON")):
+            with mock.patch.object(skeptic.subprocess, "run", **result), mock.patch.object(review_eval, "launch") as launch:
+                with self.assertRaisesRegex(SystemExit, "documentation check"):
+                    review_eval.flow(pack.parent, self.work, pack)
+            launch.assert_not_called()
 
     def test_a_review_that_is_not_complete_is_not_counted(self):
         _, out, _ = self.team("STATUS: INCOMPLETE \u2014 tests1")
         self.assertIn("FAILED", review_eval.unfinished(out))
 
     def test_settle_reads_the_findings_a_flow_run_saved(self):
-        self.put("cases/a/pack/request.md", "do it\n")
+        self.case()
         self.put("runs/flow-a-1/review.md", "- **Critical** \u2014 `src/A.cs:1`: a\n")
         with mock.patch.object(review_eval, "settle") as settle:
             review_eval.run("settle", "a")
@@ -705,7 +736,7 @@ class Coverage(Case):
         self.assertEqual([a[0] for a in review_eval.answers(self.work, "C7 | holds | f.cs:1 | `var x = 1;` | fine")], ["C007"])
 
     def test_runs_built_on_a_listed_run_keep_its_gaps(self):
-        self.put("cases/a/pack/request.md", "do it\n")
+        self.case()
         self.put("runs/listed-a-1/pack/check-1.md", "C001 | B01 | f:1 | x | y\n")
         self.put("runs/listed-a-1/review.md", "- **Minor — `a`** (F001): one\n")
         for gap in ("unlisted.failed", "unanswered.failed"):
