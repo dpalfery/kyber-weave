@@ -1003,23 +1003,46 @@ public sealed class CodeLookupServiceTests
         Assert.Contains("read one member, for example symbol 'Gate.Include'", response, StringComparison.Ordinal);
     }
 
+    private const string WorktreeNotice =
+        "⚠ CodeGraph results below come from a different git worktree (/main), not where you're working (/repo) — they may reflect another branch.\n\n";
+
+    private const string WorktreeWarning =
+        "This comes from another worktree's index and may differ from this checkout; run: kyber-weave doctor --ensure . to index this one.";
+
+    [Fact]
+    public async Task ReadOfANameTheOtherWorktreesIndexLacksIsNotFoundRatherThanAToolFailure()
+    {
+        string response = await Service(Fake(node: WorktreeNotice + "Symbol \"OnlyOnThisBranch\" not found in the codebase"))
+            .ReadSymbolAsync("OnlyOnThisBranch", null, 4_000);
+
+        Assert.DoesNotContain("STATUS: TOOL_FAILURE", response, StringComparison.Ordinal);
+        Assert.Contains("No symbol named 'OnlyOnThisBranch' in the code index.", response, StringComparison.Ordinal);
+        Assert.EndsWith(WorktreeWarning, response, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ReadDoesNotSayTheListWasCutWhenOnlyTheTrailWas()
+    {
+        string response = await Service(FakeByCommand(query: "[]", node: GateOutline + "\n\n... (output truncated)"))
+            .ReadSymbolAsync("Gate", null, 4_000);
+
+        Assert.Contains("- Run (method):7 — `void ()`\nThe source could not be read", response, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task ReadDoesNotMixThisCheckoutsFileWithAnotherWorktreesIndex()
     {
-        const string notice = "⚠ CodeGraph results below come from a different git worktree (/main), not where you're working (/repo) — they may reflect another branch.\n\n";
-
         string response = await Service(
-                FakeByCommand(query: GateQuery, node: notice + GateOutline),
+                FakeByCommand(query: GateQuery, node: WorktreeNotice + GateOutline),
                 new FakeFileSystem().WithFile("src/Gate.cs", GateFile))
             .ReadSymbolAsync("Gate", null, 4_000);
 
-        string method = await Service(Fake(node: notice + Fixture("node.txt"))).ReadSymbolAsync("ComputeTopicConfidence", null, 4_000);
+        string method = await Service(Fake(node: WorktreeNotice + Fixture("node.txt"))).ReadSymbolAsync("ComputeTopicConfidence", null, 4_000);
 
-        const string warning = "This comes from another worktree's index and may differ from this checkout; run: kyber-weave doctor --ensure . to index this one.";
         Assert.DoesNotContain("```", response, StringComparison.Ordinal);
         Assert.Contains("- Include (property):5", response, StringComparison.Ordinal);
-        Assert.Contains($"**Location:** src/Gate.cs:3\n{warning}\n", response, StringComparison.Ordinal);
-        Assert.Contains($"DocumentIndex.Explore.cs:957\n{warning}\n", method, StringComparison.Ordinal);
+        Assert.Contains($"**Location:** src/Gate.cs:3\n{WorktreeWarning}\n", response, StringComparison.Ordinal);
+        Assert.Contains($"DocumentIndex.Explore.cs:957\n{WorktreeWarning}\n", method, StringComparison.Ordinal);
     }
 
     [Fact]

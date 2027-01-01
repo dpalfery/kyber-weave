@@ -44,6 +44,9 @@ public sealed class CodeLookupService
 
     private const string NotInIndexHint = " Try code_find_symbol_definition to check the name.";
 
+    private const string OtherWorktreeWarning =
+        "\nThis comes from another worktree's index and may differ from this checkout; run: kyber-weave doctor --ensure . to index this one.";
+
     private const string Repair =
         "fix: run: kyber-weave doctor --ensure . to repair the code index, then retry.";
 
@@ -193,7 +196,10 @@ public sealed class CodeLookupService
     /// <param name="file">Disambiguates the symbol to one file, or null.</param>
     /// <param name="charBudget">The most characters the whole response may contain; clamped to 1000-20000.</param>
     /// <param name="cancellationToken">Cancels the query.</param>
-    /// <returns>The provenance line, the location line and a fenced, line-numbered source block.</returns>
+    /// <returns>
+    /// The provenance line, the location line and a fenced, line-numbered source block; or, for a type that does
+    /// not fit the budget, its member list and how to read one member.
+    /// </returns>
     public async Task<string> ReadSymbolAsync(
         string symbol,
         string? file,
@@ -228,6 +234,8 @@ public sealed class CodeLookupService
         CodeGraphCliResult result = run.Result;
         if (Failure(result) is { } failure) return provenance + "\n" + failure;
         if (LooksNotFound(result.StandardOutput)) return NotInIndex(provenance, symbol);
+        if (IsOtherWorktreeNotice(result.StandardOutput) && LooksNotFound(result.StandardOutput.Split('\n', 2)[^1]))
+            return NotInIndex(provenance, symbol) + OtherWorktreeWarning;
 
         NodeAnswer? answer = ParseNode(result.StandardOutput);
         if (answer is null && StaleFile(result.StandardOutput) is not null
@@ -278,8 +286,7 @@ public sealed class CodeLookupService
         // Without the source, the end of a type is unknown: a same-named definition below it is taken as its constructor.
         int lastLine = outlined && whole is null ? int.MaxValue : answer.Line + (whole ?? answer).Source.Count - 1;
         string location = answer.Location + OtherDefinitions(answer, lastLine);
-        if (answer.FromAnotherWorktree)
-            location += "\nThis comes from another worktree's index and may differ from this checkout; run: kyber-weave doctor --ensure . to index this one.";
+        if (answer.FromAnotherWorktree) location += OtherWorktreeWarning;
 
         if (!outlined)
         {
@@ -945,6 +952,10 @@ public sealed class CodeLookupService
         return namesMissingSymbol && firstLine.Contains("not found", StringComparison.Ordinal);
     }
 
+    /// <summary>Whether a <c>codegraph node</c> line says the answer comes from another worktree, because this one has no index.</summary>
+    private static bool IsOtherWorktreeNotice(string line) =>
+        line.StartsWith("⚠ CodeGraph results below come from a different git worktree", StringComparison.Ordinal);
+
     private static int ClampBudget(int charBudget) => Math.Clamp(charBudget, MinCharBudget, MaxCharBudget);
 
     private static int ClampLimit(int limit) => Math.Clamp(limit, 1, MaxLimit);
@@ -1211,8 +1222,7 @@ public sealed class CodeLookupService
             FilePath = filePath,
             Line = line,
             Cut = cut >= 0,
-            FromAnotherWorktree = lines[..location].Any(line =>
-                line.Contains("come from a different git worktree", StringComparison.Ordinal)),
+            FromAnotherWorktree = lines[..location].Any(IsOtherWorktreeNotice),
             Others = [.. lines[(location + 1)..]
                 .Where(line => line.StartsWith(LocationPrefix, StringComparison.Ordinal)
                     || line.StartsWith("- `", StringComparison.Ordinal))
@@ -1225,9 +1235,10 @@ public sealed class CodeLookupService
         if (members >= 0)
         {
             int note = Array.FindIndex(own, members, line => line.StartsWith("> Structural outline only", StringComparison.Ordinal));
-            int end = note >= 0 ? note : cut >= 0 ? cut : own.Length;
+            bool listCut = note < 0 && cut >= 0;
+            int end = note >= 0 ? note : listCut ? cut : own.Length;
             string[] listed = [.. own[members..end].Where(line => !string.IsNullOrWhiteSpace(line))];
-            return answer with { Members = cut < 0 ? listed : [.. listed, "… CodeGraph cut the list here."] };
+            return answer with { Members = listCut ? [.. listed, "… CodeGraph cut the list here."] : listed };
         }
 
         if (opening < 0) return null;
