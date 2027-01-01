@@ -65,11 +65,8 @@ public class LiteLlmModelWindowSourceTests
     [Fact]
     public async Task FetchAsync_StopsAtTheTimeLimit()
     {
-        using AnswerHandler handler = new(static async (_, token) =>
-        {
-            await Task.Delay(Timeout.InfiniteTimeSpan, token);
-            throw new InvalidOperationException("The wait ends only by cancellation.");
-        });
+        TaskCompletionSource<HttpResponseMessage> neverAnswered = new();
+        using AnswerHandler handler = new((_, token) => neverAnswered.Task.WaitAsync(token));
         using LiteLlmModelWindowSource source = new(new ImmediateTime(), handler);
 
         Assert.Equal(
