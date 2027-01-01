@@ -20,7 +20,8 @@ code-refs:
 
 Accepted, 2027-01-01. It extends [ADR 0030](0030-kyberdash-declared-context-window-provenance.md)
 and replaces no part of it: a size is reported, then declared, then default, and a default is never used for
-fullness. Decision 4 of ADR 0030, no model catalog, stays in force.
+fullness. Decision 4 of ADR 0030, no model catalog, was in force when this record was written; ADR 0103
+replaces it with a labelled lookup that ranks below a reported size.
 
 ## Context
 

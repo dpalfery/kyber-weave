@@ -1535,11 +1535,26 @@ an `/api/kyber/*` call; the panel holds no scheduler of its own
   (`folderImportScheduled`), **Refresh cadence** (`refreshCadenceMinutes`), and the
   **OTLP receiver** (`receiverHosted`), alongside the job host's status — scheduled state,
   last success, last failure, next due.
-- **Model catalog refresh**: `POST /api/kyber/model-catalog/refresh` re-reads the model
-  context-window catalog (declared context windows per model, not prices). Its status line is
-  built from the row count, the refresh timestamp and the vendor names, including which
-  vendors failed on a partial refresh — never from a raw refresh error string, which can carry
-  a remote body. A failed refresh leaves the catalog as it was and says so.
+- **Refresh model windows**: downloads the public model list that context sizes are looked up
+  in when a tool reports none ([ADR 0103](../adr/0103-kyberdash-looks-up-a-context-size-last-in-a-public-model-list.md)).
+  It runs only when you press it. The panel shows how many models are listed and when the list
+  was last downloaded, or "never refreshed since installation" while only the copy shipped with
+  KyberDash is in use. After a refresh it says how many sessions were recalculated. A failed
+  refresh leaves the stored list as it was and says why: the list could not be reached, the
+  download took too long, the file is larger than allowed, or the file is not a usable model
+  list. The reason is one of those four, never text from the remote side. If a job is already
+  running or the jobs are paused, the refresh is refused with that reason. The panel also lists
+  the models that ran without any known size.
+
+  **A browser page is refused.** The route answers 403 to any request that carries an `Origin`
+  header, and a browser adds one to every `POST`, the dashboard's own page included. The button
+  then shows "KyberDash refused the refresh because it came from a browser page", and nothing
+  changes. The route works from a local program (default port 4747; `--port` or
+  `KYBER_DASH_PORT` change it):
+
+  ```bash
+  curl -X POST http://127.0.0.1:4747/api/kyber/model-catalog/refresh
+  ```
 - **Clean (database wipe)**: wipe all or per harness, confirmed, with the **Import folder
   history** checkbox carrying the post-wipe window (`reingestWeeks`); unchecked means no
   re-ingest ([§2b](#2b-database-clean-kyber-clean)). The confirmation and its scope are
@@ -1946,8 +1961,9 @@ listing are sent. It lives in `~/.kyberdash/opencode-plugin.json` (`{ "version":
 
 **Confirm it works.** Run one turn in OpenCode, then open the session in the dashboard. Usage, cost and
 the request list should show the turn. Under consent, the Context view shows the system prompt and tool
-definitions, and the Skills view shows the listing. The plugin sends no context window, so the window
-follows KyberDash's model-window catalog or its declared-window rules, and the view labels which. A green
+definitions, and the Skills view shows the listing. The plugin sends no context window, and OpenCode has no known
+service to look one up for, so the window is unknown unless LM Studio gives a loaded size
+([LM Studio address](#lm-studio-address)), and the view labels which. A green
 `capture enable` is still not capture: confirm with a turn, then with the live gate in §1b.
 
 **Engine check.** `kyberdash engine ensure --if-running` replaces a live engine of another version and

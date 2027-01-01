@@ -13,7 +13,7 @@ task-file: none
 
 # Refresh model context sizes from a public list
 
-Status: In progress
+Status: Completed
 Date: 2027-01-01
 Goal: Make "Refresh model windows" download real context sizes, and use them as the last resort where a tool gives none.
 
@@ -82,3 +82,46 @@ Targeted tests per task, no network in any unit test. Then the real service in a
 - Sessions stored before this change stay unknown until they get new records or a refresh changes their size.
 - The button cannot work from a browser page until the owner decides whether the server may accept its own page (H7).
 - `docs/dash/runbook.md` is being edited on another branch; a small conflict is likely.
+
+## Completion summary
+
+The lookup, the download and the labels work end to end. The button works on the page only when the request carries no
+`Origin` header, so a real browser is refused (H7). That needs an owner decision.
+
+Proof, 2027-01-01: the real service in an isolated home, copies of recent session files, and real downloads.
+
+| Check | Result |
+| --- | --- |
+| Claude Code sessions with a size | 13 of 13, looked up |
+| Codex sessions with a size | 1 of 1, reported by Codex |
+| Claude model names in the real store found in the list | 6 of 6 |
+| Refresh with an outdated list, then again | 9 sessions recalculated, then 0 |
+| Refresh with no connection | refused as unreachable, list unchanged |
+| Request with a foreign `Origin` | 403 |
+
+- Declared gates pass: 809 application and 118 domain tests. The targeted data tests (31), presentation tests (177) and
+  page tests (1,444) pass.
+- Copilot staying unknown, and a Codex turn without a reported size, are proven by unit tests only.
+
+## Closeout mapping
+
+| ID | Destination | Documentation impact | Impact components | Last reviewed | Status | ADR disposition |
+|---|---|---|---|---|---|---|
+| D1 | [Architecture, Looked-up size](../dash/architecture.md#looked-up-size) | extends-component | KyberDash | 2027-01-01 | archived | [ADR 0103](../adr/0103-kyberdash-looks-up-a-context-size-last-in-a-public-model-list.md) |
+| D2 | [ADR 0103 decision 3](../adr/0103-kyberdash-looks-up-a-context-size-last-in-a-public-model-list.md#decision) | extends-component | KyberDash | 2027-01-01 | archived | [ADR 0103](../adr/0103-kyberdash-looks-up-a-context-size-last-in-a-public-model-list.md) |
+| D3 | [Architecture, Looked-up size](../dash/architecture.md#looked-up-size) | extends-component | KyberDash | 2027-01-01 | archived | no ADR — ADR waiver: the matching rule is a detail of the lookup; the decision that nothing is matched by similarity is ADR 0103 decision 3 |
+| D4 | [ADR 0103 decision 4](../adr/0103-kyberdash-looks-up-a-context-size-last-in-a-public-model-list.md#decision) | extends-component | KyberDash | 2027-01-01 | archived | [ADR 0103](../adr/0103-kyberdash-looks-up-a-context-size-last-in-a-public-model-list.md) |
+| D5 | [ADR 0103 decision 5](../adr/0103-kyberdash-looks-up-a-context-size-last-in-a-public-model-list.md#decision) | extends-component | KyberDash | 2027-01-01 | archived | [ADR 0103](../adr/0103-kyberdash-looks-up-a-context-size-last-in-a-public-model-list.md) |
+| D6 | [Architecture, Looked-up size](../dash/architecture.md#looked-up-size) | extends-component | KyberDash | 2027-01-01 | archived | no ADR — ADR waiver: it records how the list is stored in existing tables, an implementation detail of the list |
+| D7 | [ADR 0103 decision 7](../adr/0103-kyberdash-looks-up-a-context-size-last-in-a-public-model-list.md#decision) | extends-component | KyberDash | 2027-01-01 | archived | [ADR 0103](../adr/0103-kyberdash-looks-up-a-context-size-last-in-a-public-model-list.md) |
+| D8 | [ADR 0103 decision 2](../adr/0103-kyberdash-looks-up-a-context-size-last-in-a-public-model-list.md#decision) | extends-component | KyberDash | 2027-01-01 | archived | [ADR 0103](../adr/0103-kyberdash-looks-up-a-context-size-last-in-a-public-model-list.md) |
+| D9 | [ADR 0103 decision 8](../adr/0103-kyberdash-looks-up-a-context-size-last-in-a-public-model-list.md#decision) | extends-component | KyberDash | 2027-01-01 | archived | [ADR 0103](../adr/0103-kyberdash-looks-up-a-context-size-last-in-a-public-model-list.md) |
+| D10 | [Architecture, Looked-up size](../dash/architecture.md#looked-up-size) | extends-component | KyberDash | 2027-01-01 | archived | no ADR — ADR waiver: it records which field carries the count; ADR 0103 names the alternative under Alternatives rejected |
+| H1 | [Architecture, Looked-up size](../dash/architecture.md#looked-up-size) | extends-component | KyberDash | 2027-01-01 | archived | no ADR — ADR waiver: it names the seam and its adapter, which implement ADR 0103 decisions 2 and 7 |
+| H2 | [Architecture, Looked-up size](../dash/architecture.md#looked-up-size) | extends-component | KyberDash | 2027-01-01 | archived | no ADR — ADR waiver: it names the parser and the shipped copy, which implement ADR 0103 decision 2 |
+| H3 | [Architecture, Looked-up size](../dash/architecture.md#looked-up-size) | extends-component | KyberDash | 2027-01-01 | archived | no ADR — ADR waiver: it names the lookup class, which implements ADR 0103 decision 3 |
+| H4 | [Architecture, Looked-up size](../dash/architecture.md#looked-up-size) | extends-component | KyberDash | 2027-01-01 | archived | [ADR 0103](../adr/0103-kyberdash-looks-up-a-context-size-last-in-a-public-model-list.md) |
+| H5 | [Architecture, Backend REST API Contract](../dash/architecture.md#backend-rest-api-contract-dashserverkyberdashapiendpointsdashendpointmappingscs) | extends-component | KyberDash | 2027-01-01 | archived | no ADR — ADR waiver: the routes apply the existing route pattern, recorded with the other routes |
+| H6 | [ADR 0103, objections from ADR 0030 answered](../adr/0103-kyberdash-looks-up-a-context-size-last-in-a-public-model-list.md#objections-from-adr-0030-answered) | extends-component | KyberDash | 2027-01-01 | archived | [ADR 0103](../adr/0103-kyberdash-looks-up-a-context-size-last-in-a-public-model-list.md) |
+| H7 | [Runbook, Status and Maintenance panels](../dash/runbook.md#status-and-maintenance-panels) | extends-component | KyberDash | 2027-01-01 | archived | no ADR — ADR waiver: the rule of every route that changes something is already recorded; whether the server may accept its own page awaits an owner decision and is named in ADR 0103 Consequences |
+| H8 | [Architecture, Looked-up size](../dash/architecture.md#looked-up-size) | extends-component | KyberDash | 2027-01-01 | archived | no ADR — ADR waiver: it is a limit of the rebuild, not an architectural decision |
