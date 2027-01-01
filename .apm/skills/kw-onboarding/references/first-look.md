@@ -17,7 +17,7 @@ yourself; show the user only the summary at the end.
 | Decision gate and its hooks | `kyber-weave arbiter status`; a per-user provider override may sit in `~/.config/kyber-weave/arbiter.yml` |
 | Which AI coding tools are on the machine | the folders and commands below |
 | Model presets | `kyber-weave squad preset list` |
-| Dashboard settings, when `kyberdash` is installed | `kyberdash dash settings show` |
+| Dashboard settings, when `kyberdash` is installed | `kyberdash kyber settings` |
 | Leftovers from older releases | below |
 
 **AI coding tools on the machine.** A tool's home folder means it has been run here; a command on

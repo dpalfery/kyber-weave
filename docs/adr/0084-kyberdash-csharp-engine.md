@@ -4,7 +4,7 @@ title: KyberDash collector, canonical store, and engine ported to C# on .NET 10
 doc-type: adr
 status: current
 owner: dpalfery
-last-reviewed: 2026-11-20
+last-reviewed: 2026-12-31
 component: KyberDash
 decided-by: []
 supersedes: []
@@ -43,7 +43,7 @@ Decision 5 of [ADR 0020](0020-kyberdash-one-time-fork.md) anticipated moving the
    - OTLP collection and primary harness normalization (`CanonValidation`, `CanonAdapters`, `CanonIngestPipeline`, `OtlpCollector`, `BoundedIngestWriter`) enforce 64 MiB request and 256 MiB pending backlog caps, 64 KiB UTF-8-safe content truncation, two-pass trace source inheritance, and `quarantine`/`problems`/`ingest_log` auditing.
    - Pricing, token memoization, context reduction, and findings (`CanonPricing`, `CachedTokenCounter`, `CanonContextAnalysis`, `CanonFindings`) keep `o200k` cache memoization and diagnostic schemas unchanged. The embedded pricing snapshots live under `dash/server/KyberDash.Data/Pricing/`.
    - Loopback transport and scheduling (`OtlpCollectorService` and `OtlpEndpointMappings`, `DashEndpointMappings`, `KyberBridgeEngine`, `JobSchedulerService`, `SettingsService`, `CleanService`, `CanonRollupsEngine`) run in-process over `jobs.lock` and atomic `server.json` publication while exposing the `/api/kyber/*`, `/api/events`, and `/v1/*` wire contracts.
-   - Fallback synthesis, OTLP-precedence deduplication, streaming JSONL transcript reading, checkpointed commit units, and 14-day rolling content retention (`CanonSynth`, `CanonSynthDedup`, `TranscriptReaderRepository`, `CanonRefreshEngine`) complete parity across all local history paths.
+   - Fallback synthesis, OTLP-precedence deduplication, streaming JSONL transcript reading, checkpointed commit units (`CanonSynth`, `CanonSynthDedup`, `TranscriptReaderRepository`, `CanonRefreshEngine`), and content retention (`TextRetentionStore`; since 2026-12-31 the operator's choice, [ADR 0018](0018-kyberdash-content-retention-purge.md)) complete parity across all local history paths.
 2. **`dash/web/` and `dash/tray/` stay display layers with unchanged schemas and REST contracts** ([ADR 0033](0033-kyberdash-surfaces-are-display-layers.md)).
 3. **The released KyberDash binaries build from `dash/server/` (`.NET 10` single-file publish), and the TypeScript engine (`dash/src/`) plus Node SEA packaging are retired.** Three presentation hosts share the engine: `KyberDash.Cli` (`kyberdash`: CLI router, reporter, diagnostics, menubar, e2e-seed launcher), `KyberDash.Api` (`kyberdash-api`: the loopback `/api/kyber/*` server and OTLP collector, embedding the packed `dash/dist-sea/web.json` as the `KyberDash.Api.web.json` resource), and `KyberDash.Mcp` (`kyberdash-mcp`: the stdio MCP analytics server).
 

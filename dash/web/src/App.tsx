@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 
 import { cn } from '@/lib/utils'
 import { Skeleton } from '@/components/ui/skeleton'
-import { QuarantineView, type QuarantineEntry } from '@/components/analysis/QuarantineView'
+import { QuarantineView, servedNamespaces, type QuarantineEntry } from '@/components/analysis/QuarantineView'
 import { ProblemsView, type ProblemEntry } from '@/components/analysis/ProblemsView'
 import { LightsaberLogo } from '@/components/LightsaberLogo'
 import { SettingsDrawer } from '@/components/settings/SettingsDrawer'
@@ -250,17 +250,6 @@ export function KyberQuarantinePanel({ activeHarness }: { activeHarness?: string
 
   const entries: QuarantineEntry[] = rawEntries.map((raw, idx: number) => {
     const e = raw as Record<string, unknown>
-    let ns: string[] = []
-    if (Array.isArray(e.namespaces)) {
-      ns = e.namespaces.map(String)
-    } else if (typeof e.namespaces === 'string' && e.namespaces.trim()) {
-      try {
-        const parsed = JSON.parse(e.namespaces)
-        ns = Array.isArray(parsed) ? parsed.map(String) : [String(parsed)]
-      } catch {
-        ns = e.namespaces.includes(',') ? e.namespaces.split(',').map((s: string) => s.trim()) : [e.namespaces.trim()]
-      }
-    }
     const source = typeof e.source === 'string' && e.source.trim() !== '' ? e.source : null
     const harness = typeof e.harness === 'string' && (e.harness as string).trim() !== '' ? (e.harness as string) : null
     const name = typeof e.name === 'string' ? (e.name as string) : null
@@ -271,7 +260,7 @@ export function KyberQuarantinePanel({ activeHarness }: { activeHarness?: string
     const timestamp = typeof e.timestamp === 'string' ? (e.timestamp as string) : null
     return {
       spanId: String(e.spanId || e.span_id || `quarantine-${idx}`),
-      namespaces: ns,
+      namespaces: servedNamespaces(e) ?? [],
       reason: String(e.reason || ''),
       ...(source !== null ? { source } : {}),
       ...(harness !== null ? { harness } : {}),

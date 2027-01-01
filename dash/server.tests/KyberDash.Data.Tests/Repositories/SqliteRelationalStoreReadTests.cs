@@ -2897,7 +2897,6 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
         ];
         sqlite.ReplaceFindings(findings);
         memory.ReplaceFindings(findings);
-
         StoredPrediction pred1 = new("pred-1", "find-1", "run-cc", 400, 0.85, "high", "2026-11-19T10:10:00.000Z", "run-cp", 380, 0.95);
         StoredPrediction pred2 = new("pred-2", "find-2", "run-cp", 120, 0.50, "medium", "2026-11-19T10:11:00.000Z");
         sqlite.ReplacePrediction(pred1);

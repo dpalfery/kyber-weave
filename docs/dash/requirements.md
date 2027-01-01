@@ -4,7 +4,7 @@ title: KyberDash requirements and invariants contract
 doc-type: requirements
 component: KyberDash
 owner: dpalfery
-last-reviewed: 2026-11-05
+last-reviewed: 2026-12-31
 status: current
 decided-by:
   - adr/0008-kyberdash-single-canonical-store
@@ -43,7 +43,7 @@ dropping the requirement would reproduce it.
 | **KD-007** | **No composite efficiency score.** Performance is evaluated across six independent dimension vectors; no single scalar, grade, or index is computed or rendered ([`rules/composite-efficiency-ban`](../rules/composite-efficiency-ban.md), [ADR 0012](../adr/0012-progressive-disclosure-6-level-diagnostic-spine.md)). |
 | **KD-008** | **Relocation over deletion.** A diagnostic that finds misplaced context recommends moving and progressively disclosing it before recommending removal ([`rules/relocation-over-deletion`](../rules/relocation-over-deletion.md), [ADR 0013](../adr/0013-telemetry-grounded-finding-contracts-and-waste-ranking.md)). |
 | **KD-009** | **Grounded findings with evidence.** A context finding carries at least two linked evidence rows and an outcome-risk caveat, and ranks by `waste × risk × confidence` rather than by a raw count ([ADR 0013](../adr/0013-telemetry-grounded-finding-contracts-and-waste-ranking.md)). |
-| **KD-010** | **Bounded content, durable raw records.** Full plaintext is retained for a 14-day rolling window and emptied after refresh by `purgeExpiredContent`; `records.raw` is never deleted by the purge ([ADR 0018](../adr/0018-kyberdash-content-retention-purge.md), [ADR 0014](../adr/0014-unclipped-turn-inspection-and-copy-out-protocol.md)). |
+| **KD-010** | **Bounded content, durable measurements.** Full plaintext is kept until the operator turns on text deletion and chooses the number of days; it is off by default. Sessions, token counts and costs are never deleted by it ([ADR 0018](../adr/0018-kyberdash-content-retention-purge.md), [ADR 0014](../adr/0014-unclipped-turn-inspection-and-copy-out-protocol.md)). |
 | **KD-011** | **Surfaces are display layers.** The tray and web dashboard hold no isolated feature logic, scheduler, or job. Refresh scheduling, clean, import, pause, the shared settings, and the OTLP receiver live in the shared engine (the CLI and the `kyberdash web` server); both surfaces use one `canon.db` and one `/api/kyber/*` layer ([`rules/kyberdash-display-layer`](../rules/kyberdash-display-layer.md), [ADR 0033](../adr/0033-kyberdash-surfaces-are-display-layers.md)). |
 | **KD-012** | **One report model.** Every reporting surface renders one versioned `ContextReport` from one builder, so CLI, REST, and tray agree by construction rather than by a test comparing three implementations ([ADR 0023](../adr/0023-kyberdash-report-model-and-tray-ownership.md)). |
 | **KD-013** | **Record-timestamped, checkpointed refresh.** Local-history inclusion is a UTC window `[commandStartedAt − N×7 days, commandStartedAt]` over record timestamps; reruns are checkpointed, idempotent, and additive, never rewriting or deleting `records.raw`. The shipped change-detection store is `source_checkpoint` plus `record_provenance` ([ADR 0016](../adr/0016-kyberdash-harness-source-refresh.md)). |
@@ -112,15 +112,14 @@ adapter; direct-SQL analytics and engine auto-start rejected):
   page is retained — every page is re-derived from the store, and a traversal entry is
   only its binding plus the last touch time. `coverage.completeness` is `captured_only` — retained evidence only —
   and `coverage.gaps` names what is missing (`not_captured`, `unknown_linkage`,
-  purge/retention, corrupt). `representation: 'assembled_turn'` (turn targets only)
+  deleted text, corrupt). `representation: 'assembled_turn'` (turn targets only)
   is a labelled reconstruction of user/assistant/shared context, never proof of the
   exact model input. `run` scope includes child/subagent sessions; `session` scope
   stays local. Cursors bind target, representation, limits, and projection generation:
-  a reused, tampered, cross-target, or post-purge cursor answers `stale_cursor`;
-  capacity answers `budget_exceeded`; cancellation answers `cancelled`. Canonical
-  content older than 14 days reads as absent or expired — retrieval never recaptures
-or manufactures absent text — and raw packets outlive assembled turn text until a
-harness wipe. The historical `includeContent: true` turn/block form and the
+  a reused, tampered, cross-target, or post-deletion cursor answers `stale_cursor`;
+  capacity answers `budget_exceeded`; cancellation answers `cancelled`. Deleted
+  text reads as absent or expired — retrieval never recaptures
+or manufactures absent text. The historical `includeContent: true` turn/block form and the
 metadata-only session inspection remain as retained legacy forms, not the way to
 retrieve context. A field outside the recognized set for its form — the manifest/content
 form or either legacy form — answers `invalid_request`; unknown fields are never

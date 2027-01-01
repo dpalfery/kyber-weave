@@ -237,5 +237,5 @@ public class RunExecutionProjectionTests
     }
 
     private static CanonSessionProjectorEngine NewEngine(InMemoryRelationalStore store) =>
-        new(store, store, store, new FakePricingRepository(), new FakeTextTokenizer());
+        new(store, store, store, new FakePricingRepository(), new FakeTextTokenizer(), store);
 }

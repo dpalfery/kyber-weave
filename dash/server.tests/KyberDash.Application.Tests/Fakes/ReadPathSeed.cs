@@ -78,7 +78,7 @@ public static class ReadPathSeed
             store,
             store,
             store,
-            new CanonSessionProjectorEngine(store, store, store, pricing, new FakeTextTokenizer()),
+            new CanonSessionProjectorEngine(store, store, store, pricing, new FakeTextTokenizer(), store),
             new CanonRollupsEngine(store, store, store, pricing));
 
     /// <summary>Builds an engine over one store whose clock reads two hours after <see cref="TurnBase"/>.</summary>
@@ -91,7 +91,7 @@ public static class ReadPathSeed
             store,
             store,
             pricing,
-            new CanonSessionProjectorEngine(store, store, store, pricing, new FakeTextTokenizer()),
+            new CanonSessionProjectorEngine(store, store, store, pricing, new FakeTextTokenizer(), store),
             new CanonRollupsEngine(store, store, store, pricing),
             clock: () => TurnBase.AddHours(2),
             instanceId: "test-instance");

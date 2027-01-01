@@ -55,7 +55,7 @@ export function Popover({ state, commands, actionError = null, now = new Date() 
   const actionErrorBanner =
     actionError === null ? null : (
       <div className="ipc-action-error" data-testid="ipc-action-error" role="alert">
-        Tray action failed: {actionError}
+        Last action: {actionError}
       </div>
     )
 

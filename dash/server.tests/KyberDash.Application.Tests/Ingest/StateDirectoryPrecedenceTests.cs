@@ -36,6 +36,7 @@ public sealed class StateDirectoryPrecedenceTests : IDisposable
         TranscriptIngestionService service = new(
             new InMemoryRelationalStore(),
             new InMemoryRelationalStore(),
+            new InMemoryRelationalStore(),
             registry,
             new FakeHarnessFileSystem(),
             directory.Combine("home"),
@@ -55,6 +56,7 @@ public sealed class StateDirectoryPrecedenceTests : IDisposable
         TranscriptIngestionService service = new(
             new InMemoryRelationalStore(),
             new InMemoryRelationalStore(),
+            new InMemoryRelationalStore(),
             registry,
             new FakeHarnessFileSystem(),
             directory.Combine("home"),
@@ -71,6 +73,7 @@ public sealed class StateDirectoryPrecedenceTests : IDisposable
     {
         CapturingRegistry registry = new();
         TranscriptIngestionService service = new(
+            new InMemoryRelationalStore(),
             new InMemoryRelationalStore(),
             new InMemoryRelationalStore(),
             registry,
@@ -194,6 +197,7 @@ public sealed class StateDirectoryPrecedenceTests : IDisposable
         services.AddSingleton<IRelationalStoreReader>(store);
         services.AddSingleton<IProjectionStore>(store);
         services.AddSingleton<IOperationalStore>(store);
+        services.AddSingleton<ITextRetentionStore>(store);
         services.AddSingleton<IRequestContentStore>(store);
         services.AddSingleton<IPricingRepository>(new FakePricingRepository());
         services.AddSingleton<TimeProvider>(
@@ -207,6 +211,8 @@ public sealed class StateDirectoryPrecedenceTests : IDisposable
     private sealed class CapturingRegistry : IHarnessSourceRegistry
     {
         public SourceDiscoveryContext? LastContext { get; private set; }
+
+        public IReadOnlyList<string> LocalHarnessIds => [];
 
         public HarnessSourceRegistration? Resolve(string harnessId) => null;
 

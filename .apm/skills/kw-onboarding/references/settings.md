@@ -113,12 +113,13 @@ The decision model (`arbiter.provider.*`) is step 6; turning the gate on is step
 ## Group 5: KyberDash (only when `kyberdash` is installed)
 
 KyberDash is the local dashboard of agent sessions, cost and tokens. Read with
-`kyberdash dash settings show`; change with `kyberdash dash settings set <name> <value>`, never by
-editing its store. Undo the same way.
+`kyberdash kyber settings`. No command changes a setting: the user does it in the dashboard, or in the
+tray (all but the port and the deletion of old text), never by editing its store. Undo the same way.
+Text that KyberDash has already deleted does not come back when its deletion is turned off.
 
 | Setting | Default | What it does | Why change it | Recommend |
 |---|---|---|---|---|
-| `folder_import.scheduled` | `off` | Whether scheduled, tray and web refreshes read the harnesses' local session folders. | `on`: the dashboard fills itself from local history. `off`: it reads them only when you import on demand. | `off` until the user wants automatic history. |
+| `folder_import.scheduled` | `off` | Whether the scheduled refresh reads the harnesses' local session folders. | `on`: the dashboard fills itself from local history. `off`: it reads them only when you import on demand. | `off` until the user wants automatic history. |
 | `jobs.paused` | `off` | Pauses the dashboard's scheduled refresh jobs. | `on` stops background work, for example on battery. | `off`. |
 | `jobs.refresh_cadence_minutes` | `5` | How often the dashboard looks for new work (1 to 1440). | Higher: less background load, staler numbers. | `5`. |
 | `dashboard.port` | `4747` | Local port of the web dashboard; applies on the next engine restart. | Change only if another program uses 4747. | `4747`. |
@@ -146,7 +147,8 @@ editing its store. Undo the same way.
 | `arbiter.provider.endpoint`, `model`, `timeout-ms` | `https://api.typesafe.ai/v1`, `jev-1.14.0`, `3000` | Where the decision model is called and how long to wait. OpenRouter: `https://openrouter.ai/api/v1`, model `typesafe/jev-1.14`. A per-user override may live in `~/.config/kyber-weave/arbiter.yml`. |
 | VS Code Copilot system-prompt override | off | Replaces Copilot's top-level system prompt in VS Code for every chat on the machine. `kyber-weave squad copilot-prompt install` (`--dry-run` first; `status`, `uninstall`). |
 | Operator channel (Copilot CLI, global) | off | Lets the conductor message the user during an unattended run through an MCP server the user runs. Needs `KYBER_SQUAD_OPERATOR_CHANNEL=true`, `KYBER_SQUAD_OPERATOR_CHANNEL_SERVER=<name>`, the server in Copilot CLI's `mcp-config.json`, then `kyber-weave squad update --global` (no `--target`), which also refreshes every installed harness's squad files to the CLI's version; say so and run `--dry-run` first. |
-| KyberDash `receiver.hosted` | `off` | Whether the dashboard's web server also runs its telemetry receiver. |
+| KyberDash `receiver.hosted` | `off` | Changes only the receiver status that KyberDash shows. The web server runs its telemetry receiver either way, unless it is started with `--no-otlp`. |
+| KyberDash `textDeletionEnabled`, `textRetentionDays` | `off`, `14` | Deletes the stored prompt, reply and tool text of sessions with no activity for that many days (1 to 3650). It cannot be undone. Set it in the dashboard only. |
 
 ## Decision-model key
 

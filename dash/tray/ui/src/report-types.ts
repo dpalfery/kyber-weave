@@ -150,6 +150,8 @@ export type ReportCoverage = {
     coveredFrom: string | null
     /** Derived window end of the last success (its `startedAt`); null when unknown. */
     coveredThrough: string | null
+    /** A clean ran after the last full import, so its window is null. Absent from an older server. */
+    supersededByClean?: boolean
   }
   harnesses: Array<{
     harness: string
@@ -159,7 +161,7 @@ export type ReportCoverage = {
   }>
   quarantineCount: number | null
   problemCount: number | null
-  /** Commands that remedy what the section reports, e.g. `kyberdash dash refresh` (R11.4). */
+  /** Commands that remedy what the section reports, e.g. `kyberdash kyber import-history` (R11.4). */
   hints: string[]
 }
 

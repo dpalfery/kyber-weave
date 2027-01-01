@@ -11,10 +11,10 @@ The tray is a **display layer** ([`dash/AGENTS.md`](../AGENTS.md)).
 > ONE DATASTORE (`canon.db`, resolved by `KyberDash.Domain.CanonDbPath.Resolve`) AND ONE API
 > LAYER (`/api/kyber/*`). NO AGENT OR DESIGN MAY VIOLATE THIS.**
 
-Rule text and checklist: [`docs/rules/kyberdash-display-layer.md`](../../../docs/rules/kyberdash-display-layer.md).
-Decision: [ADR 0033](../../../docs/adr/0033-kyberdash-surfaces-are-display-layers.md) and
-[ADR 0084](../../../docs/adr/0084-kyberdash-csharp-engine.md).
-Architecture: [`docs/dash/architecture.md`](../../../docs/dash/architecture.md).
+Rule text and checklist: [`docs/rules/kyberdash-display-layer.md`](../../docs/rules/kyberdash-display-layer.md).
+Decision: [ADR 0033](../../docs/adr/0033-kyberdash-surfaces-are-display-layers.md) and
+[ADR 0084](../../docs/adr/0084-kyberdash-csharp-engine.md).
+Architecture: [`docs/dash/architecture.md`](../../docs/dash/architecture.md).
 
 ## Allowed here
 

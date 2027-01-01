@@ -2196,14 +2196,15 @@ public abstract class KyberBridgeEngineHelpers : KyberBridgeEngineRowBuilders
 
     internal RefreshCoverageState BuildRefreshCoverageState()
     {
-        IReadOnlyList<RefreshRunRow> runs = operationalStore.ListRefreshRuns(50);
+        // A run that read only some harnesses says nothing about how far back the others go.
+        IReadOnlyList<RefreshRunRow> runs = operationalStore.ListRefreshRuns(50, everyHarnessOnly: true);
         RefreshRunRow? success = runs.Where(static r => string.Equals(r.Status, "success", StringComparison.Ordinal))
             .OrderByDescending(static r => r.StartedAt, StringComparer.Ordinal)
             .FirstOrDefault();
         RefreshRunRow? failure = runs.Where(static r => string.Equals(r.Status, "failure", StringComparison.Ordinal))
             .OrderByDescending(static r => r.StartedAt, StringComparer.Ordinal)
             .FirstOrDefault();
-        RefreshRunRow? running = runs.Where(static r => string.Equals(r.Status, "running", StringComparison.Ordinal))
+        RefreshRunRow? running = operationalStore.ListRefreshRuns(50).Where(static r => string.Equals(r.Status, "running", StringComparison.Ordinal))
             .OrderByDescending(static r => r.StartedAt, StringComparer.Ordinal)
             .FirstOrDefault();
 
@@ -2244,6 +2245,7 @@ public abstract class KyberBridgeEngineHelpers : KyberBridgeEngineRowBuilders
             historyWeeks,
             coveredFrom,
             coveredThrough,
+            supersededByClean = superseded,
         };
 
         return new RefreshCoverageState(payload, lastSuccessAt, lastFailureAt);
@@ -5562,12 +5564,12 @@ internal sealed class ReportBuilder
         List<string> hints = [];
         if (sessionsInScope == 0)
         {
-            hints.Add("No session in the window. Run `kyberdash dash refresh --history-weeks <n>` to widen the coverage window.");
+            hints.Add("No session in the window. Run `kyberdash kyber import-history --weeks <n>` to widen the coverage window.");
         }
 
         if (string.IsNullOrWhiteSpace(refreshState.LastSuccessAt))
         {
-            hints.Add("No successful refresh recorded. Run `kyberdash dash refresh`.");
+            hints.Add("No successful refresh recorded. Run `kyberdash kyber import-history`.");
         }
         else if (TryParseReportTimestamp(refreshState.LastFailureAt, out DateTimeOffset failureTime)
             && TryParseReportTimestamp(refreshState.LastSuccessAt, out DateTimeOffset successTime)
@@ -5575,7 +5577,7 @@ internal sealed class ReportBuilder
         {
             hints.Add(string.Create(
                 CultureInfo.InvariantCulture,
-                $"Last successful refresh was {refreshState.LastSuccessAt}. Run `kyberdash dash refresh`."));
+                $"Last successful refresh was {refreshState.LastSuccessAt}. Run `kyberdash kyber import-history`."));
         }
 
         return hints;

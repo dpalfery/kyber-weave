@@ -34,6 +34,7 @@ public sealed partial class RelationalSchemaCatalogTests
         "record_edit_failure",
         "record_correction",
         "record_correction_rule",
+        "record_text_deletion",
         "record_declared_context_window",
         "content_part",
         "content_part_text",
@@ -136,6 +137,7 @@ public sealed partial class RelationalSchemaCatalogTests
         "operator_setting_refresh_cadence",
         "operator_setting_receiver",
         "operator_setting_dashboard",
+        "operator_setting_text_retention",
         "projection_dirty_session",
         "session_key_alias",
         "quarantined_span",
@@ -199,6 +201,7 @@ public sealed partial class RelationalSchemaCatalogTests
         "operator_setting_refresh_cadence",
         "operator_setting_receiver",
         "operator_setting_dashboard",
+        "operator_setting_text_retention",
         "projection_dirty_session",
         "session_key_alias",
         "quarantined_span",
@@ -249,6 +252,7 @@ public sealed partial class RelationalSchemaCatalogTests
         "operator_setting_refresh_cadence",
         "operator_setting_receiver",
         "operator_setting_dashboard",
+        "operator_setting_text_retention",
     ];
 
     private static readonly HashSet<string> EavKeyColumns = new(StringComparer.OrdinalIgnoreCase)

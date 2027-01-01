@@ -65,7 +65,9 @@ public static class ServiceCollectionExtensions
             provider.GetRequiredService<IProjectionStore>(),
             provider.GetRequiredService<IOperationalStore>(),
             provider.GetRequiredService<IPricingRepository>(),
-            provider.GetRequiredService<ITextTokenizer>()));
+            provider.GetRequiredService<ITextTokenizer>(),
+            provider.GetRequiredService<IRelationalStoreWriter>(),
+            time: provider.GetRequiredService<TimeProvider>()));
 
         services.TryAddSingleton(provider => new CanonRollupsEngine(
             provider.GetRequiredService<IRelationalStoreReader>(),
@@ -157,6 +159,7 @@ public static class ServiceCollectionExtensions
         services.TryAddSingleton<TranscriptIngestionService>(provider => new TranscriptIngestionService(
             provider.GetRequiredService<IRelationalStoreWriter>(),
             provider.GetRequiredService<IOperationalStore>(),
+            provider.GetRequiredService<ITextRetentionStore>(),
             provider.GetRequiredService<IHarnessSourceRegistry>(),
             provider.GetRequiredService<IHarnessFileSystem>(),
             DiscoveryRoot(provider),

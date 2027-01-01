@@ -5,7 +5,7 @@ doc-type: onboarding
 component: KyberDash
 source-root: dash
 owner: dpalfery
-last-reviewed: 2026-11-09
+last-reviewed: 2026-12-31
 status: current
 ---
 
@@ -62,23 +62,34 @@ kyberdash report            # terminal report, formatted from the canonical stor
 
 ### OpenCode capture plugin
 
+> **Not in the current program (2026-12-31).** Nothing installs this plugin today, and the Settings
+> switch does not turn it on ([issue 696](https://github.com/dpalfery/kyber-weave/issues/696)). A plugin that is already installed keeps
+> sending. The text below describes the design.
+
 KyberDash captures OpenCode 2.x only. OpenCode 1.x is not supported. `install.sh` does not install the
 OpenCode capture plugin. Squad installs it. Run `kyber-weave squad install --global` or
 `kyber-weave squad update --global` with the OpenCode target, and it is written to OpenCode's global
 plugin directory. Pass `--no-capture-plugin` to skip it. If new OpenCode sessions do not appear, restart
 OpenCode. Usage, cost and timings flow once the plugin is installed and the KyberDash receiver is running. Content capture
-(system prompt, tool definitions, skills, prompt text) stays off until you turn OpenCode on in the
-Settings drawer. The [runbook](runbook.md#1b-opencode-capture-enable-and-verify) describes the consent
+(system prompt, tool definitions, skills, prompt text) stays off until
+`~/.kyberdash/opencode-plugin.json` holds `{ "version": 1, "content": true }`. The environment variable
+`KYBERDASH_OPENCODE_CONTEXT` overrides that file: `1` turns content on and `0` turns it off. Create or edit that file
+yourself; the Settings drawer does not turn it on today ([issue 696](https://github.com/dpalfery/kyber-weave/issues/696)). The [runbook](runbook.md#1b-opencode-capture-enable-and-verify) describes the consent
 file and the live gate.
 
 ### Factory capture plugin
+
+> **Not in the current program (2026-12-31).** Nothing installs or removes this plugin today, and the
+> Settings switch does not turn it on ([issue 697](https://github.com/dpalfery/kyber-weave/issues/697)). The consent verb below only
+> writes the consent file: a plugin the retired engine installed does not read what it writes.
+> The text below describes the design.
 
 KyberDash captures Factory (Droid) through a Kyber-owned **hooks plugin**, published as a
 marketplace tree that Factory installs from, so the plugin that runs is the harness's cached copy
 of it. It declares no Factory config key: your `~/.factory/settings.json` and
 `~/.factory/hooks.json` are never written by KyberDash — Factory's own commands add the
 marketplace and enabled-plugin entries to the settings file during an install KyberDash requests —
-and the plugin is removed again by `kyberdash kyber capture disable --harness factory`.
+and the plugin is removed again when the capture is turned off.
 
 **What it collects.** The plugin turns Factory's hook events into session, turn and tool spans:
 the turn boundary, the tool names and their sizes, the timing and the model. Factory's own hook
@@ -86,12 +97,15 @@ payload carries no token counter, so the plugin reports none — the counters co
 session file's companion settings, joined to the plugin's rows on the session id.
 
 **What consent governs.** The prompt text is content, and it is **off by default**. The consent
-file is `~/.kyberdash/factory-plugin.json`; it holds `content: false` until you say otherwise.
+file is `~/.kyberdash/factory-plugin.json`. The current program counts consent as on only when the file
+holds `contentCapture: true`. A plugin the retired engine installed reads `"version": 1` with
+`"content": true` instead.
 
-**The Settings switch that installs the capture never turns the prompt recording on.** This
-differs from OpenCode, whose switch also sets consent, and it is deliberate: for Factory the
-switch means "install the capture", not "start recording my prompts". To record the prompt
-text, run the consent verb or edit the file yourself:
+**In the design, the Settings switch that turns the capture on also turns the prompt recording on.**
+The confirmed switch is the consent, as it is for OpenCode
+([ADR 0055](../adr/0055-factory-capture-is-a-hooks-plugin-pipeline.md)). That switch does not work
+today. The consent verb writes the current key. It replaces the whole file, so it stops the
+recording of a plugin the retired engine installed:
 
 ```bash
 kyberdash kyber capture plugin consent --harness factory --on
@@ -107,12 +121,7 @@ Factory target:
 kyber-weave squad install --global   # with the factory target resolved
 ```
 
-`install.sh` does not install the Factory capture plugin. You can also install it directly:
-
-```bash
-kyberdash kyber capture enable --harness factory
-kyberdash kyber capture status --harness factory
-```
+`install.sh` does not install the Factory capture plugin.
 
 If new Factory sessions do not appear, restart Factory — KyberDash cannot restart it for you.
 The [runbook](runbook.md#1c-factory-droid-capture-enable-and-verify) describes the consent verb,
@@ -142,10 +151,10 @@ One command updates KyberDash. Run `kyber-weave update`, and no other command is
   and this also runs when the release is unchanged. Nothing starts if no engine is running.
 - It relaunches the tray when a tray is installed. The tray is quit, replaced, and relaunched, and
   the previous app is restored if a step fails.
-- It upgrades the OpenCode and Factory capture plugins, but only if those plugins are already
-  installed.
+- It does not upgrade the OpenCode or Factory capture plugin today: the command it runs only reports
+  the plugin's path ([issue 696](https://github.com/dpalfery/kyber-weave/issues/696), [issue 697](https://github.com/dpalfery/kyber-weave/issues/697)).
 
-When the plugin file changed, the output says to restart OpenCode if new sessions do not appear. KyberDash
+In the design, when the plugin file changed, the output says to restart OpenCode if new sessions do not appear. KyberDash
 cannot restart your OpenCode process. The engine then re-projects the store on its own start, so you do not run
 `kyber build` after an update.
 
@@ -159,36 +168,33 @@ lists them all.
 
 ## Configure
 
-KyberDash's configure surface is a small set of **shared settings** stored in the `canon.db`
-metadata, so every surface sees the same answer. Set them from the shipped binary:
+KyberDash's configure surface is a small set of **shared settings** stored in
+`canon.db`, so every surface sees the same answer. Read them from the shipped binary:
 
 ```bash
-kyberdash dash settings show              # print every setting and its value
-kyberdash dash settings show --json       # the same, as a JSON object
-kyberdash dash settings set folder_import.scheduled on
-kyberdash dash settings set jobs.paused off
-kyberdash dash settings set jobs.refresh_cadence_minutes 10
-kyberdash dash settings set dashboard.port 4848
+kyberdash kyber settings              # print every setting and its value
+kyberdash kyber settings --json       # the same, as a JSON object
 ```
 
-Both the short name and the `settings.`-prefixed key are accepted on input; `show` reports the
-short name. A value that is out of range or of the wrong type is refused with **exit code 2**
-before the store is opened, so a refused write leaves the filesystem as it found it.
+Change them in the dashboard (receiver, port and the deletion of old text in the Settings drawer; scheduled import, pause and cadence in
+the Maintenance panel), in the tray (all but the port and the deletion of old text), or with `PUT /api/kyber/settings`. A value that is out of range or
+of the wrong type is refused, and nothing is changed.
 
 | Setting (short form) | Default | Effect |
 |---|---|---|
-| `folder_import.scheduled` | `off` | Whether **scheduled**, tray, and web refreshes read local harness folders. A terminal `dash refresh` and `dash import-history` are never gated by it — a person asking for their own history always gets it. |
-| `jobs.paused` | `off` | Pauses the engine's scheduled jobs. Manual refresh, import, and clean, the OTLP receiver's ingest, and the retention purge all carry on. |
+| `folder_import.scheduled` | `off` | Whether the **scheduled** refresh reads local harness folders. An import you ask for (`kyber import-history`, or the dashboard or tray) is never gated by it — a person asking for their own history always gets it. |
+| `jobs.paused` | `off` | Pauses the engine's scheduled jobs and refuses a manual refresh. Import and clean, the OTLP receiver's ingest, and the deletion of old text (if turned on) all carry on. |
 | `jobs.refresh_cadence_minutes` | `5` | How often the job host looks for work; a whole number of minutes, `1` to `1440`. |
-| `receiver.hosted` | `off` | Whether the `kyberdash web` server runs the OTLP receiver child. |
+| `receiver.hosted` | `off` | Changes only the receiver status that the dashboard and the tray show. `kyberdash web` runs the OTLP receiver either way, unless it is started with `--no-otlp`. |
 | `dashboard.port` | `4747` | The loopback port `kyberdash web` listens on. Applies on the next engine restart, not to the running server. |
+| Delete old text | `off` | Whether the engine deletes the stored prompt, reply and tool text of sessions with no activity for the days you choose. Set it in the **Settings** drawer or over HTTP. |
+| Days to keep text | `14` | How many days of text to keep while deletion is on; `1` to `3650`. |
 
-The same five settings are the dashboard's **Settings** drawer and, over HTTP,
-`GET /api/kyber/settings` and `PUT /api/kyber/settings`. A change made in one place is the
+Over HTTP the same seven settings are `GET /api/kyber/settings` and `PUT /api/kyber/settings`. A change made in one place is the
 change every surface sees.
 
 `dashboard.port` takes effect on the next engine start. Startup precedence is an explicit
-`--port` for that run, then the persisted `dashboard.port`, then `4747`. When the configured
+`--port` for that run, then the `KYBER_DASH_PORT` environment variable, then the persisted `dashboard.port`, then `4747`. When the configured
 port is already taken, the start is refused with an error naming the port and the remedy
 rather than sliding onto a random port.
 
@@ -248,8 +254,8 @@ The tray shows the engine's version, not the version of the tray app bundle. If 
 | `~/.kyberdash/config.json` | Per-tool options that are not shared settings, such as a pricing rate. |
 | `~/.kyberdash/tray.json` | The tray's own record, including the `kyberdashPath` it launches. |
 
-Content older than 14 days is emptied from the store on refresh, and the raw records are
-never deleted — see [ADR 0018](../adr/0018-kyberdash-content-retention-purge.md).
+Stored text is kept until you turn on **Delete old text** in Settings and choose the days. Sessions,
+token counts and costs always stay — see [ADR 0018](../adr/0018-kyberdash-content-retention-purge.md).
 
 ---
 

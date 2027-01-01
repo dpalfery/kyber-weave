@@ -589,7 +589,7 @@ public class OtlpFileIdJoinTests
             LastWriteUtc: ImportedAt);
 
     private static CanonSessionProjectorEngine NewEngine(InMemoryRelationalStore store) =>
-        new(store, store, store, new FakePricingRepository(), new FakeTextTokenizer());
+        new(store, store, store, new FakePricingRepository(), new FakeTextTokenizer(), store);
 
     /// <summary>
     /// A Claude Code <c>api_request</c> OTLP log shaped like the vendor's monitoring-usage

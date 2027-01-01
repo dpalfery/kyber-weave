@@ -88,10 +88,12 @@ internal sealed class StoreLifecycle : IStoreTransactions, IStoreMaintenance
     public void EnsureInitialized() => RunExclusively(static () => { });
 
     /// <inheritdoc />
-    public void Execute(IReadOnlyList<IStoreStatement> statements)
+    public int Execute(IReadOnlyList<IStoreStatement> statements)
     {
         ArgumentNullException.ThrowIfNull(statements);
-        RunExclusively(() => Database.ExecuteStatements(statements));
+        int changedRows = 0;
+        RunExclusively(() => changedRows = Database.ExecuteStatements(statements));
+        return changedRows;
     }
 
     /// <summary>

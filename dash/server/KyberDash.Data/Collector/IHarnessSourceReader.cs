@@ -309,7 +309,20 @@ public record SourceDiscoveryContext(
 public record SourceDiscoveryResult(
     IReadOnlyList<SourceUnit> Sources,
     IReadOnlyList<CollectedProblem> Problems,
-    IReadOnlyList<ListedDatabase>? ListedDatabases = null);
+    IReadOnlyList<ListedDatabase>? ListedDatabases = null)
+{
+    /// <summary>
+    /// The databases discovery found but could not list, so none of their sessions is in <see cref="Sources"/>.
+    /// Each one also has an entry in <see cref="Problems"/>.
+    /// </summary>
+    public IReadOnlyList<UnreadSource> UnreadSources { get; init; } = [];
+}
+
+/// <summary>A source discovery found but could not list.</summary>
+/// <param name="HarnessId">Harness that owns the source.</param>
+/// <param name="SourceKey">Path of the source.</param>
+/// <param name="Reason">Why it could not be listed.</param>
+public record UnreadSource(string HarnessId, string SourceKey, string Reason);
 
 /// <summary>
 /// A database whose conversations discovery listed to the end. The same pass reports the problems it found there, so an

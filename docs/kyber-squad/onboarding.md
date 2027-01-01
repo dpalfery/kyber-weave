@@ -5,7 +5,7 @@ doc-type: onboarding
 component: KyberSquad
 source-root: src/KyberWeave.Domain/Squad
 owner: dpalfery
-last-reviewed: 2026-12-30
+last-reviewed: 2026-12-31
 status: current
 decided-by:
   - adr/0067-copilot-system-prompt-override-is-machine-wide
@@ -705,6 +705,9 @@ prints no such warning. Every later run anchors on the same root.
 resolves a capture-plugin harness and succeeds, Squad also installs or upgrades that harness's
 KyberDash capture plugin, in preserve mode. The step is harness-aware: one plugin call per
 capture-plugin harness, in a fixed order, each call handed what its own harness's verb accepts.
+
+> **As of 2026-12-31 this step installs and upgrades nothing**: the verb it runs only
+> reports the plugin's path ([issue 696](https://github.com/dpalfery/kyber-weave/issues/696), [issue 697](https://github.com/dpalfery/kyber-weave/issues/697)). The text below describes the design.
 
 - **OpenCode.** The plugin is the file `kyberdash-opencode.js` under the OpenCode root in the
   table above. Squad runs

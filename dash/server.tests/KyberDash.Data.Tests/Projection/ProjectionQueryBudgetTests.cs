@@ -460,7 +460,7 @@ public sealed class ProjectionQueryBudgetTests : IDisposable
         Harnessed store = Seeded(3, readPathSessionRecordBudget: 2);
         Harnessed otherProcess = Harnessed.Over(store.Database, store.Database.OpenStore());
         OvertakenReader reader = new(store.Store);
-        CanonSessionProjectorEngine projector = new(reader, store.Store, store.Store, new FakePricingRepository(), new FakeTextTokenizer(), 2);
+        CanonSessionProjectorEngine projector = new(reader, store.Store, store.Store, new FakePricingRepository(), new FakeTextTokenizer(), store.Store, 2);
         KyberBridgeEngine bridge = new(store.Store, store.Store, store.Store, new FakePricingRepository(), projector, store.Rollups);
         WriteSession(store.Store, Key(0), [Turn(Key(0), 6)]);
         long started = store.Store.GetWriteMarker();
@@ -821,7 +821,7 @@ public sealed class ProjectionQueryBudgetTests : IDisposable
             int readPathSessionRecordBudget = CanonSessionProjectorEngine.DefaultReadPathSessionRecordBudget)
         {
             FakePricingRepository pricing = new();
-            CanonSessionProjectorEngine projector = new(store, store, store, pricing, new FakeTextTokenizer(), readPathSessionRecordBudget);
+            CanonSessionProjectorEngine projector = new(store, store, store, pricing, new FakeTextTokenizer(), store, readPathSessionRecordBudget);
             CanonRollupsEngine rollups = new(store, store, store, pricing);
             return new Harnessed(database, store, projector, rollups, new CanonProjectionService(store, store, store, projector, rollups));
         }

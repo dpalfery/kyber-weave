@@ -1,5 +1,7 @@
 using System.Text.Json;
 using KyberDash.Cli;
+using KyberDash.Contracts.Services;
+using KyberDash.Core.Exceptions;
 using KyberDash.Domain;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
@@ -425,12 +427,16 @@ public class CliDispatchTests
             Times.Never);
     }
 
-    [Fact]
-    public async Task CleanPassesTheParsedScopeToTheCleanService()
+    [Theory]
+    [InlineData("--all", true, null, null)]
+    [InlineData("--all --no-reingest", true, null, null)]
+    [InlineData("--all --reingest-weeks 52 --db store.db --state-dir state", true, null, 52)]
+    [InlineData("--harness codex --reingest-weeks 1 --harness cursor", false, "codex,cursor", 1)]
+    public async Task CleanPassesItsOptionsToTheCleanService(string options, bool all, string? harnesses, int? weeks)
     {
         CleanScope? captured = null;
         CliRun run = await CliRun.ExecuteAsync(
-            ["kyber", "clean", "--yes", "--all", "--harness", "claude-code"],
+            ["kyber", "clean", "--yes", .. options.Split(' ')],
             b => b.Clean
                 .Setup(c => c.CleanDatabase(It.IsAny<CleanScope>(), It.IsAny<Action?>(), It.IsAny<Action?>(), It.IsAny<Func<IReadOnlyList<string>?, int, int>?>()))
                 .Callback<CleanScope, Action?, Action?, Func<IReadOnlyList<string>?, int, int>?>((scope, _, _, _) => captured = scope)
@@ -438,8 +444,113 @@ public class CliDispatchTests
 
         Assert.Equal(0, run.ExitCode);
         Assert.NotNull(captured);
-        Assert.True(captured!.All);
-        Assert.Equal(["claude-code"], captured.Harnesses);
+        Assert.Equal((all, weeks), (captured.All, captured.ReingestWeeks));
+        Assert.Equal(harnesses?.Split(','), captured.Harnesses);
+        run.Builder.Jobs.Verify(j => j.RunAlone(It.IsAny<Action>()), Times.Once);
+    }
+
+    [Theory]
+    [InlineData("--yes")]
+    [InlineData("--yes --all --harness codex")]
+    [InlineData("--yes --harness no-such-harness")]
+    [InlineData("--yes --harness codex --harness no-such-harness")]
+    [InlineData("--yes --harness")]
+    [InlineData("--yes --harness codex cursor")]
+    [InlineData("--yes --all --reingest-weeks")]
+    [InlineData("--yes --all --reingest-weeks 0")]
+    [InlineData("--yes --all --reingest-weeks 53")]
+    [InlineData("--yes --all --reingest-weeks two")]
+    [InlineData("--yes --all --no-reingest --reingest-weeks 2")]
+    [InlineData("--yes --all --reingest-weeks 2 --no-reingest")]
+    [InlineData("--yes --all --reingest-week 2")]
+    [InlineData("--yes --all --reingest-weeks 1 --reingest-weeks 52")]
+    [InlineData("--yes --all --db one.db --db two.db")]
+    [InlineData("--all --yes --db --yes")]
+    [InlineData("--yes --all --state-dir --no-reingest")]
+    public async Task CleanRefusesOptionsItCannotReadBeforeItWipesAnything(string options)
+    {
+        CliRun run = await CliRun.ExecuteAsync(["kyber", "clean", .. options.Split(' ')]);
+
+        Assert.Equal(2, run.ExitCode);
+        Assert.Contains("Usage: kyberdash kyber clean", run.Error, StringComparison.Ordinal);
+        run.Builder.Jobs.Verify(j => j.RunAlone(It.IsAny<Action>()), Times.Never);
+    }
+
+    [Theory]
+    [InlineData("busy")]
+    [InlineData("hosted-elsewhere")]
+    public async Task CleanWipesNothingWhileTheEngineOwnsTheJobs(string outcome)
+    {
+        CliRun run = await CliRun.ExecuteAsync(
+            ["kyber", "clean", "--yes", "--all"],
+            b => b.Jobs.Setup(j => j.RunAlone(It.IsAny<Action>())).Returns(new JobOutcome(outcome)));
+
+        Assert.Equal(3, run.ExitCode);
+        Assert.Contains("nothing was cleaned", run.Error, StringComparison.Ordinal);
+        Assert.Equal(string.Empty, run.Output);
+        run.Builder.Clean.Verify(
+            c => c.CleanDatabase(It.IsAny<CleanScope>(), It.IsAny<Action?>(), It.IsAny<Action?>(), It.IsAny<Func<IReadOnlyList<string>?, int, int>?>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task CleanSaysNotToNameAHarnessAndEverything()
+    {
+        CliRun run = await CliRun.ExecuteAsync(["kyber", "clean", "--yes", "--all", "--harness", "codex"]);
+
+        Assert.Equal(2, run.ExitCode);
+        Assert.Contains("pass --all or --harness, not both", run.Error, StringComparison.Ordinal);
+        Assert.DoesNotContain("knows", run.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task CleanWhoseImportMissedSourcesPrintsTheCountsAndFails()
+    {
+        CliRun run = await CliRun.ExecuteAsync(
+            ["kyber", "clean", "--yes", "--all", "--reingest-weeks", "2"],
+            b => b.Clean
+                .Setup(c => c.CleanDatabase(It.IsAny<CleanScope>(), It.IsAny<Action?>(), It.IsAny<Action?>(), It.IsAny<Func<IReadOnlyList<string>?, int, int>?>()))
+                .Returns(PresentationTestData.EmptyCleanReport with { Reingested = true, HistoryWeeks = 2, FailedUnits = 3 }));
+
+        Assert.Equal(1, run.ExitCode);
+        Assert.Contains("\"FailedUnits\":3", run.Output, StringComparison.Ordinal);
+        Assert.Contains("3 source(s) could not be read", run.Error, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(typeof(IOException))]
+    [InlineData(typeof(InvalidDataException))]
+    [InlineData(typeof(JsonException))]
+    public async Task CleanReportsAFailureInsteadOfCrashing(Type failure)
+    {
+        CliRun run = await CliRun.ExecuteAsync(
+            ["kyber", "clean", "--yes", "--all"],
+            b => b.Clean
+                .Setup(c => c.CleanDatabase(It.IsAny<CleanScope>(), It.IsAny<Action?>(), It.IsAny<Action?>(), It.IsAny<Func<IReadOnlyList<string>?, int, int>?>()))
+                .Throws((Exception)Activator.CreateInstance(failure, "the store is locked")!));
+
+        Assert.Equal(1, run.ExitCode);
+        Assert.Contains("may have wiped some of the data: the store is locked", run.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task CleanReportsAStoreItCannotOpen()
+    {
+        Mock<IServiceProvider> services = new();
+        services.Setup(s => s.GetService(typeof(ICleanService))).Throws(new InvalidOperationException("the store is newer"));
+        using StringWriter output = new();
+        using StringWriter error = new();
+
+        int exitCode = await Program.RunAsync(
+            ["kyber", "clean", "--yes", "--harness", "devin"],
+            output,
+            error,
+            services.Object,
+            new RecordingProcessMode(0),
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(1, exitCode);
+        Assert.Contains("nothing was cleaned: the store is newer", error.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -454,6 +565,71 @@ public class CliDispatchTests
     }
 
     [Fact]
+    public async Task ImportHistoryPassesItsWeeksAndHarnesses()
+    {
+        CliRun run = await CliRun.ExecuteAsync(
+            ["kyber", "import-history", "--weeks", "14", "--harness", "devin", "--harness", "copilot", "--db", "store.db"]);
+
+        Assert.Equal(0, run.ExitCode);
+        Assert.Contains("last 14 week(s)", run.Output, StringComparison.Ordinal);
+        Assert.Contains("listed under Problems", run.Output, StringComparison.Ordinal);
+        string[] harnesses = ["devin", "copilot"];
+        run.Builder.Jobs.Verify(j => j.TriggerImportHistory(14, harnesses), Times.Once);
+        run.Builder.Projection.Verify(p => p.ProjectAll(), Times.Never);
+    }
+
+    [Fact]
+    public async Task ImportHistoryDefaultsToOneWeekOfEveryHarness()
+    {
+        CliRun run = await CliRun.ExecuteAsync(["kyber", "import-history"]);
+
+        Assert.Equal(0, run.ExitCode);
+        run.Builder.Jobs.Verify(j => j.TriggerImportHistory(1, null), Times.Once);
+    }
+
+    [Theory]
+    [InlineData("--weeks")]
+    [InlineData("--weeks", "two")]
+    [InlineData("--weeks", "-1")]
+    [InlineData("--harness")]
+    [InlineData("--history-weeks", "4")]
+    [InlineData("--db", "--weeks")]
+    public async Task ImportHistoryRefusesOptionsItCannotRead(params string[] options)
+    {
+        CliRun run = await CliRun.ExecuteAsync(["kyber", "import-history", .. options]);
+
+        Assert.Equal(2, run.ExitCode);
+        Assert.Contains("Usage:", run.Error, StringComparison.Ordinal);
+        run.Builder.Jobs.Verify(j => j.TriggerImportHistory(It.IsAny<int>(), It.IsAny<IReadOnlyCollection<string>?>()), Times.Never);
+    }
+
+    [Theory]
+    [InlineData("partial", 1, "3 source(s) could not be read")]
+    [InlineData("failed", 1, "disk full")]
+    [InlineData("busy", 3, "nothing was imported")]
+    [InlineData("hosted-elsewhere", 3, "nothing was imported")]
+    public async Task ImportHistoryReportsAnImportThatDidNotFullySucceed(string outcome, int exitCode, string message)
+    {
+        CliRun run = await CliRun.ExecuteAsync(["kyber", "import-history"], b => b.Jobs
+            .Setup(j => j.TriggerImportHistory(It.IsAny<int>(), It.IsAny<IReadOnlyCollection<string>?>()))
+            .Returns(new JobOutcome(outcome, "disk full", 3)));
+
+        Assert.Equal(exitCode, run.ExitCode);
+        Assert.Contains(message, run.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ImportHistoryReportsARefusedRequestAsAUsageError()
+    {
+        CliRun run = await CliRun.ExecuteAsync(["kyber", "import-history", "--weeks", "53"], b => b.Jobs
+            .Setup(j => j.TriggerImportHistory(It.IsAny<int>(), It.IsAny<IReadOnlyCollection<string>?>()))
+            .Throws(new DashValidationException("IMPORT_WEEKS_OUT_OF_RANGE", "weeks is out of range")));
+
+        Assert.Equal(2, run.ExitCode);
+        Assert.Contains("weeks is out of range", run.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task RefreshDelegatesToTheProjectionService()
     {
         CliRun run = await CliRun.ExecuteAsync(["kyber", "refresh"]);
@@ -461,6 +637,17 @@ public class CliDispatchTests
         Assert.Equal(0, run.ExitCode);
         run.Builder.Projection.Verify(p => p.ProjectAll(), Times.Once);
         Assert.Contains("Projected:", run.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task BuildSaysHowManySessionsItCouldNotUpdate()
+    {
+        CliRun run = await CliRun.ExecuteAsync(["kyber", "build"], builder => builder.Projection
+            .Setup(p => p.ProjectAll())
+            .Returns((new ProjectionPassReport(1, 0, 0, 0, ["fine"], [], FailedKeys: ["broken", "broken-too"]), [])));
+
+        Assert.Equal(0, run.ExitCode);
+        Assert.Contains("2 session(s) could not be updated. See Problems in the dashboard.", run.Output, StringComparison.Ordinal);
     }
 
     [Fact]

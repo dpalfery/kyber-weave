@@ -31,7 +31,7 @@ public class PluginSessionFileSchedulerTests
 
         Assert.Equal("succeeded", outcome.Outcome);
         harness.CounterPassVerify(Times.Once(), ["sess-plug"]);
-        Assert.Equal(["counters", "project"], harness.Events);
+        Assert.Equal(["counters", "project", "delete old text"], harness.Events);
         Assert.Contains(nameof(InMemoryRelationalStore.SessionKeysWithRecordSource), harness.StoreReadLog);
     }
 
@@ -47,7 +47,7 @@ public class PluginSessionFileSchedulerTests
 
         Assert.Equal("succeeded", outcome.Outcome);
         harness.CounterPassVerify(Times.Once(), ["sess-plug"]);
-        Assert.Equal(["counters", "project"], harness.Events);
+        Assert.Equal(["counters", "project", "delete old text"], harness.Events);
         Assert.Contains(nameof(InMemoryRelationalStore.SessionKeysWithRecordSource), harness.StoreReadLog);
     }
 
@@ -88,6 +88,113 @@ public class PluginSessionFileSchedulerTests
         harness.CounterPassVerify(Times.Never(), null);
         harness.Ingestion.Verify(service => service.PurgeExpiredContent(It.IsAny<DateTimeOffset>()), Times.Once);
         harness.Projection.Verify(projectionService => projectionService.ProjectAll(), Times.Once);
+    }
+
+    /// <summary>A pass whose projection fails deletes no text: the findings of its sessions may not be made yet.</summary>
+    [Fact]
+    public void MaintenancePass_WhenTheProjectionFails_DeletesNoText()
+    {
+        SchedulerHarness harness = new();
+        harness.Projection.Setup(projectionService => projectionService.ProjectAll()).Throws(new InvalidOperationException("broken session"));
+
+        JobOutcome outcome = harness.Jobs.RunMaintenancePass();
+
+        Assert.Equal("failed", outcome.Outcome);
+        harness.Ingestion.Verify(service => service.PurgeExpiredContent(It.IsAny<DateTimeOffset?>()), Times.Never);
+    }
+
+    /// <summary>An error of a kind nobody expected is recorded like any other, for the timer and for a pass someone asked for.</summary>
+    [Fact]
+    public void AnErrorOfAnyKind_IsRecordedAsTheReason()
+    {
+        SchedulerHarness harness = new();
+        harness.Projection.Setup(projectionService => projectionService.ProjectAll()).Throws(new KeyNotFoundException("no such model"));
+
+        Assert.Equal(new JobOutcome("failed", "no such model"), harness.Jobs.RunMaintenancePass());
+        Assert.Equal("no such model", harness.Jobs.GetStatus().LastMaintenanceFailure);
+
+        Assert.Equal(new JobOutcome("failed", "no such model"), harness.Jobs.TriggerRefresh());
+        Assert.Equal("no such model", harness.Jobs.GetStatus().LastFailure);
+    }
+
+    /// <summary>The timer goes on after a pass that failed, and the next pass that works clears the reason.</summary>
+    [Fact]
+    public async Task TheTimer_GoesOnAfterAPassThatFailed()
+    {
+        SchedulerHarness harness = new();
+        harness.Projection
+            .SetupSequence(projectionService => projectionService.ProjectAll())
+            .Throws(new KeyNotFoundException("no such model"))
+            .Throws(new OperationCanceledException("gave up"))
+            .Returns((new ProjectionPassReport(0, 0, 0, 0, [], []), []));
+
+        List<string?> reasons = await RunTimerAsync(harness, ticks: 3);
+
+        Assert.Equal(["no such model", "gave up", null], reasons);
+    }
+
+    /// <summary>The timer goes on when it cannot even begin, for example because the jobs lease cannot be asked for.</summary>
+    [Fact]
+    public async Task TheTimer_GoesOnWhenAPassCannotBegin()
+    {
+        SchedulerHarness harness = new();
+        harness.ServerState.JobsLeaseFailure = new UnauthorizedAccessException("state directory is read-only");
+
+        List<string?> reasons = await RunTimerAsync(harness, ticks: 2, afterFirst: () => harness.ServerState.JobsLeaseFailure = null);
+
+        Assert.Equal(["state directory is read-only", null], reasons);
+        Assert.Contains("project", harness.Events);
+    }
+
+    /// <summary>The status can be read, and names the cause, while the jobs lease cannot be asked for.</summary>
+    [Fact]
+    public void TheStatus_SaysWhyTheLeaseCannotBeTaken()
+    {
+        SchedulerHarness harness = new();
+        harness.ServerState.JobsLeaseFailure = new UnauthorizedAccessException("state directory is read-only");
+
+        JobHostStatus status = harness.Jobs.GetStatus();
+        Assert.Equal(("failed", "state directory is read-only", false), (status.State, status.LastFailure, status.HostedElsewhere));
+
+        harness.ServerState.JobsLeaseFailure = null;
+        Assert.Equal(("idle", null), (harness.Jobs.GetStatus().State, harness.Jobs.GetStatus().LastFailure));
+    }
+
+    /// <summary>Runs the timer without waiting and returns the recorded reason after each of its passes.</summary>
+    private static async Task<List<string?>> RunTimerAsync(SchedulerHarness harness, int ticks, Action? afterFirst = null)
+    {
+        List<string?> reasons = [];
+        int waits = 0;
+        await harness.Jobs.TimerLoopAsync(async _ =>
+        {
+            if (waits > 0)
+            {
+                reasons.Add(harness.Jobs.GetStatus().LastMaintenanceFailure);
+            }
+
+            if (waits == 1)
+            {
+                afterFirst?.Invoke();
+            }
+
+            if (waits++ == ticks)
+            {
+                await harness.Jobs.DisposeAsync();
+            }
+        });
+        return reasons;
+    }
+
+    /// <summary>An import someone asks for, also from a terminal, ends with the deletion of old text.</summary>
+    [Fact]
+    public void ImportHistory_DeletesOldText_AfterTheProjection()
+    {
+        SchedulerHarness harness = new();
+
+        JobOutcome outcome = harness.Jobs.TriggerImportHistory(1, null);
+
+        Assert.Equal("succeeded", outcome.Outcome);
+        Assert.Equal(["counters", "project", "delete old text"], harness.Events);
     }
 
     /// <summary>A refresh declined while paused calls neither file read.</summary>
@@ -207,6 +314,9 @@ public class PluginSessionFileSchedulerTests
                 .Setup(projectionService => projectionService.ProjectAll())
                 .Callback(() => Events.Add("project"));
             Ingestion
+                .Setup(service => service.PurgeExpiredContent(It.IsAny<DateTimeOffset?>()))
+                .Callback(() => Events.Add("delete old text"));
+            Ingestion
                 .Setup(service => service.RefreshPluginSessionFiles("droid", It.IsAny<IReadOnlyCollection<string>>()))
                 .Callback((string harnessId, IReadOnlyCollection<string> sessionKeys) =>
                 {
@@ -278,7 +388,6 @@ public class PluginSessionFileSchedulerTests
             HistoryWeeks: 0,
             CommandStartedAt: string.Empty,
             Rows: rows,
-            PurgedContentCount: 0,
             Sessions: 0,
             Runs: 0,
             Executions: 0,

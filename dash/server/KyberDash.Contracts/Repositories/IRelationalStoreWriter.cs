@@ -32,9 +32,18 @@ public interface IRelationalStoreWriter
     void DeleteSource(string sourceId);
 
     /// <summary>
+    /// Gives each session stored under <paramref name="harnessId"/> that has records left, but none of that harness,
+    /// to the harness of its latest record. Several harnesses can use one session key, and a session names only the
+    /// one that wrote last. The write marks nothing for projection.
+    /// </summary>
+    /// <param name="harnessId">Harness whose records were deleted.</param>
+    void AssignSessionsToRemainingHarness(string harnessId);
+
+    /// <summary>
     /// Deletes the record token values that <paramref name="estimated"/> names as estimates from the
     /// records of the file source <paramref name="sourceLocator"/> of <paramref name="harnessId"/>, so
-    /// they read as not measured. Sessions, records, content and every other row stay.
+    /// they read as not measured. Sessions, records, content and every other row stay. The same write marks every
+    /// session for projection, because figures worked out from the estimates must go too.
     /// </summary>
     /// <param name="harnessId">Harness owning the source.</param>
     /// <param name="sourceLocator">File source locator, the source unit's key.</param>
@@ -63,4 +72,9 @@ public interface IRelationalStoreWriter
     /// <param name="locations">Locations that were checked, compared exactly.</param>
     /// <param name="reportedProblemKeys">Keys of the problems the check found, which stay.</param>
     void DeleteProblemsNotReported(string harnessId, IReadOnlyCollection<string> locations, IReadOnlyCollection<string> reportedProblemKeys);
+
+    /// <summary>Deletes the problems with one code that belong to a settled session, or to one that is no longer stored.</summary>
+    /// <param name="code">Code of the problems.</param>
+    /// <param name="settledSessionKeys">Keys of the sessions that no longer have the problem.</param>
+    void DeleteSettledSessionProblems(string code, IReadOnlyCollection<string> settledSessionKeys);
 }

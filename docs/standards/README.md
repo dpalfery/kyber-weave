@@ -40,9 +40,9 @@ the per-technology agents the roster removal deleted.
 
 This repository declares [C#](csharp/csharp.standards.md),
 [test](test/test.standards.md), [TypeScript](typescript/typescript.standards.md),
-[Rust](rust/rust.standards.md), [Tauri](tauri/tauri.standards.md), and
-[SQLite](sqlite/sqlite.standards.md) standards, a
-[Go](go/go.standards.md) standard for Go code that does not exist yet, and a
+[React](react/react.standards.md), [Rust](rust/rust.standards.md),
+[Tauri](tauri/tauri.standards.md), and
+[SQLite](sqlite/sqlite.standards.md) standards, and a
 [GitHub Actions](github-actions/github-actions.standards.md) standard for the workflows under
 `.github/workflows/`. Rust and Tauri cover the KyberDash tray crate; Tauri covers only the
 Tauri layer and defers language rules to Rust. SQLite covers the databases this
@@ -117,7 +117,7 @@ Every standard ends with a **`## Completion`** section: the build, the targeted 
 the format check a finishing worker runs, what runs when, and why. That knowledge used to sit in
 the portable agent files, which sent this repository's commands to every host on every round trip
 and let them drift per project. It lives in the standard instead, reached by topic only when a
-worker is finishing — [the test standard](test/README.md#completion) is the worked example. A
+worker is finishing — [the test standard](test/test.standards.md#completion) is the worked example. A
 standard has exactly one such section, and no separate `## Commands` section beside it: two
 sections answering "how do I finish" drift apart the moment one is edited and the other is not.
 
@@ -125,7 +125,7 @@ Every factual statement in a standard with `status: current` must be checkable i
 when it is written: a gate command, a setting, a file, or a version. A claim from a template that
 is false here is dropped or reworded. A prescriptive rule that existing code does not fully meet
 may stay as a rule for new and changed code, provided the standard lists the existing exceptions
-with their location, as the [Rust standard](rust/README.md#existing-exceptions) does.
+with their location, as the [Rust standard](rust/rust.standards.md#existing-exceptions) does.
 
 Review rules for the council live in [`REVIEW.md`](../../REVIEW.md), not here. A standard says how
 code is written; `REVIEW.md` says what a reviewer checks. A standard may link to `REVIEW.md`, but

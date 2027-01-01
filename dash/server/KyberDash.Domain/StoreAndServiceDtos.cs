@@ -157,7 +157,20 @@ public record RefreshRunRow(
     int Pid,
     string Trigger,
     string? Summary,
-    int? HistoryWeeks);
+    int? HistoryWeeks)
+{
+    /// <summary>Trigger of an import that read only the harnesses it named.</summary>
+    public const string ScopedImportTrigger = "import";
+
+    /// <summary>Trigger of the one-time re-read of some harnesses' stored sources.</summary>
+    public const string RereadTrigger = "reread";
+
+    /// <summary>
+    /// The triggers of runs that read only some harnesses. Such a run does not say how far back the store's
+    /// history is complete.
+    /// </summary>
+    public static IReadOnlyList<string> SomeHarnessesTriggers { get; } = [ScopedImportTrigger, RereadTrigger];
+}
 
 
 // Ported DTOs from CanonClean.cs
@@ -168,23 +181,90 @@ public record CleanScope(
     int? ReingestWeeks = null);
 
 /// <summary>Result summary returned after a validated database clean.</summary>
+/// <param name="Harnesses">What was wiped: harness ids, or <c>*</c> for the whole store.</param>
+/// <param name="Wipe">Counts of the deleted rows.</param>
+/// <param name="Reingested">Whether the import after the wipe ran.</param>
+/// <param name="HistoryWeeks">The import window that was asked for, or <see langword="null"/> for none.</param>
+/// <param name="FailedUnits">Sources that import could not read, so their history did not come back.</param>
 public record CleanReport(
     IReadOnlyList<string> Harnesses,
     StoreWipeReport Wipe,
     bool Reingested,
-    int? HistoryWeeks);
+    int? HistoryWeeks,
+    int FailedUnits);
 
 
 // Ported DTOs from CanonSettings.cs
 /// <summary>
 /// Typed view of operator settings persisted in <c>canon.db</c> <c>metadata</c>.
 /// </summary>
+/// <param name="FolderImportScheduled">Whether folder history is imported on a schedule.</param>
+/// <param name="JobsPaused">Whether scheduled jobs are paused.</param>
+/// <param name="RefreshCadenceMinutes">Minutes between refreshes.</param>
+/// <param name="ReceiverHosted">Whether the engine hosts the telemetry receiver.</param>
+/// <param name="DashboardPort">Port the dashboard is served on.</param>
+/// <param name="TextDeletionEnabled">Whether the captured text of sessions idle for <paramref name="TextRetentionDays"/> days is deleted. Off until the operator turns it on.</param>
+/// <param name="TextRetentionDays">Days a session must be idle before its text is deleted.</param>
 public record SettingsView(
     [property: JsonPropertyName("folderImportScheduled")] bool FolderImportScheduled,
     [property: JsonPropertyName("jobsPaused")] bool JobsPaused,
     [property: JsonPropertyName("refreshCadenceMinutes")] int RefreshCadenceMinutes,
     [property: JsonPropertyName("receiverHosted")] bool ReceiverHosted,
-    [property: JsonPropertyName("dashboardPort")] int DashboardPort);
+    [property: JsonPropertyName("dashboardPort")] int DashboardPort,
+    [property: JsonPropertyName("textDeletionEnabled")] bool TextDeletionEnabled = false,
+    [property: JsonPropertyName("textRetentionDays")] int TextRetentionDays = SettingsView.DefaultTextRetentionDays)
+{
+    /// <summary>Days captured text is kept when the operator chose no number.</summary>
+    public const int DefaultTextRetentionDays = 14;
+
+    /// <summary>Fewest days captured text can be kept.</summary>
+    public const int MinTextRetentionDays = 1;
+
+    /// <summary>Most days captured text can be kept (ten years).</summary>
+    public const int MaxTextRetentionDays = 3650;
+
+    /// <summary>
+    /// Days after which old text is deleted, or <see langword="null"/> when none is. A stored number out of range
+    /// also deletes nothing: deleted text cannot be brought back, so it is never guessed what was meant.
+    /// </summary>
+    [JsonIgnore]
+    public int? TextDeletionDays =>
+        TextDeletionEnabled && TextRetentionDays is >= MinTextRetentionDays and <= MaxTextRetentionDays ? TextRetentionDays : null;
+}
+
+/// <summary>A partial change of the operator settings. A value left <see langword="null"/> stays as it is.</summary>
+/// <param name="FolderImportScheduled">Whether folder history is imported on a schedule.</param>
+/// <param name="JobsPaused">Whether scheduled jobs are paused.</param>
+/// <param name="RefreshCadenceMinutes">Minutes between refreshes.</param>
+/// <param name="ReceiverHosted">Whether the engine hosts the telemetry receiver.</param>
+/// <param name="DashboardPort">Port the dashboard is served on.</param>
+/// <param name="TextDeletionEnabled">Whether old captured text is deleted.</param>
+/// <param name="TextRetentionDays">Days a session must be idle before its text is deleted.</param>
+public record SettingsChange(
+    bool? FolderImportScheduled = null,
+    bool? JobsPaused = null,
+    int? RefreshCadenceMinutes = null,
+    bool? ReceiverHosted = null,
+    int? DashboardPort = null,
+    bool? TextDeletionEnabled = null,
+    int? TextRetentionDays = null)
+{
+    /// <summary>Applies the change.</summary>
+    /// <param name="current">Settings before the change.</param>
+    /// <returns>Settings after it.</returns>
+    public SettingsView ApplyTo(SettingsView current)
+    {
+        ArgumentNullException.ThrowIfNull(current);
+        return new SettingsView(
+            FolderImportScheduled ?? current.FolderImportScheduled,
+            JobsPaused ?? current.JobsPaused,
+            RefreshCadenceMinutes ?? current.RefreshCadenceMinutes,
+            ReceiverHosted ?? current.ReceiverHosted,
+            DashboardPort ?? current.DashboardPort,
+            TextDeletionEnabled ?? current.TextDeletionEnabled,
+            TextRetentionDays ?? current.TextRetentionDays);
+    }
+}
 
 
 // Ported DTOs from CanonIngest.cs
@@ -209,9 +289,13 @@ public record CoverageInterval(string FromUtc, string ThroughUtc);
 public record CoverageRequest(string RevisionToken, string ParserContractVersion);
 
 /// <summary>Result returned by a retention purge pass.</summary>
-/// <param name="Purged">Number of records whose content columns were cleared.</param>
-/// <param name="CutoffUtc">ISO-8601 UTC retention cutoff applied by the pass.</param>
-public record PurgeExpiredContentResult(int Purged, string CutoffUtc);
+/// <param name="Purged">How many captured texts were deleted.</param>
+/// <param name="CutoffUtc">
+/// ISO-8601 UTC moment since which every session that still holds text was active, and before which no record outside
+/// a session holds text, both as of the end of the pass. <see langword="null"/> when deletion is off or was changed
+/// before the pass finished, when some of that text is still stored, or when the store was written to too often to tell.
+/// </param>
+public record PurgeExpiredContentResult(int Purged, string? CutoffUtc);
 
 /// <summary>Declarative input describing one refreshable native source unit.</summary>
 public record RefreshSourceInput
@@ -258,7 +342,6 @@ public record RefreshReport(
     int HistoryWeeks,
     string CommandStartedAt,
     IReadOnlyList<RefreshSourceStatusRow> Rows,
-    int PurgedContentCount,
     int Sessions,
     int Runs,
     int Executions,
@@ -281,6 +364,7 @@ public record ProjectionPassScope(ProjectionWatermark? Since, ProjectionWatermar
 /// <summary>Summary returned by an incremental projection pass.</summary>
 /// <param name="DeferredKeys">Session keys a read-path pass deferred under its record-count budget; they stay dirty and <see langword="null"/> on every other pass.</param>
 /// <param name="Scope">What the pass covered, or <see langword="null"/> when it did not run because another pass was in flight.</param>
+/// <param name="FailedKeys">Session keys that could not be projected. The pass went on without them, they stay dirty, and each has a stored problem.</param>
 public record ProjectionPassReport(
     int Built,
     int Skipped,
@@ -289,7 +373,8 @@ public record ProjectionPassReport(
     IReadOnlyList<string> RebuiltKeys,
     IReadOnlyList<string> SkippedKeys,
     IReadOnlyList<string>? DeferredKeys = null,
-    ProjectionPassScope? Scope = null);
+    ProjectionPassScope? Scope = null,
+    IReadOnlyList<string>? FailedKeys = null);
 
 
 // Ported DTOs from CanonRollups.cs

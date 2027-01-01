@@ -21,8 +21,15 @@ public class TranscriptIngestionService : ITranscriptIngestionService
     /// <summary>Diagnostic code emitted when a local source unit cannot be read or parsed.</summary>
     public const string SourceUnreadableCode = "SOURCE_UNREADABLE";
 
+    /// <summary>Most records outside any session whose text one write deletes.</summary>
+    private const int RecordsPerTextDeletion = 500;
+
+    /// <summary>How often a deletion pass checks what is left when the store is written to meanwhile.</summary>
+    private const int MaxLeftoverChecks = 3;
+
     private readonly IRelationalStoreWriter writer;
     private readonly IOperationalStore operationalStore;
+    private readonly ITextRetentionStore textRetention;
     private readonly IHarnessSourceRegistry sourceRegistry;
     private readonly IReadOnlyDictionary<string, IHarnessMapper> mappersByHarness;
     private readonly IHarnessFileSystem fileSystem;
@@ -38,6 +45,7 @@ public class TranscriptIngestionService : ITranscriptIngestionService
     /// </summary>
     /// <param name="writer">Relational store writer receiving mapped batches and ingest problems.</param>
     /// <param name="operationalStore">Operational store managing checkpoints, refresh runs, retention stamps, and quarantine.</param>
+    /// <param name="textRetention">Finds and deletes captured text the operator no longer wants to keep.</param>
     /// <param name="sourceRegistry">Registry discovering and reading local harness source units.</param>
     /// <param name="fileSystem">Filesystem seam used when reading local source units.</param>
     /// <param name="homeDirectory">Home directory rooting local source discovery.</param>
@@ -51,6 +59,7 @@ public class TranscriptIngestionService : ITranscriptIngestionService
     public TranscriptIngestionService(
         IRelationalStoreWriter writer,
         IOperationalStore operationalStore,
+        ITextRetentionStore textRetention,
         IHarnessSourceRegistry sourceRegistry,
         IHarnessFileSystem fileSystem,
         string homeDirectory,
@@ -61,6 +70,7 @@ public class TranscriptIngestionService : ITranscriptIngestionService
     {
         ArgumentNullException.ThrowIfNull(writer);
         ArgumentNullException.ThrowIfNull(operationalStore);
+        ArgumentNullException.ThrowIfNull(textRetention);
         ArgumentNullException.ThrowIfNull(sourceRegistry);
         ArgumentNullException.ThrowIfNull(fileSystem);
         ArgumentException.ThrowIfNullOrWhiteSpace(homeDirectory);
@@ -68,6 +78,7 @@ public class TranscriptIngestionService : ITranscriptIngestionService
 
         this.writer = writer;
         this.operationalStore = operationalStore;
+        this.textRetention = textRetention;
         this.sourceRegistry = sourceRegistry;
         mappersByHarness = HarnessMapperLookup.Build(mappers);
         this.fileSystem = fileSystem;
@@ -96,8 +107,64 @@ public class TranscriptIngestionService : ITranscriptIngestionService
     /// <inheritdoc />
     public RefreshReport RefreshHarnessSources(int historyWeeks = 2)
     {
-        return RefreshRelationalSources(historyWeeks);
+        return RefreshRelationalSources(historyWeeks, harnessIds: null);
     }
+
+    /// <inheritdoc />
+    public RefreshReport RefreshHarnessSources(int historyWeeks, IReadOnlyCollection<string> harnessIds)
+    {
+        ArgumentNullException.ThrowIfNull(harnessIds);
+        return RefreshRelationalSources(historyWeeks, harnessIds);
+    }
+
+    /// <inheritdoc />
+    public IReadOnlyList<string> ResolveLocalHarnesses(IReadOnlyCollection<string> names)
+    {
+        ArgumentNullException.ThrowIfNull(names);
+        List<string> harnessIds = [];
+        foreach (string name in names)
+        {
+            IReadOnlyList<string> matches = LocalHarnessesNamed(name);
+            if (matches.Count == 0)
+            {
+                throw UnknownLocalHarness($"'{name.Trim()}' has no local history to import.", sourceRegistry.LocalHarnessIds);
+            }
+
+            harnessIds.AddRange(matches.Except(harnessIds, StringComparer.Ordinal));
+        }
+
+        return harnessIds.Count > 0 ? harnessIds : throw UnknownLocalHarness("No harness was named.", sourceRegistry.LocalHarnessIds);
+    }
+
+    /// <inheritdoc />
+    public IReadOnlyList<string> LocalHarnessesNamed(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        string given = name.Trim();
+        string id = CanonPricing.NormalizeHarnessName(name);
+
+        // The name as given comes first: an alias can narrow a family, as "kilo-code" does, to one of its members.
+        // A name that does not say which client it means, such as "claude", stands for its family.
+        string[] candidates = id.EndsWith("-unclassified", StringComparison.Ordinal)
+            ? [given, id, CanonPricing.HarnessFamily(id)]
+            : [given, id];
+        foreach (string candidate in candidates)
+        {
+            string? exact = sourceRegistry.LocalHarnessIds.FirstOrDefault(member => string.Equals(member, candidate, StringComparison.OrdinalIgnoreCase));
+            string[] matches = exact is not null
+                ? [exact]
+                : [.. sourceRegistry.LocalHarnessIds.Where(member => string.Equals(CanonPricing.HarnessFamily(member), candidate, StringComparison.OrdinalIgnoreCase))];
+            if (matches.Length > 0)
+            {
+                return matches;
+            }
+        }
+
+        return [];
+    }
+
+    private static DashValidationException UnknownLocalHarness(string problem, IReadOnlyList<string> local) =>
+        new("IMPORT_HARNESS_UNKNOWN", $"{problem} Choose from: {string.Join(", ", local)}.");
 
     /// <inheritdoc />
     public RefreshReport RefreshPluginSessionFiles(string harnessId, IReadOnlyCollection<string> sessionKeys)
@@ -228,12 +295,12 @@ public class TranscriptIngestionService : ITranscriptIngestionService
             clearedAny |= ClearEstimatesOfVanishedUnits(harnessId, discoveredKeys, rows);
         }
 
-        // Replacing or deleting rows does not move the records write marker, so the projection pass
-        // would short-circuit on the re-read or cleared sessions: invalidate the watermarks as the
+        // The writes above already mark the sessions they changed. Moving the marker once more without
+        // naming a changed session makes the next pass a full one whatever an earlier pass left behind, as the
         // clean path does.
         if (clearedAny)
         {
-            operationalStore.SetWriteMarker(operationalStore.GetWriteMarker() + 1);
+            operationalStore.AdvanceWriteMarker();
             operationalStore.ClearProjectionDirtyState();
         }
 
@@ -324,7 +391,6 @@ public class TranscriptIngestionService : ITranscriptIngestionService
             HistoryWeeks: 0,
             CommandStartedAt: FormatUtc(commandStarted),
             Rows: rows,
-            PurgedContentCount: 0,
             Sessions: sessions,
             Runs: 0,
             Executions: 0,
@@ -335,20 +401,104 @@ public class TranscriptIngestionService : ITranscriptIngestionService
     /// <inheritdoc />
     public PurgeExpiredContentResult PurgeExpiredContent(DateTimeOffset? now = null)
     {
-        DateTimeOffset instant = now ?? time.GetUtcNow();
-        string cutoffUtc = FormatUtc(CanonRefreshEngine.ContentRetentionFloor(instant));
-        operationalStore.SetContentRetentionDays(CanonRefreshEngine.ContentRetentionDays);
-        operationalStore.SetContentPurgeMarkUtc(cutoffUtc);
-        return new PurgeExpiredContentResult(0, cutoffUtc);
+        if (operationalStore.ReadSettings().TextDeletionDays is not int days)
+        {
+            return new PurgeExpiredContentResult(0, null);
+        }
+
+        DateTimeOffset cutoff = (now ?? time.GetUtcNow()).AddDays(-days);
+        int purged = 0;
+        foreach (string sessionKey in textRetention.SessionsWithTextIdleSince(cutoff))
+        {
+            // The operator can turn deletion off, or keep more days, while a long first pass runs. Text cannot be
+            // brought back, so each session checks that the choice this pass started with still stands.
+            if (!IsStillChosen(days))
+            {
+                return new PurgeExpiredContentResult(purged, null);
+            }
+
+            // A session with records the projection has not read yet keeps its text until the next pass, and so
+            // does one that goes on between this check and the write.
+            long writeMarker = operationalStore.GetWriteMarker();
+            if (IsProjected(sessionKey, writeMarker))
+            {
+                purged += textRetention.DeleteSessionText(sessionKey, cutoff, writeMarker);
+            }
+        }
+
+        // Records outside any session have no projection to wait for, so they go in groups of a bounded size.
+        foreach (string[] recordIds in textRetention.RecordsWithTextOutsideSessions(cutoff).Chunk(RecordsPerTextDeletion))
+        {
+            if (!IsStillChosen(days))
+            {
+                return new PurgeExpiredContentResult(purged, null);
+            }
+
+            purged += textRetention.DeleteTextOutsideSessions(recordIds, cutoff, operationalStore.GetWriteMarker());
+        }
+
+        string cutoffUtc = FormatUtc(cutoff);
+        return new PurgeExpiredContentResult(purged, RecordFinished(days, cutoff, cutoffUtc) ? cutoffUtc : null);
     }
 
-    /// <summary>Retention floor applied by <see cref="PurgeExpiredContent"/>.</summary>
-    /// <param name="now">Reference instant.</param>
-    /// <returns>The instant before which record content is cleared.</returns>
-    public static DateTimeOffset RetentionFloor(DateTimeOffset now) =>
-        CanonRefreshEngine.ContentRetentionFloor(now);
+    /// <summary>Records the cutoff when no text from before it is left and the operator's choice still stands.</summary>
+    /// <remarks>
+    /// A delete can keep some of its text, for example of a record that joined a session since it was listed, so the
+    /// store is asked again. The write that records the cutoff refuses when a record was written since the first
+    /// question, or when the setting changed. Then everything is asked again, a few times at most: the next pass can
+    /// still finish.
+    /// </remarks>
+    private bool RecordFinished(int days, DateTimeOffset cutoff, string cutoffUtc)
+    {
+        for (int check = 0; check < MaxLeftoverChecks; check++)
+        {
+            long writeMarker = operationalStore.GetWriteMarker();
+            if (!IsStillChosen(days)
+                || textRetention.RecordsWithTextOutsideSessions(cutoff).Count > 0
+                || textRetention.SessionsWithTextIdleSince(cutoff).Count > 0)
+            {
+                return false;
+            }
 
-    private RefreshReport RefreshRelationalSources(int historyWeeks)
+            if (textRetention.RecordTextDeleted(days, cutoffUtc, writeMarker))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private bool IsStillChosen(int days) => operationalStore.ReadSettings().TextDeletionDays == days;
+
+    /// <summary>Whether the stored projection covers every record a session had at a write marker.</summary>
+    /// <remarks>
+    /// The keys written since the last pass tell which sessions are behind only when their range starts where that
+    /// pass ended. After a pass that broke off the range can start later, and then names too few sessions.
+    /// </remarks>
+    private bool IsProjected(string sessionKey, long marker)
+    {
+        if (operationalStore.GetProjectionState() is not { } projected)
+        {
+            return false;
+        }
+
+        DirtyProjectionState? dirty = operationalStore.GetProjectionDirtyState();
+        return dirty is null
+            ? projected.RecordsMarker == marker
+            : dirty is { IsWildcard: false, Keys: not null }
+                && dirty.FromSeq == projected.RecordsMarker
+                && dirty.ToSeq == marker
+                && !dirty.Keys.Contains(sessionKey, StringComparer.Ordinal);
+    }
+
+    /// <summary>Discovers every harness's sources in one result, or one result for each of <paramref name="harnessIds"/>.</summary>
+    private IEnumerable<SourceDiscoveryResult> Discover(SourceDiscoveryContext context, IReadOnlyCollection<string>? harnessIds) =>
+        harnessIds is null
+            ? [sourceRegistry.DiscoverAll(context)]
+            : harnessIds.Select(harnessId => sourceRegistry.DiscoverForHarness(harnessId, context));
+
+    private RefreshReport RefreshRelationalSources(int historyWeeks, IReadOnlyCollection<string>? harnessIds)
     {
         int weeks = CanonRefreshEngine.NormalizeHistoryWeeks(historyWeeks) ?? CanonRefreshEngine.DefaultHistoryWeeks;
         DateTimeOffset commandStarted = time.GetUtcNow();
@@ -357,6 +507,7 @@ public class TranscriptIngestionService : ITranscriptIngestionService
         string coveredThroughUtc = FormatUtc(commandStarted);
         string importedAtUtc = coveredThroughUtc;
 
+        string trigger = harnessIds is null ? "refresh" : RefreshRunRow.ScopedImportTrigger;
         string runId = Guid.NewGuid().ToString("D", CultureInfo.InvariantCulture);
         operationalStore.UpsertRefreshRun(new RefreshRunRow(
             Id: runId,
@@ -364,7 +515,7 @@ public class TranscriptIngestionService : ITranscriptIngestionService
             CompletedAt: null,
             Status: "running",
             Pid: Environment.ProcessId,
-            Trigger: "refresh",
+            Trigger: trigger,
             Summary: null,
             HistoryWeeks: weeks));
 
@@ -376,13 +527,21 @@ public class TranscriptIngestionService : ITranscriptIngestionService
                 StateDirectory: stateDirectory,
                 FileSystem: fileSystem,
                 SinceUtc: windowStart);
-            SourceDiscoveryResult discovery = sourceRegistry.DiscoverAll(context);
-            DiscoveryProblems.Store(discovery, writer);
+            List<SourceUnit> units = [];
+            List<RefreshSourceStatusRow> rows = [];
+            int unreadCount = 0;
+            foreach (SourceDiscoveryResult discovery in Discover(context, harnessIds))
+            {
+                DiscoveryProblems.Store(discovery, writer);
+                units.AddRange(discovery.Sources);
+                rows.AddRange(discovery.UnreadSources.Select(static unread =>
+                    new RefreshSourceStatusRow(unread.HarnessId, unread.SourceKey, "failed", 0, unread.Reason)));
+                unreadCount += discovery.UnreadSources.Count;
+            }
 
-            List<RefreshSourceStatusRow> rows = new(discovery.Sources.Count);
             HashSet<string> sessionKeys = new(StringComparer.Ordinal);
 
-            foreach (SourceUnit unit in discovery.Sources)
+            foreach (SourceUnit unit in units)
             {
                 if (sourceRegistry.IsExcluded(unit.HarnessId))
                 {
@@ -399,21 +558,26 @@ public class TranscriptIngestionService : ITranscriptIngestionService
                     sessionKeys));
             }
 
-            PurgeExpiredContentResult purgeResult = PurgeExpiredContent(commandStarted);
-
             int failedCount = rows.Count(static r => string.Equals(r.Status, "failed", StringComparison.Ordinal));
             int exitCode = failedCount > 0 ? 1 : 0;
-            string summary = exitCode == 0
-                ? string.Create(CultureInfo.InvariantCulture, $"{rows.Count} source unit(s), {sessionKeys.Count} session(s)")
+
+            // A database that cannot be opened may stay that way, as one macOS denies access to does. The report
+            // counts it as failed, but the run still covered every other source, so its window stands.
+            bool covered = failedCount == unreadCount;
+            string unreadNote = unreadCount > 0
+                ? string.Create(CultureInfo.InvariantCulture, $", {unreadCount} database(s) could not be read")
+                : string.Empty;
+            string summary = covered
+                ? string.Create(CultureInfo.InvariantCulture, $"{rows.Count - unreadCount} source unit(s), {sessionKeys.Count} session(s){unreadNote}")
                 : string.Create(CultureInfo.InvariantCulture, $"{failedCount} of {rows.Count} source unit(s) failed");
 
             operationalStore.UpsertRefreshRun(new RefreshRunRow(
                 Id: runId,
                 StartedAt: importedAtUtc,
                 CompletedAt: FormatUtc(time.GetUtcNow()),
-                Status: exitCode == 0 ? "success" : "failure",
+                Status: covered ? "success" : "failure",
                 Pid: Environment.ProcessId,
-                Trigger: "refresh",
+                Trigger: trigger,
                 Summary: summary,
                 HistoryWeeks: weeks));
             runClosed = true;
@@ -423,7 +587,6 @@ public class TranscriptIngestionService : ITranscriptIngestionService
                 HistoryWeeks: weeks,
                 CommandStartedAt: importedAtUtc,
                 Rows: rows,
-                PurgedContentCount: purgeResult.Purged,
                 Sessions: sessionKeys.Count,
                 Runs: 0,
                 Executions: 0,
@@ -441,7 +604,7 @@ public class TranscriptIngestionService : ITranscriptIngestionService
                     CompletedAt: FormatUtc(time.GetUtcNow()),
                     Status: "failure",
                     Pid: Environment.ProcessId,
-                    Trigger: "refresh",
+                    Trigger: trigger,
                     Summary: safeSummary,
                     HistoryWeeks: weeks));
             }

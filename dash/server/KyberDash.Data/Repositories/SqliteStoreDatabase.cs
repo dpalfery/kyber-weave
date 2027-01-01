@@ -89,11 +89,11 @@ internal sealed class SqliteStoreDatabase : IStoreDatabase
     }
 
     /// <inheritdoc />
-    public void ExecuteStatements(IReadOnlyList<IStoreStatement> statements)
+    public int ExecuteStatements(IReadOnlyList<IStoreStatement> statements)
     {
         ArgumentNullException.ThrowIfNull(statements);
         PrepareFile();
-        circuitBreaker.Execute(() => ExecuteStatementsCore(statements));
+        return circuitBreaker.Execute(() => ExecuteStatementsCore(statements));
     }
 
     /// <inheritdoc />
@@ -152,19 +152,21 @@ internal sealed class SqliteStoreDatabase : IStoreDatabase
         });
     }
 
-    private void ExecuteStatementsCore(IReadOnlyList<IStoreStatement> statements)
+    private int ExecuteStatementsCore(IReadOnlyList<IStoreStatement> statements)
     {
         SqliteProvider.EnsureInitialized();
-        ExecuteWithRetry(connection =>
+        return ExecuteWithRetry(connection =>
         {
+            int changedRows = 0;
             ExecuteInTransaction(connection, () =>
             {
                 foreach (IStoreStatement statement in statements)
                 {
-                    ExecuteCommand(connection, statement);
+                    // -1 stands for a statement that returns rows, such as a SELECT.
+                    changedRows += Math.Max(0, ExecuteCommand(connection, statement));
                 }
             });
-            return true;
+            return changedRows;
         });
     }
 
@@ -282,9 +284,9 @@ internal sealed class SqliteStoreDatabase : IStoreDatabase
         }
     }
 
-    private static void ExecuteCommand(SqliteConnection connection, IStoreStatement statement)
+    private static int ExecuteCommand(SqliteConnection connection, IStoreStatement statement)
     {
         using SqliteCommand command = CreateCommand(connection, statement);
-        command.ExecuteNonQuery();
+        return command.ExecuteNonQuery();
     }
 }

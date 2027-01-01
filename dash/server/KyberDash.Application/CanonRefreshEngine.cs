@@ -22,7 +22,6 @@ public record HarnessReingestCounts(string HarnessId, int Sessions, int Records)
 /// <param name="CommandStartedAt">ISO-8601 UTC instant the pass started.</param>
 /// <param name="Rows">Per-source outcome rows in discovery order.</param>
 /// <param name="Harnesses">Per-harness session and record counts ordered by harness identifier.</param>
-/// <param name="PurgedContentCount">Number of records whose content columns were cleared by the retention pass.</param>
 /// <param name="ExitCode">Process exit code (<c>0</c> when every unit committed or skipped, <c>1</c> otherwise).</param>
 public record FullReingestReport(
     string RunId,
@@ -30,11 +29,10 @@ public record FullReingestReport(
     string CommandStartedAt,
     IReadOnlyList<RefreshSourceStatusRow> Rows,
     IReadOnlyList<HarnessReingestCounts> Harnesses,
-    int PurgedContentCount,
     int ExitCode);
 
 /// <summary>
-/// Rolling content retention purge, checkpoint coverage arithmetic, and source refresh orchestrator
+/// Checkpoint coverage arithmetic and source refresh orchestrator
 /// operating on <see cref="IRelationalStoreWriter"/>, <see cref="IRelationalStoreReader"/>, and
 /// <see cref="IOperationalStore"/>.
 /// </summary>
@@ -65,17 +63,8 @@ public class CanonRefreshEngine
             };
     }
 
-    /// <summary>Rolling content retention window in days (decision D18).</summary>
-    public const int ContentRetentionDays = 14;
-
     /// <summary>Default lookback window applied by source refresh passes in weeks.</summary>
     public const int DefaultHistoryWeeks = 2;
-
-    /// <summary>Metadata key recording the retention window applied by the last purge pass.</summary>
-    public const string ContentRetentionDaysKey = "content_retention_days";
-
-    /// <summary>Metadata key recording the ISO-8601 UTC cutoff applied by the last purge pass.</summary>
-    public const string ContentPurgedThroughKey = "content_purged_through";
 
     private readonly CanonSessionProjectorEngine? projector;
     private readonly CanonRollupsEngine? rollups;
@@ -110,7 +99,7 @@ public class CanonRefreshEngine
     /// </summary>
     /// <param name="writer">Relational store writer receiving mapped batches and ingest problems.</param>
     /// <param name="reader">Relational store reader answering per-harness session and record counts.</param>
-    /// <param name="operationalStore">Operational store managing checkpoints, refresh runs, and retention stamps.</param>
+    /// <param name="operationalStore">Operational store managing checkpoints and refresh runs.</param>
     /// <param name="sourceRegistry">Registry discovering and reading local harness source units.</param>
     /// <param name="fileSystem">Filesystem seam used when reading local source units.</param>
     /// <param name="homeDirectory">Home directory rooting local source discovery.</param>
@@ -173,12 +162,6 @@ public class CanonRefreshEngine
     public static int? NormalizeHistoryWeeks(long? value) =>
         value is > 0 and <= int.MaxValue ? (int)value.Value : null;
 
-    /// <summary>Returns <paramref name="now"/> minus <see cref="ContentRetentionDays"/> days.</summary>
-    /// <param name="now">Reference instant.</param>
-    /// <returns>Retention floor instant.</returns>
-    public static DateTimeOffset ContentRetentionFloor(DateTimeOffset now) =>
-        now.AddDays(-ContentRetentionDays);
-
     /// <summary>Returns true when <paramref name="checkpoint"/> matches <paramref name="request"/> and was neither invalidated nor failed.</summary>
     /// <param name="checkpoint">Existing checkpoint row, if any.</param>
     /// <param name="request">Requested revision token and parser contract version.</param>
@@ -238,7 +221,7 @@ public class CanonRefreshEngine
     /// Runs a full re-ingest pass over the refresh history window: discovers every local source
     /// unit, replaces its previously persisted rows, maps and commits fresh batches through
     /// <see cref="IRelationalStoreWriter"/>, checkpoints each unit in <see cref="IOperationalStore"/>,
-    /// stamps retention metadata, refreshes projections, and reports per-harness session and record
+    /// refreshes projections, and reports per-harness session and record
     /// counts read back through <see cref="IRelationalStoreReader"/>.
     /// </summary>
     /// <remarks>
@@ -314,10 +297,6 @@ public class CanonRefreshEngine
                     importedAtUtc));
             }
 
-            string cutoffUtc = FormatUtc(ContentRetentionFloor(commandStarted));
-            activeStore.SetContentRetentionDays(ContentRetentionDays);
-            activeStore.SetContentPurgeMarkUtc(cutoffUtc);
-
             ProjectionPassReport? pass = projector?.ProjectIncremental(finished => _ = rollups?.ProjectRunsAndHarnesses(finished));
             if (pass?.Scope is null)
             {
@@ -330,6 +309,10 @@ public class CanonRefreshEngine
             string summary = exitCode == 0
                 ? string.Create(CultureInfo.InvariantCulture, $"{rows.Count} source unit(s), {activeReader.Harnesses().Count} harness(es)")
                 : string.Create(CultureInfo.InvariantCulture, $"{failedCount} of {rows.Count} source unit(s) failed");
+            if (pass?.FailedKeys is { Count: > 0 } failedSessions)
+            {
+                summary += string.Create(CultureInfo.InvariantCulture, $"; {failedSessions.Count} session(s) could not be updated, see Problems");
+            }
 
             activeStore.UpsertRefreshRun(new RefreshRunRow(
                 Id: runId,
@@ -355,7 +338,6 @@ public class CanonRefreshEngine
                 CommandStartedAt: importedAtUtc,
                 Rows: rows,
                 Harnesses: harnesses,
-                PurgedContentCount: 0,
                 ExitCode: exitCode);
         }
         catch (Exception ex) when (!runClosed)
@@ -496,13 +478,13 @@ public class CanonRefreshEngine
         }
     }
 
-    private static string FormatUtc(DateTimeOffset instant) =>
+    internal static string FormatUtc(DateTimeOffset instant) =>
         instant.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture);
 
-    private static string SafeProblemMessage(string? message, string fallback) =>
+    internal static string SafeProblemMessage(string? message, string fallback) =>
         string.IsNullOrWhiteSpace(message) || JsonDocumentText.IsDocument(message) ? fallback : message;
 
-    private static string? SafeOptionalText(string? value) =>
+    internal static string? SafeOptionalText(string? value) =>
         string.IsNullOrWhiteSpace(value) || JsonDocumentText.IsDocument(value) ? null : value;
 
     private static List<CoverageInterval> SubtractClosed(CoverageInterval requested, CoverageInterval covered)

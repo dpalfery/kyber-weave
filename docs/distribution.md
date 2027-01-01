@@ -143,7 +143,7 @@ when a companion skill clashes with a Squad skill or agent name, ignoring letter
 symbolic link sits at `.apm`, `.apm/skills`, a companion skill's directory, its `SKILL.md`, or any file
 or folder inside that skill. A refused pack leaves the previous archive in place, and so does a failed
 write: each archive is written to a temporary file beside its target and replaces it only when complete. See
-[ADR 0049](../adr/0049-kyber-squad-ships-the-kyber-weave-skills.md).
+[ADR 0049](adr/0049-kyber-squad-ships-the-kyber-weave-skills.md).
 
 Both formats package `skills/` recursively: every `SKILL.md` file (Squad and Kyber-Weave) plus their
 retained resources. Every one of the retained Squad resources has a

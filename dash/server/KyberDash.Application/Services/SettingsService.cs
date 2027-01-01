@@ -11,8 +11,8 @@ namespace KyberDash.Application;
 /// Reads and validates operator settings.
 /// </summary>
 /// <remarks>
-/// A partial update is validated in full before any key is written, so a patch that carries one bad
-/// value changes nothing. Recognized keys, accepted value shapes, and numeric bounds follow the
+/// A partial update is validated in full and then stored in one write, so a patch that carries one bad
+/// value, or whose write fails, changes nothing. Recognized keys, accepted value shapes, and numeric bounds follow the
 /// shared-settings contract the web dashboard and tray both send.
 /// </remarks>
 public class SettingsService : ISettingsService
@@ -70,33 +70,48 @@ public class SettingsService : ISettingsService
             throw Reject("Settings patch must be a JSON object");
         }
 
-        Dictionary<string, object> validatedWrites = new(StringComparer.Ordinal);
+        SettingsChange nothing = new();
+        SettingsChange change = nothing;
         foreach (JsonProperty property in patch.EnumerateObject())
         {
             switch (property.Name)
             {
                 case "folderImportScheduled":
-                    validatedWrites[FolderImportScheduledKey] = ReadBoolean(property, "folderImportScheduled");
+                    change = change with { FolderImportScheduled = ReadBoolean(property, "folderImportScheduled") };
                     break;
 
                 case "jobsPaused":
-                    validatedWrites[JobsPausedKey] = ReadBoolean(property, "jobsPaused");
+                    change = change with { JobsPaused = ReadBoolean(property, "jobsPaused") };
                     break;
 
                 case "receiverHosted":
-                    validatedWrites[ReceiverHostedKey] = ReadBoolean(property, "receiverHosted");
+                    change = change with { ReceiverHosted = ReadBoolean(property, "receiverHosted") };
                     break;
 
                 case "refreshCadenceMinutes":
-                    validatedWrites[RefreshCadenceMinutesKey] = ReadBoundedInteger(
-                        property,
-                        "refreshCadenceMinutes",
-                        CadenceMinMinutes,
-                        CadenceMaxMinutes);
+                    change = change with
+                    {
+                        RefreshCadenceMinutes = ReadBoundedInteger(property, "refreshCadenceMinutes", CadenceMinMinutes, CadenceMaxMinutes),
+                    };
                     break;
 
                 case "dashboardPort":
-                    validatedWrites[DashboardPortKey] = ReadBoundedInteger(property, "dashboardPort", PortMin, PortMax);
+                    change = change with { DashboardPort = ReadBoundedInteger(property, "dashboardPort", PortMin, PortMax) };
+                    break;
+
+                case "textDeletionEnabled":
+                    change = change with { TextDeletionEnabled = ReadBoolean(property, "textDeletionEnabled") };
+                    break;
+
+                case "textRetentionDays":
+                    change = change with
+                    {
+                        TextRetentionDays = ReadBoundedInteger(
+                            property,
+                            "textRetentionDays",
+                            SettingsView.MinTextRetentionDays,
+                            SettingsView.MaxTextRetentionDays),
+                    };
                     break;
 
                 default:
@@ -104,16 +119,9 @@ public class SettingsService : ISettingsService
             }
         }
 
-        foreach (KeyValuePair<string, object> entry in validatedWrites)
+        if (change != nothing)
         {
-            if (entry.Value is bool flag)
-            {
-                settings.WriteBooleanSetting(entry.Key, flag);
-            }
-            else if (entry.Value is int number)
-            {
-                settings.WriteIntSetting(entry.Key, number);
-            }
+            settings.WriteSettings(change);
         }
 
         return settings.ReadSettings();

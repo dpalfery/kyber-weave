@@ -33,7 +33,7 @@ export type RefreshInfo = {
  */
 export type JobsInfo = {
   refresh: RefreshInfo & { nextDueAt: string | null }
-  /** True only for scheduled jobs; manual actions, OTLP ingest and retention continue. */
+  /** True while scheduled jobs and refresh are stopped; import, clean, OTLP ingest and text deletion continue. */
   paused: boolean
   storeGeneration: number
   hostedElsewhere?: boolean

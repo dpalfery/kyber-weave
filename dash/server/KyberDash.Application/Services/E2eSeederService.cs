@@ -102,7 +102,7 @@ public class E2eSeederService : IE2eSeederService
             throw new InvalidOperationException("harness-collection OpenCode run A ingest accepted zero spans.");
         }
 
-        _ = projection.ProjectIncremental();
+        ProjectSeededSessions();
 
         SeedMeasuredClaudeCode();
         SeedRenderingOnlyOpencode();
@@ -113,6 +113,15 @@ public class E2eSeederService : IE2eSeederService
         UpsertExplicitSeedRunsAndExecutions();
         StampSeededProjectionCurrent();
         return 0;
+    }
+
+    /// <summary>Projects the seeded sessions. One that cannot be projected fails the seeding, so its cause is not lost.</summary>
+    private void ProjectSeededSessions()
+    {
+        if (projection.ProjectIncremental() is { FailedKeys: { Count: > 0 } failed })
+        {
+            throw new InvalidOperationException($"Seeded sessions could not be projected: {string.Join(", ", failed)}.");
+        }
     }
 
     /// <summary>
@@ -143,7 +152,7 @@ public class E2eSeederService : IE2eSeederService
             contentAllowed: true,
             baseNano: 1_793_400_600_000_000_000L);
 
-        _ = projection.ProjectIncremental();
+        ProjectSeededSessions();
         _ = projection.ProjectRunsAndHarnesses();
         return 0;
     }

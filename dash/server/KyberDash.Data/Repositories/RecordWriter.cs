@@ -131,6 +131,13 @@ internal sealed class RecordWriter : IRelationalStoreWriter
     }
 
     /// <inheritdoc />
+    public void AssignSessionsToRemainingHarness(string harnessId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(harnessId);
+        transactions.Execute([new AssignSessionsToRemainingHarness { HarnessId = harnessId }]);
+    }
+
+    /// <inheritdoc />
     public void ClearEstimatedRecordTokens(string harnessId, string sourceLocator, EstimatedRecordTokens estimated)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(harnessId);
@@ -140,19 +147,11 @@ internal sealed class RecordWriter : IRelationalStoreWriter
             return;
         }
 
-        string harness = StoreValue.Text("source", "harness_id", harnessId);
-        string locator = StoreValue.Text("source", "locator", sourceLocator);
-        IReadOnlyList<IStoreStatement> batch = estimated switch
-        {
-            EstimatedRecordTokens.AllRecordTokens =>
-            [
-                new DeleteFileTokenCounts { HarnessId = harness, Locator = locator },
-                new DeleteFileReportedTotals { HarnessId = harness, Locator = locator },
-            ],
-            EstimatedRecordTokens.RecordsWithoutReportedTotal =>
-                [new DeleteFileTokenCountsWithoutTotal { HarnessId = harness, Locator = locator }],
-            _ => throw new ArgumentOutOfRangeException(nameof(estimated), estimated, "Unsupported estimated token scope."),
-        };
+        List<IStoreStatement> batch = [.. EstimatedTokenSql.Clear(harnessId, sourceLocator, estimated)];
+
+        // In the same write, so nothing can take the old projection for a current one: text is deleted only from
+        // sessions whose projection is current.
+        StoreWriteMarker.AppendWriteMarkerAdvance(batch, dirtyKeys: null);
         transactions.Execute(batch);
     }
 
@@ -176,6 +175,10 @@ internal sealed class RecordWriter : IRelationalStoreWriter
     /// <inheritdoc />
     public void DeleteProblemsNotReported(string harnessId, IReadOnlyCollection<string> locations, IReadOnlyCollection<string> reportedProblemKeys) =>
         transactions.Execute(IngestProblemSql.DeleteNotReported(harnessId, locations, reportedProblemKeys));
+
+    /// <inheritdoc />
+    public void DeleteSettledSessionProblems(string code, IReadOnlyCollection<string> settledSessionKeys) =>
+        transactions.Execute(IngestProblemSql.DeleteSettled(code, settledSessionKeys));
 
     private static void AppendHarnessInsert(List<IStoreStatement> batch, HashSet<string> seenHarnesses, string harnessId)
     {

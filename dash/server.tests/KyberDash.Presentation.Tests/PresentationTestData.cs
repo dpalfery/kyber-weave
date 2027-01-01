@@ -67,7 +67,8 @@ public static class PresentationTestData
         Harnesses: [],
         Wipe: new StoreWipeReport(0, 0, 0, 0, 0, 0, 0, 0, 0, "2000-01-01T00:00:00.000Z"),
         Reingested: false,
-        HistoryWeeks: null);
+        HistoryWeeks: null,
+        FailedUnits: 0);
 
     /// <summary>Diagnostics with an empty store.</summary>
     public static DoctorDiagnosticsReport DoctorReport { get; } = new(

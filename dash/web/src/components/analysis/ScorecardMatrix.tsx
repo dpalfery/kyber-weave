@@ -43,6 +43,8 @@ export interface ScorecardCoverageWindow {
    * recorded) never reads as a legacy run whose window metadata is null.
    */
   lastSuccessAt?: string | null
+  /** A clean ran after that refresh, which is why the window is null. */
+  supersededByClean?: boolean
 }
 
 export interface ScorecardMatrixProps {
@@ -98,7 +100,8 @@ function shortDate(iso: string | null | undefined): string | null {
  * One owner for one fact: the matrix banner and the ingest panel both read
  * this rather than formatting the same three fields with different rules.
  * Only a positive safe integer with both bounds is a window; a null window
- * with no recorded success is a fresh store, with a success a legacy run.
+ * with no recorded success is a fresh store; with one, either a clean ran
+ * since or the run is a legacy one.
  */
 export function formatCoverageWindow(window: ScorecardCoverageWindow): string {
   const historyWeeks = window.historyWeeks ?? null
@@ -114,6 +117,9 @@ export function formatCoverageWindow(window: ScorecardCoverageWindow): string {
   }
   if ((window.lastSuccessAt ?? null) === null) {
     return 'Coverage window unknown (no successful refresh recorded)'
+  }
+  if (window.supersededByClean === true) {
+    return 'Coverage window unknown (a clean ran since the last full import)'
   }
   return 'Coverage window unknown (recorded before window tracking)'
 }

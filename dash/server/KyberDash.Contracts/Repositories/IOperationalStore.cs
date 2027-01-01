@@ -138,9 +138,9 @@ public interface IOperationalStore
     /// <summary>Reads the monotonic records write sequence (<c>store_write_marker</c>).</summary>
     long GetWriteMarker();
 
-    /// <summary>Persists the monotonic records write sequence (<c>store_write_marker</c>).</summary>
-    /// <param name="recordsWriteSeq">Write sequence value.</param>
-    void SetWriteMarker(long recordsWriteSeq);
+    /// <summary>Moves the records write sequence on by one (<c>store_write_marker</c>), without naming a changed session.</summary>
+    /// <remarks>One write, so a record stored at the same time can never make the sequence go back.</remarks>
+    void AdvanceWriteMarker();
 
     /// <summary>Reads the latest store wipe/clean timestamp (<c>store_clean_stamp</c>).</summary>
     string? GetLastCleanAtUtc();
@@ -152,16 +152,8 @@ public interface IOperationalStore
     /// <summary>Reads content retention days (<c>content_retention</c>).</summary>
     int? GetContentRetentionDays();
 
-    /// <summary>Persists content retention days (<c>content_retention</c>).</summary>
-    /// <param name="retentionDays">Positive retention day count.</param>
-    void SetContentRetentionDays(int retentionDays);
-
     /// <summary>Reads the latest content purge cutoff timestamp (<c>content_purge_mark</c>).</summary>
     string? GetContentPurgeMarkUtc();
-
-    /// <summary>Persists the latest content purge cutoff timestamp (<c>content_purge_mark</c>).</summary>
-    /// <param name="purgedThroughUtc">ISO-8601 UTC cutoff timestamp.</param>
-    void SetContentPurgeMarkUtc(string purgedThroughUtc);
 
     /// <summary>Reads projection version and watermark (<c>projection_state</c>).</summary>
     ProjectionStateView? GetProjectionState();
@@ -198,7 +190,8 @@ public interface IOperationalStore
 
     /// <summary>Lists recent refresh run audit records (<c>refresh_run*</c>).</summary>
     /// <param name="limit">Maximum rows to return.</param>
-    IReadOnlyList<RefreshRunRow> ListRefreshRuns(int limit = 20);
+    /// <param name="everyHarnessOnly">Leaves out runs that read only some harnesses (<see cref="RefreshRunRow.SomeHarnessesTriggers"/>).</param>
+    IReadOnlyList<RefreshRunRow> ListRefreshRuns(int limit = 20, bool everyHarnessOnly = false);
 
     /// <summary>Gets one source coverage checkpoint (<c>source_checkpoint*</c>).</summary>
     /// <param name="harnessId">Harness identifier.</param>

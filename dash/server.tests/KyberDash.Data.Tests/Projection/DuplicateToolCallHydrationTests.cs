@@ -98,7 +98,7 @@ public sealed class DuplicateToolCallHydrationTests : IDisposable
             Records: [Turn("turn-1"), .. toolRecords],
             Problems: []));
 
-        _ = new CanonSessionProjectorEngine(store, store, store, new FakePricingRepository(), new FakeTextTokenizer()).ProjectIncremental();
+        _ = new CanonSessionProjectorEngine(store, store, store, new FakePricingRepository(), new FakeTextTokenizer(), store).ProjectIncremental();
         return ((IProjectionStore)store).ListFindings(sessionId: SessionKey);
     }
 

@@ -3,6 +3,7 @@ using KyberDash.Core.Exceptions;
 using KyberDash.Core.Repositories;
 using KyberDash.Data.Collector;
 using KyberDash.Data.Repositories.Statements;
+using Microsoft.Data.Sqlite;
 
 namespace KyberDash.Data.Repositories;
 
@@ -109,13 +110,19 @@ internal sealed class RecordDetailReader : IRecordDetailReader
     }
 
     /// <inheritdoc />
-    public IReadOnlyList<StoredSessionAttribution> SessionAttributions()
-    {
-        return database.QueryRows<StoredSessionAttribution>(new CountRecordsBySessionAndHarness(), static reader => new StoredSessionAttribution(
-            reader.GetString(reader.GetOrdinal("session_key")),
-            reader.GetString(reader.GetOrdinal("harness_id")),
-            reader.GetInt32(reader.GetOrdinal("attribution_count"))));
-    }
+    public IReadOnlyList<StoredSessionAttribution> SessionAttributions() =>
+        database.QueryRows(new CountRecordsBySessionAndHarness(), ReadAttribution);
+
+    /// <inheritdoc />
+    public IReadOnlyList<StoredSessionAttribution> AttributionsOfSession(string sessionKey) =>
+        database.QueryRows(new CountRecordsOfSessionByHarness { SessionKey = sessionKey }, ReadAttribution);
+
+    private static StoredSessionAttribution ReadAttribution(SqliteDataReader reader) => new(
+        reader.GetString(reader.GetOrdinal("session_key")),
+        reader.GetString(reader.GetOrdinal("harness_id")),
+        reader.GetInt32(reader.GetOrdinal("attribution_count")),
+        reader.GetInt32(reader.GetOrdinal("text_deleted_count")),
+        reader.GetInt32(reader.GetOrdinal("record_count_at_text_deletion")));
 
     /// <inheritdoc />
     public IReadOnlyList<StoredTokenCount> TokenCounts(string? spanId = null, string? sessionKey = null)

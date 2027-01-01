@@ -41,8 +41,10 @@ use kyberdash_tray_lib::supervisor::{Clock, ServerProcess, Spawner, SERVER_ARGS}
 use serde_json::{json, Value};
 
 const CLI: &str = "/opt/kyberdash/bin/kyberdash";
-const BUSY_REFRESH: &str = "a refresh is already in progress";
-const BUSY_CLEAN: &str = "a refresh or clean is already running — try again when it finishes";
+const BUSY_REFRESH: &str =
+    "the server cannot refresh now: jobs are paused, one is already running, or another KyberDash process runs them";
+const BUSY_CLEAN: &str =
+    "another job is already running, or another KyberDash process runs the jobs — try again later";
 static NEXT_SCRATCH_ID: AtomicU64 = AtomicU64::new(0);
 
 fn at(seconds: u64) -> SystemTime {
@@ -503,14 +505,24 @@ fn without_a_live_server_the_launcher_is_the_only_child_ever_spawned() {
 }
 
 /// Every command, including the ones that used to spawn `dash refresh` and
-/// `dash clean`, goes through HTTP and spawns no child.
+/// `kyber clean`, goes through HTTP and spawns no child.
 #[test]
 fn no_command_spawns_a_cli_child() {
     let mut h = started(true);
-    h.server.route("POST", "/api/kyber/refresh", 200, json!({}));
-    h.server.route("POST", "/api/kyber/clean", 200, json!({}));
+    h.server.route(
+        "POST",
+        "/api/kyber/refresh",
+        200,
+        json!({ "outcome": "succeeded", "failedUnits": 0 }),
+    );
     h.server
-        .route("POST", "/api/kyber/import-history", 200, json!({}));
+        .route("POST", "/api/kyber/clean", 200, json!({ "failedUnits": 0 }));
+    h.server.route(
+        "POST",
+        "/api/kyber/import-history",
+        200,
+        json!({ "outcome": "succeeded", "failedUnits": 0 }),
+    );
     h.server.route("PUT", "/api/kyber/settings", 200, json!({}));
 
     let _ = Seam::refresh_now(&mut h.runtime);
@@ -534,7 +546,12 @@ fn no_command_spawns_a_cli_child() {
 #[test]
 fn refresh_now_posts_the_tray_surface_to_the_server() {
     let mut h = started(true);
-    h.server.route("POST", "/api/kyber/refresh", 200, json!({}));
+    h.server.route(
+        "POST",
+        "/api/kyber/refresh",
+        200,
+        json!({ "outcome": "succeeded", "failedUnits": 0 }),
+    );
 
     Seam::refresh_now(&mut h.runtime).expect("refresh_now");
 
@@ -550,7 +567,12 @@ fn refresh_now_posts_the_tray_surface_to_the_server() {
 #[test]
 fn clean_database_posts_scope_and_omits_reingest_weeks_unless_given() {
     let mut h = started(true);
-    h.server.route("POST", "/api/kyber/clean", 200, json!({}));
+    h.server.route(
+        "POST",
+        "/api/kyber/clean",
+        200,
+        json!({ "reingested": true, "failedUnits": 0 }),
+    );
 
     Seam::clean(&mut h.runtime, CleanScope::All, None).expect("clean all");
     Seam::clean(
@@ -582,8 +604,12 @@ fn clean_database_posts_scope_and_omits_reingest_weeks_unless_given() {
 #[test]
 fn import_folder_history_posts_weeks_and_optional_harness() {
     let mut h = started(true);
-    h.server
-        .route("POST", "/api/kyber/import-history", 200, json!({}));
+    h.server.route(
+        "POST",
+        "/api/kyber/import-history",
+        200,
+        json!({ "outcome": "succeeded", "failedUnits": 0 }),
+    );
 
     Seam::import_folder_history(&mut h.runtime, 12, None).expect("import all harnesses");
     Seam::import_folder_history(&mut h.runtime, 52, Some("codex")).expect("import one harness");
@@ -600,8 +626,12 @@ fn import_folder_history_posts_weeks_and_optional_harness() {
 #[test]
 fn import_folder_history_validates_weeks_before_any_request() {
     let mut h = started(true);
-    h.server
-        .route("POST", "/api/kyber/import-history", 200, json!({}));
+    h.server.route(
+        "POST",
+        "/api/kyber/import-history",
+        200,
+        json!({ "outcome": "succeeded", "failedUnits": 0 }),
+    );
     let before = h.server.all_requests().len();
 
     for weeks in [0, 53, 1000] {
@@ -692,6 +722,201 @@ fn http_409_maps_to_the_existing_busy_messages() {
     assert_eq!(refresh.to_string(), BUSY_REFRESH);
     assert_eq!(clean.to_string(), BUSY_CLEAN);
     assert_eq!(import.to_string(), BUSY_CLEAN);
+}
+
+#[test]
+fn a_finished_job_reports_the_sources_it_could_not_read() {
+    let mut h = started(true);
+    h.server.route(
+        "POST",
+        "/api/kyber/refresh",
+        200,
+        json!({ "outcome": "partial", "failedUnits": 2 }),
+    );
+    h.server.route(
+        "POST",
+        "/api/kyber/clean",
+        200,
+        json!({ "reingested": true, "failedUnits": 3 }),
+    );
+    h.server.route(
+        "POST",
+        "/api/kyber/import-history",
+        200,
+        json!({ "outcome": "partial", "failedUnits": 1 }),
+    );
+
+    let refresh = Seam::refresh_now(&mut h.runtime).expect_err("unread sources are reported");
+    let clean = Seam::clean(&mut h.runtime, CleanScope::All, Some(2))
+        .expect_err("unread sources are reported");
+    let import = Seam::import_folder_history(&mut h.runtime, 4, None)
+        .expect_err("unread sources are reported");
+
+    assert_eq!(
+        refresh.to_string(),
+        "The refresh finished, but 2 sources could not be read (see Problems in the dashboard)."
+    );
+    assert_eq!(
+        clean.to_string(),
+        "The database was cleaned, but 3 sources could not be read (see Problems in the dashboard)."
+    );
+    assert_eq!(
+        import.to_string(),
+        "The import finished, but 1 source could not be read (see Problems in the dashboard)."
+    );
+}
+
+#[test]
+fn a_finished_job_without_a_usable_count_is_not_plain_success() {
+    let mut h = started(true);
+    for answer in [
+        json!({ "outcome": "partial" }),
+        json!({ "failedUnits": null }),
+        json!({ "failedUnits": -1 }),
+        json!({ "failedUnits": 1.5 }),
+        json!({ "failedUnits": "2" }),
+        json!({ "outcome": "partial", "failedUnits": 0 }),
+        json!({ "outcome": "failed", "failedUnits": 0 }),
+        json!({ "failedUnits": 0 }),
+        json!({ "outcome": "succeeded" }),
+    ] {
+        h.server
+            .route("POST", "/api/kyber/import-history", 200, answer.clone());
+
+        let error = Seam::import_folder_history(&mut h.runtime, 4, None)
+            .expect_err("a missing count is reported");
+
+        assert_eq!(
+            error.to_string(),
+            "The import finished, but the server did not report whether every source could be read.",
+            "{answer}"
+        );
+    }
+}
+
+/// The body v0.1.8-rc.35 answers with, which has no count of unread sources.
+#[test]
+fn a_clean_without_a_count_is_reported_only_when_it_imported() {
+    let mut h = started(true);
+    h.server.route(
+        "POST",
+        "/api/kyber/clean",
+        200,
+        json!({ "harnesses": ["*"], "wipe": { "recordsDeleted": 3 }, "reingested": false, "historyWeeks": null }),
+    );
+    Seam::clean(&mut h.runtime, CleanScope::All, None).expect("nothing was imported");
+
+    h.server.route(
+        "POST",
+        "/api/kyber/clean",
+        200,
+        json!({ "harnesses": ["*"], "wipe": { "recordsDeleted": 3 }, "reingested": true, "historyWeeks": 2 }),
+    );
+    let error = Seam::clean(&mut h.runtime, CleanScope::All, Some(2))
+        .expect_err("the import after the clean is not known to be complete");
+    assert_eq!(
+        error.to_string(),
+        "The database was cleaned, but the server did not report whether every source could be read."
+    );
+}
+
+#[test]
+fn a_clean_says_when_the_import_it_was_asked_for_did_not_run() {
+    let mut h = started(true);
+    h.server.route(
+        "POST",
+        "/api/kyber/clean",
+        200,
+        json!({ "harnesses": ["opencode"], "reingested": false, "historyWeeks": 2, "failedUnits": 0 }),
+    );
+
+    let error = Seam::clean(
+        &mut h.runtime,
+        CleanScope::harness("opencode").unwrap(),
+        Some(2),
+    )
+    .expect_err("the import did not run");
+
+    assert_eq!(
+        error.to_string(),
+        "The database was cleaned, but no history was imported: KyberDash cannot read local files for this harness."
+    );
+}
+
+/// Releases v0.1.7-rc.19 to v0.1.8-rc.28 answer 202 as soon as the job starts.
+#[test]
+fn a_job_that_only_started_is_not_reported_as_finished() {
+    let mut h = started(true);
+    for path in ["/api/kyber/refresh", "/api/kyber/import-history"] {
+        h.server
+            .route("POST", path, 202, json!({ "accepted": true }));
+    }
+
+    Seam::refresh_now(&mut h.runtime).expect("the refresh started");
+    Seam::import_folder_history(&mut h.runtime, 4, None).expect("the import started");
+}
+
+#[test]
+fn a_clean_reports_unread_sources_whatever_it_says_about_the_import() {
+    let mut h = started(true);
+    h.server.route(
+        "POST",
+        "/api/kyber/clean",
+        200,
+        json!({ "reingested": false, "failedUnits": 2 }),
+    );
+
+    for weeks in [None, Some(2)] {
+        let error = Seam::clean(&mut h.runtime, CleanScope::All, weeks)
+            .expect_err("unread sources are reported");
+        assert_eq!(
+            error.to_string(),
+            "The database was cleaned, but 2 sources could not be read (see Problems in the dashboard)."
+        );
+    }
+}
+
+#[test]
+fn a_clean_that_does_not_say_whether_it_imported_is_not_plain_success() {
+    let mut h = started(true);
+    for answer in [
+        json!({ "failedUnits": 0 }),
+        json!({ "reingested": null, "failedUnits": 0 }),
+        json!({ "reingested": "false", "failedUnits": 0 }),
+    ] {
+        h.server
+            .route("POST", "/api/kyber/clean", 200, answer.clone());
+
+        let error = Seam::clean(&mut h.runtime, CleanScope::All, Some(2))
+            .expect_err("an import was asked for");
+        assert_eq!(
+            error.to_string(),
+            "The database was cleaned, but the server did not report whether the history was imported.",
+            "{answer}"
+        );
+
+        Seam::clean(&mut h.runtime, CleanScope::All, None).expect("no import was asked for");
+    }
+}
+
+#[test]
+fn a_finished_job_that_read_every_source_is_a_success() {
+    let mut h = started(true);
+    h.server.route(
+        "POST",
+        "/api/kyber/clean",
+        200,
+        json!({ "reingested": true, "failedUnits": 0 }),
+    );
+    h.server.route(
+        "POST",
+        "/api/kyber/import-history",
+        200,
+        json!({ "outcome": "succeeded", "failedUnits": 0 }),
+    );
+
+    Seam::clean(&mut h.runtime, CleanScope::All, Some(2)).expect("clean with import");
+    Seam::import_folder_history(&mut h.runtime, 4, None).expect("import");
 }
 
 // ---------------------------------------------------------------------------
@@ -1015,7 +1240,12 @@ fn refresh_now_busy_rejection_clears_once_the_server_stops_answering_409() {
     let busy = Seam::refresh_now(&mut h.runtime).expect_err("409 is busy");
     assert_eq!(busy.to_string(), BUSY_REFRESH);
 
-    h.server.route("POST", "/api/kyber/refresh", 200, json!({}));
+    h.server.route(
+        "POST",
+        "/api/kyber/refresh",
+        200,
+        json!({ "outcome": "succeeded", "failedUnits": 0 }),
+    );
     Seam::refresh_now(&mut h.runtime).expect("the next request after a non-409 succeeds");
 }
 

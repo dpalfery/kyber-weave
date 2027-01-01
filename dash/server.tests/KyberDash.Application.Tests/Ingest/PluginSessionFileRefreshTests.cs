@@ -204,6 +204,7 @@ public class PluginSessionFileRefreshTests
         new(
             spyWriter,
             store,
+            store,
             new HarnessSourceRegistry(new InMemoryHarnessSqliteSource()), fs,
             HomeRoot,
             new ManualTimeProvider(BaselineUtc),
@@ -306,6 +307,8 @@ public class PluginSessionFileRefreshTests
             inner.DeleteSource(sourceId);
         }
 
+        public void AssignSessionsToRemainingHarness(string harnessId) => inner.AssignSessionsToRemainingHarness(harnessId);
+
         public void ClearEstimatedRecordTokens(string harnessId, string sourceLocator, EstimatedRecordTokens estimated) =>
             inner.ClearEstimatedRecordTokens(harnessId, sourceLocator, estimated);
 
@@ -319,5 +322,8 @@ public class PluginSessionFileRefreshTests
 
         public void DeleteProblemsNotReported(string harnessId, IReadOnlyCollection<string> locations, IReadOnlyCollection<string> reportedProblemKeys) =>
             inner.DeleteProblemsNotReported(harnessId, locations, reportedProblemKeys);
+
+        public void DeleteSettledSessionProblems(string code, IReadOnlyCollection<string> settledSessionKeys) =>
+            inner.DeleteSettledSessionProblems(code, settledSessionKeys);
     }
 }

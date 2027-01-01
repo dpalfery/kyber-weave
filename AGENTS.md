@@ -89,7 +89,7 @@ its modes; `--full` and `--scoped` reach the `test` gate, so they are not for de
 **not** evidence and must never be cited as such ([`REVIEW.md`](REVIEW.md)).
 
 A full run, wherever it happens — the council's `test` gate or CI — is timed and its number reported: see
-[the two-minute budget](#the-net-unit-suite-completes-in-120-seconds-or-less).
+[the two-minute budget](#the-net-unit-suite-completes-in-120-seconds-or-less--a-hard-limit).
 
 Run the tests that cover your change, plus build/lint of the touched projects, and check each
 run reports a non-zero test count. The commands for each area:

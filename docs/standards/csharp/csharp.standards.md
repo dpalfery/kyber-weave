@@ -211,7 +211,7 @@ and for each entry check `entry.LinkTarget is not null` to detect a symlink. `At
 keeps the recursive overload's behavior: the default skips `Hidden`, which Unix sets on every
 dot-prefixed name. Skip any entry that is itself a symlink — do not descend into symlinked
 directories, do not yield symlinked files, and never call `ResolveLinkTarget` (which opens
-symlinks, potentially reaching outside the root). See [`DocsRootPath.EnumerateContainedFiles`](../../src/KyberWeave.Core/Configuration/DocsRootPath.cs)
+symlinks, potentially reaching outside the root). See [`DocsRootWalk.EnumerateContainedFiles`](../../../src/KyberWeave.Data/FileSystem/DocsRootWalk.cs)
 in the codebase for the canonical implementation of this pattern.
 
 For a single configured path, such as the catalog, check each directory below the root outermost
@@ -261,7 +261,7 @@ dotnet format KyberWeave.sln style --verify-no-changes --severity warn -v minima
   `dotnet tests/KyberWeave.<Project>.Tests/bin/Release/net10.0/KyberWeave.<Project>.Tests.dll -class "<namespace>.<Class>"`.
   With `--artifacts-path <dir>` the same assembly is at `<dir>/bin/KyberWeave.<Project>.Tests/release/`
   (the configuration is lowercase in that path). The
-  [test standard](../test/README.md#completion) gives the full runner contract.
+  [test standard](../test/test.standards.md#completion) gives the full runner contract.
 - **Dev agents never run the full suite.** `kyber-weave review gates` refuses `full-suite: true`
   gates (`test`, `ts-test`, `cargo-test`) unless the caller passes `--council` or stdin is a
   terminal. Only the review council and CI pass `--council`.

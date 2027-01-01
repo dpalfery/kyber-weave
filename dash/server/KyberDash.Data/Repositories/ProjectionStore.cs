@@ -44,7 +44,11 @@ internal sealed class ProjectionStore : IProjectionStore
     public void ReplaceSessionProjections(IEnumerable<StoredSessionProjection> projections)
     {
         ArgumentNullException.ThrowIfNull(projections);
+        transactions.Execute(SessionReplaceStatements(projections));
+    }
 
+    private static List<IStoreStatement> SessionReplaceStatements(IEnumerable<StoredSessionProjection> projections)
+    {
         List<IStoreStatement> statements = [];
         HashSet<string> seenSessions = new(StringComparer.Ordinal);
         foreach (StoredSessionProjection projection in projections)
@@ -60,7 +64,7 @@ internal sealed class ProjectionStore : IProjectionStore
             ProjectionWriteSql.AppendSessionProjectionReplace(statements, projection);
         }
 
-        transactions.Execute(statements);
+        return statements;
     }
 
     /// <inheritdoc />
@@ -190,6 +194,23 @@ internal sealed class ProjectionStore : IProjectionStore
     {
         ArgumentNullException.ThrowIfNull(findings);
 
+        transactions.Execute(FindingReplaceStatements(findings));
+    }
+
+    /// <inheritdoc />
+    public void ReplaceSessionsWithFindings(IReadOnlyCollection<ProjectedSession> sessions)
+    {
+        ArgumentNullException.ThrowIfNull(sessions);
+        transactions.Execute(
+        [
+            .. SessionReplaceStatements(sessions.Select(static session => session.Projection)),
+            .. sessions.Select(static session => new DeleteFindingsOfSession { SessionId = session.Projection.SessionId }),
+            .. FindingReplaceStatements(sessions.SelectMany(static session => session.Findings)),
+        ]);
+    }
+
+    private static List<IStoreStatement> FindingReplaceStatements(IEnumerable<StoredFinding> findings)
+    {
         List<IStoreStatement> statements = [];
         HashSet<string> seenFindings = new(StringComparer.Ordinal);
         foreach (StoredFinding finding in findings)
@@ -205,7 +226,7 @@ internal sealed class ProjectionStore : IProjectionStore
             ProjectionWriteSql.AppendFindingReplace(statements, finding);
         }
 
-        transactions.Execute(statements);
+        return statements;
     }
 
     /// <inheritdoc />

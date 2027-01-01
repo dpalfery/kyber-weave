@@ -18,6 +18,7 @@ import {
   type KyberVersion,
 } from '../../lib/kyberApi.js'
 import { DashboardPortSetting } from './DashboardPortSetting.js'
+import { TextDeletionSetting } from './TextDeletionSetting.js'
 import { ATTENTION_TEXT, HarnessCollectionList, type HarnessRowAlert } from './HarnessCollectionList.js'
 
 export interface SettingsDrawerProps {
@@ -447,6 +448,8 @@ function SettingsContent() {
       )}
 
       <DashboardPortSetting />
+
+      <TextDeletionSetting />
 
       <p data-testid="settings-kyberdash-version" className="text-[11px] text-muted-foreground">
         {versionLineText(version)}

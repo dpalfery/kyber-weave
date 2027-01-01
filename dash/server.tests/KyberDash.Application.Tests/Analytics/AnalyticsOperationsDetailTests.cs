@@ -223,7 +223,7 @@ public sealed class AnalyticsOperationsDetailTests
             store,
             store,
             pricing,
-            new CanonSessionProjectorEngine(reader, store, store, pricing, new FakeTextTokenizer()),
+            new CanonSessionProjectorEngine(reader, store, store, pricing, new FakeTextTokenizer(), store),
             new CanonRollupsEngine(reader, store, store, pricing),
             clock: () => FixedTimestamp,
             instanceId: "test-instance");
@@ -267,7 +267,7 @@ public sealed class AnalyticsOperationsDetailTests
             projections,
             operational,
             pricing,
-            new CanonSessionProjectorEngine(reader, projections, operational, pricing, new FakeTextTokenizer()),
+            new CanonSessionProjectorEngine(reader, projections, operational, pricing, new FakeTextTokenizer(), memory),
             new CanonRollupsEngine(reader, projections, operational, pricing),
             clock: () => FixedTimestamp,
             instanceId: "test-instance");

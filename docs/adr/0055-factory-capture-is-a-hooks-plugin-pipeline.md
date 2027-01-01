@@ -4,7 +4,7 @@ title: Factory (Droid) Capture Is a Hooks-Plugin Pipeline
 doc-type: adr
 status: current
 owner: dpalfery
-last-reviewed: 2026-11-24
+last-reviewed: 2026-12-31
 code-refs:
   - CanonAdapters
   - IsSupportedDroidEnvelope
@@ -67,8 +67,8 @@ the way the OpenCode adapter files its prompt, so the session view shows what wa
 **prompt turn** whose prompt the consent withheld declares it `not_measurable` with a reason that
 names the consent, so the absence is stated rather than shown as a blank; the plugin's
 **completion turn** for the same turn carries no prompt by construction, so it says nothing about
-one. The projected prompt is a content part like every other, so the 14-day content purge applies
-to it.
+one. The projected prompt is a content part like every other, so the operator's deletion of old text
+([ADR 0018](0018-kyberdash-content-retention-purge.md)) applies to it. Until 2026-12-31 that was a 14-day purge.
 
 Amended 2026-11-04: a turn stored **before** that mapping is repaired by the next
 renormalization, and the repair keeps the content it collected. The renormalize re-derives
@@ -78,6 +78,9 @@ mapping the adapter had learned since the span was stored never reached the stor
 record could carry the measurability the derivation declared with no content behind it. The
 derived content now fills the buckets the collected content left empty, and the collected
 content still wins every bucket it holds.
+
+Note, 2026-12-31: that repair ran in the retired TypeScript engine. The C# engine
+([ADR 0084](0084-kyberdash-csharp-engine.md)) has no renormalization command.
 
 Amended 2026-11-09 (measured evidence): Factory's documented hook payloads carry no
 `tool_call_id` (https://docs.factory.com/reference/hooks-reference, retrieved 2026-11-09).
