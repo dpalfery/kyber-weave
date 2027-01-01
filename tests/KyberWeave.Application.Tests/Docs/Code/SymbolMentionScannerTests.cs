@@ -24,6 +24,10 @@ public sealed class SymbolMentionScannerTests
     [InlineData("src/a.rb", "# Writer")]
     [InlineData("infra/a.tf", "# Writer")]
     [InlineData("src/a.php", "# Writer")]
+    [InlineData("src/a.module", "# Writer")]
+    [InlineData("src/a.install", "# Writer")]
+    [InlineData("src/a.theme", "# Writer")]
+    [InlineData("src/a.inc", "# Writer")]
     [InlineData("src/a.ts", "* Writer pushed (R5.2). A miss becomes `{ status }` here")]
     [InlineData("src/a.ts", "* Writer (see {@link Writer}) does this")]
     [InlineData("src/a.ts", "* List<Writer> does this")]
@@ -107,6 +111,7 @@ public sealed class SymbolMentionScannerTests
     [InlineData("src/A.tsx", "{/* note */ } <Writer/>")]
     [InlineData("src/a.ts", "#writer = new Writer();")]
     [InlineData("src/a.php", "#[Writer]")]
+    [InlineData("src/a.module", "#[Writer]")]
     [InlineData("src/a.rs", "#[derive(Writer)]")]
     [InlineData("src/a.h", "#define MAKE Writer()")]
     public void CodeThatOnlyLooksLikeACommentIsAUse(string file, string source) =>
@@ -167,6 +172,25 @@ public sealed class SymbolMentionScannerTests
         Assert.Equal([insideDecorator], Unlinked(insideDecorator, declaration));
     }
 
+    /// <summary>CodeGraph starts an annotated C#, Java, Kotlin or Scala symbol at its first annotation line.</summary>
+    [Theory]
+    [InlineData("object Writer {")]
+    [InlineData("fun Writer(")]
+    [InlineData("fun <T> Writer(")]
+    [InlineData("public void Writer(")]
+    [InlineData("public Task<int> Writer(")]
+    [InlineData("public System.Threading.Tasks.Task<int> Writer(int a,")]
+    [InlineData("static Map<String, List<Integer>> Writer(")]
+    [InlineData("private int[] Writer(")]
+    [InlineData("public T Writer<T>(")]
+    public void ABareNameInsideASplitAnnotationIsNotTakenForTheDeclaration(string declared)
+    {
+        SymbolMention insideAnnotation = new(new SourceLocation("src/Writer.cs", 4), "Writer,");
+        SymbolMention declaration = new(new SourceLocation("src/Writer.cs", 6), declared);
+
+        Assert.Equal([insideAnnotation], Unlinked(insideAnnotation, declaration));
+    }
+
     [Theory]
     [InlineData("imports: [Writer],", "export class Writer {")]
     [InlineData("useExisting: forwardRef(() => Writer),", "export class Writer {")]
@@ -191,6 +215,11 @@ public sealed class SymbolMentionScannerTests
     [InlineData(4, "return new Writer(options) {")]
     [InlineData(4, "return Writer(options) {")]
     [InlineData(4, "const other = Writer(1, {")]
+    [InlineData(4, "return Writer(")]
+    [InlineData(4, "await Writer(")]
+    [InlineData(4, "else return Writer(")]
+    [InlineData(4, "or Writer(")]
+    [InlineData(4, "Writer(")]
     public void AnEnumMemberIsStillTheDeclaration(int line, string later)
     {
         SymbolMention member = new(new SourceLocation("src/Writer.cs", line), "Writer,");
