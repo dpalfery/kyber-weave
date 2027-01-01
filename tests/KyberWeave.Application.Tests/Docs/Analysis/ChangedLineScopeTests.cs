@@ -47,7 +47,13 @@ public sealed class ChangedLineScopeTests
     [InlineData(ClaimKind.ListItem, "@@ -6 +5,0 @@\n-  its last words.", true)]
     [InlineData(ClaimKind.Paragraph, "@@ -5 +4,0 @@\n-Its first words", true)]
     [InlineData(ClaimKind.Paragraph, "@@ -6,2 +5,0 @@\n-\n-Another paragraph.", false)]
+    [InlineData(ClaimKind.Paragraph, "@@ -6 +5,0 @@\n-> its last quoted words.", true)]
+    [InlineData(ClaimKind.Paragraph, "@@ -6,2 +5,0 @@\n->\n-> Another quoted paragraph.", false)]
+    [InlineData(ClaimKind.Paragraph, "@@ -6 +5,0 @@\n-> - a quoted item", false)]
+    [InlineData(ClaimKind.Paragraph, "@@ -6 +5,0 @@\n-<div>note</div>", false)]
+    [InlineData(ClaimKind.Paragraph, "@@ -6 +5,0 @@\n-<b>its</b> last words.", true)]
     [InlineData(ClaimKind.Paragraph, "@@ -5 +4,0 @@\n-## Heading", false)]
+    [InlineData(ClaimKind.Paragraph, "@@ -5 +4,0 @@\n-\uFEFF## Heading", false)]
     [InlineData(ClaimKind.ListItem, "@@ -6 +5,0 @@\n-- the next item", false)]
     [InlineData(ClaimKind.ListItem, "@@ -5 +4,0 @@\n-the line above the list", false)]
     [InlineData(ClaimKind.TableRow, "@@ -6 +5,0 @@\n-| the | next row |", false)]
@@ -57,6 +63,54 @@ public sealed class ChangedLineScopeTests
         ChangedLineScope scope = await ReadAsync($"--- a/docs/guide.md\n+++ b/docs/guide.md\n{hunk}\n", "M\0docs/guide.md\0");
 
         Assert.Equal(expected, scope.Touches(Claim("docs/guide.md", 5, 5) with { Kind = kind }));
+    }
+
+    /// <summary>
+    /// The claim is the unchanged text on line 5. git prints it as removed and added when the file's last line has no
+    /// line ending, or when only the line endings changed.
+    /// </summary>
+    [Theory]
+    [InlineData("@@ -5,3 +5 @@\n-Same.\n-\n-Gone.\n\\ No newline at end of file\n+Same.\n\\ No newline at end of file", false)]
+    [InlineData("@@ -5 +5,3 @@\n-Same.\n\\ No newline at end of file\n+Same.\n+\n+New.\n\\ No newline at end of file", false)]
+    [InlineData("@@ -5 +5 @@\n-Same.\n\\ No newline at end of file\n+Same.", false)]
+    [InlineData("@@ -4 +4,2 @@\n-Same.\n\\ No newline at end of file\n+## New\n+Same.", false)]
+    [InlineData("@@ -5 +5 @@\n-Same.\r\n+Same.", false)]
+    [InlineData("@@ -5,2 +5 @@\n-Same.\n-its last words.\n\\ No newline at end of file\n+Same.\n\\ No newline at end of file", true)]
+    [InlineData("@@ -5 +5 @@\n-Other.\n\\ No newline at end of file\n+Same.\n\\ No newline at end of file", true)]
+    public async Task ALineThatOnlyChangedItsLineEndingIsNotChanged(string hunk, bool expected)
+    {
+        ChangedLineScope scope = await ReadAsync($"--- a/docs/guide.md\n+++ b/docs/guide.md\n{hunk}\n", "M\0docs/guide.md\0");
+
+        Assert.Equal(expected, scope.Touches(Claim("docs/guide.md", 5, 5)));
+    }
+
+    /// <summary>The marker is not one of the hunk's lines. Counted as one, it would hide the next file's header.</summary>
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    public async Task TheFileAfterAMissingFinalLineEndingIsRead(string lineEnding)
+    {
+        string patch = string.Join(
+            lineEnding,
+            "--- a/docs/guide.md",
+            "+++ b/docs/guide.md",
+            "@@ -3 +3 @@",
+            "-old",
+            "\\ No newline at end of file",
+            "+new",
+            "\\ No newline at end of file",
+            "--- a/docs/other.md",
+            "+++ b/docs/other.md",
+            "@@ -7 +7 @@",
+            "-old",
+            "+new",
+            string.Empty);
+
+        ChangedLineScope scope = await ReadAsync(patch, "M\0docs/guide.md\0M\0docs/other.md\0");
+
+        Assert.True(scope.Touches(Claim("docs/guide.md", 3, 3)));
+        Assert.True(scope.Touches(Claim("docs/other.md", 7, 7)));
+        Assert.False(scope.Touches(Claim("docs/guide.md", 7, 7)));
     }
 
     [Fact]
@@ -82,14 +136,16 @@ public sealed class ChangedLineScopeTests
         Assert.True(scope.Touches(Claim(path, 1, 1)));
     }
 
-    [Fact]
-    public async Task AnUnknownEscapeIsRefusedWithThePathGitWrote()
+    [Theory]
+    [InlineData("docs/a\\qb.md")]
+    [InlineData("docs/a.md\\")]
+    public async Task AMalformedEscapeIsRefusedWithThePathGitWrote(string path)
     {
         InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(
-            () => ReadAsync("+++ \"b/docs/a\\qb.md\"\n", string.Empty));
+            () => ReadAsync($"+++ \"b/{path}\"\n", string.Empty));
 
         Assert.StartsWith(DocumentationAnalysisRuleIds.ChangeScopeRuleCode, error.Message, StringComparison.Ordinal);
-        Assert.Contains("docs/a\\qb.md", error.Message, StringComparison.Ordinal);
+        Assert.Contains(path, error.Message, StringComparison.Ordinal);
     }
 
     [Fact]

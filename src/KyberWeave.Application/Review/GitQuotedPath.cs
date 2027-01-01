@@ -22,8 +22,11 @@ internal static class GitQuotedPath
             ReadOnlySpan<char> plain = escape < 0 ? quoted : quoted[..escape];
             bytes.AddRange(Encoding.UTF8.GetBytes(plain.ToString()));
             quoted = quoted[plain.Length..];
-            if (quoted.Length < 2)
+            if (quoted.IsEmpty)
                 break;
+
+            if (quoted.Length == 1)
+                throw new InvalidOperationException($"the diff quotes a path that ends inside an escape: {text}");
 
             if (quoted.Length >= 4
                 && quoted[1] is >= '0' and <= '3'

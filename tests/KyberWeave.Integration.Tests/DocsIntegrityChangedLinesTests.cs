@@ -83,6 +83,15 @@ public sealed class DocsIntegrityChangedLinesTests
 
         Assert.Equal(0, result.Result);
         Assert.DoesNotContain(RepeatRule, result.Output, StringComparison.Ordinal);
+
+        // The same staged rename with a line added, so the result above cannot come from staged changes being missed.
+        repo.Write("docs/moved.md", Document("second", $"{OldClaim}\n\n{OldClaim}"));
+        await repo.GitAsync("add", "-A");
+
+        CapturedConsoleExecution<int> edited = Check(repo, "--base", "main");
+
+        Assert.Contains(RepeatRule, edited.Output, StringComparison.Ordinal);
+        Assert.Contains("moved.md", edited.Output, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -120,6 +120,7 @@ public sealed partial class ChangedLineScope
             {
                 // The body is counted, not recognised: a removed "-- x" prints as "--- x", like a file header.
                 List<string> removed = [];
+                List<string> added = [];
                 for (int left = removedCount + addedCount; left > 0 && index + 1 < lines.Length;)
                 {
                     string body = lines[++index];
@@ -127,19 +128,38 @@ public sealed partial class ChangedLineScope
                         continue;
 
                     left--;
-                    if (body.StartsWith('-'))
-                        removed.Add(body[1..]);
+                    if (body.StartsWith('-') || body.StartsWith('+'))
+                        (body[0] == '-' ? removed : added).Add(body[1..].TrimStart('\uFEFF').TrimEnd('\r'));
                 }
 
+                // A line that only gained or lost its line ending is printed as removed and as added. Text added or
+                // removed after a last line without a line ending does that to it, and its words did not change.
+                int shared = Math.Min(removed.Count, added.Count);
+                int head = 0;
+                while (head < shared && removed[head] == added[head])
+                    head++;
+                int tail = 0;
+                while (tail < shared - head && removed[^(tail + 1)] == added[^(tail + 1)])
+                    tail++;
+                removed = removed[head..^tail];
+                int addedLines = added.Count - head - tail;
+
                 // git names the line before a hunk that adds nothing, and the first added line of any other.
-                int first = addedCount == 0 ? start + 1 : start;
-                if (path is not null)
-                    blocks.Add(new ChangedBlock(path, first, first + addedCount - 1, removed));
+                int first = (addedCount == 0 ? start + 1 : start) + head;
+                if (path is not null && (removed.Count > 0 || addedLines > 0))
+                    blocks.Add(new ChangedBlock(path, first, first + addedLines - 1, removed));
             }
         }
 
         return blocks;
     }
+
+    /// <summary>The HTML tags that CommonMark lets end a paragraph. Any other tag is part of the prose around it.</summary>
+    private const string HtmlBlockNames =
+        "address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|"
+        + "fieldset|figcaption|figure|footer|form|frame|frameset|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|menu|"
+        + "menuitem|nav|noframes|ol|optgroup|option|p|param|pre|script|search|section|style|summary|table|tbody|td|textarea|"
+        + "tfoot|th|thead|title|tr|track|ul";
 
     private static InvalidOperationException Unreadable(string reason, Exception? inner = null) =>
         new($"{DocumentationAnalysisRuleIds.ChangeScopeRuleCode}: the changed lines could not be read: {reason.TrimEnd('.')}. "
@@ -170,10 +190,15 @@ public sealed partial class ChangedLineScope
             return cutInside || cutAtEnd || cutAtStart;
         }
 
-        private static bool ContinuesProse(string line) => !string.IsNullOrWhiteSpace(line) && !BlockStartPattern().IsMatch(line);
+        private static bool ContinuesProse(string line) => !BlockStartPattern().IsMatch(line);
     }
 
-    /// <summary>A line that starts a Markdown block of its own: a heading, list item, quote, table row, fence, comment or rule.</summary>
-    [GeneratedRegex(@"^\s*(?:#{1,6}\s|[-*+]\s|\d+[.)]\s|[>|]|<!--|`{3}|~{3}|[-*_=]{3})", RegexOptions.CultureInvariant)]
+    /// <summary>
+    /// A line that ends the paragraph above it: a blank line, or a heading, list item, table row, fence, rule or HTML
+    /// block. Quote markers are read past, because a claim inside a quote has them on every line.
+    /// </summary>
+    [GeneratedRegex(
+        @"^\s*(?:>\s*)*(?:$|#{1,6}(?:\s|$)|[-*+](?:\s|$)|\d+[.)](?:\s|$)|\||`{3}|~{3}|[-*_=]{3}|<[!?]|</?(?:" + HtmlBlockNames + @")(?:[\s/>]|$))",
+        RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex BlockStartPattern();
 }
