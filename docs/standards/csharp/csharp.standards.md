@@ -5,7 +5,7 @@ doc-type: coding-standard
 status: current
 technology: csharp
 owner: dpalfery
-last-reviewed: 2026-11-26
+last-reviewed: 2027-01-01
 ---
 
 # C# coding standard

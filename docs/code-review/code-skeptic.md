@@ -93,6 +93,7 @@ What works in which language today:
 | Repeated code, untested lines, deliberate mistakes | yes | no |
 
 A file the index has not seen as it is now is named in the report as not checked. It never looks like a pass.
+These rules are tried with CodeGraph 1.6.7. An index they cannot read is reported the same way.
 
 ### Structure rules
 
