@@ -13,6 +13,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
 import front
 import review_eval
+import skeptic
 
 
 def usage(nano):
@@ -473,7 +474,7 @@ class Walk(Case):
     def test_a_large_change_is_cut_between_hunks_and_a_small_one_is_not(self):
         diff = patch_for("src/A.cs", ["x" * 60]) + "@@ -9 +9 @@\n+" + "y" * 60 + "\n"
         self.assertEqual(len(review_eval.walk_items(diff, self.work)), 1)
-        with mock.patch.object(review_eval, "ITEM_TOKENS", 20):
+        with mock.patch.object(skeptic, "ITEM_TOKENS", 20):
             self.assertEqual([title for _, title, _ in review_eval.walk_items(diff, self.work)], ["src/A.cs, part 1 of 2", "src/A.cs, part 2 of 2"])
 
     def test_a_change_is_handed_over_inside_its_file(self):
@@ -542,7 +543,7 @@ class Flow(Case):
         def launch(out, step, prompt, *_, docs=False, **__):
             prompts[step], tools[step] = prompt, docs
             return f"- **Major** — `src/{step}.cs:1`: breaks"
-        with mock.patch.object(review_eval, "launch", launch), mock.patch.object(review_eval, "repeated", return_value=""):
+        with mock.patch.object(review_eval, "launch", launch), mock.patch.object(skeptic, "repeated", return_value=""):
             self.quietly(review_eval.flow, pack.parent, self.work, pack)
         return prompts, tools, (pack.parent / "review.md").read_text()
 
@@ -572,7 +573,7 @@ class Flow(Case):
         found = [{"message": "Same claim.", **place("docs/a.md", 1), "relatedLocations": [place("docs/b.md", 9)]},
                  {"message": "Far away.", **place("docs/a.md", 90), "relatedLocations": [place("docs/b.md", 1)]}]
         with mock.patch.object(review_eval.subprocess, "run", return_value=mock.Mock(stdout=json.dumps({"findings": found}))):
-            told = review_eval.repeated(patch_for("docs/a.md", ["x"]), self.work)
+            told = skeptic.repeated(patch_for("docs/a.md", ["x"]), self.work)
         self.assertIn("- Same claim. `docs/a.md:1`, `docs/b.md:9`", told)
         self.assertNotIn("Far away", told)
 
@@ -581,87 +582,66 @@ class Flow(Case):
         self.assertEqual(shown.count("x" * 5000), 3)
 
     def test_a_long_list_is_cut_between_files(self):
-        with mock.patch.object(review_eval, "ITEM_TOKENS", 10):
+        with mock.patch.object(skeptic, "ITEM_TOKENS", 10):
             self.assertEqual([len(some) for some in review_eval.lists_of([("a", "x" * 30), ("b", "x" * 10), ("c", "x" * 10)])], [2, 1])
 
 
 
 class Team(Case):
-    """The new version: the kw-skeptic agents and skills as files, and the settler's answer."""
+    """The new version. Its script has its own tests, in .claude/kw-skeptic/skeptic-test.py."""
 
-    def settled(self, reply, *bodies):
-        pack = self.put("runs/team-a-1/pack/diff.patch", patch_for("src/A.cs", ["x"])).parent
-        self.put("runs/team-a-1/pack/rules.md", "# Rules\n")
-        self.put("src/A.cs", "if (ready) Run();\n")
-        self.put("runs/team-a-1/pack/request.md", "Blank names are refused on purpose.\n")
-        sent = []
+    def team(self, reply, leave=True):
+        tree, pack = self.work / "cases/a/tree", self.work / "runs/team-a-1/pack"
+        self.put("runs/team-a-1/pack/request.md", "do it\n")
+        tree.mkdir(parents=True)
+        calls = []
 
-        def launch(out, step, prompt, *_, **__):
-            sent.append(prompt)
+        def launch(out, step, prompt, *_, **named):
+            calls.append((prompt, named))
+            if leave:
+                self.put("cases/a/tree/.agent_scratchpad/kw-skeptic/x/review.md", reply)
             return reply
         with mock.patch.object(review_eval, "launch", launch):
-            self.quietly(review_eval.settle, pack.parent, self.work, pack, [("Major", body) for body in bodies])
-        findings, dropped = (pack.parent / "review.md").read_text().split("# Dropped")
-        return findings, dropped, sent[0], pack.parent
+            review_eval.team(pack.parent, tree, pack, "abc123")
+        return calls[0], pack.parent, tree
 
-    def test_every_track_has_a_skill_and_the_agent_has_its_tools(self):
-        agents = {name: (review_eval.CLAUDE / f"agents/kw-skeptic-{name}.md").read_text() for name in ("reviewer", "settler")}
-        for part, tools in review_eval.TRACK_TOOLS.items():
-            for name in re.findall(r"`((?:code|docs)_\w+)`", review_eval.body_of(review_eval.CLAUDE / f"skills/kw-skeptic-{part}/SKILL.md")):
-                self.assertIn(name, tools)
-            for tool in tools:
-                self.assertIn(f"mcp__kw-docs__{tool}, ", agents["reviewer"])
-                self.assertRegex(agents["reviewer"], rf"kw-docs/{tool}[,\]]")
-        for tool in review_eval.SETTLE_TOOLS:
-            self.assertIn(f"mcp__kw-docs__{tool}, ", agents["settler"])
-            self.assertRegex(agents["settler"], rf"kw-docs/{tool}[,\]]")
+    def test_one_call_with_the_contract_starts_the_agent_with_every_tool_its_workers_need(self):
+        (prompt, named), out, tree = self.team("STATUS: COMPLETE")
+        self.assertEqual(prompt, f"repo: {tree}\nbase: abc123\nrequest: {out}/pack/request.md")
+        self.assertEqual(named["agent"], "kw-skeptic")
+        worker = (review_eval.CLAUDE / "agents/kw-skeptic-worker.md").read_text()
+        for tool in named["docs"]:
+            self.assertIn(f"mcp__kw-docs__{tool}, ", worker)
+            self.assertRegex(worker, rf"kw-docs/{tool}[,\]]")
 
-    def test_each_track_gets_the_agent_and_only_its_own_skill(self):
-        pack = self.put("runs/team-a-1/pack/diff.patch", patch_for("src/A.cs", ["x"]) + patch_for("tests/ATests.cs", ["x"])).parent
-        self.put("runs/team-a-1/pack/rules.md", "# Rules\n")
-        self.put("runs/team-a-1/pack/request.md", "do it\n")
-        prompts = {}
+    def test_the_agents_come_from_this_checkout_and_find_the_script_there(self):
+        self.team("STATUS: COMPLETE")
+        text = (self.work / "home/agents/kw-skeptic.agent.md").read_text()
+        place = re.search(r"The script is `([^`]+)`", text)[1]
+        self.assertTrue(pathlib.Path(place).is_file(), place)
 
-        def launch(out, step, prompt, *_, **__):
-            prompts[step] = prompt
-            return f"- **Critical** — `src/{step}.cs:1`: breaks"
-        with mock.patch.object(review_eval, "launch", launch), mock.patch.object(review_eval, "repeated", return_value=""):
-            self.quietly(review_eval.team, pack.parent, self.work, pack)
-        self.assertEqual(sorted(prompts), ["code1", "docs1", "plan1", "settle", "tests1"])
-        for step in ("code1", "docs1", "plan1", "tests1"):
-            self.assertIn("A junior developer or a weak LLM wrote this code.", prompts[step])
-            self.assertEqual(re.findall(r"(?m)^Your part is the (\w+)\.", prompts[step]), [dict(docs="documents").get(step[:-1], step[:-1])])
-            self.assertNotIn("description:", prompts[step])
-        self.assertIn("F001 | `src/code1.cs:1`: breaks\nF002 | `src/docs1.cs:1`", prompts["settle"])
+    def test_an_agent_that_starts_others_keeps_its_own_tools_and_cannot_push(self):
+        out = self.put("runs/team-a-1/pack/request.md", "do it\n").parents[1]
+        with mock.patch.object(review_eval.subprocess, "run", return_value=mock.Mock(returncode=0)) as run:
+            self.quietly(lambda: review_eval.launch(out, "team", "go", self.work, out / "pack", agent="kw-skeptic", docs=["code_find_symbol_definition"]))
+        command = run.call_args.args[0]
+        self.assertEqual(command[command.index("--agent") + 1], "kw-skeptic")
+        self.assertNotIn("--available-tools", command)
+        self.assertIn("shell(git push)", command)
+        self.assertEqual(list(json.loads(command[command.index("--additional-mcp-config") + 1])["mcpServers"]), ["kw-docs"])
 
-    def test_the_settler_sees_neither_severity_nor_track(self):
-        reports = self.settled("", "`src/A.cs:1`: breaks")[2].split("# The reports")[1]
-        self.assertEqual(reports.strip(), "F001 | `src/A.cs:1`: breaks")
+    def test_what_the_workers_wrote_leaves_the_code_folder(self):
+        _, out, tree = self.team("STATUS: COMPLETE")
+        self.assertTrue((out / "work/x/review.md").is_file())
+        self.assertFalse((tree / ".agent_scratchpad/kw-skeptic").exists())
 
-    def test_joined_reports_keep_every_place(self):
-        findings, *_ = self.settled("F001 F2 | Critical | src/A.cs:1 | loses data | save first", "`src/A.cs:1`: a", "`src/B.cs:7`: b")
-        self.assertIn("- **Critical** — `src/A.cs:1`: loses data Fix: save first (F001, F002; reported at `src/B.cs:7`)", findings)
-
-    def test_a_drop_needs_a_line_that_is_really_there(self):
-        for answer, gone in (("wrong | src/A.cs:1 | `if (ready) Run();`", True), ("wrong | src/A.cs:1 | `if (ready) Stop();`", False),
-                             ("handled | src/A.cs:1 | `;`", False), ("nobody | - | searched for callers of Run", True), ("nobody | - | ", False),
-                             ("unlikely | src/A.cs:1 | `if (ready) Run();`", False)):
-            findings, dropped, *_ = self.settled(f"F001 | dropped | {answer}\nF002 | Minor | src/B.cs:2 | b | c", "`src/A.cs:1`: a", "`src/B.cs:2`: b")
-            self.assertEqual("`src/A.cs:1`: a" in dropped, gone, answer)
-            self.assertEqual("- **Major** — `src/A.cs:1`: a (F001, as reported)" in findings, not gone, answer)
-
-    def test_a_choice_can_be_shown_from_the_request(self):
-        place = self.work / "runs/team-a-1/pack/request.md"
-        self.assertIn("F001, chosen", self.settled(f"F001 | dropped | chosen | {place}:1 | `Blank names are refused on purpose.`", "`src/A.cs:1`: a")[1])
-
-    def test_a_forgotten_report_stays_and_an_unreadable_answer_is_not_counted(self):
-        findings, _, _, out = self.settled("Looks fine to me.", "`src/A.cs:1`: a")
-        self.assertIn("(F001, as reported)", findings)
+    def test_a_review_that_is_not_complete_is_not_counted(self):
+        _, out, _ = self.team("STATUS: INCOMPLETE \u2014 tests1")
         self.assertIn("FAILED", review_eval.unfinished(out))
 
     def test_settle_reads_the_findings_a_flow_run_saved(self):
         self.put("cases/a/pack/request.md", "do it\n")
-        self.put("runs/flow-a-1/review.md", "- **Critical** — `src/A.cs:1`: a\n")
+        self.put("runs/flow-a-1/review.md", "- **Critical** \u2014 `src/A.cs:1`: a\n")
         with mock.patch.object(review_eval, "settle") as settle:
             review_eval.run("settle", "a")
         self.assertEqual(settle.call_args.args[3], [("Critical", "`src/A.cs:1`: a")])

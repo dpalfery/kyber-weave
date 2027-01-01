@@ -71,21 +71,28 @@ Three rules come from the research and from our own failures:
 | Confidence and disposition as separate labels | The reviewer advises and a person decides. Severity is enough |
 | A benchmark of 50 changes, repeated for consistency | The owner's rule is one run for each test. We have 71 accepted findings on six changes, and four changes kept unseen |
 
-## What is an agent and what is a skill
+## The files, and why there is no skill
 
-An agent says how to behave. A skill says what to check. The current version, the agent and the skill `kw-code-skeptic`, stays as it is, and so do `flow.md` and `flow-tracks.md`.
+One call to one agent runs the review. The current version, the agent and the skill `kw-code-skeptic`, stays as it is, and so do `flow.md` and `flow-tracks.md`.
 
-| File | Kind | Holds |
-|---|---|---|
-| [kw-skeptic-reviewer](../../../../agents/kw-skeptic-reviewer.md) | Agent, started four times | The sceptical opening, the junior developer line, stay on the change, the flow, the form of a finding |
-| [kw-skeptic-settler](../../../../agents/kw-skeptic-settler.md) | Agent, started once | Join, disprove, rate. An agent of its own, because its attitude is the opposite: it argues and never adds |
-| [kw-skeptic-code](../../../../skills/kw-skeptic-code/SKILL.md) | Skill | What to check in code: callers, and where changed behaviour lands |
-| [kw-skeptic-tests](../../../../skills/kw-skeptic-tests/SKILL.md) | Skill | What to check in tests |
-| [kw-skeptic-docs](../../../../skills/kw-skeptic-docs/SKILL.md) | Skill | What to check in documents |
-| [kw-skeptic-plan](../../../../skills/kw-skeptic-plan/SKILL.md) | Skill | What to check against the plan |
-| [kw-skeptic-run](../../../../skills/kw-skeptic-run/SKILL.md) | Skill, for the session a person talks to | Who to start, with what, and how to check the answer. Starts only when a person types its name |
+| File | What it is |
+|---|---|
+| [kw-skeptic](../../../../agents/kw-skeptic.md) | The parent agent: what a caller sends, the steps, and what comes back. It never reads the code |
+| [kw-skeptic-worker](../../../../agents/kw-skeptic-worker.md) | The worker agent, started five times: plan, code, tests, documents, and settling |
+| [reviewer.md](../../../../kw-skeptic/reviewer.md), [settler.md](../../../../kw-skeptic/settler.md) | How a reviewer and the settler behave. They are opposites, so neither is in the worker's own text |
+| [code.md](../../../../kw-skeptic/code.md), [tests.md](../../../../kw-skeptic/tests.md), [docs.md](../../../../kw-skeptic/docs.md), [plan.md](../../../../kw-skeptic/plan.md) | What to check in each part |
+| [skeptic.py](../../../../kw-skeptic/skeptic.py) | The bookkeeping: it saves the change, writes the assignments, numbers the findings and checks the settler's proof. It starts no model and no harness |
 
-The test kit reads the same agents and check skills: `team` runs all of it, and `settle` runs only the settler on findings that are already saved. In the kit a script does the work of `kw-skeptic-run`, so that one skill is not covered by these tests.
+Decisions of the owner, 2027-01-01:
+
+- **No checklist is a skill.** The description of a skill, like that of an agent, is in the context of every session. Two short descriptions are left.
+- **A parent agent where a harness has one**, because it starts with a fresh context and can have its own model. Where it has none, or where an agent cannot start agents, the same text becomes a skill in the session of the person. The installer already makes that switch for other agents. It is not needed in this repository, where Claude and Copilot both have parent agents.
+- **No harness depends on another one.** A script that started Copilot sessions was turned down for that reason.
+- **Warp has no subagents**, so there the parts run one after the other in one session (`--alone`), and the report says so.
+
+A dirty context cannot steer the workers: each one starts fresh, and its assignment is written by the script. The agent files name no model, because Claude and Copilot, which both read them, have different names for models.
+
+The test kit has two kinds for this version: `team` makes the one call in Copilot, and `settle` runs only the settler's text on findings that are already saved.
 
 ## Two lines I proposed earlier and moved
 

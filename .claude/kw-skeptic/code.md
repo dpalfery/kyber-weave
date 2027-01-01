@@ -1,10 +1,3 @@
----
-name: kw-skeptic-code
-description: "What the kw-skeptic-reviewer agent checks when its part is the code. Only for that agent; do not use it by itself."
----
-
-How to work and how to report is in the `kw-skeptic-reviewer` agent. This is what to check.
-
 Your part is the code. Look up who calls each changed method with `code_list_callers_of_symbol`, and check that each caller still gets what it expects. The lookup can miss a caller, and it does not see links made by text, such as settings, routes and environment variables: search for those names.
 
 Behaviour can change while the signature stays the same. When the change alters one of these, go and look at the other side:
