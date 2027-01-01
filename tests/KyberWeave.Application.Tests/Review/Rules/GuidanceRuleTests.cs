@@ -1,3 +1,4 @@
+using KyberWeave.Contracts.Host;
 using KyberWeave.Contracts.Services;
 using KyberWeave.Domain.Review.Rules;
 using KyberWeave.Tests;
@@ -87,12 +88,19 @@ public sealed class GuidanceRuleTests : IDisposable
     public async Task TheAssignmentHoldsTheGuidanceTheFieldsAndTheFolders()
     {
         _services.Write("REVIEW.md", Guidance);
+        _services.Write("AGENTS.md", "Tests live in tests/.");
+        _services.Write(ReviewRuleSet.WrittenFile, """{ "rules": [{ "id": "mine" }] }""");
+        _services.Write("src/Contracts/Orders/notes.md", "no code");
+        _services.Write("Program.cs", "class Program;");
 
         string? assignment = await Maker.AssignmentAsync(_services.Root, TestContext.Current.CancellationToken);
 
         Assert.Contains("Names are clear.", assignment, StringComparison.Ordinal);
         Assert.Contains("usesForbidden", assignment, StringComparison.Ordinal);
-        Assert.Contains("`src/Contracts/Orders` (1 code files)", assignment, StringComparison.Ordinal);
+        Assert.Contains("# The folders with code\n\n- `src/Contracts/Orders` (1 code files)\n\n---", assignment, StringComparison.Ordinal);
+        Assert.Contains("\"id\": \"mine\"", assignment, StringComparison.Ordinal);
+        Assert.Contains("Tests live in tests/.", assignment, StringComparison.Ordinal);
+        Assert.StartsWith(_services.Get<IEmbeddedResources>().ReadAllText("Skeptic.rules.md").Trim(), assignment, StringComparison.Ordinal);
     }
 
     [Fact]

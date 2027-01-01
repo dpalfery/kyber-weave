@@ -39,6 +39,15 @@ public sealed class SkepticReportWriterTests
     }
 
     [Fact]
+    public void AnEmptyPartOfTheReportHasNoHeading()
+    {
+        string text = string.Join('\n', SkepticReportWriter.Lines(new SkepticReport(SkepticStatus.Complete, [], [])));
+
+        Assert.DoesNotContain("OPINIONS", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("DROPPED", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ABlockedReviewReportsNothingElse()
     {
         SkepticReport report = new(SkepticStatus.Blocked, ["no test run is on record"], []);

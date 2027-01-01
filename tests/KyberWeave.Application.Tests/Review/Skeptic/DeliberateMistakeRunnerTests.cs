@@ -1,6 +1,7 @@
 using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Domain.Processes;
+using KyberWeave.Domain.Review.Rules;
 using KyberWeave.Domain.Review.Skeptic;
 using KyberWeave.Tests;
 using Xunit;
@@ -23,6 +24,7 @@ public sealed class DeliberateMistakeRunnerTests : IDisposable
     private Func<int, bool> _noticesQuickly = _ => false;
     private Func<string, string?> _compilerSays = _ => null;
     private string _copy = string.Empty;
+    private string _switch = string.Empty;
 
     public DeliberateMistakeRunnerTests()
     {
@@ -44,6 +46,7 @@ public sealed class DeliberateMistakeRunnerTests : IDisposable
         MistakeResult result = await RunAsync(new ReviewSkeptic());
 
         Assert.Equal(2, result.Tried);
+        Assert.Contains("KW_DELIBERATE_MISTAKE", _switch, StringComparison.Ordinal);
         DeliberateMistake unnoticed = Assert.Single(result.Unnoticed);
         Assert.Equal(("src/Shop/Limits.cs", 4, "a > 9"), (unnoticed.Path, unnoticed.Line, unnoticed.Code));
         Assert.Equal(Limits, _services.Files.ReadAllText(Path.Combine(_services.Root, "src/Shop/Limits.cs")));
@@ -116,6 +119,25 @@ public sealed class DeliberateMistakeRunnerTests : IDisposable
     }
 
     [Fact]
+    public async Task ATestFileAndADeletedFileGetNoMistake()
+    {
+        _services.Write("tests/Shop.Tests/LimitsTests.cs", Limits);
+
+        MistakeResult result = await RunOnAsync(
+            SkepticTestData.Adding(("tests/Shop.Tests/LimitsTests.cs", 3, 4)),
+            new ReviewSkeptic(),
+            [],
+            [.. Files, "tests/Shop.Tests/LimitsTests.cs"]);
+        MistakeResult deleted = await RunOnAsync(
+            new ReviewedChange("base123", [new ReviewChangedFile("src/Shop/Gone.cs", null, ReviewChangeKind.Deleted, [])]), new ReviewSkeptic(), [], Files);
+
+        Assert.Equal((0, 0), (result.Tried, deleted.Tried));
+        Assert.Empty(result.Notes);
+        Assert.Empty(deleted.Notes);
+        Assert.Empty(_services.Processes.Calls);
+    }
+
+    [Fact]
     public async Task CodeThatNoTestProjectReachesIsNamed()
     {
         MistakeResult result = await RunAsync(new ReviewSkeptic { MistakeTestProjects = ["tests/Other.Tests/**"] });
@@ -125,13 +147,11 @@ public sealed class DeliberateMistakeRunnerTests : IDisposable
     }
 
     private Task<MistakeResult> RunAsync(ReviewSkeptic settings, LineRange? untested = null, string[]? files = null) =>
-        _services.Get<IDeliberateMistakeRunner>().RunAsync(
-            _services.Root,
-            files ?? Files,
-            SkepticTestData.Adding(("src/Shop/Limits.cs", 3, 4)),
-            untested is null ? [] : [untested],
-            settings,
-            TestContext.Current.CancellationToken);
+        RunOnAsync(SkepticTestData.Adding(("src/Shop/Limits.cs", 3, 4)), settings, untested is null ? [] : [untested], files ?? Files);
+
+    private Task<MistakeResult> RunOnAsync(ReviewedChange change, ReviewSkeptic settings, LineRange[] untested, string[] files) =>
+        _services.Get<IDeliberateMistakeRunner>()
+            .RunAsync(_services.Root, files, change, untested, settings, TestContext.Current.CancellationToken);
 
     /// <summary>A build that leaves a test program, and tests that notice what the case says they do.</summary>
     private ProcessRunResult Answer(ProcessRunRequest request)
@@ -140,6 +160,7 @@ public sealed class DeliberateMistakeRunnerTests : IDisposable
         {
             _copy = request.WorkingDirectory!;
             string source = Path.Combine(_copy, "src/Shop/Limits.cs");
+            _switch = _services.Files.ReadAllText(Path.Combine(_copy, "src/Shop/DeliberateMistake0.cs"));
             if (_compilerSays(_services.Files.ReadAllText(source)) is { } error)
                 return new ProcessRunResult(1, $"{Path.GetDirectoryName(source)}{Path.DirectorySeparatorChar}{error}\n", false);
 

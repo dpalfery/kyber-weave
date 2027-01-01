@@ -92,6 +92,7 @@ public sealed class ReviewRuleCheckerTests
     [InlineData("class A(IReadOnlyList<int>? rows = null, IProgress<int>? progress = null, int size = 3);")]
     [InlineData("class A { readonly IStore _s; public A(IStore store) { _s = store ?? throw new ArgumentNullException(nameof(store)); } }")]
     [InlineData("class A { void Run(IStore? store = null) { } }")]
+    [InlineData("class A(Item? item = null, ID? id = null, MIStore? other = null);")]
     [InlineData("record Options(IStore? Store = null);")]
     public async Task AServiceTheCallerMustGiveAndPlainDataAreNot(string code)
     {

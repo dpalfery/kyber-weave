@@ -36,16 +36,22 @@ public sealed class ReviewRulesCommandTests : IDisposable
         Assert.Contains("src/Contracts/Rows.cs:2: `New`", run.Output, StringComparison.Ordinal);
         Assert.Contains("KW-REVIEW-066", run.Output, StringComparison.Ordinal);
         Assert.DoesNotContain("`Old`", run.Output, StringComparison.Ordinal);
+        Assert.Contains("metric rules: 1\nmetric files: 1\nmetric breaches: 1\n", run.Output.ReplaceLineEndings("\n"), StringComparison.Ordinal);
+        Assert.DoesNotContain("has no structure rules", run.Output, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void AllListsOldBreachesTooAndPasses()
+    [Theory]
+    [InlineData("--all")]
+    [InlineData("--all", "--pull-request")]
+    public void AllListsOldBreachesTooAndPasses(params string[] options)
     {
         _services.Write(".kyber-weave/review-rules.json", OnlyInterfaces);
         _services.Write("src/Contracts/Rows.cs", "record Old;\nrecord New;");
         _services.ScriptPatch(OneLineAdded);
 
-        CapturedConsoleExecution<int> run = Run("--all");
+        _services.WriteAt("base123", ".kyber-weave/review-rules.json", OnlyInterfaces);
+
+        CapturedConsoleExecution<int> run = Run(options);
 
         Assert.Equal(0, run.Result);
         Assert.Contains("`Old`", run.Output, StringComparison.Ordinal);

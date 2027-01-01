@@ -1,4 +1,5 @@
 using KyberWeave.Contracts.Services;
+using KyberWeave.Domain.Review.Rules;
 using KyberWeave.Domain.Review.Skeptic;
 using KyberWeave.Tests;
 using Xunit;
@@ -64,6 +65,26 @@ public sealed class SimilarCodeFinderTests : IDisposable
     }
 
     [Fact]
+    public void TwoNewMethodsAreOnePairAndAnOverloadInTheSameFileCounts()
+    {
+        _services.Write("src/Basket.cs", $"{Total}\n{Renamed}");
+
+        SimilarMethods pair = Assert.Single(Find(SkepticTestData.Adding(("src/Basket.cs", 1, 26)), "src/Basket.cs"));
+
+        Assert.Equal((3, 16), (pair.Changed.First, pair.Other.First));
+    }
+
+    [Fact]
+    public void ACopyInADeletedOrATestFileIsNotThisChange()
+    {
+        _services.Write("src/Cart.cs", Total);
+        _services.Write("tests/Shop.Tests/BasketTests.cs", Renamed);
+
+        Assert.Empty(Find(SkepticTestData.Adding(("tests/Shop.Tests/BasketTests.cs", 1, 13)), "src/Cart.cs", "tests/Shop.Tests/BasketTests.cs"));
+        Assert.Empty(Find(new ReviewedChange("base123", [new ReviewChangedFile("src/Basket.cs", null, ReviewChangeKind.Deleted, [])]), "src/Cart.cs"));
+    }
+
+    [Fact]
     public void TwoPlainLookupsAreNotACopy()
     {
         _services.Write("src/Names.cs", Lookup("Names", "Colour", "Red", "Green", "Blue", "White"));
@@ -84,6 +105,6 @@ public sealed class SimilarCodeFinderTests : IDisposable
         }
         """;
 
-    private IReadOnlyList<SimilarMethods> Find(KyberWeave.Domain.Review.Rules.ReviewedChange change, params string[] files) =>
+    private IReadOnlyList<SimilarMethods> Find(ReviewedChange change, params string[] files) =>
         _services.Get<ISimilarCodeFinder>().Find(_services.Root, files, change, TestContext.Current.CancellationToken);
 }

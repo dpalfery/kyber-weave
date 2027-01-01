@@ -86,6 +86,23 @@ public sealed class ReviewSkepticCheckCommandTests : IDisposable
         Assert.Contains("No findings.", run.Output, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("minor", true)]
+    [InlineData("critical", false)]
+    public void MethodsThatLookAlikeAreListedUnlessOnlyTheWorstCounts(string severity, bool isListed)
+    {
+        const string Body = "{ decimal sum = 0; foreach (Line line in lines) { if (line.Count > 0) sum += Math.Round(line.Price * line.Count, 2); } return sum; }";
+        _services.Write(".kyber-weave/kyber-weave.yml", $"review:\n  skeptic:\n    minimum-severity: {severity}\n");
+        _services.Write("src/Cart.cs", $"class Cart {{ decimal Total(List<Line> lines) {Body} }}");
+        _services.Write("src/Basket.cs", $"class Basket {{ decimal Sum(List<Line> lines) {Body} }}");
+        _services.ScriptPatch(string.Empty, "src/Basket.cs");
+
+        string output = Run().Output;
+
+        Assert.Equal(isListed, output.Contains("LOOKS ALIKE, for you to judge: 1", StringComparison.Ordinal));
+        Assert.Equal(isListed, output.Contains("`Sum` at `src/Basket.cs:1` and `Total` at `src/Cart.cs:1`", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void ARefusedRuleFileMakesTheReviewIncomplete()
     {
