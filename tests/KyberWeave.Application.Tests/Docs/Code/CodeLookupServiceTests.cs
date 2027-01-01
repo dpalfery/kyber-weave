@@ -414,15 +414,21 @@ public sealed class CodeLookupServiceTests
         Assert.EndsWith(" more; name fewer symbols.", await service.TraceCallPathAsync(["Explore", "Solo", "Run"], 20_000), StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task ImpactWithOnlyTestsSaysThatNoProductionCodeDepends()
+    /// <summary>A folder and a file ending each make a path a test by itself.</summary>
+    [Theory]
+    [InlineData("tests/A.cs")]
+    [InlineData("src/Test/A.cs")]
+    [InlineData("src/ATests.cs")]
+    [InlineData("src/a.test.ts")]
+    [InlineData("src/a.spec.ts")]
+    public async Task ImpactWithOnlyTestsSaysThatNoProductionCodeDepends(string path)
     {
-        string impact = DefinedIn("affected", "src/A.cs").Replace("use/src/A.cs", "tests/ATests.cs", StringComparison.Ordinal);
+        string impact = DefinedIn("affected", "src/A.cs").Replace("use/src/A.cs", path, StringComparison.Ordinal);
 
         string response = await Service(FakeByCommand(impact: impact)).ImpactAsync("Solo", null, 2, 4_000);
 
         Assert.Contains(
-            "\nproduction dependents: none linked by the index\ntests:\nmethod Uses — tests/ATests.cs:7\n",
+            $"\nproduction dependents: none linked by the index\ntests:\nmethod Uses — {path}:7\n",
             response,
             StringComparison.Ordinal);
     }
@@ -1202,6 +1208,24 @@ public sealed class CodeLookupServiceTests
         Assert.Contains("- Include (property):5", withoutFile, StringComparison.Ordinal);
     }
 
+    /// <summary>Without the source, the last listed member is the last line known to be inside the type.</summary>
+    [Theory]
+    [InlineData(6, false)]
+    [InlineData(7, false)]
+    [InlineData(900, true)]
+    public async Task ReadWithoutTheSourceStillNamesALaterDefinitionInTheSameFile(int line, bool named)
+    {
+        string node = GateOutline
+            + string.Create(CultureInfo.InvariantCulture, $"\n\n---\n\n**Gate** (class)\n\n**Location:** src/Gate.cs:{line}\n\n```csharp\n{line}\tclass Gate;\n```");
+
+        string response = await Service(FakeByCommand(query: "[]", node: node)).ReadSymbolAsync("Gate", null, 4_000);
+
+        string other = named
+            ? "\nAlso defined at src/Gate.cs:900; file cannot choose between definitions in one file, so read the file from the line you need."
+            : string.Empty;
+        Assert.StartsWith($"{Provenance}\n**Location:** src/Gate.cs:3{other}\n\n**Members (2):**\n", response, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task ReadNamesTheOtherDefinitionsOfAnAmbiguousName()
     {
@@ -1747,6 +1771,37 @@ public sealed class CodeLookupServiceTests
         Assert.Contains("could not read 3 file(s)", response, StringComparison.Ordinal);
     }
 
+    /// <summary>Each line says something else about what was not searched, so none may be lost to a long one above it.</summary>
+    [Fact]
+    public async Task EveryKindOfFileNotScannedIsSaidWhenTogetherTheyDoNotFit()
+    {
+        string folder = new string('d', 180) + "/";
+        string[] paths =
+        [
+            .. Enumerable.Range(1, 3).Select(index => $"src/{folder}Gone{index}.cs"),
+            .. Enumerable.Range(1, 3).Select(index => $"src/{folder}Huge{index}.cs"),
+            .. Enumerable.Range(1, 3).Select(index => $"../{folder}Out{index}.cs"),
+        ];
+        string query = "[" + string.Join(',', paths.Select(path =>
+            $$"""{ "node": { "kind": "property", "qualifiedName": "NS::Job::Value", "filePath": "{{path}}", "startLine": 1 } }""")) + "]";
+        FakeFileSystem files = new();
+        foreach (string path in paths.Where(path => path.Contains("Huge", StringComparison.Ordinal)))
+            files = files.WithFile(path, new string('a', 2_000_000));
+        FakeProcessRunner failing = new(new FakeClock())
+        {
+            Respond = _ => new ProcessRunResult(128, string.Empty, false) { StandardError = new string('e', 2_000) },
+        };
+
+        string response = await Service(FakeByCommand(query: query), files, failing).WritesAsync("Value", "Job", 1_000);
+
+        Assert.True(response.Length <= 1_000, $"response was {response.Length} characters");
+        Assert.StartsWith($"{Provenance}\nno write to 'Value' found in the files that reference it.\nText match over ", response, StringComparison.Ordinal);
+        Assert.Contains("\ncould not read 3 file(s): src/ddd", response, StringComparison.Ordinal);
+        Assert.Contains("\ngit grep failed: ", response, StringComparison.Ordinal);
+        Assert.Contains("\nskipped 3 file(s) larger than 1 MB: src/ddd", response, StringComparison.Ordinal);
+        Assert.Contains("\nskipped 3 file(s) outside the repository: ../ddd", response, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task WhatWasNotScannedIsSaidEvenWhenTheWritesAreCut()
     {
@@ -1989,6 +2044,7 @@ public sealed class CodeLookupServiceTests
 
     [Theory]
     [InlineData(false, null)]
+    [InlineData(false, "src/Writer.cs")]
     [InlineData(true, null)]
     [InlineData(true, "src/Writer.cs")]
     public async Task CallersTooManyToReadAreAskedForAgainAtTheLimit(bool timedOut, string? file)
