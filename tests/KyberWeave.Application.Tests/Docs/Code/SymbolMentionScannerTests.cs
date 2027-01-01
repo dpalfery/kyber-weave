@@ -33,6 +33,8 @@ public sealed class SymbolMentionScannerTests
     [InlineData("src/A.cs", "* Writer.Create(a, b)")]
     [InlineData("src/A.cs", "* new Writer(a, b).Build()")]
     [InlineData("src/A.cs", "* Scale(x as Writer)")]
+    [InlineData("src/A.ts", "* b as Writer)")]
+    [InlineData("src/A.cs", "* b is not Writer")]
     [InlineData("src/A.cs", "* Writer")]
     [InlineData("src/A.tsx", "{/* note */ } <Writer/>")]
     [InlineData("src/a.ts", "#writer = new Writer();")]
@@ -48,6 +50,10 @@ public sealed class SymbolMentionScannerTests
     [InlineData("typeof(Writer))]")]
     [InlineData("typeof(Writer),")]
     [InlineData("nameof(NS.Writer),")]
+    [InlineData("typeof(List<Writer>),")]
+    [InlineData("typeof(Dictionary<string, Writer>),")]
+    [InlineData("[Serializable] /* Writer */")]
+    [InlineData("/* json */ [JsonConverter(typeof(Writer))]")]
     [InlineData("Writer.Name,")]
     [InlineData("Justification = \"Writer owns it\",")]
     [InlineData("[Description(\"Writer (\")]")]
@@ -64,6 +70,8 @@ public sealed class SymbolMentionScannerTests
     [InlineData("[Serializable] public sealed class Writer")]
     [InlineData("[Description(\"(\")] public sealed class Writer")]
     [InlineData("public sealed class Writer // see typeof(Writer)")]
+    [InlineData("/* see http://example.test */ public sealed class Writer")]
+    [InlineData("/* don't */ public sealed class Writer // it's sealed")]
     [InlineData("@Injectable() export class Writer {")]
     [InlineData("const [Writer, setWriter] = useState();")]
     public void ADeclarationThatSharesItsLineWithBracketsIsStillTheDeclaration(string source)
@@ -72,6 +80,15 @@ public sealed class SymbolMentionScannerTests
         SymbolMention use = new(new SourceLocation("src/Writer.cs", 9), "new Writer();");
 
         Assert.Equal([use], Unlinked(declaration, use));
+    }
+
+    [Fact]
+    public void ABareNameInsideASplitDecoratorLeavesTheDeclarationListed()
+    {
+        SymbolMention insideDecorator = new(new SourceLocation("src/Writer.cs", 4), "Writer,");
+        SymbolMention declaration = new(new SourceLocation("src/Writer.cs", 6), "export class Writer {}");
+
+        Assert.Equal([declaration], Unlinked(insideDecorator, declaration));
     }
 
     [Fact]

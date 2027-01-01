@@ -36,21 +36,22 @@ public static class SymbolMentionScanner
 
     private static readonly TimeSpan MatchTimeout = TimeSpan.FromSeconds(1);
 
-    // Two words in a row are prose, except after an operator keyword: "* Writer does this", not "* Factor + 1".
+    // Two words in a row are prose, unless one is an operator: "* Writer does this", not "* b as Writer)".
     private static readonly Regex Prose = new(
-        @"(?<!\bnew)(?<!\bawait)(?<=\w)\s+\w",
+        @"(?<!\b(?:new|await|as|is|in|or|and|not))(?<=\w)\s+(?!(?:as|is|in|or|and)\b)\w",
         RegexOptions.CultureInvariant,
         MatchTimeout);
 
-    private static readonly Regex StringLiteral = new(
+    // One pattern, so that the first to open wins: "//" in a string is no comment, and a quote in a comment no string.
+    private static readonly Regex StringOrComment = new(
         """
-        "(?:\\.|[^"\\])*(?:"|$)|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*(?:`|$)
+        "(?:\\.|[^"\\])*(?:"|$)|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*(?:`|$)|//.*$|/\*.*?(?:\*/|$)
         """,
         RegexOptions.CultureInvariant,
         MatchTimeout);
 
     private static readonly Regex EndsInTypeOperator = new(
-        @"\b(?:typeof|nameof)[\s(]+[\w.:]*$",
+        @"\b(?:typeof|nameof)(?:[\s(]*\([^()]*|\s+[\w.:]*)$",
         RegexOptions.CultureInvariant,
         MatchTimeout);
 
@@ -160,12 +161,13 @@ public static class SymbolMentionScanner
     /// Whether the line can declare the symbol: it names it outside strings, comments, <c>typeof</c> and
     /// <c>nameof</c>, and outside the brackets of an attribute or a decorator.
     /// </summary>
+    /// <remarks>
+    /// A bare name alone on an inner line of a split decorator passes, because an enum member is declared the
+    /// same way and the line that opens the decorator is not among the mentions.
+    /// </remarks>
     private static bool CanDeclare(string source, string name)
     {
-        string code = StringLiteral.Replace(source, literal => new string(' ', literal.Length));
-        int comment = code.IndexOf("//", StringComparison.Ordinal);
-        if (comment >= 0) code = code[..comment];
-
+        string code = StringOrComment.Replace(source, match => new string(' ', match.Length)).Trim();
         bool attribute = code.StartsWith('[') || code.StartsWith('@') || code.StartsWith('#')
             || code.Count(character => character == ']') > code.Count(character => character == '[');
         // Brackets opened on an earlier line count as open from the start of this one.
@@ -211,8 +213,8 @@ public static class SymbolMentionScanner
     }
 
     /// <summary>
-    /// Whether the line holds only a comment. Only the line is known, so text inside a longer comment that
-    /// carries no marker, or a short line after an asterisk, is kept: one line too many is safer than a hidden use.
+    /// Whether the line holds only a comment. Only the line is known, so text inside a longer comment is kept
+    /// unless it follows an asterisk and clearly reads as prose: one line too many is safer than a hidden use.
     /// </summary>
     private static bool IsComment(SymbolMention mention)
     {
