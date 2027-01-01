@@ -44,6 +44,8 @@ public sealed class CodeLookupService
 
     private const string NotInIndexHint = " Try code_find_symbol_definition to check the name.";
 
+    private const string LocationPrefix = "**Location:**";
+
     private const string OtherWorktreeWarning =
         "\nThis comes from another worktree's index and may differ from this checkout; run: kyber-weave doctor --ensure . to index this one.";
 
@@ -238,22 +240,25 @@ public sealed class CodeLookupService
             return NotInIndex(provenance, symbol) + OtherWorktreeWarning;
 
         NodeAnswer? answer = ParseNode(result.StandardOutput);
-        if (answer is null && StaleFile(result.StandardOutput) is not null
+        if (StaleFile(result.StandardOutput) is not null
             && await SyncIndexAsync(cancellationToken).ConfigureAwait(false))
         {
-            // CodeGraph omits the body of a symbol whose file changed after indexing. One sync picks the change up.
+            // CodeGraph omits the body of a symbol whose file changed after indexing, or prints the whole file when
+            // it is small. One sync picks the change up.
             CliRun retry = await RunAsync(arguments, cancellationToken).ConfigureAwait(false);
             if (retry.Result is null) return StartFailureResponse(provenance, retry.StartFailure);
             if (Failure(retry.Result) is { } retryFailure) return provenance + "\n" + retryFailure;
 
             result = retry.Result;
+            if (LooksNotFound(result.StandardOutput)) return NotInIndex(provenance, symbol);
             answer = ParseNode(result.StandardOutput);
         }
 
-        if (answer is null && StaleFile(result.StandardOutput) is { } stale)
+        // Anything but source CodeGraph printed in full would be read from the file by the indexed line numbers.
+        if ((answer is null || answer.Members.Count > 0 || answer.Cut) && StaleFile(result.StandardOutput) is { } stale)
         {
             return provenance + "\n"
-                + $"{stale} changed after it was indexed, so CodeGraph withholds the source of '{symbol}' rather than risk showing other code, "
+                + $"{stale} changed after it was indexed, so the lines indexed for '{symbol}' may now hold other code, "
                 + "and a sync did not refresh it. Run: kyber-weave doctor --ensure . to repair the code index, then retry.";
         }
 
@@ -386,11 +391,20 @@ public sealed class CodeLookupService
             ?? "<member>";
     }
 
-    /// <summary>The file a <c>codegraph node</c> answer says changed on disk after indexing, or null when it says none did.</summary>
+    /// <summary>
+    /// The file a <c>codegraph node</c> answer says changed on disk after indexing, or null when it says none did.
+    /// Only the first definition is answered, so a change to another definition's file is not reported.
+    /// </summary>
     private static string? StaleFile(string output)
     {
+        int definitions = 0;
         foreach (string line in output.ReplaceLineEndings("\n").Split('\n'))
         {
+            if (line.StartsWith(LocationPrefix, StringComparison.Ordinal) && ++definitions > 1) return null;
+
+            // The notice is a quote; source that happens to contain the phrase is numbered.
+            if (!line.StartsWith("> ", StringComparison.Ordinal)) continue;
+
             int marker = line.IndexOf("changed on disk after it was last indexed", StringComparison.Ordinal);
             if (marker < 0) continue;
 
@@ -1198,8 +1212,6 @@ public sealed class CodeLookupService
 
     private static NodeAnswer? ParseNode(string text)
     {
-        const string LocationPrefix = "**Location:**";
-
         string[] lines = text.ReplaceLineEndings("\n").Split('\n');
         int location = Array.FindIndex(lines, line => line.StartsWith(LocationPrefix, StringComparison.Ordinal));
         if (location < 0) return null;

@@ -1621,6 +1621,8 @@ The limits are part of the contract:
 - **`read` says when the answer is not the only or the local one.** A name with several
   definitions is answered by the first, followed by where the others are. In a worktree with no
   index, CodeGraph answers from the parent checkout's index, and the answer says so.
+- **`read` syncs once when the symbol's file changed after it was indexed.** If the sync does not
+  help, the answer names the changed file instead of showing lines that may hold other code.
 - **`impact` follows at most three caller hops; the default is two.** It reports dependents,
   the tests among them, and the documents whose `code-refs` formally claim the symbol, so a
   rename is planned from one answer.

@@ -1003,6 +1003,88 @@ public sealed class CodeLookupServiceTests
         Assert.Contains("read one member, for example symbol 'Gate.Include'", response, StringComparison.Ordinal);
     }
 
+    private const string StaleGateNotice =
+        "> ⚠ `src/Gate.cs` changed on disk after it was last indexed, so the indexed line range for this symbol may no longer match.\n\n";
+
+    private static string Stale(string node) =>
+        node.Replace("**Members", StaleGateNotice + "**Members", StringComparison.Ordinal)
+            .Replace("```csharp", StaleGateNotice + "```csharp", StringComparison.Ordinal);
+
+    [Fact]
+    public async Task ReadSyncsBeforeReadingAnOutlinedTypeFromAFileThatChanged()
+    {
+        FakeProcessRunner runner = new(new FakeClock());
+        string Moved(string text) => runner.Calls.Count == 0
+            ? text
+            : text.Replace("Gate.cs:3", "Gate.cs:4", StringComparison.Ordinal)
+                .Replace("\"startLine\": 3, \"endLine\": 8 ", "\"startLine\": 4, \"endLine\": 9 ", StringComparison.Ordinal);
+        FakeCodeGraphCli cli = new(arguments => new CodeGraphCliResult(
+            0,
+            arguments[0] == "query" ? Moved(GateQuery) : runner.Calls.Count == 0 ? Stale(GateOutline) : Moved(GateOutline),
+            string.Empty,
+            TimedOut: false));
+
+        string response = await Service(cli, new FakeFileSystem().WithFile("src/Gate.cs", "// added\r\n" + GateFile), runner)
+            .ReadSymbolAsync("Gate", null, 4_000);
+
+        Assert.Single(runner.Calls, call => call.Argv.SequenceEqual(["codegraph", "sync", "-q", "/repo"]));
+        Assert.StartsWith($"{Provenance}\n**Location:** src/Gate.cs:4\n\n```csharp\n4\tpublic class Gate\n", response, StringComparison.Ordinal);
+        Assert.EndsWith("\n9\t}\n```", response, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(GateOutline)]
+    [InlineData("**Gate** (class)\n\n**Location:** src/Gate.cs:3\n\n```csharp\n1\tnamespace NS;\n2\t\n\n... (output truncated)")]
+    public async Task ReadDoesNotReadAChangedFileByItsOldLineNumbersWhenASyncDoesNotHelp(string node)
+    {
+        string response = await Service(
+                FakeByCommand(query: GateQuery, node: Stale(node)), new FakeFileSystem().WithFile("src/Gate.cs", "// added\n" + GateFile))
+            .ReadSymbolAsync("Gate", null, 4_000);
+
+        Assert.Contains("src/Gate.cs changed after it was indexed", response, StringComparison.Ordinal);
+        Assert.Contains("kyber-weave doctor --ensure", response, StringComparison.Ordinal);
+        Assert.DoesNotContain("```", response, StringComparison.Ordinal);
+        Assert.DoesNotContain("STATUS: TOOL_FAILURE", response, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ReadKeepsTheCurrentFileCodeGraphPrintedForAChangedSymbolWhenASyncDoesNotHelp()
+    {
+        const string node = "**Gate** (class)\n\n**Location:** src/Gate.cs:3 — ⚠ as of the last index sync\n\n```csharp\n1\t// added\n2\tpublic class Gate;\n```";
+
+        string response = await Service(Fake(node: Stale(node))).ReadSymbolAsync("Gate", null, 4_000);
+
+        Assert.Equal(
+            $"{Provenance}\n**Location:** src/Gate.cs:3 — ⚠ as of the last index sync\n\n```csharp\n1\t// added\n2\tpublic class Gate;\n```",
+            response);
+    }
+
+    [Fact]
+    public async Task ReadOfASymbolTheSyncRemovedIsNotFoundRatherThanAToolFailure()
+    {
+        int nodeCalls = 0;
+        FakeCodeGraphCli cli = new(_ => new CodeGraphCliResult(
+            0, ++nodeCalls == 1 ? Stale(GateOutline) : "Symbol \"Gate\" not found in the codebase", string.Empty, TimedOut: false));
+
+        string response = await Service(cli, runner: new FakeProcessRunner(new FakeClock())).ReadSymbolAsync("Gate", null, 4_000);
+
+        Assert.DoesNotContain("STATUS: TOOL_FAILURE", response, StringComparison.Ordinal);
+        Assert.Contains("No symbol named 'Gate' in the code index.", response, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("**Note** (method)\n\n**Location:** src/Note.cs:3\n\n```csharp\n3\t// `a` changed on disk after it was last indexed\n```")]
+    [InlineData("**Gate** (class)\n\n**Location:** src/A.cs:3\n\n```csharp\n3\tclass Gate;\n```\n\n---\n\n**Gate** (class)\n\n**Location:** src/Gate.cs:3\n\n" + StaleGateNotice)]
+    public async Task ReadDoesNotSyncWhenTheAnsweredSymbolsFileHasNotChanged(string node)
+    {
+        FakeProcessRunner runner = new(new FakeClock());
+
+        string response = await Service(Fake(node: node), runner: runner).ReadSymbolAsync("Gate", null, 4_000);
+
+        Assert.Empty(runner.Calls);
+        Assert.Contains("```csharp\n3\t", response, StringComparison.Ordinal);
+    }
+
     private const string WorktreeNotice =
         "⚠ CodeGraph results below come from a different git worktree (/main), not where you're working (/repo) — they may reflect another branch.\n\n";
 
