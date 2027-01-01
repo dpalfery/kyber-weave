@@ -1,0 +1,19 @@
+{
+  "sheet": "calibration.html",
+  "marked_by": "dpalfery",
+  "marked_on": "2026-12-31",
+  "marks": {
+    "1": "fix",
+    "2": "nit",
+    "3": "fix",
+    "4": "fix",
+    "5": "nit",
+    "6": "fix",
+    "7a": "fix",
+    "7b": "nit",
+    "8": "design",
+    "9": "wrong",
+    "10": "design",
+    "11": "nit"
+  }
+}
