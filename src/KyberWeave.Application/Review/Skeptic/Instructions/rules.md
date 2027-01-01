@@ -19,7 +19,8 @@ already check. The rest stays as it is: the reviewer's model reads the guidance 
 - `quote` is the sentence it comes from, copied word for word from the review guidance. Copy one sentence or bullet, not a summary.
 - `why` is that reason in one short line of plain words.
 - `severity` follows the guidance. When it does not say, a broken structure rule is `major`.
-- Folders and names that the guidance or the instructions allow go in `notIn` or `except`, with the reason.
+- Folders and names that the guidance or the instructions allow go in `notIn` or `except`, with the reason. When the sentence
+  links to a page, read that page first: what it accepts is not forbidden.
 - The instructions and the folders help you to find paths. They are not a source of rules.
 
 **Answer** with one JSON object and nothing else. `judgment` holds the statements about code structure that looked

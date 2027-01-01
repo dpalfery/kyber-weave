@@ -52,8 +52,7 @@
         "Console.ReadLine",
         "Console.OpenStandardInput",
         "Console.OpenStandardOutput",
-        "new Mutex",
-        "new HttpClient"
+        "new Mutex"
       ],
       "quote": "- **Resource access outside an adapter or composition root** (`System.IO`, `Process`, `Environment`, `Console`, clock, `Guid.NewGuid`, `Random`, `Mutex`, network): name the seam ([register](docs/reference/seams.md)) and ask for its in-memory test."
     },
