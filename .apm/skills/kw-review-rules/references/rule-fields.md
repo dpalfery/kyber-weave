@@ -33,7 +33,7 @@ The checks. A rule can have more than one:
 | `typesAllowed` | a declared type of any other kind | `["interface"]` |
 | `typeNamesForbidden` | a declared type whose name matches the pattern | `"Tests?$"` |
 | `modifiersForbidden` | a declared type with that modifier | `["sealed"]` |
-| `usesForbidden` | a use of that member, of any member, or a new object | `["DateTime.UtcNow", "File.*", "new Random"]` |
+| `usesForbidden` | a use of that member, of any member, of a member of anything, or a new object | `["DateTime.UtcNow", "File.*", "*.unwrap", "new Random"]` |
 | `importsForbidden` | an import of that namespace or module, or of one below it | `["Npgsql"]` |
 | `textForbidden` | a text in quotes that matches the pattern | `"(?i)^select "` |
 | `referencesForbidden` | a project file that references that project or package | `["Shop.Data"]` |
@@ -41,6 +41,11 @@ The checks. A rule can have more than one:
 | `optionalServicesForbidden` | a constructor that lets the caller leave out an injected service | `true` |
 
 - `publicOnly: true` limits the type checks of a rule to public types.
+- C# is read with its own parser. Swift, TypeScript, JavaScript, React and Rust are read through the code index, so a repository with those needs one: `codegraph init`, then `codegraph sync` after a change. A file the index has not seen as it is now is reported as not checked.
+- What the index does not hold cannot be found: a Rust macro such as `panic!`, and a member that is read but not called, such as `process.env.KEY`. Optional services are seen only in C#.
+- In a long chain such as `a.b.c()` the index can keep only `c`. Write `*.c` to find it in every form.
+- Write a use as that language does: `new Date` in TypeScript, `Date` in Swift, `std::fs::read` in Rust. An import of a file of the repository is found by its path as well: `web/data` covers `import "../data/store"`.
+- The tests inside a Rust file, after `#[cfg(test)]`, are left out.
 - Kinds of type: `interface`, `class`, `record`, `struct`, `enum`, `delegate`, `protocol`, `actor`, `extension`, `trait`, `type`.
 - Name a member the way the code writes it, without its namespace: `File.Exists`, not `System.IO.File.Exists`.
 - Patterns are .NET regular expressions. Looking ahead, looking behind and back-references are not available.

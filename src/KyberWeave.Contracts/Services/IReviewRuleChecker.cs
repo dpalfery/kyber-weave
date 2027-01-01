@@ -10,7 +10,7 @@ public interface IReviewRuleChecker
     /// <param name="files">The repository-relative files of the whole repository.</param>
     /// <param name="rules">The rules, already validated.</param>
     /// <param name="cancellationToken">Cancels the run.</param>
-    ReviewRuleResult Check(
+    Task<ReviewRuleResult> CheckAsync(
         string root,
         IReadOnlyList<string> files,
         IReadOnlyList<ReviewRule> rules,

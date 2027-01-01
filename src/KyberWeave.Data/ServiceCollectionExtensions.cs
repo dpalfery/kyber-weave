@@ -70,6 +70,7 @@ public static class ServiceCollectionExtensions
             sp.GetRequiredService<IProcessRunner>()));
         services.TryAddSingleton<ICodeGraphPortsFactory, CodeGraphPortsFactory>();
         services.TryAddSingleton<ICodeGraphCli, CodeGraphCliAdapter>();
+        services.TryAddSingleton<ISourceIndex, CodeGraphSourceIndex>();
         services.TryAddSingleton<ICodeGraphIndexWorkspace, FileCodeGraphIndexWorkspace>();
         services.TryAddSingleton(sp => new AnalysisCacheSafety(
             sp.GetRequiredService<IFileSystem>(),

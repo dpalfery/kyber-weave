@@ -1,4 +1,6 @@
 using System.Collections.Concurrent;
+using System.Globalization;
+using System.Text;
 using System.Text.RegularExpressions;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
@@ -10,10 +12,11 @@ namespace KyberWeave.Application.Review.Rules;
 
 /// <summary>Checks the files of a repository against the project's own structure rules, without a model.</summary>
 /// <param name="files">Reads the files.</param>
-/// <param name="outliners">One parser for each kind of source file.</param>
-public sealed class ReviewRuleChecker(IFileSystem files, IEnumerable<ISourceOutliner> outliners) : IReviewRuleChecker
+/// <param name="outliners">One parser for each kind of source file this product parses itself.</param>
+/// <param name="index">What the code index knows about source files in the other languages.</param>
+public sealed class ReviewRuleChecker(IFileSystem files, IEnumerable<ISourceOutliner> outliners, ISourceIndex index) : IReviewRuleChecker
 {
-    // Source files that hold types and calls. One of these that no outliner reads is a gap to report, not a pass.
+    // Source files that hold types and calls. One of these that could not be read is a gap to report, not a pass.
     private static readonly HashSet<string> CodeExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
         ".cs", ".swift", ".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs", ".rs", ".py", ".go", ".java", ".kt"
@@ -22,7 +25,7 @@ public sealed class ReviewRuleChecker(IFileSystem files, IEnumerable<ISourceOutl
     private readonly ISourceOutliner[] _outliners = [.. outliners];
 
     /// <inheritdoc />
-    public ReviewRuleResult Check(
+    public async Task<ReviewRuleResult> CheckAsync(
         string root,
         IReadOnlyList<string> files,
         IReadOnlyList<ReviewRule> rules,
@@ -35,6 +38,12 @@ public sealed class ReviewRuleChecker(IFileSystem files, IEnumerable<ISourceOutl
         Run run = new([.. rules.Select(rule => new CompiledRule(rule))]);
         ParallelOptions options = new() { CancellationToken = cancellationToken };
         _ = Parallel.ForEach(files, options, path => CheckFile(root, path, run));
+        if (!run.ForTheIndex.IsEmpty)
+        {
+            SourceIndexReading reading = await index.ReadAsync(root, cancellationToken).ConfigureAwait(false);
+            _ = Parallel.ForEach(run.ForTheIndex, options, one => CheckIndexedFile(root, one.Path, one.Inside, reading, run));
+        }
+
         return run.Result();
     }
 
@@ -57,9 +66,8 @@ public sealed class ReviewRuleChecker(IFileSystem files, IEnumerable<ISourceOutl
         ISourceOutliner? outliner = _outliners.FirstOrDefault(one => one.Reads(path));
         if (outliner is null)
         {
-            string extension = Path.GetExtension(path);
-            if (CodeExtensions.Contains(extension))
-                run.CannotRead(inside, extension);
+            if (CodeExtensions.Contains(Path.GetExtension(path)))
+                run.ForTheIndex.Add((path, inside));
             return;
         }
 
@@ -79,25 +87,56 @@ public sealed class ReviewRuleChecker(IFileSystem files, IEnumerable<ISourceOutl
             rule.CheckOutline(path, outline, run);
     }
 
+    private void CheckIndexedFile(string root, string path, CompiledRule[] inside, SourceIndexReading reading, Run run)
+    {
+        byte[] content;
+        try
+        {
+            content = files.ReadAllBytes(Path.Combine(root, path));
+        }
+        catch (Exception ex) when (FileFailure.Is(ex))
+        {
+            run.Unread(path, ex.Message);
+            return;
+        }
+
+        if (!reading.Files.TryGetValue(path, out IndexedSource? indexed) || !IndexedOutline.IsCurrent(content, indexed))
+        {
+            run.NotIndexed(path, reading.Problem ?? "the code index has not seen them as they are now. Run `codegraph sync`");
+            return;
+        }
+
+        run.CountFile();
+        SourceOutline outline = IndexedOutline.Complete(path, Encoding.UTF8.GetString(content), indexed.Outline);
+        foreach (CompiledRule rule in inside)
+            rule.CheckOutline(path, outline, run);
+        run.CannotSeeServices(inside.Where(rule => rule.Rule.OptionalServicesForbidden), Path.GetExtension(path));
+    }
+
     /// <summary>What one run has found so far. Files are checked side by side, so everything here takes that.</summary>
     private sealed class Run(CompiledRule[] rules)
     {
         private readonly ConcurrentBag<(int Rule, ReviewRuleBreach Breach)> _breaches = [];
         private readonly ConcurrentDictionary<(int Rule, string Name), bool> _usedExceptions = new();
-        private readonly ConcurrentDictionary<(int Rule, string Extension), bool> _unsupported = new();
+        private readonly ConcurrentDictionary<(int Rule, string Extension), bool> _withoutServices = new();
+        private readonly ConcurrentBag<(string Path, string Problem)> _notIndexed = [];
         private readonly ConcurrentBag<string> _unread = [];
         private int _filesRead;
 
         internal CompiledRule[] Rules { get; } = rules;
 
+        internal ConcurrentBag<(string Path, CompiledRule[] Inside)> ForTheIndex { get; } = [];
+
         internal void CountFile() => Interlocked.Increment(ref _filesRead);
 
         internal void Unread(string path, string reason) => _unread.Add($"`{path}` was not checked. {reason}");
 
-        internal void CannotRead(IEnumerable<CompiledRule> inside, string extension)
+        internal void NotIndexed(string path, string problem) => _notIndexed.Add((path, problem));
+
+        internal void CannotSeeServices(IEnumerable<CompiledRule> inside, string extension)
         {
             foreach (CompiledRule rule in inside)
-                _unsupported[(Array.IndexOf(Rules, rule), extension)] = true;
+                _withoutServices[(Array.IndexOf(Rules, rule), extension)] = true;
         }
 
         internal void Add(CompiledRule rule, string path, int line, string subject, bool isWholeFile = false)
@@ -138,8 +177,14 @@ public sealed class ReviewRuleChecker(IFileSystem files, IEnumerable<ISourceOutl
                     yield return $"Rule `{rule.Id}` has an exception for `{unused.Name}` that nothing needs any more.";
             }
 
-            foreach (IGrouping<int, string> rule in _unsupported.Keys.GroupBy(one => one.Rule, one => one.Extension).OrderBy(one => one.Key))
-                yield return $"Rule `{Rules[rule.Key].Rule.Id}` was not checked in {string.Join(", ", rule.Order(StringComparer.Ordinal))} files: there is no parser for them yet.";
+            foreach (IGrouping<int, string> rule in _withoutServices.Keys.GroupBy(one => one.Rule, one => one.Extension).OrderBy(one => one.Key))
+                yield return $"Rule `{Rules[rule.Key].Rule.Id}` did not look for optional services in {string.Join(", ", rule.Order(StringComparer.Ordinal))} files: they can be seen only in C#.";
+
+            foreach (IGrouping<string, string> problem in _notIndexed.GroupBy(one => one.Problem, one => one.Path))
+            {
+                string first = problem.Order(StringComparer.Ordinal).First();
+                yield return string.Create(CultureInfo.InvariantCulture, $"What {problem.Count()} file(s) declare and use was not checked, such as `{first}`: {problem.Key}.");
+            }
 
             foreach (string unread in _unread.Order(StringComparer.Ordinal))
                 yield return unread;
@@ -225,11 +270,20 @@ public sealed class ReviewRuleChecker(IFileSystem files, IEnumerable<ISourceOutl
                 || Rule.ModifiersForbidden?.Any(modifier => type.Modifiers.Contains(modifier, StringComparer.Ordinal)) == true;
         }
 
-        /// <summary><c>File.*</c> covers each member of <c>File</c> and nothing below it; any other name covers itself.</summary>
-        private static bool IsUseOf(string use, string forbidden) =>
-            forbidden.EndsWith(".*", StringComparison.Ordinal)
-                ? use.StartsWith(forbidden[..^1], StringComparison.Ordinal) && use.IndexOf('.', forbidden.Length - 1) < 0
+        /// <summary>
+        /// <c>File.*</c> covers each member of <c>File</c> and nothing below it, <c>*.unwrap</c> covers that member of anything,
+        /// and any other name covers itself.
+        /// </summary>
+        private static bool IsUseOf(string use, string forbidden)
+        {
+            if (forbidden.EndsWith(".*", StringComparison.Ordinal))
+                return use.StartsWith(forbidden[..^1], StringComparison.Ordinal) && use.IndexOf('.', forbidden.Length - 1) < 0;
+
+            // The index keeps only the last name of a long chain, so the bare name counts as well.
+            return forbidden.StartsWith("*.", StringComparison.Ordinal)
+                ? use.EndsWith(forbidden[1..], StringComparison.Ordinal) || string.Equals(use, forbidden[2..], StringComparison.Ordinal)
                 : string.Equals(use, forbidden, StringComparison.Ordinal);
+        }
 
         private static bool IsAtOrBelow(string import, string forbidden) =>
             string.Equals(import, forbidden, StringComparison.Ordinal)

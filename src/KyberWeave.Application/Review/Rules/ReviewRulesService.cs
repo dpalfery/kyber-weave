@@ -65,7 +65,7 @@ public sealed class ReviewRulesService(
             .ConfigureAwait(false);
         AddRuleFileState(report, rules);
         IReadOnlyList<string> listed = await lister.ListAsync(root, cancellationToken).ConfigureAwait(false);
-        ReviewRuleResult result = checker.Check(root, listed, rules.Rules, cancellationToken);
+        ReviewRuleResult result = await checker.CheckAsync(root, listed, rules.Rules, cancellationToken).ConfigureAwait(false);
         ReviewRuleBreach[] shown = request.All || change is null ? [.. result.Breaches] : [.. AddedBreaches.Of(result.Breaches, change)];
         foreach (ReviewRuleBreach breach in shown)
             report.Add(Describe(breach, rules.Unconfirmed.Contains(breach.Rule.Id)));

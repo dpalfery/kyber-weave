@@ -1,4 +1,5 @@
 using KyberWeave.Application.Review.Rules;
+using KyberWeave.Contracts.Repositories;
 using KyberWeave.Domain.Review.Rules;
 using KyberWeave.Tests.FileSystem;
 using Xunit;
@@ -13,9 +14,9 @@ public sealed class ReviewRuleCheckerTests
     private readonly InMemoryFileSystem _files = new();
 
     [Fact]
-    public void AnythingButAnInterfaceInContractsIsABreach()
+    public async Task AnythingButAnInterfaceInContractsIsABreach()
     {
-        ReviewRuleResult result = Check(
+        ReviewRuleResult result = await CheckAsync(
             Rule("only-interfaces", "src/Contracts/**") with { TypesAllowed = ["interface"] },
             ("src/Contracts/IStore.cs", "public interface IStore;"),
             ("src/Contracts/Row.cs", "// class Nothing\npublic sealed record Row(int Id);\npublic enum Kind { A }\npublic delegate void Done();"),
@@ -25,9 +26,9 @@ public sealed class ReviewRuleCheckerTests
     }
 
     [Fact]
-    public void ATestFileOutsideTheTestFoldersIsABreachOfItsName()
+    public async Task ATestFileOutsideTheTestFoldersIsABreachOfItsName()
     {
-        ReviewRuleResult result = Check(
+        ReviewRuleResult result = await CheckAsync(
             Rule("test-files", "**/*.cs") with { NotIn = ["tests/**"], FileNamesForbidden = @"Tests?\.cs$" },
             ("src/App/StoreTests.cs", "class A;"),
             ("src/App/Contest.cs", "class B;"),
@@ -39,9 +40,9 @@ public sealed class ReviewRuleCheckerTests
     }
 
     [Fact]
-    public void AClassNamedTestInAProductFolderIsABreach()
+    public async Task AClassNamedTestInAProductFolderIsABreach()
     {
-        ReviewRuleResult result = Check(
+        ReviewRuleResult result = await CheckAsync(
             Rule("test-classes", "src/**") with { TypeNamesForbidden = "Tests?$" },
             ("src/App/Store.cs", "class Store { class StoreTest { } }"),
             ("tests/App/Store.cs", "class StoreTest;"));
@@ -50,9 +51,9 @@ public sealed class ReviewRuleCheckerTests
     }
 
     [Fact]
-    public void AForbiddenMemberIsFoundHoweverItIsSpelledAndNotInACommentATextOrNameof()
+    public async Task AForbiddenMemberIsFoundHoweverItIsSpelledAndNotInACommentATextOrNameof()
     {
-        ReviewRuleResult result = Check(
+        ReviewRuleResult result = await CheckAsync(
             Rule("no-clock", "**") with { UsesForbidden = ["DateTime.UtcNow", "File.*", "new Random"] },
             ("src/App/Clock.cs",
                 """
@@ -78,9 +79,9 @@ public sealed class ReviewRuleCheckerTests
     [InlineData("class A { public A(TimeProvider? time = null) { } }", "TimeProvider time:1")]
     [InlineData("class A { readonly IStore _s; public A(IStore? store) { _s = store ?? new Store(); } }", "IStore store:1")]
     [InlineData("class A(IStore? store) { readonly IStore _s = store ?? new Store(); }", "IStore store:1")]
-    public void AnInjectedServiceTheCallerMayLeaveOutIsABreach(string code, string found)
+    public async Task AnInjectedServiceTheCallerMayLeaveOutIsABreach(string code, string found)
     {
-        ReviewRuleResult result = Check(
+        ReviewRuleResult result = await CheckAsync(
             Rule("required", "**") with { OptionalServicesForbidden = true }, ("src/App/A.cs", code));
 
         Assert.Equal([found], Found(result));
@@ -92,27 +93,27 @@ public sealed class ReviewRuleCheckerTests
     [InlineData("class A { readonly IStore _s; public A(IStore store) { _s = store ?? throw new ArgumentNullException(nameof(store)); } }")]
     [InlineData("class A { void Run(IStore? store = null) { } }")]
     [InlineData("record Options(IStore? Store = null);")]
-    public void AServiceTheCallerMustGiveAndPlainDataAreNot(string code)
+    public async Task AServiceTheCallerMustGiveAndPlainDataAreNot(string code)
     {
-        ReviewRuleResult result = Check(
+        ReviewRuleResult result = await CheckAsync(
             Rule("required", "**") with { OptionalServicesForbidden = true }, ("src/App/A.cs", code));
 
         Assert.Empty(result.Breaches);
     }
 
     [Fact]
-    public void ImportsTextsModifiersAndReferencesAreChecked()
+    public async Task ImportsTextsModifiersAndReferencesAreChecked()
     {
-        ReviewRuleResult imports = Check(
+        ReviewRuleResult imports = await CheckAsync(
             Rule("imports", "**") with { ImportsForbidden = ["Npgsql"] },
             ("src/A.cs", "using Npgsql;\nusing Npgsql.Types;\nusing NpgsqlOther;"));
-        ReviewRuleResult texts = Check(
+        ReviewRuleResult texts = await CheckAsync(
             Rule("texts", "**") with { TextForbidden = "(?i)select .* from" },
             ("src/A.cs", "// select a from b\nclass A { string S = \"SELECT id FROM t\"; string T = $\"select {1} from t\"; }"));
-        ReviewRuleResult modifiers = Check(
+        ReviewRuleResult modifiers = await CheckAsync(
             Rule("open", "**") with { ModifiersForbidden = ["sealed"], PublicOnly = true },
             ("src/A.cs", "public sealed class A;\nsealed class B;\npublic class C;"));
-        ReviewRuleResult references = Check(
+        ReviewRuleResult references = await CheckAsync(
             Rule("references", "src/Contracts/**") with { ReferencesAllowed = ["Domain"], ReferencesForbidden = ["Npgsql"] },
             ("src/Contracts/Contracts.csproj",
                 """
@@ -133,7 +134,7 @@ public sealed class ReviewRuleCheckerTests
     }
 
     [Fact]
-    public void AnExceptionAcceptsTheNameOrTheFileItSaysAndIsReportedWhenNothingNeedsIt()
+    public async Task AnExceptionAcceptsTheNameOrTheFileItSaysAndIsReportedWhenNothingNeedsIt()
     {
         ReviewRule rule = Rule("only-interfaces", "src/Contracts/**") with
         {
@@ -146,7 +147,7 @@ public sealed class ReviewRuleCheckerTests
             ]
         };
 
-        ReviewRuleResult result = Check(
+        ReviewRuleResult result = await CheckAsync(
             rule,
             ("src/Contracts/Row.cs", "record Row; record Rows;"),
             ("src/Contracts/Old.cs", "class One; class Two;"));
@@ -156,9 +157,12 @@ public sealed class ReviewRuleCheckerTests
     }
 
     [Fact]
-    public void WhatCouldNotBeCheckedIsSaidAndNeverLooksLikeAPass()
+    public async Task WhatCouldNotBeCheckedIsSaidAndNeverLooksLikeAPass()
     {
-        ReviewRuleResult result = new ReviewRuleChecker(_files, [new CSharpSourceOutliner(), new ProjectFileOutliner()]).Check(
+        _files.CreateDirectory($"{Root}/web");
+        _files.WriteAllText($"{Root}/web/app.swift", "class A {}");
+
+        ReviewRuleResult result = await new ReviewRuleChecker(_files, [new CSharpSourceOutliner(), new ProjectFileOutliner()], new NoIndex()).CheckAsync(
             Root,
             ["web/app.zig", "web/app.swift", "src/Missing.cs", "src/Bad.csproj"],
             [
@@ -170,7 +174,7 @@ public sealed class ReviewRuleCheckerTests
 
         Assert.Empty(result.Breaches);
         Assert.Contains(result.Remarks, one => one.Contains("`nowhere` covers no file", StringComparison.Ordinal));
-        Assert.Contains(result.Remarks, one => one.Contains("`types` was not checked in .swift files", StringComparison.Ordinal));
+        Assert.Contains(result.Remarks, one => one == "What 1 file(s) declare and use was not checked, such as `web/app.swift`: there is no code index. Run `codegraph init`.");
         Assert.Contains(result.Remarks, one => one.Contains("`src/Missing.cs` was not checked", StringComparison.Ordinal));
         Assert.Contains(result.Remarks, one => one.Contains("`src/Bad.csproj` was not checked", StringComparison.Ordinal));
     }
@@ -179,7 +183,7 @@ public sealed class ReviewRuleCheckerTests
 
     private static string[] Found(ReviewRuleResult result) => [.. result.Breaches.Select(one => $"{one.Subject}:{one.Line}")];
 
-    private ReviewRuleResult Check(ReviewRule rule, params (string Path, string Text)[] sources)
+    private Task<ReviewRuleResult> CheckAsync(ReviewRule rule, params (string Path, string Text)[] sources)
     {
         foreach ((string path, string text) in sources)
         {
@@ -188,7 +192,13 @@ public sealed class ReviewRuleCheckerTests
             _files.WriteAllText(full, text);
         }
 
-        return new ReviewRuleChecker(_files, [new CSharpSourceOutliner(), new ProjectFileOutliner()])
-            .Check(Root, [.. sources.Select(source => source.Path)], [rule], TestContext.Current.CancellationToken);
+        return new ReviewRuleChecker(_files, [new CSharpSourceOutliner(), new ProjectFileOutliner()], new NoIndex())
+            .CheckAsync(Root, [.. sources.Select(source => source.Path)], [rule], TestContext.Current.CancellationToken);
+    }
+
+    private sealed class NoIndex : ISourceIndex
+    {
+        public Task<SourceIndexReading> ReadAsync(string root, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new SourceIndexReading(new Dictionary<string, IndexedSource>(StringComparer.Ordinal), "there is no code index. Run `codegraph init`"));
     }
 }

@@ -25,7 +25,7 @@ public sealed class StructureFacts(IReviewRuleSource source, IReviewRuleChecker 
         string root, IReadOnlyList<string> files, ReviewedChange change, string? commit, CancellationToken cancellationToken)
     {
         ReviewRuleSet rules = await source.LoadAsync(root, commit, cancellationToken).ConfigureAwait(false);
-        ReviewRuleResult result = checker.Check(root, files, rules.Rules, cancellationToken);
+        ReviewRuleResult result = await checker.CheckAsync(root, files, rules.Rules, cancellationToken).ConfigureAwait(false);
         ILookup<bool, ReviewRuleBreach> added = AddedBreaches.Of(result.Breaches, change).ToLookup(breach => rules.Unconfirmed.Contains(breach.Rule.Id));
 
         List<string> notes =
