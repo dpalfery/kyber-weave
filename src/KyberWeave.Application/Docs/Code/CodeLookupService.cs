@@ -42,8 +42,8 @@ public sealed class CodeLookupService
 
     private const int MaxLimit = 100;
 
-    // Every caller is read, whatever the caller's limit, so a linked line past the limit is not
-    // mistaken for one the index missed.
+    // Every caller is asked for, whatever the caller's limit, so a linked line past the limit is not
+    // mistaken for one the index missed. Only when that fails are as many as the limit read.
     private const string AllCallers = "100000";
 
     private const int MaxMentionSourceLength = 160;
@@ -182,10 +182,10 @@ public sealed class CodeLookupService
 
         CliRun run = await ListAsync(AllCallers).ConfigureAwait(false);
 
-        // CodeGraph's time and output for every caller grow until one is over its limit, for about 16,000 callers
-        // or more. The ones to show can still be listed.
-        bool partial = run.Result is { OutputLimitExceeded: true } or { TimedOut: true };
-        if (partial) run = await ListAsync(shown.ToString(CultureInfo.InvariantCulture)).ConfigureAwait(false);
+        // For a symbol with thousands of callers, listing them all can take too long or return too much. The ones to
+        // show can still be listed.
+        bool tooMany = run.Result is { OutputLimitExceeded: true } or { TimedOut: true };
+        if (tooMany) run = await ListAsync(shown.ToString(CultureInfo.InvariantCulture)).ConfigureAwait(false);
         if (run.Result is null) return StartFailureResponse(provenance, run.StartFailure);
         CodeGraphCliResult result = run.Result;
         string? narrower = Pass(
@@ -211,7 +211,7 @@ public sealed class CodeLookupService
             symbol,
             answer.Definitions.Select(definition => new SourceLocation(definition.FilePath, definition.StartLine)),
             answer.LinkedLines(),
-            partial,
+            linkedIsPartial: tooMany && answer.Definitions.Any(definition => definition.Total > definition.Callers.Count),
             inOneFile,
             shown,
             "callers",

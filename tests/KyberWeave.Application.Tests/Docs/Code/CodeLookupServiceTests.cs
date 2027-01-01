@@ -1501,6 +1501,22 @@ public sealed class CodeLookupServiceTests
     }
 
     [Fact]
+    public async Task ACallerListThatIsWholeOnTheSecondTryIsNotCalledPartial()
+    {
+        int calls = 0;
+        FakeCodeGraphCli cli = new(_ => ++calls == 1
+            ? new CodeGraphCliResult(0, string.Empty, string.Empty, TimedOut: true)
+            : new CodeGraphCliResult(0, UnlinkedCallers, string.Empty, TimedOut: false));
+        FakeProcessRunner runner = ProcessRunner(Mentions(("src/Other.cs", 4, "new Writer();")));
+
+        string response = await Service(cli, runner: runner).CallersAsync("Writer", "src/Writer.cs", 20, 4_000);
+
+        Assert.Equal(EveryWriterCaller, cli.Arguments);
+        Assert.Contains("src/Other.cs:4  new Writer();", response, StringComparison.Ordinal);
+        Assert.EndsWith("read them before calling 'Writer' unused.", response, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task ANameThatIsNotAnIdentifierIsNotSearchedFor()
     {
         FakeProcessRunner runner = ProcessRunner(string.Empty);

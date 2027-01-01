@@ -1645,7 +1645,8 @@ The limits are part of the contract:
   only a comment are left out when the line itself shows it. A line inside a longer comment is
   left out only when it starts with `*` and has a documentation tag or three plain words in a row,
   because `* Writer` can also be a multiplication. With `file` or a qualified name, `codegraph callers` runs once more
-  for every symbol of that name, so the lines the index links to another one are left out too.
+  for every symbol of that name, so the lines the index links to another one are left out too. It
+  does not when the callers of the narrowed symbol were already too many to list.
   If that run fails and the search found lines to list, the last line says theirs can be among
   them. A line the index links to no symbol is not left out by this step, whichever symbol it
   uses; the comment rule and the limits above still apply to it.
@@ -1661,9 +1662,9 @@ These six read the index directly and do not run the server's CodeGraph refresh 
 failed or timed-out `codegraph` call is reported in the answer as a `STATUS: TOOL_FAILURE`
 line followed by `tool:`, `reason:` and `fix:` lines. The fix is the index repair, except for an
 answer over the 16 MiB limit, where it says what that tool can still narrow by. `callers` first
-asks for every caller. When that is over the size or the time limit, which takes about 16,000
-callers, it asks again for `limit` of them; the answer then says how many more there are, and that
-lines of those callers can appear among the uses the index did not link.
+asks for every caller. When that is over the size or the time limit, as it can be for a symbol with
+thousands of callers, it asks again for `limit` of them; the answer then says how many more there
+are, and that lines of those callers can appear among the uses the index did not link.
 
 ### `docs_find_duplicates_conflicts_ambiguous_terms(kind?, cursor?, limit = 20, charBudget = 12000, projectPath = null)`
 
