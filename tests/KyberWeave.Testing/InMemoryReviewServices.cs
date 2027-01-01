@@ -155,6 +155,40 @@ internal sealed class InMemoryReviewServices : IDisposable
             .Script("git", new ProcessRunResult(0, string.Empty, false), "ls-files", "-z", "--others", "--exclude-standard", "--");
     }
 
+    /// <summary>Scripts everything a review reads from git: the patch since <c>base123</c>, the untracked files and the list of files.</summary>
+    /// <param name="patch">The patch, without context lines.</param>
+    /// <param name="untracked">The files git does not track yet.</param>
+    public void ScriptPatch(string patch, params string[] untracked)
+    {
+        string[] files =
+        [
+            .. Files.EnumerateFiles(Root, "*", recursive: true)
+                .Select(path => Path.GetRelativePath(Root, path).Replace('\\', '/'))
+        ];
+        _ = Processes
+            .Script("git", new ProcessRunResult(0, "base123\n", false), "merge-base", "origin/HEAD", "HEAD")
+            .Script(
+                "git",
+                new ProcessRunResult(0, patch.ReplaceLineEndings("\n"), false),
+                "-c", "core.quotePath=false", "diff", "-M", "--no-color", "--no-ext-diff", "--unified=0", "--inter-hunk-context=0",
+                "--src-prefix=a/", "--dst-prefix=b/", "--relative", "base123", "--", ".")
+            .Script("git", new ProcessRunResult(0, string.Empty, false), "diff", "-z", "--name-only", "--relative", "base123", "--")
+            .Script("git", new ProcessRunResult(0, NulSeparated(untracked), false), "ls-files", "-z", "--others", "--exclude-standard", "--")
+            .Script("git", new ProcessRunResult(0, NulSeparated(files), false), "ls-files", "-z", "--cached", "--others", "--exclude-standard");
+
+        static string NulSeparated(string[] paths) => string.Concat(paths.Select(path => $"{path}\0"));
+    }
+
+    /// <summary>Writes a file under <see cref="Root"/>, with its folder.</summary>
+    /// <param name="path">The repository-relative path.</param>
+    /// <param name="text">The file's text.</param>
+    public void Write(string path, string text)
+    {
+        string full = Path.Combine(Root, path);
+        Files.CreateDirectory(Path.GetDirectoryName(full)!);
+        Files.WriteAllText(full, text);
+    }
+
     /// <summary>Gets the cited-line checker.</summary>
     public ICitedLineChecker CitedLines => Get<ICitedLineChecker>();
 

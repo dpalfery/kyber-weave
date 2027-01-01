@@ -38,6 +38,19 @@ public static class PathGlob
         }
     }
 
+    /// <summary>
+    /// The pattern as an expression to match many forward-slash paths with. It takes time in proportion to the path
+    /// whatever the pattern is, so no pattern can stall the caller.
+    /// </summary>
+    /// <param name="pattern">The glob.</param>
+    public static Regex Compile(string pattern)
+    {
+        ArgumentNullException.ThrowIfNull(pattern);
+        return new Regex(
+            Translate(pattern),
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
+    }
+
     private static string Normalize(string path) => path.Replace('\\', '/');
 
     private static string Translate(string pattern)

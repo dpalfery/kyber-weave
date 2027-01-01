@@ -1,0 +1,56 @@
+{
+  "rules": [
+    {
+      "id": "contracts-hold-interfaces",
+      "why": "A contracts project holds only interfaces",
+      "in": ["src/KyberWeave.Contracts/**", "dash/server/KyberDash.Contracts/**"],
+      "typesAllowed": ["interface"]
+    },
+    {
+      "id": "contracts-reference-inner-layers",
+      "why": "Contracts sit under everything but the domain and the kernel",
+      "in": ["src/KyberWeave.Contracts/**"],
+      "referencesAllowed": ["KyberWeave.Domain", "KyberWeave.Kernel"]
+    },
+    {
+      "id": "dash-domain-stands-alone",
+      "why": "The domain never references an outer layer",
+      "in": ["dash/server/KyberDash.Domain/**"],
+      "referencesForbidden": ["KyberDash.Data", "KyberDash.Application", "KyberDash.Cli", "KyberDash.Api", "KyberDash.Mcp"]
+    },
+    {
+      "id": "dash-entry-points-skip-data",
+      "why": "An entry point reaches data only through the application layer",
+      "in": ["dash/server/KyberDash.Cli/**", "dash/server/KyberDash.Api/**", "dash/server/KyberDash.Mcp/**"],
+      "referencesForbidden": ["KyberDash.Data"]
+    },
+    {
+      "id": "test-files-in-test-projects",
+      "why": "A test file lives in a test project",
+      "in": ["**/*.cs"],
+      "notIn": ["tests/**", "dash/server.tests/**"],
+      "fileNamesForbidden": "Tests?\\.cs$"
+    },
+    {
+      "id": "test-classes-in-test-projects",
+      "why": "A class named Test belongs in a test project",
+      "in": ["src/**", "dash/server/**"],
+      "typeNamesForbidden": "Tests?$"
+    },
+    {
+      "id": "injected-services-are-required",
+      "why": "A service that is optional falls back to a default without a word, so a missing registration is never noticed",
+      "in": ["src/**", "dash/server/**"],
+      "optionalServicesForbidden": true
+    },
+    {
+      "id": "application-has-no-clock-or-random",
+      "why": "The clock, new ids and random numbers come through a seam, so a test can set them",
+      "in": ["src/KyberWeave.Application/**", "dash/server/KyberDash.Application/**"],
+      "usesForbidden": [
+        "DateTime.Now", "DateTime.UtcNow", "DateTime.Today", "DateTimeOffset.Now", "DateTimeOffset.UtcNow",
+        "Guid.NewGuid", "Guid.CreateVersion7", "Random.Shared", "new Random", "Thread.Sleep"
+      ]
+    }
+  ]
+}

@@ -4,6 +4,7 @@ using KyberWeave.Application.Configuration;
 using KyberWeave.Application.Doctor;
 using KyberWeave.Application.Hooks;
 using KyberWeave.Application.Review;
+using KyberWeave.Application.Review.Rules;
 using KyberWeave.Application.RunIntegrate;
 using KyberWeave.Application.RunStart;
 using KyberWeave.Application.Skills;
@@ -343,6 +344,12 @@ internal static class ApplicationAdapterRegistration
             sp.GetRequiredService<IWritableFileSystem>(),
             sp.GetRequiredService<IPathResolver>(),
             sp.GetRequiredService<IProcessEnvironment>()));
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<ISourceOutliner, CSharpSourceOutliner>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<ISourceOutliner, ProjectFileOutliner>());
+        services.TryAddSingleton<IReviewRuleChecker, ReviewRuleChecker>();
+        services.TryAddSingleton<IReviewChangeReader, ReviewChangeReader>();
+        services.TryAddSingleton<IReviewRuleSource, ReviewRuleSource>();
+        services.TryAddSingleton<IReviewRulesService, ReviewRulesService>();
         services.TryAddSingleton<IReviewSuppressionsService>(sp => new ReviewSuppressionsService(
             sp.GetRequiredService<ISuppressionScanService>(),
             sp.GetRequiredService<IFileSystem>(),

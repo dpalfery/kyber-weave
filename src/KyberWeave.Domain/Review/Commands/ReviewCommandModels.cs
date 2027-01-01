@@ -102,3 +102,10 @@ public sealed record ReviewSuppressionsRequest(string Path, string? BaseRef);
 /// <param name="Config">An explicit <c>--config</c> path, or null.</param>
 /// <param name="Technologies">The <c>--technology</c> slugs given.</param>
 public sealed record ReviewCatalogueRequest(string Path, string? Config, IReadOnlyList<string> Technologies);
+
+/// <summary>The options of <c>review rules</c>.</summary>
+/// <param name="Path">The repository path as given.</param>
+/// <param name="BaseRef">The <c>--base</c> ref, or null.</param>
+/// <param name="All">Whether every breach is listed, not only the ones the change adds.</param>
+/// <param name="PullRequest">Whether the change comes from someone else, so only rules its base already has may judge it.</param>
+public sealed record ReviewRulesRequest(string Path, string? BaseRef, bool All, bool PullRequest);

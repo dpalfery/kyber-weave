@@ -1006,7 +1006,7 @@ HydraFusion Cascade was not observed, so its coverage is an open limit.
 
 Kyber-Squad deploys its Kyber-Weave skills beside its Squad skills: `kw-codegraph`, `kw-onboarding`,
 `kw-docs-authoring`, `kw-docs-integrity-review`, `kw-docs-onboarding`,
-`kw-cli`, `kw-model-profile`, and `kw-spec-conductor`. They come from `.apm/skills/` in the repository.
+`kw-cli`, `kw-model-profile`, `kw-review-rules`, and `kw-spec-conductor`. They come from `.apm/skills/` in the repository.
 Every directory there that holds a `SKILL.md` ships, so a skill added later ships with the next
 release. They follow the Squad lifecycle at the same scope and on the same targets as the Squad
 skills:

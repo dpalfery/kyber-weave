@@ -100,6 +100,22 @@ public sealed class ReviewSuppressionsSettings : AnalysisSettings
     public string? BaseRef { get; set; }
 }
 
+/// <summary>Settings for <c>review rules</c>.</summary>
+public sealed class ReviewRulesSettings : AnalysisSettings
+{
+    [CommandOption("--base <REF>")]
+    [Description("The branch the change goes to. Only breaches the change adds since then are listed. Defaults to origin/HEAD.")]
+    public string? BaseRef { get; set; }
+
+    [CommandOption("--all")]
+    [Description("List every breach in the repository, old ones too. They are for information, so the run passes.")]
+    public bool All { get; set; }
+
+    [CommandOption("--pull-request")]
+    [Description("Judge the change by the rules its base branch already has, so that it cannot change its own rules.")]
+    public bool PullRequest { get; set; }
+}
+
 /// <summary>Settings for <c>review duplicates</c>.</summary>
 public sealed class ReviewDuplicatesSettings : AnalysisSettings
 {

@@ -10,4 +10,10 @@
     <EmbeddedResource Include="..\..\products\kyber-squad\standards\python\gates.yml" LogicalName="Gates.python.yml" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- The C# compiler's own parser, for the project's structure rules (review rules). Only source text is parsed: nothing is
+         built, loaded or run. A text search cannot tell a declaration, a call or a string from a comment that mentions it. -->
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.13.0" />
+  </ItemGroup>
+
 </Project>

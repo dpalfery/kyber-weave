@@ -41,3 +41,22 @@ public static class ReviewSuppressionOutcome
     /// <summary>An untracked file was too large or could not be opened, so its lines were not scanned.</summary>
     public const string UntrackedNotScanned = "KW-REVIEW-065";
 }
+
+/// <summary>Rule identifiers for the project's own structure rules.</summary>
+public static class ReviewRuleOutcome
+{
+    /// <summary>A place that breaks one of the project's rules.</summary>
+    public const string Breach = "KW-REVIEW-066";
+
+    /// <summary>A rule file that could not be used, so none of its rules was checked.</summary>
+    public const string RuleFileRefused = "KW-REVIEW-067";
+
+    /// <summary>Something the person who keeps the rules should know: an unused exception, a rule without files, a file that was not checked.</summary>
+    public const string Remark = "KW-REVIEW-068";
+
+    /// <summary>The change edits the rules or the review guidance it is judged by.</summary>
+    public const string RulesEdited = "KW-REVIEW-069";
+
+    /// <summary>The change could not be read, so nothing was checked.</summary>
+    public const string ChangeUnreadable = "KW-REVIEW-070";
+}

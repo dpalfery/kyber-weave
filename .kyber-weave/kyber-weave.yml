@@ -237,6 +237,18 @@ review:
       include: *skill-model-profile-paths
       run: [dotnet, run, --project, src/KyberWeave.Cli, -c, Release, --no-build, --, skill, scan, .apm/skills/kw-model-profile, --fail-on, critical]
       blocking: true
+    - id: skill-validate-review-rules
+      include: &skill-review-rules-paths [".apm/skills/kw-review-rules/**", "src/KyberWeave.Cli/**", "src/KyberWeave.Domain/Skills/**", "src/KyberWeave.Application/Skills/**"]
+      run: [dotnet, run, --project, src/KyberWeave.Cli, -c, Release, --no-build, --, skill, validate, .apm/skills/kw-review-rules]
+      blocking: true
+    - id: skill-lint-review-rules
+      include: *skill-review-rules-paths
+      run: [dotnet, run, --project, src/KyberWeave.Cli, -c, Release, --no-build, --, skill, lint, .apm/skills/kw-review-rules, --min-desc-score, "70"]
+      blocking: true
+    - id: skill-scan-review-rules
+      include: *skill-review-rules-paths
+      run: [dotnet, run, --project, src/KyberWeave.Cli, -c, Release, --no-build, --, skill, scan, .apm/skills/kw-review-rules, --fail-on, critical]
+      blocking: true
     # The onboarding skill walks a new user through the whole setup, so its command examples
     # and per-harness tables are gated like the other skills' surfaces.
     - id: skill-validate-kw-onboarding

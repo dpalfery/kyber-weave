@@ -387,7 +387,7 @@ public sealed class ReviewTaskGatesRepositoryConfigTests
     {
         IReadOnlyList<ReviewGate> gates = RepositoryReviewGates();
 
-        Assert.Equal(54, gates.Count);
+        Assert.Equal(57, gates.Count);
         List<string> missing = [];
         foreach (ReviewGate gate in gates)
             if (gate.Include.Count == 0)

@@ -379,6 +379,12 @@ internal static class CliApplication
                     .WithExample("review", "suppressions", ".")
                     .WithExample("review", "suppressions", ".", "--base", "origin/main");
 
+                review.AddCommand<ReviewRulesCommand>("rules")
+                    .WithDescription("Check a change against the project's own structure rules in .kyber-weave/review-rules.json, without a model.")
+                    .WithExample("review", "rules", ".")
+                    .WithExample("review", "rules", ".", "--base", "origin/main")
+                    .WithExample("review", "rules", ".", "--all");
+
                 review.AddCommand<ReviewMigrateTaskGatesCommand>("migrate-task-gates")
                     .WithDescription("Rewrite the host's agent-keyed task gates as technology-keyed gates, showing the " +
                                      "change before writing it.")
