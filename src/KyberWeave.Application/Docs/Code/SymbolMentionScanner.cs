@@ -45,9 +45,10 @@ public static class SymbolMentionScanner
         RegexOptions.CultureInvariant,
         MatchTimeout);
 
-    // The head of a JavaScript generator method: "* items<T>(all = {}): Type {", or "* items<T extends Writer>(".
+    // The head of a JavaScript generator method: "* items(all = {}) {". A "<" after the name or in the return type
+    // is enough, because a generic head can break onto the next line anywhere after it.
     private static readonly Regex GeneratorMethod = new(
-        """^\*\s*(?:[\w$#]+|\[.*\]|'[^']*'|"[^"]*")(?:<.*>\(|\s*(?:<.*>)?\s*\(.*\)\s*(?::.*)?\{(?:[^@]|$))""",
+        """^\*\s*(?:[\w$#]+|\[.*\]|'[^']*'|"[^"]*")\s*(?:<[\w$]|<$|\(.*\)\s*(?::\s*[\w$.]+<|(?::.*)?\{(?:[^@]|$)))""",
         RegexOptions.CultureInvariant | RegexOptions.NonBacktracking,
         MatchTimeout);
 
