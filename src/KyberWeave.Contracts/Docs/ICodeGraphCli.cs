@@ -13,7 +13,7 @@ public interface ICodeGraphCli
     /// <param name="projectRoot">The checkout whose <c>.codegraph</c> index answers; also the working directory.</param>
     /// <param name="arguments">One element per argument, after the program name; never a shell string.</param>
     /// <param name="cancellationToken">Cancels the run and kills the process tree.</param>
-    /// <returns>The exit code, both output streams and whether the run timed out.</returns>
+    /// <returns>The exit code, both output streams, and whether the run timed out or wrote too much.</returns>
     Task<CodeGraphCliResult> RunAsync(
         string projectRoot,
         IReadOnlyList<string> arguments,
