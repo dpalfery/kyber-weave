@@ -4,7 +4,7 @@ namespace KyberDash.Domain;
 /// The context sizes a tool reported for the turns of one session. The size can change during a session, so
 /// each turn is compared with its own.
 /// </summary>
-public sealed class ReportedContextWindows
+public class ReportedContextWindows
 {
     private readonly Dictionary<string, long?> sizeByModel = new(StringComparer.Ordinal);
 
