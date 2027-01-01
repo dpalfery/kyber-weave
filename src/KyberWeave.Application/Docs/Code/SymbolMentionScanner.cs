@@ -48,7 +48,7 @@ public static class SymbolMentionScanner
     // The head of a JavaScript generator method: "* items(all = {}) {". A "<" after the name or in the return type
     // is enough, because a generic head can break onto the next line anywhere after it.
     private static readonly Regex GeneratorMethod = new(
-        """^\*\s*(?:[\w$#]+|\[.*\]|'[^']*'|"[^"]*")\s*(?:<[\w$]|<$|\(.*\)\s*(?::\s*[\w$.]+<|(?::.*)?\{(?:[^@]|$)))""",
+        """^\*\s*(?:[\w$#]+|\[.*\]|'[^']*'|"[^"]*")\s*(?:<|\(.*\)\s*(?::\s*[\w$.]+<|(?::.*)?\{(?:[^@]|$)))""",
         RegexOptions.CultureInvariant | RegexOptions.NonBacktracking,
         MatchTimeout);
 

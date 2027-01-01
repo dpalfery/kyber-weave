@@ -53,6 +53,7 @@ public sealed class SymbolMentionScannerTests
     [InlineData("src/A.ts", "* items<T extends Writer> (")]
     [InlineData("src/A.ts", "* items<T extends Writer>")]
     [InlineData("src/A.ts", "* items <T extends Writer,")]
+    [InlineData("src/A.ts", "* items< T extends Writer>() { const w = make(); yield w; }")]
     [InlineData("src/A.ts", "* items(): Generator<readonly Writer[]>")]
     [InlineData("src/A.ts", "* items(): Generator<{ w: Writer }> { const w = make(); yield w; }")]
     [InlineData("src/A.js", "* items(opts = {}) { const w = new Writer(); yield w; }")]
