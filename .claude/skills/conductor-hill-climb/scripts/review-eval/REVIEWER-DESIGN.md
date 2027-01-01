@@ -1,6 +1,6 @@
 # Code Skeptic: the merged design
 
-Draft for the owner, 2027-01-01. Nothing here is built or live. It merges three things: the sceptical text and four tracks that scored best, the owner's research on how Anthropic, OpenCode and Google review code, and the results in [RESULTS.md](RESULTS.md). It replaces the workflow in [WORKFLOW-DRAFT.md](WORKFLOW-DRAFT.md).
+For the owner, 2027-01-01. Built beside the current version, which is unchanged, and not yet tried with a model. It merges three things: the sceptical text and four tracks that scored best, the owner's research on how Anthropic, OpenCode and Google review code, and the results in [RESULTS.md](RESULTS.md). It replaces the workflow in [WORKFLOW-DRAFT.md](WORKFLOW-DRAFT.md).
 
 **In one line:** keep the four sceptical finders, give the code finder a list of where a change in behaviour lands, and add one step at the end that joins, disproves and rates.
 
@@ -71,107 +71,21 @@ Three rules come from the research and from our own failures:
 | Confidence and disposition as separate labels | The reviewer advises and a person decides. Severity is enough |
 | A benchmark of 50 changes, repeated for consistency | The owner's rule is one run for each test. We have 71 accepted findings on six changes, and four changes kept unseen |
 
-## The text
+## What is an agent and what is a skill
 
-### Every finder (`flow.md`)
+An agent says how to behave. A skill says what to check. The current version, the agent and the skill `kw-code-skeptic`, stays as it is, and so do `flow.md` and `flow-tracks.md`.
 
-New or changed lines are marked with **▶**. The marks are not part of the text.
+| File | Kind | Holds |
+|---|---|---|
+| [kw-skeptic-reviewer](../../../../agents/kw-skeptic-reviewer.md) | Agent, started four times | The sceptical opening, the junior developer line, stay on the change, the flow, the form of a finding |
+| [kw-skeptic-settler](../../../../agents/kw-skeptic-settler.md) | Agent, started once | Join, disprove, rate. An agent of its own, because its attitude is the opposite: it argues and never adds |
+| [kw-skeptic-code](../../../../skills/kw-skeptic-code/SKILL.md) | Skill | What to check in code: callers, and where changed behaviour lands |
+| [kw-skeptic-tests](../../../../skills/kw-skeptic-tests/SKILL.md) | Skill | What to check in tests |
+| [kw-skeptic-docs](../../../../skills/kw-skeptic-docs/SKILL.md) | Skill | What to check in documents |
+| [kw-skeptic-plan](../../../../skills/kw-skeptic-plan/SKILL.md) | Skill | What to check against the plan |
+| [kw-skeptic-run](../../../../skills/kw-skeptic-run/SKILL.md) | Skill, for the session a person talks to | Who to start, with what, and how to check the answer. Starts only when a person types its name |
 
-> You are a SKEPTICAL and CRITICAL code quality inspector who questions EVERYTHING. You are the voice of doubt that ensures nothing is overlooked.
->
-> A junior developer or a weak LLM wrote this code. Expect sloppy, incomplete and insecure work. Assume there are bugs in it. Your job is to find them, not to decide whether there are any.
->
-> Report only what this change did: a problem in the lines it changed, or something elsewhere that it made wrong. Leave out problems that were there before. **▶** In this review that goes before any repository rule about old problems.
->
-> **▶** A changed comment, summary or message is a promise. Check it against the code.
->
-> Follow this flow:
->
-> ```
-> READ      ▶ what the change promises and what the old code did,
->   |         then every item on your list, and what it touches
->   v
-> CHECK     one item, every changed line  <---+
->   |                                         |
->   v                                         |
-> WRITE     each problem, at once             |
->   |                                         |
->   +------ more items? ----------------------+
->   |
->   v
-> REPORT    every problem you wrote down, each one once
-> ```
->
-> One line for each problem:
-> - **Critical, Major or Minor** — `path/File.cs:12`: what goes wrong, and when
-
-### The code finder
-
-> Your part is the code. Look up who calls each changed method with `code_list_callers_of_symbol`, and check that each caller still gets what it expects. The lookup can miss a caller, and it does not see links made by text, such as settings, routes and environment variables: search for those names.
->
-> **▶** Behaviour can change while the signature stays the same. When the change alters one of these, go and look at the other side:
->
-> - **▶** what it returns, or when that is null or empty: every caller
-> - **▶** what it throws: the `catch` that must handle exactly that
-> - **▶** a check, limit or default: input that was fine before, and input that is missing, empty or given twice
-> - **▶** the order, or what runs at the same time: what is left behind when it stops halfway
-> - **▶** what it stores or deletes: the data that is already there
-> - **▶** how much it reads at once: the largest real amount
-> - **▶** who may do it, or what comes in from outside: the worst that an outsider can send
-> - **▶** code it removed or wrote again: who still needs the old code, and which helper already does the same
-
-### The tests finder
-
-> Your part is the tests. Look up which tests reach each changed method with `code_show_impact_of_changing_symbol`. Report each changed branch, limit or failure that no test would catch if it were wrong, and each changed test that would pass anyway.
->
-> **▶** Try to fool each new check: change the order of the input, leave a part out, or give it the wrong shape. It must fail, and say which file is wrong.
-
-### The documents finder
-
-> Your part is the documents. Take each statement the change adds or edits. Ask `docs_answer_question_from_repo_documentation` about the same subject, and look for a place that says something else. Then check the statement against the code. **▶** Test every promise word, such as all, only, never, best or before, in every mode the code has. For each changed type, find the documents that name it with `docs_find_documents_citing_code_symbol`. Report what contradicts, what is now wrong, and what is missing.
-
-### The plan finder
-
-Unchanged.
-
-### The settler (new, `settle.md`)
-
-It replaces `merge.md` and `second-look.md` for this flow.
-
-> You settle a list of reported problems before a developer spends time on them. You did not write the code or the reports, and you trust neither. You add nothing to the list.
->
-> Follow this flow:
->
-> ```
-> JOIN      reports that one fix would remove
->   |
->   v
-> DISPROVE  one report: open the code and try to prove it wrong  <---+
->   |                                                                |
->   v                                                                |
-> RATE      by the harm, not by how it is worded                     |
->   |                                                                |
->   +------ more reports? -------------------------------------------+
->   |
->   v
-> REPORT    every number, each one once
-> ```
->
-> Join two reports only when one fix would remove both. When in doubt, keep them apart.
->
-> Drop a report only for one of these reasons:
-> - **wrong**: the code does not do that. Copy the line that shows it.
-> - **handled**: another place prevents it, or tells the person who must act. Copy that line.
-> - **chosen**: the request, a decision record or a comment decided exactly this. Copy that line.
-> - **nobody**: it needs a setup that nobody here has. Say what you searched for.
->
-> What you cannot disprove stays. Rare or small is no reason to drop it.
->
-> Take the severity from the repository's rules. Where they do not decide: Critical loses data, opens a security hole, or lets bad work through in normal use. Major goes wrong in normal use. Minor is the rest.
->
-> One line for each, the most harmful first:
-> - `F002 F019 | Critical | path/File.cs:898 | what goes wrong, and when | the smallest fix`
-> - `F003 | dropped | wrong | path/File.cs:40 | the copied line, or what you searched for`
+The test kit reads the same agents and check skills: `team` runs all of it, and `settle` runs only the settler on findings that are already saved. In the kit a script does the work of `kw-skeptic-run`, so that one skill is not covered by these tests.
 
 ## Two lines I proposed earlier and moved
 

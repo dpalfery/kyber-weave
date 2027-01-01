@@ -585,6 +585,88 @@ class Flow(Case):
             self.assertEqual([len(some) for some in review_eval.lists_of([("a", "x" * 30), ("b", "x" * 10), ("c", "x" * 10)])], [2, 1])
 
 
+
+class Team(Case):
+    """The new version: the kw-skeptic agents and skills as files, and the settler's answer."""
+
+    def settled(self, reply, *bodies):
+        pack = self.put("runs/team-a-1/pack/diff.patch", patch_for("src/A.cs", ["x"])).parent
+        self.put("runs/team-a-1/pack/rules.md", "# Rules\n")
+        self.put("src/A.cs", "if (ready) Run();\n")
+        self.put("runs/team-a-1/pack/request.md", "Blank names are refused on purpose.\n")
+        sent = []
+
+        def launch(out, step, prompt, *_, **__):
+            sent.append(prompt)
+            return reply
+        with mock.patch.object(review_eval, "launch", launch):
+            self.quietly(review_eval.settle, pack.parent, self.work, pack, [("Major", body) for body in bodies])
+        findings, dropped = (pack.parent / "review.md").read_text().split("# Dropped")
+        return findings, dropped, sent[0], pack.parent
+
+    def test_every_track_has_a_skill_and_the_agent_has_its_tools(self):
+        agents = {name: (review_eval.CLAUDE / f"agents/kw-skeptic-{name}.md").read_text() for name in ("reviewer", "settler")}
+        for part, tools in review_eval.TRACK_TOOLS.items():
+            for name in re.findall(r"`((?:code|docs)_\w+)`", review_eval.body_of(review_eval.CLAUDE / f"skills/kw-skeptic-{part}/SKILL.md")):
+                self.assertIn(name, tools)
+            for tool in tools:
+                self.assertIn(f"mcp__kw-docs__{tool}, ", agents["reviewer"])
+                self.assertRegex(agents["reviewer"], rf"kw-docs/{tool}[,\]]")
+        for tool in review_eval.SETTLE_TOOLS:
+            self.assertIn(f"mcp__kw-docs__{tool}, ", agents["settler"])
+            self.assertRegex(agents["settler"], rf"kw-docs/{tool}[,\]]")
+
+    def test_each_track_gets_the_agent_and_only_its_own_skill(self):
+        pack = self.put("runs/team-a-1/pack/diff.patch", patch_for("src/A.cs", ["x"]) + patch_for("tests/ATests.cs", ["x"])).parent
+        self.put("runs/team-a-1/pack/rules.md", "# Rules\n")
+        self.put("runs/team-a-1/pack/request.md", "do it\n")
+        prompts = {}
+
+        def launch(out, step, prompt, *_, **__):
+            prompts[step] = prompt
+            return f"- **Critical** — `src/{step}.cs:1`: breaks"
+        with mock.patch.object(review_eval, "launch", launch), mock.patch.object(review_eval, "repeated", return_value=""):
+            self.quietly(review_eval.team, pack.parent, self.work, pack)
+        self.assertEqual(sorted(prompts), ["code1", "docs1", "plan1", "settle", "tests1"])
+        for step in ("code1", "docs1", "plan1", "tests1"):
+            self.assertIn("A junior developer or a weak LLM wrote this code.", prompts[step])
+            self.assertEqual(re.findall(r"(?m)^Your part is the (\w+)\.", prompts[step]), [dict(docs="documents").get(step[:-1], step[:-1])])
+            self.assertNotIn("description:", prompts[step])
+        self.assertIn("F001 | `src/code1.cs:1`: breaks\nF002 | `src/docs1.cs:1`", prompts["settle"])
+
+    def test_the_settler_sees_neither_severity_nor_track(self):
+        reports = self.settled("", "`src/A.cs:1`: breaks")[2].split("# The reports")[1]
+        self.assertEqual(reports.strip(), "F001 | `src/A.cs:1`: breaks")
+
+    def test_joined_reports_keep_every_place(self):
+        findings, *_ = self.settled("F001 F2 | Critical | src/A.cs:1 | loses data | save first", "`src/A.cs:1`: a", "`src/B.cs:7`: b")
+        self.assertIn("- **Critical** — `src/A.cs:1`: loses data Fix: save first (F001, F002; reported at `src/B.cs:7`)", findings)
+
+    def test_a_drop_needs_a_line_that_is_really_there(self):
+        for answer, gone in (("wrong | src/A.cs:1 | `if (ready) Run();`", True), ("wrong | src/A.cs:1 | `if (ready) Stop();`", False),
+                             ("handled | src/A.cs:1 | `;`", False), ("nobody | - | searched for callers of Run", True), ("nobody | - | ", False),
+                             ("unlikely | src/A.cs:1 | `if (ready) Run();`", False)):
+            findings, dropped, *_ = self.settled(f"F001 | dropped | {answer}\nF002 | Minor | src/B.cs:2 | b | c", "`src/A.cs:1`: a", "`src/B.cs:2`: b")
+            self.assertEqual("`src/A.cs:1`: a" in dropped, gone, answer)
+            self.assertEqual("- **Major** — `src/A.cs:1`: a (F001, as reported)" in findings, not gone, answer)
+
+    def test_a_choice_can_be_shown_from_the_request(self):
+        place = self.work / "runs/team-a-1/pack/request.md"
+        self.assertIn("F001, chosen", self.settled(f"F001 | dropped | chosen | {place}:1 | `Blank names are refused on purpose.`", "`src/A.cs:1`: a")[1])
+
+    def test_a_forgotten_report_stays_and_an_unreadable_answer_is_not_counted(self):
+        findings, _, _, out = self.settled("Looks fine to me.", "`src/A.cs:1`: a")
+        self.assertIn("(F001, as reported)", findings)
+        self.assertIn("FAILED", review_eval.unfinished(out))
+
+    def test_settle_reads_the_findings_a_flow_run_saved(self):
+        self.put("cases/a/pack/request.md", "do it\n")
+        self.put("runs/flow-a-1/review.md", "- **Critical** — `src/A.cs:1`: a\n")
+        with mock.patch.object(review_eval, "settle") as settle:
+            review_eval.run("settle", "a")
+        self.assertEqual(settle.call_args.args[3], [("Critical", "`src/A.cs:1`: a")])
+
+
 class Coverage(Case):
     def test_a_run_with_an_unanswered_check_is_not_counted(self):
         out = self.work / "runs/listed-a-1"

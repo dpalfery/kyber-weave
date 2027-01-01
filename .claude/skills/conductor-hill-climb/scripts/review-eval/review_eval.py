@@ -2,7 +2,7 @@
 """Compare the draft cheap reviewer with a plain review prompt on past changes with known bugs.
 
 Usage: review_eval.py prepare [case-id ...]
-       review_eval.py run <v2|plain|strong|listed|replay|remerge|joined|single|loop|skeptic|code|tests|docs|walk|flow|second|verify> <case-id> [run-number]
+       review_eval.py run <v2|plain|strong|listed|replay|remerge|joined|single|loop|skeptic|code|tests|docs|walk|flow|team|settle|second|verify> <case-id> [run-number]
        review_eval.py report
 
 Set KW_REVIEW_EVAL to the work folder. Repositories come from HC_KW_REPO and HC_DEMO_REPO, saved
@@ -18,6 +18,8 @@ second agent try to refute what is broken. "replay" repeats only the checking on
 "code", "tests" and "docs" are the skeptic told to review only that part (pass-<part>.md).
 "walk" gives one changed file at a time to sessions that stay open (walk.md and walk-<part>.md), then looks at where the changes meet.
 "flow" gives the short text in flow.md to four tracks side by side: code, tests, documents and plan (flow-tracks.md), with the docs and code graph tools.
+"team" is the new version of the skeptic: the same four tracks with the kw-skeptic-reviewer agent and its skills, then the kw-skeptic-settler agent on what they found.
+"settle" runs only that last agent, on the saved findings of a flow run (or of the kind in KW_REVIEW_SECOND_OF).
 KW_REVIEW_EFFORT sets the model's thinking effort and KW_REVIEW_CAP the most units one launch may use.
 """
 import concurrent.futures, fcntl, functools, json, math, os, pathlib, re, shutil, statistics, subprocess, sys, threading, time, uuid
@@ -34,9 +36,10 @@ STRONG_MODEL = os.environ.get("KW_REVIEW_STRONG_MODEL", "claude-sonnet-5.6")
 BUDGET = float(os.environ.get("KW_REVIEW_BUDGET", "inf"))
 RESERVE = float(os.environ.get("KW_REVIEW_RESERVE", "50"))  # held back for each launch still running; one has cost 49.7
 SKILL = pathlib.Path(os.environ.get("KW_REVIEW_SKILL", HERE.parents[2] / "kw-code-skeptic/SKILL.md"))  # another version of the skeptic, to compare
+CLAUDE = HERE.parents[3]  # the folder with the agents and the skills
 CASE_FILE = pathlib.Path(os.environ.get("KW_REVIEW_CASES", HERE / "cases.json"))
 PASSES = ("code", "tests", "docs")  # the skeptic on one part of the change
-KINDS = ("v2", "plain", "strong", "listed", "replay", "remerge", "joined", "single", "loop", "skeptic", *PASSES, "walk", "flow", "second", "verify")
+KINDS = ("v2", "plain", "strong", "listed", "replay", "remerge", "joined", "single", "loop", "skeptic", *PASSES, "walk", "flow", "team", "settle", "second", "verify")
 EFFORT = os.environ.get("KW_REVIEW_EFFORT")  # unset is the model's own default
 CAP = os.environ.get("KW_REVIEW_CAP")  # units
 CHARTERS = HERE.parents[4] / "products/kyber-squad/skills/code-review/references/lenses"
@@ -480,6 +483,7 @@ TRACK_TOOLS = {  # the docs server's tools for each track of "flow"; the code_ t
     "docs": [*READ_SYMBOL, "docs_answer_question_from_repo_documentation", "docs_find_documents_citing_code_symbol"],
     "plan": [*READ_SYMBOL, "docs_answer_question_from_repo_documentation", "code_list_callers_of_symbol"],
 }
+SETTLE_TOOLS = [*READ_SYMBOL, "code_list_callers_of_symbol", "docs_answer_question_from_repo_documentation"]
 PLAN_FILE = re.compile(r"^docs/(?:archive/)?(?:plans|specs|todo|adr)/(?!README)")
 WALK_LINE = re.compile(r"(?m)^\s*[-*] \*\*(critical|major|minor|old (?:critical|major|minor)|not proven|dropped|promise)\*\* — (`[^`]+`.*)$", re.I)
 MACRO = {
@@ -657,12 +661,22 @@ def repeated(diff, tree):
     return "\n\n## Changed statements that also stand elsewhere: do both places still hold?\n\n" + "\n".join(rows) if rows else ""
 
 
-def flow(out, tree, pack):
-    """The short text for four tracks side by side: code, tests, documents and plan."""
+def body_of(path):
+    """The text of an agent or a skill, without its front matter."""
+    return path.read_text().split("---\n", 2)[2].lstrip("\n")
+
+
+def material(tree, pack, hint=""):
+    """Where the change is, and the repository's rules that fit it."""
+    files = list(front.added_lines((pack / "diff.patch").read_text(errors="replace")))
+    rules = front.repository_rules((pack / "rules.md").read_text(), files)[0]
+    return f"\n# Where things are\n\nThe code after the change: `{tree}`. The whole change: `{pack}/diff.patch`. The request: `{pack}/request.md`. In a list, `+` is an added line and `-` a removed one.{hint}\n\n# The rules of this repository that fit this change\n\n{rules}\n\n"
+
+
+def in_tracks(out, tree, pack, intro, tracks, hint=""):
+    """Four tracks side by side: code, tests, documents and plan. Returns (severity, "`place`: text") for each finding."""
     diff, request = (pack / "diff.patch").read_text(errors="replace"), (pack / "request.md").read_text()
-    rules = front.repository_rules((pack / "rules.md").read_text(), list(front.added_lines(diff)))[0]
-    tracks = dict(re.findall(r"(?ms)^## (\w+)\n\n(.+?)(?=\n\n## |\Z)", (HERE / "flow-tracks.md").read_text().strip()))
-    text = (HERE / "flow.md").read_text() + "\n# Your part\n\n{}\n" + f"\n# Where things are\n\nThe code after the change: `{tree}`. The whole change: `{pack}/diff.patch`. The request: `{pack}/request.md`. In a list, `+` is an added line and `-` a removed one. Read one method with `code_read_symbol_source` instead of opening its whole file.\n\n# The rules of this repository that fit this change\n\n{rules.replace('{', '{{').replace('}', '}}')}\n\n# Your list\n\n"
+    about = material(tree, pack, hint) + "# Your list\n\n"
     items = walk_items(diff, tree)
     changed = "The changed files:\n\n" + "\n".join(f"- `{title}`" for _, title, _ in items)
     plans = "\n".join(f"- `{name}`" for name in plans_of(diff, request, tree)) or "None was found. Use the request."
@@ -677,12 +691,77 @@ def flow(out, tree, pack):
     def ask(job):
         name, part, mine = job
         with WALKERS:
-            return launch(out, name, text.format(tracks[part]) + mine, tree, pack, agent=False, docs=TRACK_TOOLS[part])
+            return launch(out, name, f"{intro}\n# Your part\n\n{tracks[part]}\n{about}{mine}", tree, pack, agent=False, docs=TRACK_TOOLS[part])
 
     with concurrent.futures.ThreadPoolExecutor(len(jobs)) as pool:
-        found = [line for reply in pool.map(ask, jobs) for line in WALK_LINE.findall(reply)]
-    (out / "review.md").write_text(("\n".join(dict.fromkeys(f"- **{kind.capitalize()}** — {body}" for kind, body in found)) or "No findings.") + "\n")
+        found = [(kind.capitalize(), body) for reply in pool.map(ask, jobs) for kind, body in WALK_LINE.findall(reply)]
     print(f"{out.name}: {len(items)} files, {len(found)} findings", flush=True)
+    return list(dict.fromkeys(found))
+
+
+def listed_findings(found):
+    return ("\n".join(f"- **{severity}** — {body}" for severity, body in found) or "No findings.") + "\n"
+
+
+def flow(out, tree, pack):
+    """The short text for four tracks side by side."""
+    tracks = dict(re.findall(r"(?ms)^## (\w+)\n\n(.+?)(?=\n\n## |\Z)", (HERE / "flow-tracks.md").read_text().strip()))
+    hint = " Read one method with `code_read_symbol_source` instead of opening its whole file."
+    (out / "review.md").write_text(listed_findings(in_tracks(out, tree, pack, (HERE / "flow.md").read_text(), tracks, hint)))
+
+
+def team(out, tree, pack):
+    """The new version: the reviewer agent with one skill for each track, then the settler agent."""
+    tracks = {part: body_of(CLAUDE / f"skills/kw-skeptic-{part}/SKILL.md") for part in TRACK_TOOLS}
+    found = in_tracks(out, tree, pack, body_of(CLAUDE / "agents/kw-skeptic-reviewer.md"), tracks)
+    (out / "found.md").write_text(listed_findings(found))  # paid for, so kept when the next step fails
+    settle(out, tree, pack, found)
+
+
+SETTLED = re.compile(r"(?mi)^\W*((?:F\d+[ ,]*)+)\|\W*(critical|major|minor|dropped)\W*\| (.+)$")
+FOUND_LINE = r"\s*[-*] \*\*(critical|major|minor)\*\* — (`[^`]+`.*)$"
+
+
+def settle(out, tree, pack, found):
+    """One fresh agent joins, disproves and rates. What it leaves out or cannot prove wrong stays as it was reported."""
+    severity_of = {}
+    for severity, body in found:
+        severity_of.setdefault(body, severity)
+    reports = {f"F{n:03}": body for n, body in enumerate(sorted(severity_of), 1)}  # by place, without the severity or the track
+    if not reports:
+        (out / "review.md").write_text("No findings.\n")
+        return
+    place_of = lambda number: re.match(r"`([^`]+)`", reports[number])[1]
+    listed = "\n".join(f"{number} | {body}" for number, body in reports.items())
+    reply = launch(out, "settle", f"{body_of(CLAUDE / 'agents/kw-skeptic-settler.md')}{material(tree, pack)}# The reports\n\n{listed}\n", tree, pack, agent=False, docs=SETTLE_TOOLS)
+    waiting, kept, dropped = dict(reports), [], []
+    for numbers, verdict, rest in SETTLED.findall(reply):
+        mine = [n for n in dict.fromkeys(map(padded, re.findall(r"F\d+", numbers))) if n in waiting]
+        place, _, text = rest.partition(" | ")
+        if not mine or not text.strip():
+            continue
+        if verdict.lower() == "dropped":
+            reason, (place, _, proof) = place.strip("*` ").lower(), text.partition(" | ")
+            copied = m[2] if (m := re.match(r"(`+)(.+?)\1", proof.strip())) else proof
+            stands = len(re.sub(r"\W", "", copied)) > 5 and any(quoted(root, place, copied) for root in (tree, pack))
+            if not (reason == "nobody" and proof.strip() or reason in ("wrong", "handled", "chosen") and stands):
+                continue
+            dropped += [f"- {n}, {reason}: {reports[n]} — {place.strip('` ')}: {proof.strip()}" for n in mine]
+        else:
+            place = place.strip("` ")
+            others = [f"`{other}`" for other in dict.fromkeys(map(place_of, mine)) if other != place]
+            text, _, fix = text.rpartition(" | ") if " | " in text else (text, "", "")
+            kept.append((verdict.capitalize(), f"`{place}`: {text}{f' Fix: {fix}' if fix else ''} ({', '.join(mine)}{'; reported at ' + ', '.join(others) if others else ''})"))
+        for number in mine:
+            del waiting[number]
+    joined = len(kept)
+    kept += [(severity_of[body], f"{body} ({number}, as reported)") for number, body in waiting.items()]
+    kept.sort(key=lambda finding: SEVERITIES.index(finding[0]))
+    (pack / "reports.md").write_text(listed + "\n")
+    (out / "review.md").write_text(listed_findings(kept) + "\n# Dropped\n\n" + ("\n".join(dropped) or "None") + "\n")
+    if len(waiting) == len(reports):
+        (out / "settle.failed").write_text("no report was settled\n")
+    print(f"{out.name}: {len(reports)} reports, {joined} left after joining, {len(dropped)} dropped, {len(waiting)} as reported", flush=True)
 
 
 # The one form plain.md and skeptic-task.md ask for: - **Major** — `path/File.cs:12`: what goes wrong
@@ -710,6 +789,9 @@ def run(kind, case_id, number="1"):
         found = findings_in(source, SEVERITY_FIRST)
     elif kind == "joined":
         found = [f for n in "123" for f in findings_in(WORK / f"runs/plain-{case_id}-{n}/review.md", PLACE_APART)]
+    elif kind == "settle":
+        source = WORK / "runs" / f"{os.environ.get('KW_REVIEW_SECOND_OF', 'flow')}-{case_id}-{number}"
+        found = [(s.capitalize(), body) for s, body in findings_in(source / ("found.md" if (source / "found.md").exists() else "review.md"), FOUND_LINE)]
     elif kind == "listed":
         cases = load_cases()
         if case_id not in cases:
@@ -735,8 +817,11 @@ def run(kind, case_id, number="1"):
         part = (HERE / f"pass-{kind}.md").read_text() if kind in PASSES else ""
         launch(out, "review", skill + task + part, tree, pack, agent=False, docs=True)
         return
-    if kind in ("walk", "flow"):
-        {"walk": walking, "flow": flow}[kind](out, tree, pack)
+    if kind in ("walk", "flow", "team"):
+        {"walk": walking, "flow": flow, "team": team}[kind](out, tree, pack)
+        return
+    if kind == "settle":
+        settle(out, tree, pack, found)
         return
     if kind in ("second", "verify"):
         if found:

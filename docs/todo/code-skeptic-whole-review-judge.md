@@ -5,7 +5,7 @@ doc-type: todo
 component: KyberSquad
 status: draft
 owner: dpalfery
-last-reviewed: 2026-12-31
+last-reviewed: 2027-01-01
 ---
 
 # Build a judge that scores the whole Code Skeptic review
@@ -18,7 +18,10 @@ feedback. Three rounds on five pull requests found 9 or 10 of Kilo's 57 accepted
 separate passes for code, tests and documents, found 32. The code pass is the weak one (13 of 30). Stricter
 instructions did not help it (round 5), and a session that loops over the changed files cost
 more on 844 and found no more (round 6). A text of 132 words with the same flow found the most
-on 844, 8 of 11, but reported 141 findings for $5.65 (round 7). The flow now has four tracks (code, tests, documents, plan) with the docs and code graph tools, and stays on the change; the next step is to run it once on 847. Then confirm on the unseen pull requests 837, 846, 848 and 860, and bring the cost from $4.85 to under $3.00.
+on 844, 8 of 11, but reported 141 findings for $5.65 (round 7). Four tracks (code, tests, documents, plan) with the docs and code graph tools, kept to the change, found 11 of 14 on 877,
+a change no version had seen, for $4.40 (round 8). A new version stands beside the current one: the agents `kw-skeptic-reviewer` and
+`kw-skeptic-settler` with the `kw-skeptic-*` skills, explained in `REVIEWER-DESIGN.md`. It has not been tried with a model; the next step is its
+last step on the saved findings of 877, and then the whole of it once on 847. Then confirm on the unseen pull requests 837, 846, 848 and 860, and bring the cost from $4.85 to under $3.00.
 `RESULTS.md` has the rounds, and `kilo-round1.json` lists every finding. The rest of this file describes the judge and is kept as a record.
 
 The Code Skeptic is a low-cost, single-agent code reviewer (skill `kw-code-skeptic`, added in
