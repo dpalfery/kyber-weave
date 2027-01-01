@@ -1,6 +1,6 @@
 # A judge for the whole review (built and stopped 2026-12-31)
 
-The judge gives one score for each of six areas and no total. `judge.py` is the judge and says how to run it. Its first test against David's marks failed; `../RESULTS.md` has the result. Nothing here is a result.
+The judge gives one score for each of six areas and no total. `judge.py` is the judge and says how to run it. Its first test against David's marks failed; `../RESULTS.md` has the result. Nothing here is a result. `judged-marked.json` is the record of that test, for reading: each claim with the answers of its judges. `judge.py` does not load it, and keeps its own answers in the work folder in another form.
 
 ## What each score rests on
 

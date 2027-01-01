@@ -194,6 +194,35 @@ class Steps(unittest.TestCase):
         self.quietly(judge.judge, "s")
         self.assertEqual(len(self.prompts), 2)
 
+    def test_a_changed_instruction_claim_or_model_is_asked_again(self):
+        self.claims("kw-1-run7")
+        self.replies = {"again": self.lines(C001=answer())}
+        ask = lambda sheet="C001 | a\n", prompt="judge.md": judge.ask("s", "kw-1", "again", prompt, sheet, ["C001"], judge.usable)
+        ask()
+        ask()
+        self.assertEqual(len(self.prompts), 1)
+        self.replies = {"again": self.lines(C001=answer("no"))}
+        self.assertEqual(ask("C001 | b\n")["C001"]["true"], "no")
+        ask(prompt="match.md")
+        with mock.patch.object(judge, "MODEL", "another"):
+            ask()
+        self.assertEqual(len(self.prompts), 4)
+
+    def test_a_case_cannot_lead_out_of_the_work_folder(self):
+        with self.assertRaisesRegex(SystemExit, "cannot name a case"):
+            judge.ask("s", "../../x", "again", "judge.md", "", ["C001"], judge.usable)
+
+    def test_the_right_failure_in_the_wrong_file_is_noted(self):
+        self.claims("kw-1-run7")
+        self.replies = {f"judge-{who}-1": self.lines(C001=answer()) for who in "ab"}
+        self.quietly(judge.judge, "s")
+        same = self.lines(C001={"items": [], "other_file": ["crash"], "same_as": None})
+        self.replies = {"match-a": same, "match-b": same}
+        self.quietly(judge.match, "s")
+        report = self.quietly(judge.score, "s")
+        self.assertIn("right failure, wrong file, not counted as caught: C001 (kw-1-run7) describes crash", report)
+        self.assertIn("at most 0 of 2", report)
+
     def test_repeats_with_different_answers_are_judged_again_side_by_side(self):
         self.claims("kw-1-run7", "kw-1-run8")
         self.replies = {f"judge-{who}-1": self.lines(C001=answer(), C002=answer(severity="nitpick")) for who in "ab"}

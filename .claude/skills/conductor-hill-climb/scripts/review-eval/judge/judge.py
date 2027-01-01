@@ -11,7 +11,7 @@ Usage: judge.py marked                        make the set "marked" from marked-
 DESIGN.md says why. Set KW_REVIEW_EVAL to the work folder, prepared with review_eval.py, KW_REVIEW_CASES to the cases,
 and KW_REVIEW_BUDGET to the most units to spend. A finished step is kept and not paid for again.
 """
-import collections, concurrent.futures, itertools, json, os, pathlib, re, sys, uuid
+import collections, concurrent.futures, hashlib, itertools, json, os, pathlib, re, sys, uuid
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
@@ -63,8 +63,14 @@ def rows(reply):
 
 
 def ask(name, case, step, prompt, sheet, wanted, check):
-    """One agent's checked answers by id. It is asked once more for what is missing or cannot be read, then the step stops."""
-    kept = folder(name) / "answers" / f"{case}-{step}.json"
+    """One agent's checked answers by id. It is asked once more for what is missing or cannot be read, then the step stops.
+
+    An answer is kept under what was asked: after a change to the instructions, the claims or the model, the agent is asked again.
+    """
+    if not re.fullmatch(r"\w[\w-]*", case):
+        sys.exit(f"{case!r} cannot name a case")
+    asked = hashlib.sha256("\0".join((MODEL, (HERE / prompt).read_text(), sheet)).encode()).hexdigest()[:12]
+    kept = folder(name) / "answers" / f"{case}-{step}-{asked}.json"
     if kept.is_file():
         return json.loads(kept.read_text())
     tree, pack = (review_eval.WORK / "cases" / case / part for part in ("tree", "pack"))
@@ -290,6 +296,7 @@ def match(name):
         same = collections.Counter(v["same_as"] for v in votes).most_common(1)[0]
         matched[i] = {"a": sorted(set(a[i]["items"])), "b": sorted(set(b[i]["items"])),
                       "items": sorted(x for x, n in collections.Counter(x for v in votes for x in set(v["items"])).items() if n > 1),
+                      "other_file": sorted(x for x, n in collections.Counter(x for v in votes for x in set(v["other_file"])).items() if n > 1),
                       "same_as": same[0] if same[1] > 1 else None}
     again = [c for some in repeats(claims, matched).values() if len({group(judged[c["id"]]["final"]) for c in some}) > 1 for c in some]
     if again:  # the same failure must get the same answers: judge its claims again, side by side
@@ -378,6 +385,8 @@ def score(name):
     for i, m in matched.items():
         if m["items"] and (held := group(judged[i]["final"])) != "worth fixing":
             print(f"settle by hand: {i} ({by_id[i]['review']}) is '{held}' but describes {', '.join(m['items'])}")
+        if m.get("other_file"):
+            print(f"right failure, wrong file, not counted as caught: {i} ({by_id[i]['review']}) describes {', '.join(m['other_file'])}")
     print("only bugs have a list of what should be found; plan, standards and tests need one before a share caught can be given")
     print(f"scores: {'trusted as far as the judges agree; run calibrate for the marks' if trusted and enough else 'NOT TRUSTED'}")
     cost_line(name)
