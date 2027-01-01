@@ -330,7 +330,8 @@ public sealed class CodeLookupService
             ? await SourceFromFileAsync(symbol, answer, cancellationToken).ConfigureAwait(false)
             : answer;
 
-        // A same-named definition inside a type is its constructor. Without the source, the type reaches at least its last member.
+        // A same-named definition inside a type is its constructor. Without the source, the type reaches at least its
+        // last member. CodeGraph cuts only the end of its output, so a cut list is never followed by another definition.
         int lastLine = outlined && whole is null ? LastMemberLine(answer) : answer.Line + (whole ?? answer).Source.Count - 1;
         string location = answer.Location + OtherDefinitions(answer, lastLine);
         if (answer.FromAnotherWorktree) location += OtherWorktreeWarning;
@@ -1298,7 +1299,8 @@ public sealed class CodeLookupService
 
     /// <summary>
     /// Fits whole body lines into the budget while always keeping <paramref name="tail"/> last. A tail that is too
-    /// long by itself has its longest lines cut, because each of its lines says something else.
+    /// long by itself has its longest lines cut, because each of its lines says something else. A provenance line,
+    /// which holds the repository's path, then gets at most half the budget.
     /// </summary>
     private static string FitWithTail(
         string provenance,
@@ -1320,20 +1322,27 @@ public sealed class CodeLookupService
         string full = Compose(provenance, lines, tail, lines.Count);
         if (full.Length <= budget) return full;
 
-        for (int shown = lines.Count - 1; shown >= 0; shown--)
+        for (int shown = lines.Count - 1; shown >= 0 && tail.Length < budget; shown--)
         {
             string candidate = Compose(provenance, lines, tail, shown);
             if (candidate.Length <= budget) return candidate;
         }
 
+        string head = Clip(provenance, budget / 2);
         string[] said = tail.Split('\n');
-        for (int length = Math.Min(said.Max(line => line.Length), budget) - 1; length > 0; length--)
+        string CutTo(int length) => Compose(head, lines, string.Join('\n', said.Select(line => Clip(line, length))), shown: 0);
+
+        // A longer cut never gives a shorter answer, so the longest that fits is found by halving.
+        int fits = 1;
+        int tooLong = budget;
+        while (tooLong - fits > 1)
         {
-            string candidate = Compose(provenance, lines, string.Join('\n', said.Select(line => Clip(line, length))), shown: 0);
-            if (candidate.Length <= budget) return candidate;
+            int length = (fits + tooLong) / 2;
+            if (CutTo(length).Length <= budget) fits = length;
+            else tooLong = length;
         }
 
-        return Clip(provenance + "\n" + tail, budget - 1);
+        return Clip(CutTo(fits), budget - 1);
     }
 
     /// <summary>Fits whole source lines into the budget and says how many were left out.</summary>

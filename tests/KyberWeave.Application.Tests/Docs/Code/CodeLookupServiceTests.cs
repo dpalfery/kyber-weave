@@ -1212,6 +1212,7 @@ public sealed class CodeLookupServiceTests
     [Theory]
     [InlineData(6, false)]
     [InlineData(7, false)]
+    [InlineData(8, true)]
     [InlineData(900, true)]
     public async Task ReadWithoutTheSourceStillNamesALaterDefinitionInTheSameFile(int line, bool named)
     {
@@ -1221,7 +1222,7 @@ public sealed class CodeLookupServiceTests
         string response = await Service(FakeByCommand(query: "[]", node: node)).ReadSymbolAsync("Gate", null, 4_000);
 
         string other = named
-            ? "\nAlso defined at src/Gate.cs:900; file cannot choose between definitions in one file, so read the file from the line you need."
+            ? $"\nAlso defined at src/Gate.cs:{line}; file cannot choose between definitions in one file, so read the file from the line you need."
             : string.Empty;
         Assert.StartsWith($"{Provenance}\n**Location:** src/Gate.cs:3{other}\n\n**Members (2):**\n", response, StringComparison.Ordinal);
     }
@@ -1772,32 +1773,45 @@ public sealed class CodeLookupServiceTests
     }
 
     /// <summary>Each line says something else about what was not searched, so none may be lost to a long one above it.</summary>
-    [Fact]
-    public async Task EveryKindOfFileNotScannedIsSaidWhenTogetherTheyDoNotFit()
+    [Theory]
+    [InlineData(0)]
+    [InlineData(950)]
+    public async Task EveryKindOfFileNotScannedIsSaidWhenTogetherTheyDoNotFit(int longerRoot)
     {
+        string provenance = Provenance.Replace("/repo", "/repo" + new string('r', longerRoot), StringComparison.Ordinal);
         string folder = new string('d', 180) + "/";
         string[] paths =
         [
             .. Enumerable.Range(1, 3).Select(index => $"src/{folder}Gone{index}.cs"),
             .. Enumerable.Range(1, 3).Select(index => $"src/{folder}Huge{index}.cs"),
             .. Enumerable.Range(1, 3).Select(index => $"../{folder}Out{index}.cs"),
+            $"src/{folder}Slow.cs",
+            .. Enumerable.Range(1, 400).Select(index => $"src/Small{index}.cs"),
         ];
         string query = "[" + string.Join(',', paths.Select(path =>
             $$"""{ "node": { "kind": "property", "qualifiedName": "NS::Job::Value", "filePath": "{{path}}", "startLine": 1 } }""")) + "]";
         FakeFileSystem files = new();
         foreach (string path in paths.Where(path => path.Contains("Huge", StringComparison.Ordinal)))
             files = files.WithFile(path, new string('a', 2_000_000));
+        foreach (string path in paths.Where(path => path.Contains("Small", StringComparison.Ordinal)))
+            files = files.WithFile(path, "return Value;\n");
+        files = files.WithFile($"src/{folder}Slow.cs", new string('a', 1_000_000) + " Value = 1;\n");
         FakeProcessRunner failing = new(new FakeClock())
         {
             Respond = _ => new ProcessRunResult(128, string.Empty, false) { StandardError = new string('e', 2_000) },
         };
 
-        string response = await Service(FakeByCommand(query: query), files, failing).WritesAsync("Value", "Job", 1_000);
+        string response = await Service(FakeByCommand(query: query), files, failing, query: new StubQuery(provenance: provenance))
+            .WritesAsync("Value", "Job", 1_000);
 
         Assert.True(response.Length <= 1_000, $"response was {response.Length} characters");
-        Assert.StartsWith($"{Provenance}\nno write to 'Value' found in the files that reference it.\nText match over ", response, StringComparison.Ordinal);
+        Assert.StartsWith(longerRoot == 0 ? Provenance + "\n" : "provenance: root=/repo", response, StringComparison.Ordinal);
+        Assert.Contains("\nno write to 'Value' found in the files", response, StringComparison.Ordinal);
+        Assert.Contains("\nText match over ", response, StringComparison.Ordinal);
         Assert.Contains("\ncould not read 3 file(s): src/ddd", response, StringComparison.Ordinal);
+        Assert.Contains("\n1 file(s) took too long to scan: ", response, StringComparison.Ordinal);
         Assert.Contains("\ngit grep failed: ", response, StringComparison.Ordinal);
+        Assert.Contains("\nskipped 10 file(s) over the 400-file cap.", response, StringComparison.Ordinal);
         Assert.Contains("\nskipped 3 file(s) larger than 1 MB: src/ddd", response, StringComparison.Ordinal);
         Assert.Contains("\nskipped 3 file(s) outside the repository: ../ddd", response, StringComparison.Ordinal);
     }
@@ -2314,10 +2328,10 @@ public sealed class CodeLookupServiceTests
         return count;
     }
 
-    private sealed class StubQuery(string? citing = null) : IDocsQueryService
+    private sealed class StubQuery(string? citing = null, string provenance = Provenance) : IDocsQueryService
     {
         public Task<string> ProvenanceAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult(Provenance);
+            Task.FromResult(provenance);
 
         public Task<string> ExploreAsync(string query, string? cursor, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
