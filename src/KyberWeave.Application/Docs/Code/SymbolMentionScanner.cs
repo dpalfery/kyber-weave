@@ -37,19 +37,20 @@ public static class SymbolMentionScanner
     private static readonly TimeSpan MatchTimeout = TimeSpan.FromSeconds(1);
 
     // The words that stand between two operands in the languages this searches.
-    private const string InfixWords = "and|as|else|if|in|instanceof|is|not|or|satisfies|switch|when|with";
+    private const string InfixWords = "and|as|else|extends|if|in|instanceof|is|not|or|satisfies|switch|when|with";
 
-    // Two words in a row are prose, unless one is an operator: "* Writer does this", not "* b as Writer)".
+    // The words that stand before an operand or a type.
+    private const string PrefixWords = "abstract|await|const|delete|infer|keyof|new|out|readonly|typeof|void|yield";
+
+    // Two words in a row are prose, unless one is such a word: "* Writer does this", not "* b as Writer)".
     private static readonly Regex Prose = new(
-        $@"(?<!\b(?:await|delete|new|typeof|void|yield|{InfixWords}))(?<=\w)\s+(?!(?:{InfixWords})\b)\w",
+        $@"(?<!\b(?:{PrefixWords}|{InfixWords}))(?<=\w)\s+(?!(?:{InfixWords})\b)\w",
         RegexOptions.CultureInvariant,
         MatchTimeout);
 
-    // The head of a JavaScript generator method: "* items(all = {}) {". A "<" on the name or in the return type is
-    // enough, because a generic head can break anywhere after it. With a space on both sides it is a comparison,
-    // unless "extends", "=" or ">" follows: a type parameter names another type only after one of the first two.
+    // A JavaScript generator method with its body: "* items<T>(all = {}): Type { const w = new Writer(); }".
     private static readonly Regex GeneratorMethod = new(
-        """^\*\s*(?:[\w$#]+|\[.*\]|'[^']*'|"[^"]*")(?:<|\s+<(?:[\w$]|$|\s.*(?:\bextends\b|[=>]))|\s*(?:<.*>)?\s*\(.*\)\s*(?::\s*[\w$.]+(?:<|\s+<[\w$])|(?::.*)?\{(?:[^@]|$)))""",
+        """^\*\s*(?:[\w$#]+|\[.*\]|'[^']*'|"[^"]*")\s*(?:<.*>)?\s*\(.*\)\s*(?::.*)?\{(?:[^@]|$)""",
         RegexOptions.CultureInvariant | RegexOptions.NonBacktracking,
         MatchTimeout);
 
