@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using System.Text.RegularExpressions;
 
 namespace KyberWeave.Core.Docs.Code;
@@ -33,11 +34,25 @@ public static class SymbolMentionScanner
     private static readonly (string Open, string Close)[] BlockComments =
         [("/*", "*/"), ("<!--", "-->"), ("@*", "*@")];
 
+    private static readonly TimeSpan MatchTimeout = TimeSpan.FromSeconds(1);
+
     // Two words in a row are prose, except after an operator keyword: "* Writer does this", not "* Factor + 1".
     private static readonly Regex Prose = new(
-        @"(?<!\bnew)(?<!\bawait)(?<=[\w,.:;])\s+\w",
+        @"(?<!\bnew)(?<!\bawait)(?<=\w)\s+\w",
         RegexOptions.CultureInvariant,
-        TimeSpan.FromSeconds(1));
+        MatchTimeout);
+
+    private static readonly Regex StringLiteral = new(
+        """
+        "(?:\\.|[^"\\])*(?:"|$)|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*(?:`|$)
+        """,
+        RegexOptions.CultureInvariant,
+        MatchTimeout);
+
+    private static readonly Regex EndsInTypeOperator = new(
+        @"\b(?:typeof|nameof)[\s(]+[\w.:]*$",
+        RegexOptions.CultureInvariant,
+        MatchTimeout);
 
     // The index can put a definition's start on the first of several attribute lines. A longer gap means
     // the file changed after it was indexed, and a use further down must not be taken for the declaration.
@@ -133,7 +148,7 @@ public static class SymbolMentionScanner
                     mention.Location.FilePath.Equals(definition.FilePath, StringComparison.Ordinal)
                     && mention.Location.Line >= definition.Line
                     && mention.Location.Line - definition.Line <= MaxLinesToDeclaration
-                    && !IsAttributeLine(mention.Source, name)))
+                    && CanDeclare(mention.Source, name)))
                 .OfType<SymbolMention>()
                 .Select(mention => mention.Location)
         ];
@@ -142,48 +157,58 @@ public static class SymbolMentionScanner
     }
 
     /// <summary>
-    /// Whether the line is part of an attribute or a decorator and names the symbol only inside its brackets, so
-    /// the declaration is on a later line.
+    /// Whether the line can declare the symbol: it names it outside strings, comments, <c>typeof</c> and
+    /// <c>nameof</c>, and outside the brackets of an attribute or a decorator.
     /// </summary>
-    private static bool IsAttributeLine(string source, string name)
+    private static bool CanDeclare(string source, string name)
     {
-        bool closesAnEarlierLine = source.Count(character => character == ']') > source.Count(character => character == '[');
-        if (!source.StartsWith('[') && !source.StartsWith('@') && !closesAnEarlierLine) return false;
+        string code = StringLiteral.Replace(source, literal => new string(' ', literal.Length));
+        int comment = code.IndexOf("//", StringComparison.Ordinal);
+        if (comment >= 0) code = code[..comment];
 
+        bool attribute = code.StartsWith('[') || code.StartsWith('@') || code.StartsWith('#')
+            || code.Count(character => character == ']') > code.Count(character => character == '[');
         // Brackets opened on an earlier line count as open from the start of this one.
-        int depth = Math.Max(
-            0,
-            source.Count(character => character is ']' or ')') - source.Count(character => character is '[' or '('));
-        for (int index = 0; index < source.Length; index++)
+        int openBefore = Math.Max(0, -OpenBrackets(code));
+        for (int index = code.IndexOf(name, StringComparison.Ordinal);
+             index >= 0;
+             index = code.IndexOf(name, index + 1, StringComparison.Ordinal))
         {
-            char character = source[index];
-            if (character is '[' or '(')
-            {
-                depth++;
-            }
-            else if (character is ']' or ')')
-            {
-                depth = Math.Max(0, depth - 1);
-            }
-            else if (depth == 0)
-            {
-                if (string.CompareOrdinal(source, index, "//", 0, 2) == 0) return true;
-                if (IsWordAt(source, index, name)) return false;
-            }
+            int end = index + name.Length;
+            bool wholeName = (index == 0 || !IsWordCharacter(code[index - 1]))
+                && (end == code.Length || (!IsWordCharacter(code[end]) && code[end] != '.'));
+            if (!wholeName) continue;
+
+            string before = code[..index];
+            if (EndsInTypeOperator.IsMatch(before)) continue;
+            if (!attribute || openBefore + OpenBrackets(before) <= 0) return true;
         }
 
-        return true;
+        return false;
     }
 
-    private static bool IsWordAt(string source, int index, string word)
+    private static int OpenBrackets(string code) =>
+        code.Count(character => character is '[' or '(') - code.Count(character => character is ']' or ')');
+
+    private static bool IsWordCharacter(char character) => char.IsLetterOrDigit(character) || character is '_' or '$';
+
+    /// <summary>The text outside parentheses, which can hold two words in a row in code too, as in <c>(x as Writer)</c>.</summary>
+    private static string OutsideParentheses(string source)
     {
-        int end = index + word.Length;
-        return string.CompareOrdinal(source, index, word, 0, word.Length) == 0
-            && (index == 0 || !IsWordCharacter(source[index - 1]))
-            && (end >= source.Length || !IsWordCharacter(source[end]));
-    }
+        StringBuilder text = new(source.Length);
+        int depth = 0;
+        foreach (char character in source)
+        {
+            if (character == '(')
+                depth++;
+            else if (character == ')')
+                depth = Math.Max(0, depth - 1);
+            else if (depth == 0)
+                text.Append(character);
+        }
 
-    private static bool IsWordCharacter(char character) => char.IsLetterOrDigit(character) || character == '_';
+        return text.ToString();
+    }
 
     /// <summary>
     /// Whether the line holds only a comment. Only the line is known, so text inside a longer comment that
@@ -209,7 +234,7 @@ public static class SymbolMentionScanner
 
         return source.Length == 0
             || source.StartsWith("//", StringComparison.Ordinal)
-            || (MemberWriteScanner.IsBlockCommentLine(source) && !source.EndsWith(';') && Prose.IsMatch(source[1..].Trim()))
+            || (MemberWriteScanner.IsBlockCommentLine(source) && !source.EndsWith(';') && Prose.IsMatch(OutsideParentheses(source[1..]).Trim()))
             || (source.StartsWith('#') && Path.GetExtension(mention.Location.FilePath).ToUpperInvariant() is (".PY" or ".PYI"));
     }
 }

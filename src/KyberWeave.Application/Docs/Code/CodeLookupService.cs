@@ -549,7 +549,7 @@ public sealed class CodeLookupService
         {
             CliRun lookup = await RunAsync(["query", "-j", "-l", "1", "--", symbol], cancellationToken).ConfigureAwait(false);
             if (lookup.Result is null) return StartFailureResponse(provenance, lookup.StartFailure);
-            if (Failure(lookup.Result, "name fewer symbols") is { } lookupFailure) return provenance + "\n" + lookupFailure;
+            if (Failure(lookup.Result) is { } lookupFailure) return provenance + "\n" + lookupFailure;
 
             List<string> found;
             try

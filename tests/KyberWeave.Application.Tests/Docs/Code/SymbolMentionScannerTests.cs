@@ -30,6 +30,10 @@ public sealed class SymbolMentionScannerTests
     [InlineData("src/A.cs", "* Writer.Factor")]
     [InlineData("src/A.cs", "* (Writer.Factor + 1)")]
     [InlineData("src/A.cs", "* new Writer().Factor")]
+    [InlineData("src/A.cs", "* Writer.Create(a, b)")]
+    [InlineData("src/A.cs", "* new Writer(a, b).Build()")]
+    [InlineData("src/A.cs", "* Scale(x as Writer)")]
+    [InlineData("src/A.cs", "* Writer")]
     [InlineData("src/A.tsx", "{/* note */ } <Writer/>")]
     [InlineData("src/a.ts", "#writer = new Writer();")]
     public void CodeThatOnlyLooksLikeACommentIsAUse(string file, string source) =>
@@ -42,6 +46,11 @@ public sealed class SymbolMentionScannerTests
     [InlineData("@attribute [JsonConverter(typeof(Writer))]")]
     [InlineData("[JsonConverter(typeof(Writer),")]
     [InlineData("typeof(Writer))]")]
+    [InlineData("typeof(Writer),")]
+    [InlineData("nameof(NS.Writer),")]
+    [InlineData("Writer.Name,")]
+    [InlineData("Justification = \"Writer owns it\",")]
+    [InlineData("[Description(\"Writer (\")]")]
     [InlineData("@Component(Writer)")]
     public void AnAttributeThatNamesTheTypeIsNotTakenForItsDeclaration(string source)
     {
@@ -53,6 +62,8 @@ public sealed class SymbolMentionScannerTests
 
     [Theory]
     [InlineData("[Serializable] public sealed class Writer")]
+    [InlineData("[Description(\"(\")] public sealed class Writer")]
+    [InlineData("public sealed class Writer // see typeof(Writer)")]
     [InlineData("@Injectable() export class Writer {")]
     [InlineData("const [Writer, setWriter] = useState();")]
     public void ADeclarationThatSharesItsLineWithBracketsIsStillTheDeclaration(string source)

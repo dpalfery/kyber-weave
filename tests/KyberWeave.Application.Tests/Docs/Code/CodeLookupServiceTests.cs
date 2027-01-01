@@ -1217,6 +1217,20 @@ public sealed class CodeLookupServiceTests
     }
 
     [Fact]
+    public async Task ATraceLookupOverTheOutputLimitDoesNotSuggestFewerSymbols()
+    {
+        FakeCodeGraphCli cli = new(arguments => arguments[0] == "explore"
+            ? new CodeGraphCliResult(0, "no flow here", string.Empty, TimedOut: false)
+            : new CodeGraphCliResult(-1, string.Empty, "too much", TimedOut: false) { OutputLimitExceeded = true });
+
+        string response = await Service(cli).TraceCallPathAsync(["Writer", "Build"], 4_000);
+
+        Assert.Equal("query", cli.Arguments[0]);
+        AssertToolFailure(response);
+        Assert.EndsWith("fix: search the source for the name instead.", response, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task TheTextSearchBoundsItsOutputAndSaysSoWhenItIsExceeded()
     {
         KyberWeave.Tests.Fakes.ScriptedProcessRunner runner = new();
