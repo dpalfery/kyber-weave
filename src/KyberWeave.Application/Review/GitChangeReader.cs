@@ -234,6 +234,30 @@ public sealed class GitChangeReader(
         return (mergeBase, await DiffSinceAsync(workingDirectory, mergeBase, cancellationToken).ConfigureAwait(false));
     }
 
+    /// <inheritdoc />
+    /// <exception cref="InvalidOperationException">No merge base resolves, or git could not produce the diff.</exception>
+    /// <exception cref="Win32Exception">git could not be started.</exception>
+    /// <exception cref="TimeoutException">git outlived its time limit.</exception>
+    public async Task<string> DiffMatchingSinceMergeBaseAsync(
+        string workingDirectory, string baseRef, string pathspec, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(workingDirectory);
+        ArgumentException.ThrowIfNullOrWhiteSpace(baseRef);
+        ArgumentException.ThrowIfNullOrWhiteSpace(pathspec);
+
+        string[] mergeBase = await RunGitPathsAsync(workingDirectory, cancellationToken, "merge-base", baseRef, "HEAD")
+            .ConfigureAwait(false);
+        if (mergeBase.Length == 0)
+            throw new InvalidOperationException($"'{baseRef}' and HEAD have no common commit");
+
+        return await RunGitAsync(
+                workingDirectory,
+                cancellationToken,
+                "-c", "core.quotePath=false", "diff", "--no-color", "--no-ext-diff", "--unified=0",
+                "--src-prefix=a/", "--dst-prefix=b/", "--relative", mergeBase[0].Trim(), "--", pathspec)
+            .ConfigureAwait(false);
+    }
+
     /// <summary>The unified diff from <paramref name="commit"/> to the files on disk; untracked files are not in it.</summary>
     /// <exception cref="InvalidOperationException">git could not produce the diff.</exception>
     public string DiffSince(string workingDirectory, string commit)

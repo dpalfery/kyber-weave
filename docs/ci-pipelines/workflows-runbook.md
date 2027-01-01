@@ -139,7 +139,8 @@ critical `KW-DOC-DRIFT-001` rather than a per-document error storm.
 
 Two workable patterns:
 
-**Build the index in the job** — run your CodeGraph indexer after checkout, before drift.
+**Build the index in the job** — run your CodeGraph indexer after checkout, before drift. This
+repository's own `ci.yml` does this with `codegraph init .` and a pinned CodeGraph version.
 
 **Restore it from cache** — cheaper, and adequate because a stale index produces false
 positives rather than false negatives:
@@ -156,6 +157,14 @@ positives rather than false negatives:
 
 If you cannot provide an index, run `docs validate` alone. It needs no index and still
 enforces the whole [ontology](../documentation-ontology.md).
+
+## Repeated and conflicting text in a change
+
+`docs integrity-check . --base <base> --fail-on warning` fails a pull request that copies a statement
+another document already makes, and ignores the entries the corpus already had. It needs full history,
+as `--merge-ready` does, and an index: a missing index is a warning, which `--fail-on warning` counts.
+This repository's `ci.yml` runs it; the docs gate template does not. See
+[analysis](../docgraph/analysis.md#cli-and-exit-behavior).
 
 ## Uploading SARIF
 

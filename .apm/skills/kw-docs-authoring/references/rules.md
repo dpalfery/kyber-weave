@@ -212,6 +212,11 @@ Warning in `prefer`, operational Error in `required`. Embeddings remain off by d
 are never invoked unless the local cache path is safely ignored. Restore the loopback
 provider/safe cache, use `prefer` for lexical fallback, or use `off`.
 
+### `KW-DOC-ANALYSIS-007` — changed lines unreadable
+
+Operational Error, only with `--base <ref>`. Git could not say which lines changed: the ref is unknown,
+the checkout is shallow, or git is missing. Fetch the ref and the full history, then run it again.
+
 ### `KW-DOC-REVIEW-001` — invalid or stale verdict bundle
 
 Operational Error. Regenerate candidates from the current corpus and validate every

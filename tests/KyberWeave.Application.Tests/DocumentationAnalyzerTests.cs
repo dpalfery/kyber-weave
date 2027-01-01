@@ -586,6 +586,84 @@ public sealed class DocumentationAnalyzerTests
     }
 
     [Fact]
+    public async Task AnalyzeWithAChangeScopeReportsOnlyARepeatOnAChangedLineAndNamesThatLineFirst()
+    {
+        DocumentSet documents = Set(
+            Document("a-old", "docs/a-old.md", Status.Current, "The processor must retain every approved verdict."),
+            Document("b-new", "docs/b-new.md", Status.Current, "The processor must retain every approved verdict."),
+            Document("c-old", "docs/c-old.md", Status.Current, "The scheduler never starts two jobs at once."),
+            Document("d-old", "docs/d-old.md", Status.Current, "The scheduler never starts two jobs at once."));
+        int line = Extract(documents).Single(claim => claim.DocumentIdentity == "b-new").StartLine;
+
+        DocumentationAnalysisResult result = await Analyzer().AnalyzeAsync(
+            documents, Graph(documents), Config(), scope: Scope(("docs/b-new.md", line)));
+
+        AnalysisCandidate repeat = Assert.Single(result.Candidates);
+        Assert.Equal("b-new", repeat.Claims[0].DocumentIdentity);
+        Assert.Equal("/repo/docs/b-new.md", Assert.Single(result.Diagnostics.Items).FilePath);
+    }
+
+    [Fact]
+    public async Task AnalyzeWithAChangeScopeFindsANewRepeatThatTheCandidateLimitWouldCut()
+    {
+        DocumentSet documents = Set(
+        [
+            .. Enumerable.Range(0, 12).SelectMany(pair => new[]
+            {
+                Document($"left-{pair}", $"docs/left-{pair}.md", Status.Current, $"Rule {pair} keeps every approved verdict in place."),
+                Document($"right-{pair}", $"docs/right-{pair}.md", Status.Current, $"Rule {pair} keeps every approved verdict in place.")
+            })
+        ]);
+        IReadOnlyList<Claim> claims = Extract(documents);
+
+        foreach (int pair in Enumerable.Range(0, 12))
+        {
+            int line = claims.Single(claim => claim.DocumentIdentity == $"left-{pair}").StartLine;
+            DocumentationAnalysisResult result = await Analyzer().AnalyzeAsync(
+                documents, Graph(documents), Config(maxCandidates: 1), scope: Scope(($"docs/left-{pair}.md", line)));
+
+            Assert.Equal($"left-{pair}", Assert.Single(result.Candidates).Claims[0].DocumentIdentity);
+        }
+    }
+
+    [Fact]
+    public async Task AnalyzeWithAChangeScopeLeavesOutARepeatWhenOnlyAnotherLineOfTheFileChanged()
+    {
+        DocumentSet documents = Set(
+            Document("first", "docs/first.md", Status.Current, "The processor must retain every approved verdict."),
+            Document("second", "docs/second.md", Status.Current, "The processor must retain every approved verdict."));
+
+        DocumentationAnalysisResult result = await Analyzer().AnalyzeAsync(
+            documents, Graph(documents), Config(), scope: Scope(("docs/first.md", 500)));
+
+        Assert.Empty(result.Candidates);
+    }
+
+    [Fact]
+    public async Task AnalyzeWithAChangeScopeLeavesOutTerminology()
+    {
+        DocumentSet documents = Set(
+            Document("gameplay", "docs/gameplay.md", Status.Current, "The gameplay loop measures live-test runtime.", component: "Gameplay"),
+            Document("automation", "docs/automation.md", Status.Current, "The Codex loop consumes model tokens.", component: "Automation"));
+        FirstPairCandidateSource source = new FirstPairCandidateSource(CandidateSourceKind.Graph, lexical: 0.10, graph: 1);
+        ChangedLineScope everything = new("/repo", new Dictionary<string, IReadOnlySet<int>>(), new HashSet<string> { "docs/gameplay.md" });
+
+        DocumentationAnalysisResult whole = await Analyzer([source]).AnalyzeAsync(documents, Graph(documents), Config());
+        DocumentationAnalysisResult scoped = await Analyzer([source]).AnalyzeAsync(documents, Graph(documents), Config(), scope: everything);
+
+        Assert.Contains(whole.Candidates, candidate => candidate.Kind == AnalysisRuleKind.Terminology);
+        Assert.Empty(scoped.Candidates);
+    }
+
+    private static ChangedLineScope Scope(params (string Path, int Line)[] changed) => new(
+        "/repo",
+        changed.ToDictionary(
+            item => item.Path,
+            item => (IReadOnlySet<int>)new HashSet<int> { item.Line },
+            StringComparer.Ordinal),
+        new HashSet<string>(StringComparer.Ordinal));
+
+    [Fact]
     public async Task AnalyzeSameContentPairAcrossLocationsMergesEveryDistinctEvidenceClaim()
     {
         DocumentSet documents = Set(

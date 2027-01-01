@@ -210,6 +210,44 @@ public sealed class GitChangeReaderTests
     }
 
     [Fact]
+    public async Task DiffMatchingSinceMergeBaseAsyncAsksOnlyForThePathspecInAFixedFormat()
+    {
+        _ = _git
+            .Script("git", new ProcessRunResult(0, "abc123\n", false), "merge-base", "main", "HEAD")
+            .Script(
+                "git",
+                new ProcessRunResult(0, "diff --git a/x.md b/x.md\n", false),
+                "-c",
+                "core.quotePath=false",
+                "diff",
+                "--no-color",
+                "--no-ext-diff",
+                "--unified=0",
+                "--src-prefix=a/",
+                "--dst-prefix=b/",
+                "--relative",
+                "abc123",
+                "--",
+                "*.md");
+
+        Assert.Contains(
+            "a/x.md",
+            await AsyncReader().DiffMatchingSinceMergeBaseAsync(Root, "main", "*.md", CancellationToken.None),
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task DiffMatchingSinceMergeBaseAsyncRefusesHistoriesWithNoCommonCommit()
+    {
+        _ = _git.Script("git", new ProcessRunResult(0, string.Empty, false), "merge-base", "main", "HEAD");
+
+        InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => AsyncReader().DiffMatchingSinceMergeBaseAsync(Root, "main", "*.md", CancellationToken.None));
+
+        Assert.Contains("no common commit", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ACurrentBranchIsTheTrimmedName()
     {
         _ = _git.Script("git", new ProcessRunResult(0, "feature/x\n", false), "branch", "--show-current");

@@ -101,8 +101,14 @@ the claim or rubric does.
 ## CLI and exit behavior
 
 ```bash
-kyber-weave docs integrity-check . [--fail-on none|warning|error]
+kyber-weave docs integrity-check . [--base <ref>] [--fail-on none|warning|error]
 ```
+
+`--base <ref>` reports only the repeated and conflicting claims that have at least one line changed
+since the merge base with that ref; commits, uncommitted edits and untracked files all count. Use it as a
+gate on a corpus that already has findings. Ambiguous terminology is left out, because a term's senses
+come from the whole corpus and not from one change. When git cannot describe the change — an unknown
+ref, a shallow checkout, no git — the run fails with `KW-DOC-ANALYSIS-007` whatever `--fail-on` says.
 
 JSON, SARIF, and Markdown output include related locations for clustered evidence; table
 output shows the primary location and a related-location count. When the table would bury

@@ -101,7 +101,7 @@ public sealed class RepositoryDocsAnalysisReader : IDocsAnalysisReader
             graph,
             config.DocsAnalysis,
             glossary.AnalysisGlossary,
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken: cancellationToken).ConfigureAwait(false);
         AddCodeGraphUnavailable(result.Diagnostics, codeGraph);
         return result;
     }
