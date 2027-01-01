@@ -487,7 +487,7 @@ def number(args):
 def report(args):
     work = args.work.resolve()
     state = saved(work)
-    reports, repo, failed, notes = state["reports"], pathlib.Path(state["repo"]), list(state["failed"]), state["notes"] + state.get("odd", [])
+    reports, repo, failed, notes = state["reports"], pathlib.Path(state["repo"]), list(state["failed"]), list(dict.fromkeys(state["notes"] + state.get("odd", [])))  # an older script kept both in "notes"
     if reports is None:
         blocked("the findings are not numbered yet; run number first")
     answer = work / "settle.answer.md"

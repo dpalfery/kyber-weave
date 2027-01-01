@@ -139,6 +139,15 @@ class Review(unittest.TestCase):
         (self.work / "state.json").write_text(json.dumps(state))
         self.assertTrue(self.call("report", self.work).startswith("STATUS: COMPLETE"))
 
+    def test_a_note_an_older_script_saved_is_shown_once(self):
+        self.found(code1="**Critical** \u2014 src/A.cs:9: loses data\n")
+        self.call("number", self.work, "--go-on")
+        state = json.loads((self.work / "state.json").read_text())
+        state["notes"] += state.pop("odd")
+        (self.work / "state.json").write_text(json.dumps(state))
+        self.call("number", self.work, "--go-on")
+        self.assertEqual(self.call("report", self.work).count("src/A.cs:9: loses data"), 1)
+
     def test_joined_reports_keep_every_place(self):
         self.found(code1="- **Major** \u2014 `src/A.cs:2`: a\n- **Minor** \u2014 `src/B.cs:7`: b\n")
         self.answer("settle", "F001 F2 | Critical | src/A.cs:2 | loses data | save first\n")
@@ -167,8 +176,11 @@ class Review(unittest.TestCase):
         self.put("docs/setup.md", "Set KW_FAST to 1.\n")
         self.commit("a setup")
         self.put("docs/later.md", "Set KW_LATE to 1.\n")  # not in Git yet
+        self.put("local.env", "KW_HERE=1\n")
+        with (self.repo / ".git/info/exclude").open("a") as ignored:  # on this machine only, so no setup of the repository
+            ignored.write("local.env\n")
         self.found(code1="- **Major** \u2014 `src/A.cs:2`: a\n")
-        for proof, gone in (("`KW_SLOW`", True), ("`KW_FAST`", False), ("`KW_LATE`", False), ("`KW_SLOW` and `KW_FAST`", False), ("`Run()`", True), ("x", False), ("`x`", False), ("searched everywhere", False)):
+        for proof, gone in (("`KW_SLOW`", True), ("`KW_FAST`", False), ("`KW_LATE`", False), ("`KW_HERE`", True), ("`KW_SLOW` and `KW_FAST`", False), ("`Run()`", True), ("x", False), ("`x`", False), ("searched everywhere", False)):
             self.answer("settle", f"F001 | dropped | nobody | - | {proof}\n")
             self.assertEqual("DROPPED: 1" in self.call("report", self.work), gone, proof)
 
