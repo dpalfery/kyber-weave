@@ -86,7 +86,11 @@ public record CodexRolloutTurn(
     CodexRolloutUsage? Usage,
     IReadOnlyList<CodexRolloutMessage> Messages,
     IReadOnlyList<CodexRolloutToolCall> ToolCalls,
-    IReadOnlyList<CodexRolloutToolResult> ToolResults);
+    IReadOnlyList<CodexRolloutToolResult> ToolResults)
+{
+    /// <summary>Context size in force on the turn (<c>model_context_window</c>), if observed.</summary>
+    public long? ModelContextWindow { get; init; }
+}
 
 /// <summary>Parsed in-memory representation of a Codex rollout JSONL source unit.</summary>
 /// <param name="SessionId">Native session identifier from <c>session_meta</c>, if present.</param>
@@ -121,6 +125,7 @@ public class CodexRolloutMapper : IHarnessMapper
     private const string DefaultToolErrorMessage = "Tool execution failed.";
     private const string IncompleteLocalShellErrorMessage = "Local shell call incomplete.";
     private const string LocalShellToolName = "local_shell";
+    private const string ModelContextWindowField = "model_context_window";
 
     /// <inheritdoc />
     public string HarnessId => TranscriptReaderRepository.CodexHarnessId;
@@ -248,7 +253,10 @@ public class CodexRolloutMapper : IHarnessMapper
                 SkillsInvoked: [],
                 AgentInstanceId: null,
                 ToolDefinitions: [],
-                Signals: new CollectedRecordSignals(turnError, null, correctionRule, null),
+                Signals: new CollectedRecordSignals(turnError, null, correctionRule, null)
+                {
+                    ReportedContextWindow = CollectedContextWindow.From(turn.ModelContextWindow, ModelContextWindowField),
+                },
                 ReportedInputTokens: turn.Usage?.InputTokens,
                 ReportedOutputTokens: turn.Usage?.OutputTokens);
 
@@ -710,6 +718,13 @@ public class CodexRolloutMapper : IHarnessMapper
         return null;
     }
 
+    // A token count names the size inside "info"; the start of a task names it on the event itself.
+    private static long? ReadModelContextWindow(JsonElement payload)
+    {
+        JsonElement holder = payload.TryGetProperty("info", out JsonElement info) && info.ValueKind == JsonValueKind.Object ? info : payload;
+        return HarnessJson.ReadOptionalNonNegativeLong(holder, ModelContextWindowField) is > 0 and long size ? size : null;
+    }
+
     private static CodexRolloutUsage? TryExtractUsage(
         JsonElement payload,
         string fallbackModel,
@@ -842,6 +857,7 @@ public class CodexRolloutMapper : IHarnessMapper
         private string _currentModel = DefaultModel;
         private string? _terminationReason;
         private int? _exitCode;
+        private long? _modelContextWindow;
         private string? _turnTimestamp;
         private bool _dirty;
         private int _turnIndex;
@@ -1008,6 +1024,7 @@ public class CodexRolloutMapper : IHarnessMapper
         private void ApplyEventMessage(JsonElement payload, string? entryTimestamp)
         {
             string? eventType = ReadString(payload, "type");
+            _modelContextWindow = ReadModelContextWindow(payload) ?? _modelContextWindow;
             if (string.Equals(eventType, "task_complete", StringComparison.Ordinal))
             {
                 ApplyTaskComplete();
@@ -1240,7 +1257,10 @@ public class CodexRolloutMapper : IHarnessMapper
                 Usage: usage,
                 Messages: [.. _pendingMessages],
                 ToolCalls: [.. _pendingCalls],
-                ToolResults: [.. _pendingResults]);
+                ToolResults: [.. _pendingResults])
+            {
+                ModelContextWindow = _modelContextWindow,
+            };
 
             _pendingMessages.Clear();
             _pendingCalls.Clear();

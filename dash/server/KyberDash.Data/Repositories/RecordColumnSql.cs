@@ -13,6 +13,7 @@ internal static class RecordColumnSql
         rsl.session_key, rp.parent_span_id, rt.trace_id, rm.model_id, re.ended_at_utc, rrd.duration_ms,
         rrc.amount, rrc.currency, rai.agent_instance_id, rerr.message AS error_message,
         ref.failure_count, rcr.correction_rule, rdcw.declared_context_window,
+        rcw.context_window, rcw.window_source,
         rrti.token_count AS reported_input, rrto.token_count AS reported_output,
         rrid.response_id, rqid.request_id,
         src.source_kind, src.harness_id AS source_harness_id, src.locator
@@ -36,6 +37,7 @@ internal static class RecordColumnSql
         LEFT JOIN record_edit_failure ref ON ref.span_id = r.span_id
         LEFT JOIN record_correction_rule rcr ON rcr.span_id = r.span_id
         LEFT JOIN record_declared_context_window rdcw ON rdcw.span_id = r.span_id
+        LEFT JOIN record_reported_context_window rcw ON rcw.span_id = r.span_id
         LEFT JOIN record_reported_total rrti ON rrti.span_id = r.span_id AND rrti.direction = 'input'
         LEFT JOIN record_reported_total rrto ON rrto.span_id = r.span_id AND rrto.direction = 'output'
         """;
@@ -63,13 +65,16 @@ internal static class RecordColumnSql
         SELECT span_id FROM record_error UNION
         SELECT span_id FROM record_edit_failure UNION
         SELECT span_id FROM record_correction UNION
-        SELECT span_id FROM record_declared_context_window)
-        SELECT sig.span_id, re.message, ref.failure_count, rcr.correction_rule, rdcw.declared_context_window
+        SELECT span_id FROM record_declared_context_window UNION
+        SELECT span_id FROM record_reported_context_window)
+        SELECT sig.span_id, re.message, ref.failure_count, rcr.correction_rule, rdcw.declared_context_window,
+        rcw.context_window, rcw.window_source
         FROM candidate_spans sig
         LEFT JOIN record_error re ON re.span_id = sig.span_id
         LEFT JOIN record_edit_failure ref ON ref.span_id = sig.span_id
         LEFT JOIN record_correction_rule rcr ON rcr.span_id = sig.span_id
         LEFT JOIN record_declared_context_window rdcw ON rdcw.span_id = sig.span_id
+        LEFT JOIN record_reported_context_window rcw ON rcw.span_id = sig.span_id
         """;
 
     /// <summary>Selects tool definitions with their server and tokenizer.</summary>
@@ -223,4 +228,11 @@ internal static class RecordColumnSql
         string? error = SqlText.ReadNullableString(reader, "error_message");
         return new CollectedAgentInvocation(agentName, spawnId, succeeded, error);
     }
+
+    /// <summary>Reads the context size a tool reported, from a row that selects <c>context_window</c> and <c>window_source</c>.</summary>
+    /// <param name="reader">Reader positioned on the row.</param>
+    internal static CollectedContextWindow? ReadContextWindow(SqliteDataReader reader) =>
+        SqlText.ReadNullableInt64(reader, "context_window") is long tokens
+            ? new CollectedContextWindow(tokens, reader.GetString(reader.GetOrdinal("window_source")))
+            : null;
 }

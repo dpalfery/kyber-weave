@@ -5,7 +5,7 @@ doc-type: reference
 status: current
 component: KyberDash
 owner: dpalfery
-last-reviewed: 2026-11-25
+last-reviewed: 2027-01-01
 keywords:
   - field register
   - native reader
@@ -107,7 +107,7 @@ For OTLP span mapping into static collector DTOs, `OtlpSpanNative` extracts cano
 | `ListedSkillItem` | `Description` | dropped | — | Skill catalog description (`kyber.skills.listed`) is omitted from `RelationalSchemaCatalog`. |
 | `ReaderTurn` | `Parts` | mapped | nested: ContentPart | Ordered turn content parts (`content_part.*`). |
 | `ReaderTurn` | `SessionId` | mapped | `session.native_session_id`, `record_session_link.session_key` | Session identifier discovered on turn lines. |
-| `ReaderTurn` | `ContextWindow` | dropped | — | Runtime-reported model context window is resolved via model catalog onto `session_context.context_limit` during projection rather than stored per turn. |
+| `ReaderTurn` | `ContextWindow` | dropped | — | Claude Code transcripts and telemetry name no context size, so the reader never sets one and nothing is stored for this harness. A size another tool reports is stored per turn (`record_reported_context_window`, see the Codex, Cursor and Copilot VS Code rows). |
 | `ReaderTurn` | `DeclaredContextWindow` | mapped | `record_declared_context_window.declared_context_window` | Explicit harness-declared context limit. |
 | `ReaderTurn` | `TerminationReason` | mapped | `record.status` | Normalized into `record.status` (`ok`, `error`, `unset`, `unspecified`). |
 | `ReaderTurn` | `ExitCode` | mapped | `record.status` | Non-zero turn exit code maps `record.status` to `error`. |
@@ -264,7 +264,7 @@ For OTLP tool-result log mapping, `OtlpLogMapper.Map` routes a `codex.tool_resul
 | `ListedSkillItem` | `Description` | dropped | — | Skill catalog description (`kyber.skills.listed`) is omitted from `RelationalSchemaCatalog`. |
 | `ReaderTurn` | `Parts` | mapped | nested: ContentPart | Snapshot of `system_prompt`, `instruction_context` (`agents_md`), `conversation_history`, and `tool_result_content`. |
 | `ReaderTurn` | `SessionId` | mapped | `session.native_session_id`, `record_session_link.session_key` | Session id from `session_meta`. |
-| `ReaderTurn` | `ContextWindow` | dropped | — | Rollout `model_context_window` is resolved via `CanonPricing.ResolveContextWindow` onto `session_context.context_limit` during projection rather than stored per turn. |
+| `ReaderTurn` | `ContextWindow` | mapped | `record_reported_context_window.context_window`, `record_reported_context_window.window_source` | Rollout `model_context_window`, from `token_count.info` or the latest `task_started`, stored per turn. |
 | `ReaderTurn` | `DeclaredContextWindow` | mapped | `record_declared_context_window.declared_context_window` | Explicit declared context limit when supplied. |
 | `ReaderTurn` | `TerminationReason` | mapped | `record.status` | Maps `task_complete` to `ok` and failure/abort events to `error`/`unspecified`. |
 | `ReaderTurn` | `ExitCode` | mapped | `record.status` | Non-zero exit code from `task_failed`/`error` maps `record.status` to `error`. |
@@ -479,7 +479,7 @@ For OTLP span mapping into static collector DTOs, `OpenCodeSpanMapper` resolves 
 | `RawSpan` | `TraceId` | mapped | `record_trace.trace_id` | Trace identifier when present. |
 | `RawSpan` | `ParentSpanId` | mapped | `record_parent.parent_span_id` | Parent span identifier when present. |
 | `RawSpan` | `Source` | mapped | `source.locator`, `quarantined_span_source.source` | Emitting `service.name` (or `otlp` fallback). |
-| `RawSpan` | `Attributes` | mapped | `record.op`, `record_session_link.session_key`, `record_model.model_id`, `record_token_count.token_count`, `record_reported_cost.amount`, `content_part_text.part_text`, `tool_definition.tool_name`, `tool_definition.schema_tokens`, `tool_definition_tokenizer.tokenizer`, `tool_definition_tokenizer.is_model_own` | `OpencodeAdapter` maps `opencode.span.kind`, `opencode.session.id`, `opencode.model.id`, `opencode.usage.*`, `opencode.cost`, `opencode.prompt.text`, `opencode.context.*`, and `opencode.tool.name`, then strips content keys and drops unmapped/PII keys. The `opencode.context.*` tools text parses into `tool_definition` rows whose measured `schema_tokens` carry the tokenizer that counted them; a harness-reported count stays unlabelled. |
+| `RawSpan` | `Attributes` | mapped | `record.op`, `record_session_link.session_key`, `record_model.model_id`, `record_token_count.token_count`, `record_reported_cost.amount`, `content_part_text.part_text`, `tool_definition.tool_name`, `tool_definition.schema_tokens`, `tool_definition_tokenizer.tokenizer`, `tool_definition_tokenizer.is_model_own`, `record_reported_context_window.context_window`, `record_reported_context_window.window_source` | `OpencodeAdapter` maps `opencode.span.kind`, `opencode.session.id`, `opencode.model.id`, `opencode.usage.*`, `opencode.cost`, `opencode.prompt.text`, `opencode.context.*`, and `opencode.tool.name`, then strips content keys and drops unmapped/PII keys. The `opencode.context.*` tools text parses into `tool_definition` rows whose measured `schema_tokens` carry the tokenizer that counted them; a harness-reported count stays unlabelled. `opencode.model.context_limit`, when present, is stored as the turn's reported context size with that key as its source; the plugin does not send it today. |
 | `RawSpan` | `Name` | mapped | `record.name`, `quarantined_span_name.name` | Original span name or `opencode.tool.name`. |
 | `RawSpan` | `Kind` | mapped | `record.kind` | Normalized OTLP span kind. |
 | `RawSpan` | `Timestamp` | mapped | `record.started_at_utc`, `quarantined_span_timestamp.timestamp_utc` | Optional ISO start timestamp. |
@@ -537,7 +537,7 @@ For OTLP span mapping into static collector DTOs, `CopilotSpanMapper` maps `gen_
 | `RawSpan` | `TraceId` | mapped | `record_trace.trace_id` | Trace identifier when present. |
 | `RawSpan` | `ParentSpanId` | mapped | `record_parent.parent_span_id` | Parent span identifier when present. |
 | `RawSpan` | `Source` | mapped | `source.locator`, `quarantined_span_source.source` | Emitting `service.name` (or `otlp` fallback). |
-| `RawSpan` | `Attributes` | mapped | `record_model.model_id`, `record_session_link.session_key`, `record_token_count.token_count`, `content_part_text.part_text`, `content_part_server.server_name`, `content_part_reported_tokens.token_count` | `CopilotAdapter` extracts inclusive `gen_ai.*`/`copilot_chat.*` usage, messages, system instructions, rules, skills, and tool definitions; unmapped/PII keys are dropped. |
+| `RawSpan` | `Attributes` | mapped | `record_model.model_id`, `record_session_link.session_key`, `record_token_count.token_count`, `content_part_text.part_text`, `content_part_server.server_name`, `content_part_reported_tokens.token_count`, `record_reported_context_window.context_window`, `record_reported_context_window.window_source` | `CopilotAdapter` extracts inclusive `gen_ai.*`/`copilot_chat.*` usage, messages, system instructions, rules, skills, and tool definitions; unmapped/PII keys are dropped. `copilot_chat.request.max_prompt_tokens`, when positive, is stored as the turn's reported context size with that key as its source. |
 | `RawSpan` | `Name` | mapped | `record.name`, `quarantined_span_name.name` | Original span name. |
 | `RawSpan` | `Kind` | mapped | `record.kind` | Normalized OTLP span kind. |
 | `RawSpan` | `Timestamp` | mapped | `record.started_at_utc`, `quarantined_span_timestamp.timestamp_utc` | Optional ISO start timestamp. |
@@ -575,6 +575,7 @@ Copilot CLI ingests local `~/.copilot/session-state/<id>/events.jsonl` session j
 | `CopilotCliJournalEvent` | `ReasoningTokens` | mapped | `record_token_count.token_count` | Reasoning token count when reported (`token_class = reasoning`). |
 | `CopilotCliJournalEvent` | `DurationMs` | mapped | `record_reported_duration.duration_ms`, `record_end.ended_at_utc` | Non-negative duration in milliseconds when reported; derives `record_end`. |
 | `CopilotCliJournalEvent` | `DeclaredContextWindow` | mapped | `record_declared_context_window.declared_context_window` | Explicit context window limit declared on session/context events. |
+| `CopilotCliJournalEvent` | `PromptSize` | mapped | `record_reported_context_window.context_window`, `record_reported_context_window.window_source` | `session.usage_record` `data.usage.maxPromptTokens`, stored on the replies of the same agent and model that follow it. |
 | `CopilotCliJournalEvent` | `Title` | mapped | `session_title.title` | Session title update carried on session/info events. |
 | `CopilotCliJournalEvent` | `Context` | mapped | nested: CopilotCliContextInfo | Workspace context snapshot carried on `session.start` or context-change events. |
 | `CopilotCliJournalEvent` | `ToolRequests` | mapped | nested: CopilotCliToolRequest | Correlates `toolRequests[]` with `tool.execution_start` and `tool.execution_complete` into child `tool.invoke` spans parented to the requesting `llm.invoke` (with JSON-document results retaining `tool_call_result_size` only, incomplete tools omitting `record_end` and `tool_call_outcome`, and MCP metadata populating `tool_call_mcp`) and extracts invoked skills into `record_skill_invocation`. |
@@ -619,6 +620,7 @@ Copilot VS Code ingests local VS Code `chatSessions` append/edit journals (`kind
 | `CopilotVscodeRequest` | `PromptTokens` | mapped | `record_token_count.token_count`, `record_reported_total.token_count` | Input prompt token count (`token_class = input`, `direction = input`) from `result.metadata.promptTokens`. |
 | `CopilotVscodeRequest` | `MetadataOutputTokens` | mapped | `record_token_count.token_count`, `record_reported_total.token_count` | Primary output token count (`token_class = output`, `direction = output`) from `result.metadata.outputTokens`. |
 | `CopilotVscodeRequest` | `CompletionTokens` | mapped | `record_token_count.token_count`, `record_reported_total.token_count` | Fallback output token count (`token_class = output`, `direction = output`) when `MetadataOutputTokens` is absent or zero. |
+| `CopilotVscodeRequest` | `ContextWindow` | mapped | `record_reported_context_window.context_window`, `record_reported_context_window.window_source` | `modelConfiguration.contextSize` of the request, else `maxInputTokens` of the selected model when it is the request's own model. |
 | `CopilotVscodeRequest` | `ToolCalls` | mapped | nested: CopilotVscodeToolCall | Tool invocations extracted from `result.metadata.toolCallRounds` into child `tool.invoke` spans and `record_skill_invocation.skill_name`. |
 | `CopilotVscodeToolCall` | `CallId` | mapped | `tool_call.call_id` | Native tool call correlation identifier (or `tool-<index>` fallback). |
 | `CopilotVscodeToolCall` | `ToolName` | mapped | `tool_call.tool_name`, `record.name` | Invoked tool name on child `tool.invoke` span. |
@@ -714,7 +716,7 @@ Antigravity CLI ingests local `.gemini/antigravity-cli/brain/<conversationId>/.s
 | `AntigravityStatusLineEntry` | `OutputTokens` | mapped | `record_token_count.token_count`, `record_reported_total.token_count` | Aggregate billable or delta output token count (`token_class = output`). |
 | `AntigravityStatusLineEntry` | `CacheCreationInputTokens` | mapped | `record_token_count.token_count`, `record_reported_total.token_count` | Billable or delta cache-write token count (`token_class = cache_write`). |
 | `AntigravityStatusLineEntry` | `CacheReadInputTokens` | mapped | `record_token_count.token_count`, `record_reported_total.token_count` | Billable or delta cache-read token count (`token_class = cache_read`). |
-| `AntigravityStatusLineEntry` | `ContextWindowSize` | dropped | — | Unmapped statusline `context_window.context_window_size` telemetry; context limits are resolved from model pricing metadata. |
+| `AntigravityStatusLineEntry` | `ContextWindowSize` | mapped | `record_declared_context_window.declared_context_window` | Statusline `context_window.context_window_size`; ranked as declared. |
 | `AntigravityStatusLineEntry` | `Cwd` | dropped | — | Unmapped workspace path `cwd` on raw statusline payloads is intentionally withheld and never persisted. |
 | `AntigravityParseProblem` | `LineNumber` | mapped | `ingest_problem_location.location`, `ingest_problem.problem_key` | 1-based JSONL line number recorded in non-fatal parse diagnostics. |
 | `AntigravityParseProblem` | `Code` | mapped | `ingest_problem.code` | Diagnostic code (`ANTIGRAVITY_MALFORMED_LINE`). |
@@ -857,7 +859,7 @@ In `CursorMapper`, each turn maps to one `CollectedRecord`: a turn is a user bub
 | `CursorBubbleRow` | `UserText` | mapped | `content_part_text.part_text`, `content_part_withheld.utf8_bytes`, `content_part_role.role_name`, `record_correction.span_id`, `record_correction_rule.correction_rule` | Leading text excerpt measured through `ToolContentMeasurer` and scanned for user-correction rules. |
 | `CursorBubbleRow` | `TextLength` | mapped | `record_token_count.token_count` | Full text length of the bubble. It is never converted into a token count, because KyberDash never shows a count the harness did not report; zero-length rows emit no record. |
 | `CursorBubbleRow` | `BubbleType` | mapped | `content_part.bucket` | Value `1` starts a new turn with the row's text as the user message; any other value joins the open turn of the same composer as an assistant bubble. |
-| `CursorBubbleRow` | `ContextWindow` | dropped | — | Runtime-reported context window resolves through the model catalog at projection time rather than per-turn storage. |
+| `CursorBubbleRow` | `ContextWindow` | mapped | `record_reported_context_window.context_window`, `record_reported_context_window.window_source` | The last size a bubble of the turn names. |
 | `CursorBubbleRow` | `CodeBlocks` | dropped | — | Language tags fold into the unstructured per-call tool list, which is dropped with `Tools` for lack of call ids. |
 | `CursorBubbleDocument` | `Rows` | mapped | nested: CursorBubbleRow | Bubble rows in export order. |
 | `CursorBubbleDocument` | `ParseProblems` | mapped | nested: CursorParseProblem | Non-fatal row-level parse diagnostics emitted as `ingest_problem` rows. |

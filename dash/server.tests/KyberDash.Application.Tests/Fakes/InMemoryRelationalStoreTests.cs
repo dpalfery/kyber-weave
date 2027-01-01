@@ -251,6 +251,7 @@ public class InMemoryRelationalStoreTests
             "record_correction",
             "record_correction_rule",
             "record_declared_context_window",
+            "record_reported_context_window",
             "content_part",
             "tool_definition",
             "tool_call",

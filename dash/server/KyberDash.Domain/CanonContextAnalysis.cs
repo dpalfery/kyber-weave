@@ -83,10 +83,15 @@ public record ContextPart(
 }
 
 /// <summary>Single turn of a session supplied to <see cref="CanonContextAnalysis.AnalyzeContext"/>.</summary>
+/// <param name="Parts">Content parts of the turn.</param>
+/// <param name="InputTokens">Measured input tokens.</param>
+/// <param name="FreshInput">Measured uncached input tokens.</param>
+/// <param name="ContextLimit">Context size in force on this turn; <see langword="null"/> uses the session's.</param>
 public record ContextTurn(
     IReadOnlyList<ContextPart> Parts,
     long InputTokens,
-    long? FreshInput);
+    long? FreshInput,
+    long? ContextLimit = null);
 
 /// <summary>Delimiters separating embedded instruction blocks from carrier content.</summary>
 public record InstructionBlockMarkers(string Open, string Close);
@@ -398,6 +403,7 @@ public static class CanonContextAnalysis
             ContextTurn? previous = position > 0 ? turns[position - 1] : null;
             long accumulationRate = previous is null ? turn.InputTokens : turn.InputTokens - previous.InputTokens;
             FreshInputJump? freshInputJump = DetectFreshInputJump(turns, position, options);
+            long contextLimit = turn.ContextLimit ?? options.ContextLimit;
 
             perTurn.Add(new TurnPressure(
                 Index: position + 1,
@@ -408,8 +414,8 @@ public static class CanonContextAnalysis
                 StrippedInstructionBlocks: new StrippedInstructionSummary(accumulator.StrippedCount, accumulator.StrippedTokens),
                 BucketedTokens: bucketedTokens,
                 Residual: new TurnResidual(residual, attribution),
-                Headroom: options.ContextLimit - turn.InputTokens,
-                Pressure: (double)turn.InputTokens / options.ContextLimit,
+                Headroom: contextLimit - turn.InputTokens,
+                Pressure: (double)turn.InputTokens / contextLimit,
                 AccumulationRate: accumulationRate,
                 FreshInput: turn.FreshInput,
                 FreshInputJump: freshInputJump,

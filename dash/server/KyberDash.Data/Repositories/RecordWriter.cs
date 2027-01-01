@@ -409,5 +409,10 @@ internal sealed class RecordWriter : IRelationalStoreWriter
         {
             batch.Add(new InsertRecordDeclaredContextWindow { SpanId = spanId, DeclaredContextWindow = contextWindow });
         }
+
+        if (record.Signals.ReportedContextWindow is { } reported)
+        {
+            batch.Add(new InsertRecordContextWindow { SpanId = spanId, ContextWindow = reported.Tokens, WindowSource = reported.Source });
+        }
     }
 }

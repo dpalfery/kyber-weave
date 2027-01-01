@@ -4,7 +4,7 @@ title: Architecture decision records
 doc-type: index
 status: current
 owner: dpalfery
-last-reviewed: 2026-12-31
+last-reviewed: 2027-01-01
 ---
 
 # Architecture decision records
@@ -119,6 +119,7 @@ existing record.
 | [0098](0098-kyberdash-store-is-composed-from-single-owner-components.md) | [The KyberDash store is composed from single-owner components](0098-kyberdash-store-is-composed-from-single-owner-components.md) | Accepted | 2026-12-27 | Each store contract has its own class, one lifecycle owns the file, the write lock and the initialized flag, no store class inherits from another, and the wide read contract is the sum of six small ones. |
 | [0099](0099-uninstalling-the-arbiter-keeps-the-prompt-insertion-hook.md) | [Uninstalling the Arbiter keeps the hook that inserts the task prompt and turns the Arbiter off for the target](0099-uninstalling-the-arbiter-keeps-the-prompt-insertion-hook.md) | Accepted | 2026-12-30 | `arbiter uninstall` keeps the hooks Squad writes with the Arbiter off and lists the target in `arbiter.disabled-targets`, so they insert the prompt and evaluate nothing. Refines ADR 0085. |
 | [0100](0100-a-kyberdash-store-statement-is-a-type-with-fixed-sql.md) | [A KyberDash store statement is a type with fixed SQL](0100-a-kyberdash-store-statement-is-a-type-with-fixed-sql.md) | Accepted | 2026-12-30 | The store's database takes a typed statement, never text: its SQL is an attribute argument the compiler keeps constant, its values are checked properties bound as parameters, and a test lists the only files that set a command's text. |
+| [0101](0101-kyberdash-stores-the-context-size-each-tool-reports-per-turn.md) | [KyberDash stores the context size each tool reports, per turn, and compares each turn with its own](0101-kyberdash-stores-the-context-size-each-tool-reports-per-turn.md) | Accepted | 2027-01-01 | A size a tool reports is stored per turn with the name of its field, in a table added without raising the schema version; each turn's fullness uses its own size, and the session shows its fullest turn's. Extends ADR 0030; no catalog. |
 
 ## Writing one
 

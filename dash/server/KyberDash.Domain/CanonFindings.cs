@@ -1645,11 +1645,17 @@ public static partial class CanonFindings
         if (CanonPricing.IsUnnamedContextWindow(window.ContextLimitSource))
             return null;
 
-        long limit = window.ContextLimit;
+        Dictionary<string, long> reportedSizes = input.ContextLimit.HasValue ? [] : ReportedSizesBySpan(group.Records);
+        long sessionLimit = window.ContextLimit;
+        long LimitOf((string SpanId, int TurnIndex, long Tokens) turn) =>
+            reportedSizes.GetValueOrDefault(turn.SpanId, sessionLimit);
+
         bool isDeclared = string.Equals(window.ContextLimitSource, "declared", StringComparison.Ordinal);
         bool isCatalog = string.Equals(window.ContextLimitSource, "catalog", StringComparison.Ordinal);
 
-        (string SpanId, int TurnIndex, long Tokens) peak = FindPeakTurn(group.Turns);
+        (string SpanId, int TurnIndex, long Tokens) peak = group.Turns.MaxBy(turn => (double)turn.Tokens / LimitOf(turn));
+        long limit = LimitOf(peak);
+        window = window with { ContextLimit = limit };
         long thresholdTokens = (long)Math.Floor(limit * 0.85);
         if (peak.Tokens <= thresholdTokens)
             return null;
@@ -1667,7 +1673,7 @@ public static partial class CanonFindings
 
         FindingEvidenceLink[] evidenceLinks =
         [
-            new(prior.SpanId, prior.TurnIndex, $"Turn {prior.TurnIndex} consumed {prior.Tokens} tokens ({Math.Round((double)prior.Tokens / limit * 100.0)}% capacity) approaching context limits."),
+            new(prior.SpanId, prior.TurnIndex, $"Turn {prior.TurnIndex} consumed {prior.Tokens} tokens ({Math.Round((double)prior.Tokens / LimitOf(prior) * 100.0)}% capacity) approaching context limits."),
             new(peak.SpanId, peak.TurnIndex, $"Peak context consumption reached {peak.Tokens} tokens ({Math.Round(ratio * 100.0)}% capacity), exceeding the 85% compaction hazard threshold."),
         ];
 
@@ -1699,17 +1705,17 @@ public static partial class CanonFindings
             measurementClass);
     }
 
-    private static (string SpanId, int TurnIndex, long Tokens) FindPeakTurn(
-        List<(string SpanId, int TurnIndex, long Tokens)> turns)
+    private static Dictionary<string, long> ReportedSizesBySpan(List<CanonicalRecord> records)
     {
-        (string SpanId, int TurnIndex, long Tokens) peak = turns[0];
-        foreach ((string SpanId, int TurnIndex, long Tokens) t in turns)
+        ReportedContextWindows windows = new(records);
+        Dictionary<string, long> sizes = new(StringComparer.Ordinal);
+        foreach (CanonicalRecord record in records)
         {
-            if (t.Tokens > peak.Tokens)
-                peak = t;
+            if (windows.SizeOf(record) is long size)
+                sizes[record.SpanId] = size;
         }
 
-        return peak;
+        return sizes;
     }
 
     private static (string Phrase, string Kind) DescribeCompactionWindow(

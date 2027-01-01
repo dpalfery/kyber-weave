@@ -57,8 +57,11 @@ public enum DefinedFieldId
     /// <summary>15. Declared context window (<c>record_declared_context_window.declared_context_window</c>).</summary>
     DeclaredContextWindow = 15,
 
+    /// <summary>16. Context size the tool reported for the turn, and its field (<c>record_reported_context_window(context_window, window_source)</c>).</summary>
+    ReportedContextWindow = 16,
+
     /// <summary>Reported input/output token totals (<c>record_reported_total(direction, token_count)</c>).</summary>
-    ReportedTotals = 16,
+    ReportedTotals = 17,
 }
 
 /// <summary>
@@ -72,7 +75,7 @@ public record DefinedFieldColumn(string TableName, string ColumnName);
 /// One entry in the closed <see cref="DefinedFieldList"/> mapping to <see cref="RelationalSchemaCatalog"/>.
 /// </summary>
 /// <param name="Id">Closed field identifier.</param>
-/// <param name="Number">Ordinal number (1..15) for the numbered defined-field entries, or <see langword="null"/> for <see cref="DefinedFieldId.ReportedTotals"/>.</param>
+/// <param name="Number">Ordinal number (1..16) for the numbered defined-field entries, or <see langword="null"/> for <see cref="DefinedFieldId.ReportedTotals"/>.</param>
 /// <param name="Name">Human-readable entry name.</param>
 /// <param name="Columns">Normalized catalog table/column targets.</param>
 /// <param name="RequiredBucketLiteral">Optional required <c>content_part.bucket</c> enum literal.</param>
@@ -84,7 +87,7 @@ public record DefinedFieldEntry(
     string? RequiredBucketLiteral = null);
 
 /// <summary>
-/// Enforces the closed vocabulary of 15 defined collector fields plus reported totals,
+/// Enforces the closed vocabulary of 16 defined collector fields plus reported totals,
 /// verified against <see cref="RelationalSchemaCatalog"/>.
 /// </summary>
 public static class DefinedFieldList
@@ -112,13 +115,13 @@ public static class DefinedFieldList
         VerifyAgainstCatalog();
     }
 
-    /// <summary>The exact 15 numbered defined-field entries.</summary>
+    /// <summary>The exact 16 numbered defined-field entries.</summary>
     public static IReadOnlyList<DefinedFieldEntry> NumberedEntries => NumberedList;
 
     /// <summary>The reported-totals entry (<c>record_reported_total(direction, token_count)</c>).</summary>
     public static DefinedFieldEntry ReportedTotals => ReportedTotalsEntry;
 
-    /// <summary>All closed entries (the 15 numbered entries plus <see cref="ReportedTotals"/>).</summary>
+    /// <summary>All closed entries (the 16 numbered entries plus <see cref="ReportedTotals"/>).</summary>
     public static IReadOnlyList<DefinedFieldEntry> Entries => AllEntries;
 
     /// <summary>Returns whether <paramref name="id"/> belongs to the closed field vocabulary.</summary>
@@ -138,7 +141,7 @@ public static class DefinedFieldList
         throw new ArgumentOutOfRangeException(
             nameof(id),
             id,
-            $"Unknown defined field id '{id}'. Only the closed 15 defined fields and ReportedTotals are permitted.");
+            $"Unknown defined field id '{id}'. Only the closed 16 defined fields and ReportedTotals are permitted.");
     }
 
     /// <summary>
@@ -148,11 +151,11 @@ public static class DefinedFieldList
     /// <exception cref="InvalidOperationException">Thrown if any entry violates catalog invariants.</exception>
     public static void VerifyAgainstCatalog()
     {
-        if (NumberedList.Count != 15)
-            throw new InvalidOperationException($"Expected exactly 15 numbered defined fields, found {NumberedList.Count}.");
+        if (NumberedList.Count != 16)
+            throw new InvalidOperationException($"Expected exactly 16 numbered defined fields, found {NumberedList.Count}.");
 
-        if (AllEntries.Count != 16)
-            throw new InvalidOperationException($"Expected 16 total defined field entries, found {AllEntries.Count}.");
+        if (AllEntries.Count != 17)
+            throw new InvalidOperationException($"Expected 17 total defined field entries, found {AllEntries.Count}.");
 
         for (int i = 0; i < NumberedList.Count; i++)
         {
@@ -304,6 +307,15 @@ public static class DefinedFieldList
             Number: 15,
             Name: "Declared context window",
             Columns: [new DefinedFieldColumn("record_declared_context_window", "declared_context_window")]),
+        new DefinedFieldEntry(
+            DefinedFieldId.ReportedContextWindow,
+            Number: 16,
+            Name: "Reported context window",
+            Columns:
+            [
+                new DefinedFieldColumn("record_reported_context_window", "context_window"),
+                new DefinedFieldColumn("record_reported_context_window", "window_source"),
+            ]),
     ];
 
     private static IReadOnlyList<DefinedFieldEntry> BuildAllEntries() =>

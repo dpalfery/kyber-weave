@@ -5,7 +5,7 @@ doc-type: reference
 status: current
 component: KyberDash
 owner: dpalfery
-last-reviewed: 2026-12-31
+last-reviewed: 2027-01-01
 decided-by:
   - adr/0048-opencode-capture-is-a-v2-only-plugin-pipeline
   - adr/0055-factory-capture-is-a-hooks-plugin-pipeline
@@ -69,6 +69,34 @@ A token figure on the dashboard is one of three things, and the web never blurs 
 shows a not-measurable state (`turn-spend-not-measurable`) in place of empty bars, for every harness. The tool-schema section
 shows the same not-measurable state when the session recorded no tool definitions, rather than an empty ranking. Cost is shown
 as "calculated from published rates" (`costIsCalculated`) when a published rate priced it, and never as an estimate.
+
+## Where each tool gets its context size
+
+A size a tool reports is stored per turn with the name of its field, and a size from a status line is stored as
+declared ([ADR 0101](../adr/0101-kyberdash-stores-the-context-size-each-tool-reports-per-turn.md)). How the analysis
+uses it is in the [architecture](architecture.md#context-size-per-turn); the stored columns are in the
+[field register](field-register.md).
+
+| Tool | Where the size is | Stored as |
+|---|---|---|
+| VS Code Copilot, telemetry | `copilot_chat.request.max_prompt_tokens` on the chat span | reported |
+| VS Code Copilot, session files | `modelConfiguration.contextSize` of the request, else `maxInputTokens` of the selected model when it is the request's own model and not the automatic choice | reported |
+| Copilot CLI, session files | `data.usage.maxPromptTokens` of the latest `session.usage_record` of the same agent, when its model matches the reply's | reported |
+| Codex, rollout files | `model_context_window` in `token_count` and `task_started` | reported |
+| Cursor | `contextWindow` of a bubble; the last one of the turn | reported |
+| Antigravity CLI, status line | `context_window.context_window_size` | declared |
+| OpenCode, telemetry | `opencode.model.context_limit`, stored if it arrives; the plugin does not send it today | reported |
+
+Tools with no size:
+
+- **Claude Code and Droid** report none in transcripts or telemetry.
+- **Pi** keeps its size in a separate settings file, which the importer does not read.
+- **Copilot CLI** reports its size only in the session file, not in its telemetry.
+
+A size that exists only in a tool's files reaches a run only when those files are imported. The merge that hands a
+file copy's size to a telemetry copy does not apply to Copilot CLI, Codex or Antigravity
+([why](architecture.md#sessions-seen-under-two-names)). The importer does not search VS Code Insiders session
+files; its telemetry is unaffected.
 
 ## Verified harness outcomes
 

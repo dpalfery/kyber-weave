@@ -221,7 +221,10 @@ internal static partial class OtlpSpanMapperCore
             ErrorMessage: errorMessage,
             EditFailures: native.EditFailures,
             CorrectionRule: SafeOptionalText(native.CorrectionRule),
-            DeclaredContextWindow: native.DeclaredContextWindow);
+            DeclaredContextWindow: native.DeclaredContextWindow)
+        {
+            ReportedContextWindow = native.ReportedContextWindow,
+        };
 
         return new CollectedRecord(
             RecordId: native.SpanId,

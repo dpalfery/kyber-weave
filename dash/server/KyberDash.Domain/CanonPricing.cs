@@ -113,6 +113,9 @@ public static partial class CanonPricing
     /// <summary>Raw attribute key holding a harness-declared (non-telemetry) context window.</summary>
     public const string DeclaredContextLimitKey = "declaredContextWindow";
 
+    /// <summary>Raw attribute key holding the context window a tool reported for the turn.</summary>
+    public const string ReportedContextLimitKey = "contextWindow";
+
     /// <summary>Ordered attribute keys checked when resolving a turn's model identity.</summary>
     public static IReadOnlyList<string> ModelIdentityKeys { get; } =
     [
@@ -125,7 +128,7 @@ public static partial class CanonPricing
     /// <summary>Ordered attribute keys checked when resolving a telemetry-reported context window.</summary>
     public static IReadOnlyList<string> ContextLimitKeys { get; } =
     [
-        "contextWindow",
+        ReportedContextLimitKey,
         "gen_ai.request.max_context_tokens",
         "gen_ai.request.context_window",
         "model_context_window",
@@ -1255,31 +1258,25 @@ public static partial class CanonPricing
         string.Equals(source, "absent", StringComparison.Ordinal);
 
     /// <summary>
-    /// Derives a record group's context window under TS precedence: first usable reported window wins,
-    /// else first usable declared window, else <c>absent</c> for pure Antigravity bridge spans, else
+    /// Derives a record group's context window: the reported window of its fullest turn wins
+    /// (<see cref="ReportedContextWindows"/>), else the first usable declared window, else <c>absent</c> for pure Antigravity bridge spans, else
     /// <see cref="DefaultContextLimit"/> (<c>default</c>).
     /// </summary>
     public static ContextWindowResult ContextLimitOf(IReadOnlyList<CanonicalRecord> records)
     {
         ArgumentNullException.ThrowIfNull(records);
-        string? firstDeclared = null;
-
-        foreach (CanonicalRecord record in records)
+        ReportedContextWindows reported = new(records);
+        if (reported.AnyNamed)
         {
-            if (!string.Equals(record.Op, "llm.invoke", StringComparison.Ordinal))
-                continue;
-
-            string? reported = ReportedLimitOf(record);
-            if (reported is not null)
-            {
-                long? limit = UsableLimit(reported);
-                return limit.HasValue
-                    ? new ContextWindowResult(limit.Value, "reported")
-                    : new ContextWindowResult(DefaultContextLimit, "default");
-            }
-
-            firstDeclared ??= DeclaredLimitOf(record);
+            return reported.SizeOfFullestTurn is long size
+                ? new ContextWindowResult(size, "reported")
+                : new ContextWindowResult(DefaultContextLimit, "default");
         }
+
+        string? firstDeclared = records
+            .Where(static record => string.Equals(record.Op, "llm.invoke", StringComparison.Ordinal))
+            .Select(DeclaredLimitOf)
+            .FirstOrDefault(static declared => declared is not null);
 
         if (firstDeclared is not null)
         {
@@ -1698,7 +1695,7 @@ public static partial class CanonPricing
         return map;
     }
 
-    private static string? ReportedLimitOf(CanonicalRecord record) =>
+    internal static string? ReportedLimitOf(CanonicalRecord record) =>
         ReadNumericOrStringAttribute(record.Raw, ContextLimitKeys);
 
     private static string? DeclaredLimitOf(CanonicalRecord record) =>
@@ -1731,7 +1728,7 @@ public static partial class CanonPricing
         return null;
     }
 
-    private static long? UsableLimit(string named)
+    internal static long? UsableLimit(string named)
     {
         if (double.TryParse(named, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.InvariantCulture, out double d) &&
             double.IsFinite(d) && d > 0)

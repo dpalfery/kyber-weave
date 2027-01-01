@@ -114,6 +114,22 @@ public class CanonRecordHydrationTests
     }
 
     [Fact]
+    public void HydrateMakesAReportedWindowTheReportedLimit()
+    {
+        CollectedRecord record = Record() with
+        {
+            Signals = new CollectedRecordSignals(ErrorMessage: null, EditFailures: null, CorrectionRule: null, DeclaredContextWindow: 100_000)
+            {
+                ReportedContextWindow = new CollectedContextWindow(272_000, "session.usage_record:maxPromptTokens"),
+            },
+        };
+
+        ContextWindowResult window = CanonPricing.ContextLimitOf([CanonRecordHydration.Hydrate(record)]);
+
+        Assert.Equal(new ContextWindowResult(272_000, "reported"), window);
+    }
+
+    [Fact]
     public void HydrateOmitsRawAttributesForBlankModelAgentAndUnsetWindow()
     {
         CollectedRecord blank = Record() with
