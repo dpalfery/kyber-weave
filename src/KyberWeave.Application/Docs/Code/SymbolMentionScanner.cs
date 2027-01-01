@@ -37,10 +37,12 @@ public static class SymbolMentionScanner
     private static readonly TimeSpan MatchTimeout = TimeSpan.FromSeconds(1);
 
     // The words that stand between two operands in the languages this searches.
-    private const string InfixWords = "and|as|else|extends|if|in|instanceof|is|not|or|satisfies|switch|when|with";
+    private const string InfixWords =
+        "and|as|async|else|extends|for|if|in|instanceof|is|not|or|satisfies|switch|unless|when|where|with|xor";
 
     // The words that stand before an operand or a type.
-    private const string PrefixWords = "abstract|await|const|delete|infer|keyof|new|out|readonly|typeof|void|yield";
+    private const string PrefixWords =
+        "abstract|await|const|delete|dyn|impl|infer|keyof|lambda|mut|new|out|readonly|ref|return|throw|typeof|void|yield";
 
     // Two words in a row are prose, unless one is such a word: "* Writer does this", not "* b as Writer)".
     private static readonly Regex Prose = new(
@@ -50,8 +52,16 @@ public static class SymbolMentionScanner
 
     // A JavaScript generator method with its body: "* items<T>(all = {}): Type { const w = new Writer(); }".
     private static readonly Regex GeneratorMethod = new(
-        """^\*\s*(?:[\w$#]+|\[.*\]|'[^']*'|"[^"]*")\s*(?:<.*>)?\s*\(.*\)\s*(?::.*)?\{(?:[^@]|$)""",
+        """^\*\s*(?:[\w$#]+|\[.*\]|"")\s*(?:<.*>)?\s*\(.*\)\s*(?::.*)?\{(?:[^@]|$)""",
         RegexOptions.CultureInvariant | RegexOptions.NonBacktracking,
+        MatchTimeout);
+
+    // A quoted text in a line that can be prose, where a quote inside a word is an apostrophe: "the writer's".
+    private static readonly Regex Quoted = new(
+        """"
+        "(?:\\.|[^"\\])*"|`(?:\\.|[^`\\])*`|(?<!\w)[BbFfRrUu]{0,2}'(?:\\.|[^'\\])*'
+        """",
+        RegexOptions.CultureInvariant,
         MatchTimeout);
 
     // One pattern, so that the first to open wins: "//" in a string is no comment, and a quote in a comment no string.
@@ -250,6 +260,9 @@ public static class SymbolMentionScanner
         return text.ToString();
     }
 
+    private static bool IsProse(string source) =>
+        !GeneratorMethod.IsMatch(source) && Prose.IsMatch(OutsideParentheses(source[1..]).Trim());
+
     /// <summary>
     /// Whether the line holds only a comment. Only the line is known, so text inside a longer comment is kept
     /// unless it follows an asterisk and clearly reads as prose: one line too many is safer than a hidden use.
@@ -274,8 +287,7 @@ public static class SymbolMentionScanner
 
         return source.Length == 0
             || source.StartsWith("//", StringComparison.Ordinal)
-            || (MemberWriteScanner.IsBlockCommentLine(source) && !source.EndsWith(';') && !GeneratorMethod.IsMatch(source)
-                && Prose.IsMatch(OutsideParentheses(source[1..]).Trim()))
+            || (MemberWriteScanner.IsBlockCommentLine(source) && !source.EndsWith(';') && IsProse(Quoted.Replace(source, "\"\"")))
             || (source.StartsWith('#') && Path.GetExtension(mention.Location.FilePath).ToUpperInvariant() is (".PY" or ".PYI"));
     }
 }
