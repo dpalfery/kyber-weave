@@ -1657,9 +1657,9 @@ The limits are part of the contract:
 - **`writes` is a text match, not an index.** CodeGraph records no write edge, so the tool
   scans only the files that reference the member. A same-named member of another type can
   therefore appear in the hits; pass `type` to narrow the definitions, and read each hit
-  before changing it. The response ends with that limit stated, after any files that were not
-  scanned and why, so the caller does not take the list as exhaustive. Those lines stay when the
-  budget cuts the writes.
+  before changing it. After the writes the response states that limit, then any files that were
+  not scanned and why, so the caller does not take the list as exhaustive. When the budget is too
+  small for everything, the writes are cut first and the end of those lines last.
 
 These six read the index directly and do not run the server's CodeGraph refresh gate. A
 failed or timed-out `codegraph` call is reported in the answer as a `STATUS: TOOL_FAILURE`

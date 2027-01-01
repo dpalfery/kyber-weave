@@ -395,7 +395,8 @@ public sealed class CodeLookupServiceTests
         string response = await service.ImpactAsync("Compute", null, 2, 1_000);
 
         Assert.True(response.Length <= 1_000, $"response was {response.Length} characters");
-        Assert.Contains("more; raise charBudget, or pass file or a smaller depth.", response, StringComparison.Ordinal);
+        // One definition: a file would not shorten the list.
+        Assert.Contains("more; raise charBudget, or pass a smaller depth.", response, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -406,8 +407,8 @@ public sealed class CodeLookupServiceTests
         string flow = "**Flow**\n\n" + string.Concat(Enumerable.Repeat("1. Explore (src/Explore.cs:1) a step of the path\n", 900));
         CodeLookupService service = Service(FakeByCommand(callers: callers, explore: flow));
 
-        Assert.Contains(" more; raise charBudget, or pass file, a qualified name or a smaller limit.", await service.CallersAsync("Solo", null, 20, 4_000), StringComparison.Ordinal);
-        Assert.Contains(" more; pass file, a qualified name or a smaller limit.", await service.CallersAsync("Solo", null, 20, 20_000), StringComparison.Ordinal);
+        Assert.Contains(" more; raise charBudget, or pass file or a smaller limit.", await service.CallersAsync("Solo", null, 20, 4_000), StringComparison.Ordinal);
+        Assert.Contains(" more; pass file or a smaller limit.", await service.CallersAsync("Solo", null, 20, 20_000), StringComparison.Ordinal);
         Assert.EndsWith(" more; raise charBudget.", await service.TraceCallPathAsync(["Explore", "Solo"], 4_000), StringComparison.Ordinal);
         Assert.EndsWith(" more.", await service.TraceCallPathAsync(["Explore", "Solo"], 20_000), StringComparison.Ordinal);
         Assert.EndsWith(" more; name fewer symbols.", await service.TraceCallPathAsync(["Explore", "Solo", "Run"], 20_000), StringComparison.Ordinal);
@@ -1694,6 +1695,35 @@ public sealed class CodeLookupServiceTests
 
         Assert.Contains(" more; pass a smaller depth.\n", await service.ImpactAsync("Compute", "src/Index.cs", 2, 20_000), StringComparison.Ordinal);
         Assert.Contains(" more.\n", await service.ImpactAsync("Compute", "src/Index.cs", 1, 20_000), StringComparison.Ordinal);
+        Assert.Contains(" more.\n", await service.ImpactAsync("Compute", null, 1, 20_000), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("src/A.cs,src/A.cs", 1, " more.")]
+    [InlineData("src/A.cs,src/B.cs", 1, " more; pass file.")]
+    public async Task ACutCallerListOffersOnlyWhatTellsItsDefinitionsApart(string files, int limit, string expected)
+    {
+        string callers = DefinedIn("callers", string.Join(',', Enumerable.Repeat(files, 200)));
+
+        string response = await Service(FakeByCommand(callers: callers)).CallersAsync("Solo", null, limit, 20_000);
+
+        Assert.Contains(expected + "\n", response, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task TheLimitOfAWriteSearchStaysWhenTheFilesNotScannedDoNotFit()
+    {
+        string folder = "src/" + new string('d', 180) + "/";
+        string query = "[" + string.Join(',', Enumerable.Range(1, 6).Select(index =>
+            $$"""{ "node": { "kind": "property", "qualifiedName": "NS::Job::Value", "filePath": "{{folder}}File{{index}}.cs", "startLine": 1 } }""")) + "]";
+        FakeFileSystem files = new();
+        for (int index = 1; index <= 3; index++) files = files.WithFile($"{folder}File{index}.cs", new string('a', 2_000_000));
+
+        string response = await Service(FakeByCommand(query: query), files, ProcessRunner(string.Empty)).WritesAsync("Value", "Job", 1_000);
+
+        Assert.True(response.Length <= 1_000, $"response was {response.Length} characters");
+        Assert.Contains("a write through a receiver named differently is missed.\n", response, StringComparison.Ordinal);
+        Assert.Contains("could not read 3 file(s)", response, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -1713,8 +1743,9 @@ public sealed class CodeLookupServiceTests
         string response = await Service(FakeByCommand(query: query), files, ProcessRunner(string.Empty)).WritesAsync("Value", "Job", 1_500);
 
         Assert.True(response.Length <= 1_500, $"response was {response.Length} characters");
-        Assert.Contains(" more; raise charBudget.\ncould not read 1 file(s): src/Gone.cs;", response, StringComparison.Ordinal);
-        Assert.Contains("\n1 file(s) took too long to scan: src/Blob.cs; a write in one of them would be missed.\nText match over", response, StringComparison.Ordinal);
+        Assert.Contains(" more; raise charBudget.\nText match over", response, StringComparison.Ordinal);
+        Assert.Contains("\ncould not read 1 file(s): src/Gone.cs;", response, StringComparison.Ordinal);
+        Assert.EndsWith("\n1 file(s) took too long to scan: src/Blob.cs; a write in one of them would be missed.", response, StringComparison.Ordinal);
     }
 
     [Theory]

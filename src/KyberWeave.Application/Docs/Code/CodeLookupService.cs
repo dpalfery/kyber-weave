@@ -188,11 +188,11 @@ public sealed class CodeLookupService
         if (tooMany) run = await ListAsync(shown.ToString(CultureInfo.InvariantCulture)).ConfigureAwait(false);
         if (run.Result is null) return StartFailureResponse(provenance, run.StartFailure);
         CodeGraphCliResult result = run.Result;
-        string? narrower = Pass(
-            path is null ? "file" : null,
-            IsQualified(symbol) ? null : "a qualified name",
+        string? Narrower(bool severalFiles, bool severalNames) => Pass(
+            path is null && severalFiles ? "file" : null,
+            !IsQualified(symbol) && severalNames ? "a qualified name" : null,
             shown > 1 ? "a smaller limit" : null);
-        if (Failure(result, narrower) is { } failure) return provenance + "\n" + failure;
+        if (Failure(result, Narrower(severalFiles: true, severalNames: true)) is { } failure) return provenance + "\n" + failure;
         if (LooksNotFound(result.StandardOutput)) return NotInIndex(provenance, symbol);
 
         CallersAnswer answer;
@@ -217,6 +217,9 @@ public sealed class CodeLookupService
             "callers",
             cancellationToken).ConfigureAwait(false);
         string[] note = answer.InFile ? [] : [NotInFile(symbol, file)];
+        string? narrower = Narrower(
+            Several(answer.Definitions.Select(definition => definition.FilePath)),
+            Several(answer.Definitions.Select(definition => definition.QualifiedName)));
         return FitWithTail(provenance, [.. note, .. answer.Lines(symbol, shown), .. unlinked.Lines], unlinked.Summary, budget, narrower);
     }
 
@@ -528,8 +531,10 @@ public sealed class CodeLookupService
         CliRun run = await RunAsync(arguments, cancellationToken).ConfigureAwait(false);
         if (run.Result is null) return StartFailureResponse(provenance, run.StartFailure);
         CodeGraphCliResult result = run.Result;
-        string? narrower = Pass(path is null ? "file" : null, hops > 1 ? "a smaller depth" : null);
-        if (Failure(result, narrower) is { } failure) return provenance + "\n" + failure;
+        string? Narrower(bool severalFiles) => Pass(
+            path is null && severalFiles ? "file" : null,
+            hops > 1 ? "a smaller depth" : null);
+        if (Failure(result, Narrower(severalFiles: true)) is { } failure) return provenance + "\n" + failure;
         if (LooksNotFound(result.StandardOutput)) return NotInIndex(provenance, symbol);
 
         ImpactAnswer answer;
@@ -577,7 +582,7 @@ public sealed class CodeLookupService
             DefaultLimit,
             "dependents",
             cancellationToken).ConfigureAwait(false);
-        return FitWithTail(provenance, [.. lines, .. unlinked.Lines], unlinked.Summary, budget, narrower);
+        return FitWithTail(provenance, [.. lines, .. unlinked.Lines], unlinked.Summary, budget, Narrower(Several(answer.Definitions.Select(definition => definition.FilePath))));
     }
 
     /// <summary>
@@ -890,7 +895,7 @@ public sealed class CodeLookupService
         if (hits.Count == 0) hits.Add($"no write to '{member}' found in the files that reference it.");
 
         // These say where a write can be missing, so they are kept when the budget cuts the writes.
-        List<string> limits = [];
+        List<string> limits = [LimitLine(member, type)];
         if (unreadable.Count > 0)
         {
             limits.Add(
@@ -933,7 +938,6 @@ public sealed class CodeLookupService
                 + FirstFew(uncontained));
         }
 
-        limits.Add(LimitLine(member, type));
         return FitWithTail(provenance, hits, string.Join('\n', limits), budget);
     }
 
@@ -1162,6 +1166,8 @@ public sealed class CodeLookupService
 
     private static bool IsQualified(string symbol) =>
         !MemberWriteScanner.SimpleTypeName(symbol).Equals(symbol.Trim(), StringComparison.Ordinal);
+
+    private static bool Several(IEnumerable<string> values) => values.Distinct(StringComparer.Ordinal).Skip(1).Any();
 
     /// <summary>The advice to pass what is left to narrow by, or null when the caller has used all of it.</summary>
     private static string? Pass(params string?[] left)
