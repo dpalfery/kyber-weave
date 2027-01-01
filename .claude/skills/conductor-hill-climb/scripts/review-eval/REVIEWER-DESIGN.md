@@ -1,6 +1,6 @@
 # Code Skeptic: the merged design
 
-For the owner, 2027-01-01. Built beside the current version, which is unchanged, and not yet tried with a model. It merges three things: the sceptical text and four tracks that scored best, the owner's research on how Anthropic, OpenCode and Google review code, and the results in [RESULTS.md](RESULTS.md). It replaces the workflow in [WORKFLOW-DRAFT.md](WORKFLOW-DRAFT.md).
+For the owner, 2027-01-01. Built beside the current version, which is unchanged. First tried on 2027-01-01 (rounds 9 to 11). It merges three things: the sceptical text and four tracks that scored best, the owner's research on how Anthropic, OpenCode and Google review code, and the results in [RESULTS.md](RESULTS.md). It replaces the workflow in [WORKFLOW-DRAFT.md](WORKFLOW-DRAFT.md).
 
 **In one line:** keep the four sceptical finders, give the code finder a list of where a change in behaviour lands, and add one step at the end that joins, disproves and rates.
 

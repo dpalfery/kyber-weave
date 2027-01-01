@@ -172,7 +172,8 @@
    2,
    3,
    4,
-   5
+   5,
+   10
   ],
   "url": "https://github.com/dpalfery/kyber-weave/pull/847#discussion_r5100911922"
  },
@@ -189,7 +190,9 @@
    2,
    3,
    4,
-   5
+   5,
+   10,
+   11
   ],
   "url": "https://github.com/dpalfery/kyber-weave/pull/847#discussion_r5100911926"
  },
@@ -205,7 +208,9 @@
    1,
    3,
    4,
-   5
+   5,
+   10,
+   11
   ],
   "url": "https://github.com/dpalfery/kyber-weave/pull/847#discussion_r5100911935"
  },
@@ -218,7 +223,8 @@
   "finding": "This grouping key treats rooted absolute programs as working-directory-relative",
   "accepted": true,
   "rounds": [
-   4
+   4,
+   10
   ],
   "url": "https://github.com/dpalfery/kyber-weave/pull/847#discussion_r5100911943"
  },
@@ -230,7 +236,9 @@
   "line": 111,
   "finding": "A rooted-but-drive-relative program (`\\tools\\check.exe`) is resolved against different drives here than by the gate runner",
   "accepted": true,
-  "rounds": [],
+  "rounds": [
+   10
+  ],
   "url": "https://github.com/dpalfery/kyber-weave/pull/847#discussion_r5100911953"
  },
  {
@@ -252,7 +260,9 @@
   "line": 369,
   "finding": "This theory pins only list-shaped legacy `lens-paths` values; the bare-null (`lens-paths:` with no value) and scalar/mapping shapes a pre-removal file could contain are not exercised",
   "accepted": true,
-  "rounds": [],
+  "rounds": [
+   10
+  ],
   "url": "https://github.com/dpalfery/kyber-weave/pull/847#discussion_r5100911974"
  },
  {
@@ -265,7 +275,8 @@
   "accepted": true,
   "rounds": [
    2,
-   4
+   4,
+   10
   ],
   "url": "https://github.com/dpalfery/kyber-weave/pull/847#discussion_r5100911982"
  },
@@ -311,7 +322,9 @@
   "finding": "`review.gates` entries have no `fix` key, so 'a `run` or `fix` program' is wrong in this table (copied from the task-gate row at line 627, where `fix` exists)",
   "accepted": true,
   "rounds": [
-   4
+   4,
+   10,
+   11
   ],
   "url": "https://github.com/dpalfery/kyber-weave/pull/847#discussion_r5100912026"
  },
@@ -767,7 +780,8 @@
   "finding": "'Nothing by default' is false: an unreadable --base exits 1 whatever --fail-on says",
   "accepted": true,
   "rounds": [
-   8
+   8,
+   9
   ],
   "url": "https://github.com/dpalfery/kyber-weave/pull/877#discussion_r5114964516"
  },
@@ -780,7 +794,8 @@
   "finding": "A change that only deletes lines never counts, so a repeat it creates is missed",
   "accepted": true,
   "rounds": [
-   8
+   8,
+   9
   ],
   "url": "https://github.com/dpalfery/kyber-weave/pull/877#discussion_r5114964521"
  },
@@ -793,7 +808,8 @@
   "finding": "A path git quotes is unquoted but not unescaped, so a valid file fails the whole run",
   "accepted": true,
   "rounds": [
-   8
+   8,
+   9
   ],
   "url": "https://github.com/dpalfery/kyber-weave/pull/877#discussion_r5114964525"
  },
@@ -806,7 +822,8 @@
   "finding": "Rename detection is left to the user's git settings, unlike the call beside it",
   "accepted": true,
   "rounds": [
-   8
+   8,
+   9
   ],
   "url": "https://github.com/dpalfery/kyber-weave/pull/877#discussion_r5114964528"
  },
@@ -819,7 +836,8 @@
   "finding": "'Before any candidate limit' leaves out the final limit, which also cuts exact repeats",
   "accepted": true,
   "rounds": [
-   8
+   8,
+   9
   ],
   "url": "https://github.com/dpalfery/kyber-weave/pull/877#discussion_r5114964531"
  },
@@ -843,7 +861,8 @@
   "finding": "The section list leaves out eight sections, so examples of only those are never checked",
   "accepted": true,
   "rounds": [
-   8
+   8,
+   9
   ],
   "url": "https://github.com/dpalfery/kyber-weave/pull/877#discussion_r5114964541"
  },
@@ -856,7 +875,8 @@
   "finding": "A setting named only in tests or scripts counts as defined, which hides two that nothing reads",
   "accepted": true,
   "rounds": [
-   8
+   8,
+   9
   ],
   "url": "https://github.com/dpalfery/kyber-weave/pull/877#discussion_r5114964545"
  },
@@ -869,7 +889,8 @@
   "finding": "Options after alternatives are checked against the first one only",
   "accepted": true,
   "rounds": [
-   8
+   8,
+   9
   ],
   "url": "https://github.com/dpalfery/kyber-weave/pull/877#discussion_r5114964551"
  },
@@ -893,7 +914,8 @@
   "finding": "The shipped npm README is not scanned, and frozen handover files are",
   "accepted": true,
   "rounds": [
-   8
+   8,
+   9
   ],
   "url": "https://github.com/dpalfery/kyber-weave/pull/877#discussion_r5114964560"
  },
@@ -906,7 +928,8 @@
   "finding": "The untracked file proves nothing: the committed one already puts the repeat in scope",
   "accepted": true,
   "rounds": [
-   8
+   8,
+   9
   ],
   "url": "https://github.com/dpalfery/kyber-weave/pull/877#discussion_r5114964565"
  },
@@ -930,7 +953,8 @@
   "finding": "A step that only mentions the command passes, and the order inside one step is not checked",
   "accepted": true,
   "rounds": [
-   8
+   8,
+   9
   ],
   "url": "https://github.com/dpalfery/kyber-weave/pull/877#discussion_r5114964572"
  }

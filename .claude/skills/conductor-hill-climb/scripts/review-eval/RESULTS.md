@@ -619,3 +619,43 @@ The owner chose 877 in place of 847: Kilo had just reviewed it, and no version o
 - **It says the same thing several times.** About 24 of the 83 repeat another one, because the tracks do not see each other's findings.
 - **The severities are too high.** 16 are Critical, among them file names with a different case on Windows.
 - **What each track added to the 11 matches:** plan 3 that no other track had ($1.59), tests 3 ($1.25), docs 1 ($0.67), code none ($0.89). One change only.
+
+## Round 9: the settler, on the saved findings of 877
+
+The last step of the new version, alone: one session gets the 83 findings of round 8 without their severity and without who found them. It joins repeats, drops what it can disprove with a copied line, and rates the rest. One run, 2027-01-01.
+
+| 877 | Before | After |
+|---|---|---|
+| Findings | 83 | 58 |
+| Matches with Kilo's 14 | 11 | 11 |
+| Critical / Major / Minor | 16 / 56 / 11 | 10 / 32 / 16 |
+| Cost of this step | | $0.93, 12 minutes |
+
+- **It joins well.** 24 findings went into another one and one was dropped, against about 24 repeats counted by hand. Every place that was reported is still named.
+- **One join is wrong.** The untracked file that proves nothing in a test (a match with Kilo) went into the finding about a file that is removed and written again. It is left only as a part of that fix, so the match is counted but weak.
+- **One drop, and it is a repeat.** The rewrapped duplicate was dropped as chosen on purpose, with a code comment as the proof, while the same finding from another track stayed.
+- **The severities are still too high.** Ten are Critical. Two of them were raised by the settler: statements under five tokens, and an old store that is rebuilt. A page that shows zero rows is Critical too.
+
+## Rounds 10 and 11: the whole new version on 847, at two efforts
+
+One call to `kw-skeptic` in Copilot, as a caller would make it: the parent starts four workers side by side and then the settler. Same model. Round 10 is at effort `max`, round 11 at `high` with the same text for the workers. One run each, 2027-01-01.
+
+| 847 | Round 4 | Round 10, max | Round 11, high | Kilo |
+|---|---|---|---|---|
+| Kilo's 11 findings also reported | 6 | 8 | 3 | 11 |
+| Of its 2 warnings | 2 | 2 | 1 | 2 |
+| Findings reported | | 26, from 52 | 11, from 14 | 11 |
+| Critical / Major / Minor | | 3 / 6 / 17 | 1 / 5 / 5 | |
+| Tokens written | | 346,000 | 39,000 | not known |
+| Time | | 37.8 min | 5.7 min | 10.4 min |
+| Cost | $3.73 | $4.83 | $0.89 | not known |
+
+- **The design works.** In both runs the parent started every worker itself, each in a fresh context with the model and effort of the call, and the script joined the answers. No worker had to be started again.
+- **The best score on this change so far is round 10.** A program path on another drive and an old setting that is not a list were never found before. Missed in round 10: two tests that only try one form of a path. A third, the name that already ends in `.exe`, is reported as a problem in the code and not as the missing test, and is not counted.
+- **The effort decides both the time and the score.** The time of a session is the number of tokens it writes, divided by about 76 a second; tools and waiting are about 3%. At `high` a worker stops after about two minutes and 15 steps. At `max` the slowest needed 24 minutes.
+- **The last half of the time at max found nothing that Kilo has.** All eight matches were written down in the first 11.4 minutes. After that the workers mostly reworded what they had and added rare cases. In round 8 three matches came after minute 12, so this is not settled.
+- **Too many rare cases.** All four Critical findings of the two runs need an unusual setup, such as a linked folder or a path on another drive. The settler may drop what nobody here has, and dropped nothing in either run.
+- **The parent loads the old skill first.** The description of `kw-code-skeptic` fits the request, so Copilot loads it before anything else. A line that forbids it did not help and was taken out. It costs about $0.06, the workers never see it, and it ends when the new version takes over the name.
+- **The tools are used.** Round 10 made 578 look-ups in the code graph and 131 in the documents, next to 391 searches and opened files. Eight look-ups of a whole type failed: the docs tool cannot read the answer when the code graph gives a list of members. That bug gets its own pull request.
+
+Spent so far: 8,335.7 units.

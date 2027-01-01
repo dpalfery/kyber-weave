@@ -190,7 +190,7 @@ def launch(out, step, prompt, tree, pack, agent, model=MODEL, session=None, docs
     marker = reserve_budget(f"{out.name}-{step}")
     command = ["copilot", "-p", prompt, *(["--agent", "kw-reviewer" if agent is True else agent] if agent else []), "--model", model,
                *(["--reasoning-effort", EFFORT] if EFFORT else []), *(["--max-ai-credits", CAP] if CAP else []),
-               *(["--deny-tool", "shell(git push)", "--deny-tool", "shell(gh:*)"] if own_tools else ["--available-tools", "view", "rg", "glob", *[f"docs-{tool}" for tool in docs]]), "--allow-all-tools", "--add-dir", str(pack), "--no-ask-user",
+               *(["--deny-tool", "shell(git push)", "--deny-tool", "shell(gh:*)", "--add-dir", str(CLAUDE / "kw-skeptic")] if own_tools else ["--available-tools", "view", "rg", "glob", *[f"docs-{tool}" for tool in docs]]), "--allow-all-tools", "--add-dir", str(pack), "--no-ask-user",
                "--disable-builtin-mcps", *([] if own_tools else ["--disable-mcp-server", "kw-docs"]), "--disable-mcp-server", "codegraph",
                "--output-format", "json", *(["--additional-mcp-config", json.dumps({"mcpServers": {"kw-docs" if own_tools else "docs": {"type": "local", "command": shutil.which("kyber-weave-mcp"), "args": ["--repo-root", str(tree)], "tools": docs}}})] if docs else []),
                *([f"--resume={session}" if log.exists() else f"--session-id={session}"] if session else [])]
@@ -199,7 +199,7 @@ def launch(out, step, prompt, tree, pack, agent, model=MODEL, session=None, docs
     code = None
     try:
         with open(log, "a") as stdout, open(out / f"{step}.err", "a") as stderr:
-            code = subprocess.run(command, cwd=tree, env={**os.environ, "COPILOT_HOME": str(home)},
+            code = subprocess.run(command, cwd=tree, env={**os.environ, "COPILOT_HOME": str(home), "COPILOT_TASK_WAIT_TIMEOUT_SECONDS": "3600"},
                                   stdin=subprocess.DEVNULL, stdout=stdout, stderr=stderr, timeout=3600).returncode
     finally:
         marker.unlink()
