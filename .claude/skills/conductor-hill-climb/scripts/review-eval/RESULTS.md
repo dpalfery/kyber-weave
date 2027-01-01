@@ -585,3 +585,17 @@ The owner asked to keep the flow and cut the prose. `flow.md` has the sceptical 
 - **The documents are wrong in many places.** Three of five sampled statements are still in `main` on this date: the `cursor-hook` command that does not exist, the model catalog refresh that refreshes nothing, and the comparison of two named runs.
 
 The run used 565.4 units ($5.65). Next, if the owner agrees: one more line that keeps the review on what the change did, and a run on a change this text has not been tried on.
+
+## The four tracks, built but not run
+
+The owner asked for the docs tools on the documents, a track that compares the code with the plan, use of the code graph, and a narrower review. Until now the kind `flow` had none of those tools; the live agent has two docs tools and no code graph. Every tool was first tried without a model on the test changes. Round 7's version of the text and the flow is in commit 343c559fb.
+
+- **Staying on the change loses nothing.** All 57 accepted findings of Kilo are within three lines of a changed line, 51 of them on one. `flow.md` now says to report only what the change did or made wrong. This replaces, for this pass, the earlier rule that an old problem in a touched file counts.
+- **The session for where the changes meet is gone.** In round 7 none of the 8 matches came only from it, and it cost $1.48. The plan track takes its place, so there are still four.
+- **The code graph gives the callers.** `code_list_callers_of_symbol` and `code_show_impact_of_changing_symbol` answer in about a second or two with file and line. Two gaps: a link made by text, such as an environment variable, is not in the graph, and a lookup of a class that is only constructed found no caller. The text therefore also asks for a search.
+- **The docs question tool is the main check for contradictions.** Asked whether captured text is purged after 14 days, it returned the document that says it is not, which is one of Kilo's findings on 872. Two broader questions got a passage with a confidence of 0.00, so the questions have to be narrow.
+- **The conflict list is useful only when cut to the changed lines.** It stops at 500 entries for the whole repository. On 844, 847, 849 and 872 one entry was on a changed line, and it pairs the two table rows behind one of Kilo's findings on 847. It points at none of the other ten document findings checked. The runner now hands over just those entries. The live agent has no shell and cannot do this cut itself.
+- **A change without documents still gets the documents track**, because its job includes what the change made wrong elsewhere.
+- **Less text around a changed document.** Ten lines on each side in place of sixty, and no whole file above 40,000 characters. The index of archived plans alone was 70,000 tokens for one added line.
+
+None of the five test changes has a plan; 847 and 849 have decision records. 865 has one and is prepared as a case, with 6 Kilo findings on its first commit. Kilo's findings there have not been checked yet.

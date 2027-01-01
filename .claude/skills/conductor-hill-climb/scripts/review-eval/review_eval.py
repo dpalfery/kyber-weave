@@ -17,7 +17,7 @@ second agent try to refute what is broken. "replay" repeats only the checking on
 "skeptic" is the kw-code-skeptic skill as one agent, with the plan and the docs tools; "second" has a second agent, with the docs tool, try to drop its findings.
 "code", "tests" and "docs" are the skeptic told to review only that part (pass-<part>.md).
 "walk" gives one changed file at a time to sessions that stay open (walk.md and walk-<part>.md), then looks at where the changes meet.
-"flow" gives the short text in flow.md to one session each for code, tests and documents, then to one for where the changes meet.
+"flow" gives the short text in flow.md to four tracks side by side: code, tests, documents and plan (flow-tracks.md), with the docs and code graph tools.
 KW_REVIEW_EFFORT sets the model's thinking effort and KW_REVIEW_CAP the most units one launch may use.
 """
 import concurrent.futures, fcntl, functools, json, math, os, pathlib, re, shutil, statistics, subprocess, sys, threading, time, uuid
@@ -468,9 +468,19 @@ WALKERS = threading.Semaphore(int(os.environ.get("KW_REVIEW_WALKERS", "4")))  # 
 WALK_TOKENS = 100_000  # a session holding more is replaced, before Copilot shortens its history
 ITEM_TOKENS = 50_000  # one file's change is cut between hunks above this, at four characters a token
 WHOLE_FILE = 400  # a changed file up to this many lines is handed over whole
+WHOLE_CHARS = 40_000  # unless it is longer than this, as an index with a paragraph on each line is
 AROUND = 60  # lines handed over around each change in a longer file
+AROUND_DOCS = 10  # the same for a document, where one line can be a whole paragraph or table row
 SPLIT_CODE = 8  # more changed code files than this go to two sessions
 STANDARDS = ["docs_get_coding_standard_for_technology"]
+READ_SYMBOL = ["code_read_symbol_source", "code_find_symbol_definition"]
+TRACK_TOOLS = {  # the docs server's tools for each track of "flow"; the code_ tools read the CodeGraph index
+    "code": [*READ_SYMBOL, "code_list_callers_of_symbol", "code_show_impact_of_changing_symbol"],
+    "tests": [*READ_SYMBOL, "code_show_impact_of_changing_symbol"],
+    "docs": [*READ_SYMBOL, "docs_answer_question_from_repo_documentation", "docs_find_documents_citing_code_symbol"],
+    "plan": [*READ_SYMBOL, "docs_answer_question_from_repo_documentation", "code_list_callers_of_symbol"],
+}
+PLAN_FILE = re.compile(r"^docs/(?:archive/)?(?:plans|specs|todo|adr)/(?!README)")
 WALK_LINE = re.compile(r"(?m)^\s*[-*] \*\*(critical|major|minor|old (?:critical|major|minor)|not proven|dropped|promise)\*\* — (`[^`]+`.*)$", re.I)
 MACRO = {
     "The changed files among themselves": "For each promise, and for each pair of changed files that touch each other: does the other side know? Do two places work out the same path, limit, name, default or rule differently? When one side fails, follow the error to the one that must handle it. In which order do they run, and what if the second runs first, or both at once?",
@@ -489,7 +499,7 @@ def part_of(name):
     return "tests" if re.search(r"Tests?(?![a-z])|(?<![a-z])tests?(?![a-z])|\.spec\.", name) else "code"
 
 
-def in_place(source, hunks):
+def in_place(source, hunks, around=AROUND):
     """The changed lines inside the text around them: numbered, "+" added, "-" removed."""
     added, removed, near = set(), {}, set()
     for hunk in hunks:
@@ -502,11 +512,11 @@ def in_place(source, hunks):
                 if row.startswith("+"):
                     added.add(line)
                 line += 1
-        near.update(range(first - AROUND, line + AROUND))
-    rows, last = [], 0
+        near.update(range(first - around, line + around))
+    rows, last, whole = [], 0, len(source) <= WHOLE_FILE and sum(map(len, source)) <= WHOLE_CHARS
     for n in range(1, len(source) + 2):
         rows += [f"-      {row}" for row in removed.get(n, [])]
-        if n <= len(source) and (len(source) <= WHOLE_FILE or n in near):
+        if n <= len(source) and (whole or n in near):
             if n != last + 1:
                 rows.append("...")
             rows.append(f"{'+' if n in added else ' '}{n:5} {source[n - 1]}")
@@ -533,7 +543,7 @@ def walk_items(diff, tree):
         source = kept.read_text(errors="replace").split("\n") if kept and kept.is_file() else None
         for n, piece in enumerate(pieces, 1):
             title = name + (" (deleted)" if not named.get("+++ ") else "") + (f", part {n} of {len(pieces)}" if len(pieces) > 1 else "")
-            items.append((part, title, f"```diff\n{(in_place(source, piece) if source else ''.join(piece)).rstrip()}\n```"))
+            items.append((part, title, f"```diff\n{(in_place(source, piece, AROUND_DOCS if part == 'docs' else AROUND) if source else ''.join(piece)).rstrip()}\n```"))
     return items
 
 
@@ -623,26 +633,55 @@ def lists_of(items):
     return lists
 
 
+def plans_of(diff, request, tree):
+    """The plans, specs, todos and decision records that the change edits or the request names."""
+    names = [path for path in re.findall(r"(?m)^\+\+\+ b/(.+\.md)$", diff) if PLAN_FILE.search(path)]
+    names += [path for path in re.findall(r"docs/[\w./-]+\.md", request) if PLAN_FILE.search(path)]
+    for number in re.findall(r"\bADR[ -]?(\d+)", request):
+        names += [str(path.relative_to(tree)) for path in sorted((tree / "docs/adr").glob(f"{int(number):04}-*.md"))]
+    return [name for name in dict.fromkeys(names) if (tree / name).is_file()]
+
+
+def repeated(diff, tree):
+    """What the documentation check says about the changed lines: statements that stand in two places, or may disagree."""
+    added = {name: lines for name, lines in front.added_lines(diff).items() if name.endswith(".md")}
+    if not any(added.values()):
+        return ""
+    told = subprocess.run(["kyber-weave", "docs", "integrity-check", str(tree), "--format", "json"], capture_output=True, text=True, check=True, timeout=120)
+    rows = []
+    for entry in json.loads(told.stdout)["findings"]:
+        places = [(place["file"].split(f"{tree}/")[-1], place["startLine"], place.get("endLine") or place["startLine"])
+                  for place in (entry, *entry.get("relatedLocations", [])) if place.get("startLine")]
+        if any(first <= line <= last for name, first, last in places for line in added.get(name, ())):
+            rows.append(f"- {entry['message']} " + ", ".join(f"`{name}:{first}`" for name, first, _ in places))
+    return "\n\n## Changed statements that also stand elsewhere: do both places still hold?\n\n" + "\n".join(rows) if rows else ""
+
+
 def flow(out, tree, pack):
-    """The short text once for each list of changed files, then once for where the changes meet."""
-    diff = (pack / "diff.patch").read_text(errors="replace")
+    """The short text for four tracks side by side: code, tests, documents and plan."""
+    diff, request = (pack / "diff.patch").read_text(errors="replace"), (pack / "request.md").read_text()
     rules = front.repository_rules((pack / "rules.md").read_text(), list(front.added_lines(diff)))[0]
-    text = (HERE / "flow.md").read_text() + f"\n# Where things are\n\nThe code after the change: `{tree}`. The request: `{pack}/request.md`. In your list, `+` is an added line and `-` a removed one.\n\n# The rules of this repository that fit this change\n\n{rules}\n\n# Your list\n\n"
+    tracks = dict(re.findall(r"(?ms)^## (\w+)\n\n(.+?)(?=\n\n## |\Z)", (HERE / "flow-tracks.md").read_text().strip()))
+    text = (HERE / "flow.md").read_text() + "\n# Your part\n\n{}\n" + f"\n# Where things are\n\nThe code after the change: `{tree}`. The whole change: `{pack}/diff.patch`. The request: `{pack}/request.md`. In a list, `+` is an added line and `-` a removed one. Read one method with `code_read_symbol_source` instead of opening its whole file.\n\n# The rules of this repository that fit this change\n\n{rules.replace('{', '{{').replace('}', '}}')}\n\n# Your list\n\n"
     items = walk_items(diff, tree)
-    jobs = [(f"{part}{n}", "\n\n".join(f"## {title}\n\n{change}" for title, change in some))
-            for part in PASSES for n, some in enumerate(lists_of([item[1:] for item in items if item[0] == part]), 1)]
+    changed = "The changed files:\n\n" + "\n".join(f"- `{title}`" for _, title, _ in items)
+    plans = "\n".join(f"- `{name}`" for name in plans_of(diff, request, tree)) or "None was found. Use the request."
+    jobs = [("plan1", "plan", f"{request}\n## The plans and decision records\n\n{plans}\n\n{changed}")]
+    for part in PASSES:
+        lists = lists_of([item[1:] for item in items if item[0] == part])
+        if part == "docs" and not lists:  # a change without documents can still make one wrong
+            lists = [[]]
+        for n, some in enumerate(lists, 1):
+            jobs.append((f"{part}{n}", part, "\n\n".join(f"## {title}\n\n{change}" for title, change in some) + (f"\n\n{changed}{repeated(diff, tree)}" if part == "docs" and n == 1 else "")))
 
     def ask(job):
+        name, part, mine = job
         with WALKERS:
-            return launch(out, job[0], text + job[1], tree, pack, agent=False)
+            return launch(out, name, text.format(tracks[part]) + mine, tree, pack, agent=False, docs=TRACK_TOOLS[part])
 
-    with concurrent.futures.ThreadPoolExecutor(len(jobs) or 1) as pool:
+    with concurrent.futures.ThreadPoolExecutor(len(jobs)) as pool:
         found = [line for reply in pool.map(ask, jobs) for line in WALK_LINE.findall(reply)]
-    show = lambda lines: "\n".join(dict.fromkeys(f"- **{kind.capitalize()}** — {body}" for kind, body in lines)) or "No findings."
-    meet = "The places where the changes meet: changed files that touch each other, and each changed file with the code, tests, settings and documents outside the change that use it.\n\n"
-    meet += "## Already reported, leave these out\n\n" + show(found) + "\n\n## The changed files\n\n" + "\n".join(f"- `{title}`" for _, title, _ in items)
-    found += WALK_LINE.findall(ask(("meet", meet + f"\n\nThe whole change is in `{pack}/diff.patch`.\n")))
-    (out / "review.md").write_text(show(found) + "\n")
+    (out / "review.md").write_text(("\n".join(dict.fromkeys(f"- **{kind.capitalize()}** — {body}" for kind, body in found)) or "No findings.") + "\n")
     print(f"{out.name}: {len(items)} files, {len(found)} findings", flush=True)
 
 

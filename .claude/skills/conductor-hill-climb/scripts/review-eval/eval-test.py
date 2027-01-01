@@ -3,7 +3,7 @@
 
 No test starts an agent or a scanner: every outside program is replaced.
 """
-import io, json, os, pathlib, subprocess, sys, tempfile, unittest
+import io, json, os, pathlib, re, subprocess, sys, tempfile, unittest
 from contextlib import redirect_stdout
 from unittest import mock
 
@@ -533,22 +533,52 @@ class Walk(Case):
 
 
 class Flow(Case):
-    def test_each_kind_gets_its_files_and_the_last_hears_what_was_found(self):
-        diff = "".join(patch_for(name, ["x"]) for name in ("src/A.cs", "src/B.cs", "tests/ATests.cs", "docs/a.md"))
-        pack = self.put("runs/flow-kw-1-1/pack/diff.patch", diff).parent
-        self.put("runs/flow-kw-1-1/pack/rules.md", "# Rules\n")
-        sent = {}
+    def sent(self, names, request="do it\n"):
+        pack = self.put("runs/flow-kw-1-1/pack/diff.patch", "".join(patch_for(name, ["x"]) for name in names)).parent
+        self.put("runs/flow-kw-1-1/pack/rules.md", "# Rules\n\n- Use `{x}`.\n")
+        self.put("runs/flow-kw-1-1/pack/request.md", request)
+        prompts, tools = {}, {}
 
-        def launch(out, step, prompt, *_, **__):
-            sent[step] = prompt
+        def launch(out, step, prompt, *_, docs=False, **__):
+            prompts[step], tools[step] = prompt, docs
             return f"- **Major** — `src/{step}.cs:1`: breaks"
-        with mock.patch.object(review_eval, "launch", launch):
+        with mock.patch.object(review_eval, "launch", launch), mock.patch.object(review_eval, "repeated", return_value=""):
             self.quietly(review_eval.flow, pack.parent, self.work, pack)
-        self.assertEqual(sorted(sent), ["code1", "docs1", "meet", "tests1"])
-        self.assertIn("## src/B.cs", sent["code1"])
-        self.assertNotIn("ATests.cs", sent["code1"])
-        self.assertIn("`src/code1.cs:1`: breaks", sent["meet"])
-        self.assertIn("`src/meet.cs:1`: breaks", (pack.parent / "review.md").read_text())
+        return prompts, tools, (pack.parent / "review.md").read_text()
+
+    def test_each_track_gets_its_files_its_question_and_its_tools(self):
+        prompts, tools, review = self.sent(["src/A.cs", "src/B.cs", "tests/ATests.cs", "docs/a.md"])
+        self.assertEqual(sorted(prompts), ["code1", "docs1", "plan1", "tests1"])
+        self.assertIn("## src/B.cs", prompts["code1"])
+        self.assertNotIn("ATests.cs", prompts["code1"])
+        for step, prompt in prompts.items():
+            self.assertIn(f"Your part is the {dict(docs='documents').get(step[:-1], step[:-1])}.", prompt)
+            for name in re.findall(r"`((?:code|docs)_\w+)`", prompt):
+                self.assertIn(name, tools[step])
+        self.assertIn("`src/plan1.cs:1`: breaks", review)
+
+    def test_the_documents_are_reviewed_when_the_change_has_none(self):
+        self.assertIn("- `src/A.cs`", self.sent(["src/A.cs"])[0]["docs1"])
+
+    def test_the_plan_track_gets_the_plans_the_change_edits_or_the_request_names(self):
+        for name in ("docs/plans/p.md", "docs/plans/README.md", "docs/adr/0072-x.md", "docs/guide.md"):
+            self.put(name, "x\n")
+        plan = self.sent(["src/A.cs", "docs/plans/p.md", "docs/plans/README.md", "docs/guide.md"], "Amends ADR 0072.\n")[0]["plan1"]
+        listed = plan.split("## The plans and decision records")[1].split("The changed files:")[0]
+        self.assertEqual(re.findall(r"`(.+?)`", listed), ["docs/plans/p.md", "docs/adr/0072-x.md"])
+
+    def test_only_repeats_on_a_changed_line_are_handed_over(self):
+        place = lambda name, line: {"file": f"{self.work}/{name}", "startLine": line, "endLine": line}
+        found = [{"message": "Same claim.", **place("docs/a.md", 1), "relatedLocations": [place("docs/b.md", 9)]},
+                 {"message": "Far away.", **place("docs/a.md", 90), "relatedLocations": [place("docs/b.md", 1)]}]
+        with mock.patch.object(review_eval.subprocess, "run", return_value=mock.Mock(stdout=json.dumps({"findings": found}))):
+            told = review_eval.repeated(patch_for("docs/a.md", ["x"]), self.work)
+        self.assertIn("- Same claim. `docs/a.md:1`, `docs/b.md:9`", told)
+        self.assertNotIn("Far away", told)
+
+    def test_a_short_file_with_very_long_lines_is_not_handed_over_whole(self):
+        shown = review_eval.in_place(["x" * 5000] * 40, ["@@ -20,0 +20,1 @@\n+" + "x" * 5000 + "\n"], 1)
+        self.assertEqual(shown.count("x" * 5000), 3)
 
     def test_a_long_list_is_cut_between_files(self):
         with mock.patch.object(review_eval, "ITEM_TOKENS", 10):

@@ -72,7 +72,7 @@ The owner's limit is 50,000 tokens for one reviewer. Measured on the five change
 
 ## What the first try showed (2026-12-31)
 
-The draft below was built as the kind `walk`, with one list of changed files for each session in place of a new reviewer for each file. It was tried on 844 only; see round 6 in [RESULTS.md](RESULTS.md). The files of one change need the same surroundings, so going file by file reads the same text again for every file and fills the session. The proposal is now to read the files of a part once, up to 50,000 tokens, and to loop over the checks. The owner then asked for the same flow with far less text: see `flow.md` and round 7.
+The draft below was built as the kind `walk`, with one list of changed files for each session in place of a new reviewer for each file. It was tried on 844 only; see round 6 in [RESULTS.md](RESULTS.md). The files of one change need the same surroundings, so going file by file reads the same text again for every file and fills the session. The proposal is now to read the files of a part once, up to 50,000 tokens, and to loop over the checks. The owner then asked for the same flow with far less text: see `flow.md` and round 7, and "The four tracks" after it.
 
 ## Draft workflow
 
