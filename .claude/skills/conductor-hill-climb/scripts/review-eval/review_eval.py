@@ -2,7 +2,7 @@
 """Compare the draft cheap reviewer with a plain review prompt on past changes with known bugs.
 
 Usage: review_eval.py prepare [case-id ...]
-       review_eval.py run <v2|plain|strong|listed|replay|remerge|joined|single|loop|skeptic|code|tests|docs|walk|second|verify> <case-id> [run-number]
+       review_eval.py run <v2|plain|strong|listed|replay|remerge|joined|single|loop|skeptic|code|tests|docs|walk|flow|second|verify> <case-id> [run-number]
        review_eval.py report
 
 Set KW_REVIEW_EVAL to the work folder. Repositories come from HC_KW_REPO and HC_DEMO_REPO, saved
@@ -17,6 +17,7 @@ second agent try to refute what is broken. "replay" repeats only the checking on
 "skeptic" is the kw-code-skeptic skill as one agent, with the plan and the docs tools; "second" has a second agent, with the docs tool, try to drop its findings.
 "code", "tests" and "docs" are the skeptic told to review only that part (pass-<part>.md).
 "walk" gives one changed file at a time to sessions that stay open (walk.md and walk-<part>.md), then looks at where the changes meet.
+"flow" gives the short text in flow.md to one session each for code, tests and documents, then to one for where the changes meet.
 KW_REVIEW_EFFORT sets the model's thinking effort and KW_REVIEW_CAP the most units one launch may use.
 """
 import concurrent.futures, fcntl, functools, json, math, os, pathlib, re, shutil, statistics, subprocess, sys, threading, time, uuid
@@ -35,7 +36,7 @@ RESERVE = float(os.environ.get("KW_REVIEW_RESERVE", "50"))  # held back for each
 SKILL = pathlib.Path(os.environ.get("KW_REVIEW_SKILL", HERE.parents[2] / "kw-code-skeptic/SKILL.md"))  # another version of the skeptic, to compare
 CASE_FILE = pathlib.Path(os.environ.get("KW_REVIEW_CASES", HERE / "cases.json"))
 PASSES = ("code", "tests", "docs")  # the skeptic on one part of the change
-KINDS = ("v2", "plain", "strong", "listed", "replay", "remerge", "joined", "single", "loop", "skeptic", *PASSES, "walk", "second", "verify")
+KINDS = ("v2", "plain", "strong", "listed", "replay", "remerge", "joined", "single", "loop", "skeptic", *PASSES, "walk", "flow", "second", "verify")
 EFFORT = os.environ.get("KW_REVIEW_EFFORT")  # unset is the model's own default
 CAP = os.environ.get("KW_REVIEW_CAP")  # units
 CHARTERS = HERE.parents[4] / "products/kyber-squad/skills/code-review/references/lenses"
@@ -610,6 +611,41 @@ def walking(out, tree, pack):
     print(f"{out.name}: {len(items)} files, {len(found)} findings, {len(old)} old, {len(open_)} not proven, {len(of('dropped'))} dropped", flush=True)
 
 
+def lists_of(items):
+    """The items in order, in lists of at most ITEM_TOKENS."""
+    lists, size = [], 0
+    for item in items:
+        if not lists or size + len(item[1]) > ITEM_TOKENS * 4:
+            lists.append([])
+            size = 0
+        lists[-1].append(item)
+        size += len(item[1])
+    return lists
+
+
+def flow(out, tree, pack):
+    """The short text once for each list of changed files, then once for where the changes meet."""
+    diff = (pack / "diff.patch").read_text(errors="replace")
+    rules = front.repository_rules((pack / "rules.md").read_text(), list(front.added_lines(diff)))[0]
+    text = (HERE / "flow.md").read_text() + f"\n# Where things are\n\nThe code after the change: `{tree}`. The request: `{pack}/request.md`. In your list, `+` is an added line and `-` a removed one.\n\n# The rules of this repository that fit this change\n\n{rules}\n\n# Your list\n\n"
+    items = walk_items(diff, tree)
+    jobs = [(f"{part}{n}", "\n\n".join(f"## {title}\n\n{change}" for title, change in some))
+            for part in PASSES for n, some in enumerate(lists_of([item[1:] for item in items if item[0] == part]), 1)]
+
+    def ask(job):
+        with WALKERS:
+            return launch(out, job[0], text + job[1], tree, pack, agent=False)
+
+    with concurrent.futures.ThreadPoolExecutor(len(jobs) or 1) as pool:
+        found = [line for reply in pool.map(ask, jobs) for line in WALK_LINE.findall(reply)]
+    show = lambda lines: "\n".join(dict.fromkeys(f"- **{kind.capitalize()}** — {body}" for kind, body in lines)) or "No findings."
+    meet = "The places where the changes meet: changed files that touch each other, and each changed file with the code, tests, settings and documents outside the change that use it.\n\n"
+    meet += "## Already reported, leave these out\n\n" + show(found) + "\n\n## The changed files\n\n" + "\n".join(f"- `{title}`" for _, title, _ in items)
+    found += WALK_LINE.findall(ask(("meet", meet + f"\n\nThe whole change is in `{pack}/diff.patch`.\n")))
+    (out / "review.md").write_text(show(found) + "\n")
+    print(f"{out.name}: {len(items)} files, {len(found)} findings", flush=True)
+
+
 # The one form plain.md and skeptic-task.md ask for: - **Major** — `path/File.cs:12`: what goes wrong
 SEVERITY_FIRST = r"\s*(?:[-*]|\d+\.)\s*\W*(critical|major|minor)\b\W*(.+)$"
 PLACE_APART = r"\W*(critical|major|minor)\W+`([^`]+)`[\s:*]*(.+)"
@@ -660,8 +696,8 @@ def run(kind, case_id, number="1"):
         part = (HERE / f"pass-{kind}.md").read_text() if kind in PASSES else ""
         launch(out, "review", skill + task + part, tree, pack, agent=False, docs=True)
         return
-    if kind == "walk":
-        walking(out, tree, pack)
+    if kind in ("walk", "flow"):
+        {"walk": walking, "flow": flow}[kind](out, tree, pack)
         return
     if kind in ("second", "verify"):
         if found:

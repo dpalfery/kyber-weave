@@ -7,7 +7,9 @@
   "line": 59,
   "finding": "A throwing shutdown callback disables the forced exit, and the discarded watch task hides it",
   "accepted": true,
-  "rounds": [],
+  "rounds": [
+   7
+  ],
   "url": "https://github.com/dpalfery/kyber-weave/pull/844#discussion_r5100153820"
  },
  {
@@ -19,7 +21,8 @@
   "finding": "The forced-exit path reports a clean success and writes no diagnostic",
   "accepted": true,
   "rounds": [
-   6
+   6,
+   7
   ],
   "url": "https://github.com/dpalfery/kyber-weave/pull/844#discussion_r5100153828"
  },
@@ -34,7 +37,8 @@
   "rounds": [
    3,
    4,
-   6
+   6,
+   7
   ],
   "url": "https://github.com/dpalfery/kyber-weave/pull/844#discussion_r5100153838"
  },
@@ -63,7 +67,8 @@
    3,
    4,
    5,
-   6
+   6,
+   7
   ],
   "url": "https://github.com/dpalfery/kyber-weave/pull/844#discussion_r5100153851"
  },
@@ -77,7 +82,8 @@
   "accepted": true,
   "rounds": [
    4,
-   6
+   6,
+   7
   ],
   "url": "https://github.com/dpalfery/kyber-weave/pull/844#discussion_r5100153859"
  },
@@ -94,7 +100,8 @@
    2,
    3,
    4,
-   6
+   6,
+   7
   ],
   "url": "https://github.com/dpalfery/kyber-weave/pull/844#discussion_r5100153868"
  },
@@ -121,7 +128,8 @@
   "accepted": true,
   "rounds": [
    4,
-   6
+   6,
+   7
   ],
   "url": "https://github.com/dpalfery/kyber-weave/pull/844#discussion_r5100153888"
  },
@@ -146,7 +154,8 @@
   "accepted": true,
   "rounds": [
    4,
-   6
+   6,
+   7
   ],
   "url": "https://github.com/dpalfery/kyber-weave/pull/844#discussion_r5100153904"
  },

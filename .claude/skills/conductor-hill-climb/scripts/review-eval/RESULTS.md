@@ -566,3 +566,22 @@ The owner's idea: a reviewer gets a list and works through it in one session, so
 The other four changes were not run: at this price for each file they would have cost about $35. The two runs used 1,206.3 units ($12.06). In `kilo-round1.json`, round 6 stands for the first version.
 
 Next, if the owner agrees: one session for each part that reads the files once, in chunks of up to 50,000 tokens, and then loops over the checks. A suspicion with a clear line and a clear consequence is reported, and "not proven" is only for what the code could not settle.
+
+## Round 7: the short text, tried on one change
+
+The owner asked to keep the flow and cut the prose. `flow.md` has the sceptical opening, the paragraph about the junior developer and a small drawing of the flow: 132 words, against about 1,200 in round 6 and 1,845 in the live skill. The kind `flow` gives it to one session each for code, tests and documents, and then to one for where the changes meet. Only the paths, the matching rules and the list of files are added. Same model and effort, 844 only, one run.
+
+| 844 | Round 4 | Round 6, second version | Round 7 |
+|---|---|---|---|
+| Kilo's 11 findings also reported | 7 | 5 | 8 |
+| Of the 4 that Kilo marked as warning | 2 | 3 | 4 |
+| Findings reported | 60 | 38 | 141 |
+| Cost | $3.06 | $3.80 | $5.65 |
+
+- **The best score on this change so far, with the least text.** The throwing shutdown callback is reported for the first time. Missed: the Ctrl-C handler, the parser test without a case that must succeed, and the Windows home folder. One run: a difference of one or two findings can be chance.
+- **It reviews whole files, not the change.** 104 of the 141 findings are not within ten lines of a changed line, and 56 of those are from the documents session. That session took 102 steps and cost $1.85, the one for where the changes meet $1.48. Every session had its memory shortened.
+- **Few of the findings are false.** Of 18 drawn at random and checked against the code (6 near the change, 12 away from it), 17 hold and 1 does not: a comment beside the code chooses that behaviour. About five of the 17 are nitpicks.
+- **The severities are too high.** 50 of 141 are Critical, among them wrong sentences in a document.
+- **The documents are wrong in many places.** Three of five sampled statements are still in `main` on this date: the `cursor-hook` command that does not exist, the model catalog refresh that refreshes nothing, and the comparison of two named runs.
+
+The run used 565.4 units ($5.65). Next, if the owner agrees: one more line that keeps the review on what the change did, and a run on a change this text has not been tried on.

@@ -532,6 +532,29 @@ class Walk(Case):
         self.assertIsNone(review_eval.unfinished(out))
 
 
+class Flow(Case):
+    def test_each_kind_gets_its_files_and_the_last_hears_what_was_found(self):
+        diff = "".join(patch_for(name, ["x"]) for name in ("src/A.cs", "src/B.cs", "tests/ATests.cs", "docs/a.md"))
+        pack = self.put("runs/flow-kw-1-1/pack/diff.patch", diff).parent
+        self.put("runs/flow-kw-1-1/pack/rules.md", "# Rules\n")
+        sent = {}
+
+        def launch(out, step, prompt, *_, **__):
+            sent[step] = prompt
+            return f"- **Major** — `src/{step}.cs:1`: breaks"
+        with mock.patch.object(review_eval, "launch", launch):
+            self.quietly(review_eval.flow, pack.parent, self.work, pack)
+        self.assertEqual(sorted(sent), ["code1", "docs1", "meet", "tests1"])
+        self.assertIn("## src/B.cs", sent["code1"])
+        self.assertNotIn("ATests.cs", sent["code1"])
+        self.assertIn("`src/code1.cs:1`: breaks", sent["meet"])
+        self.assertIn("`src/meet.cs:1`: breaks", (pack.parent / "review.md").read_text())
+
+    def test_a_long_list_is_cut_between_files(self):
+        with mock.patch.object(review_eval, "ITEM_TOKENS", 10):
+            self.assertEqual([len(some) for some in review_eval.lists_of([("a", "x" * 30), ("b", "x" * 10), ("c", "x" * 10)])], [2, 1])
+
+
 class Coverage(Case):
     def test_a_run_with_an_unanswered_check_is_not_counted(self):
         out = self.work / "runs/listed-a-1"
