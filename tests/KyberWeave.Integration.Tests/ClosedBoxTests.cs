@@ -7,6 +7,7 @@ using Xunit;
 namespace KyberWeave.Integration.Tests;
 
 /// <summary>The system's own sandbox keeps a script that a model wrote away from the network, the home folder and every file but its own.</summary>
+/// <remarks>The package folder is the one part of the home folder that a script may read: building needs it. On Linux its name shows.</remarks>
 public sealed class ClosedBoxTests : IDisposable
 {
     private readonly string _root = Directory.CreateTempSubdirectory("kw-closed-box-").FullName;
@@ -17,7 +18,8 @@ public sealed class ClosedBoxTests : IDisposable
     [Theory]
     [InlineData("open('../copy/src/a.txt').read()", "SHOWN: the code")]
     [InlineData("open('../copy/src/a.txt', 'w').write('changed') and open('../copy/src/a.txt').read()", "SHOWN: changed")]
-    [InlineData("__import__('os').listdir('HOME')", "NOT SHOWN: PermissionError|NOT SHOWN: FileNotFoundError|SHOWN: []")]
+    [InlineData("[name for name in __import__('os').listdir('HOME') if name != '.nuget']", "NOT SHOWN: PermissionError|NOT SHOWN: FileNotFoundError|SHOWN: []")]
+    [InlineData("[name for name in __import__('os').listdir('HOME/.nuget') if name != 'packages']", "NOT SHOWN: PermissionError|NOT SHOWN: FileNotFoundError|SHOWN: []")]
     [InlineData("open('ROOT/src/a.txt', 'w').write('x')", "NOT SHOWN: PermissionError|NOT SHOWN: OSError")]
     [InlineData("__import__('socket').create_connection(('1.1.1.1', 53), 3)", "NOT SHOWN: PermissionError|NOT SHOWN: OSError")]
     [InlineData("[name for name in __import__('os').environ if 'KEY' in name or 'TOKEN' in name]", "SHOWN: []")]
@@ -38,7 +40,7 @@ public sealed class ClosedBoxTests : IDisposable
 
         ScriptRun run = Assert.Single(runs);
         Assert.True(run.HasRun, run.Output);
-        Assert.Contains(expected.Split('|'), start => run.Output.StartsWith(start, StringComparison.Ordinal));
+        Assert.True(expected.Split('|').Any(start => run.Output.StartsWith(start, StringComparison.Ordinal)), $"Expected {expected}, got: {run.Output}");
         Assert.Equal("the code", await File.ReadAllTextAsync(Path.Combine(_root, "src", "a.txt"), TestContext.Current.CancellationToken));
     }
 }

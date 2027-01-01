@@ -148,9 +148,9 @@ higher setting is also cheaper and faster.
 ## Scripts
 
 A worker may write a short script in C#, Python or JavaScript to show a serious bug. The command runs it in the sandbox of the operating system
-(`sandbox-exec` on macOS, `bwrap` on Linux): no network, no home folder, no secrets from the environment, and a copy of the
-code instead of the code. Without such a sandbox no script runs, and the report says so. The sandbox on macOS is tested
-against the real system; the one on Linux is not yet.
+(`sandbox-exec` on macOS, `bwrap` on Linux): no network, nothing of the home folder except the downloaded packages, no
+secrets from the environment, and a copy of the code instead of the code. Without such a sandbox no script runs, and the
+report says so. Both are tested against the real system. On Linux only Python scripts are tried so far.
 
 ## Code from someone else
 
