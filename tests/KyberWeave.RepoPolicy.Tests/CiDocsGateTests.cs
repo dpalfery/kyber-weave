@@ -17,6 +17,8 @@ public sealed partial class CiDocsGateTests
 
     private const string JobName = "skill-docs-gate";
 
+    private const string Cli = "dotnet run --project src/KyberWeave.Cli --no-build -c ${{ env.CONFIGURATION }} -- ";
+
     [Fact]
     public void TheIndexIsBuiltBeforeTheChecksThatReadIt()
     {
@@ -31,7 +33,7 @@ public sealed partial class CiDocsGateTests
     {
         string[] lines = LinesOf(Steps()[StepRunning("codegraph init .")]);
 
-        int install = Array.FindIndex(lines, line => Runs(line, "npm install --global @colbymchenry/codegraph@"));
+        int install = Array.FindIndex(lines, line => Runs(line, "npm install --global") && CodeGraphPin().IsMatch(line));
         Assert.True(install >= 0, $"the step that builds the index in {CiWorkflowPath} does not install CodeGraph");
         Assert.True(install < Array.FindIndex(lines, line => Runs(line, "codegraph init .")));
     }
@@ -42,9 +44,27 @@ public sealed partial class CiDocsGateTests
     [InlineData("echo \"docs drift .\"", "docs drift .", false)]
     [InlineData("# codegraph init .", "codegraph init .", false)]
     [InlineData("echo dotnet run --project src/KyberWeave.Cli -- docs drift .", "docs drift .", false)]
+    [InlineData("dotnet run --project src/KyberWeave.Cli # -- docs drift .", "docs drift .", false)]
+    [InlineData("dotnet run --project src/KyberWeave.Cli $(echo x -- docs drift . >/dev/null)", "docs drift .", false)]
+    [InlineData("dotnet run --project src/KyberWeave.Cli --no-build -c ${{ env.CONFIGURATION }} -- codegraph init .", "codegraph init .", false)]
+    [InlineData("codegraph init ./other", "codegraph init .", false)]
+    [InlineData("docs drift .foo", "docs drift .", false)]
+    [InlineData("codegraph init . || true", "codegraph init .", false)]
     public void OnlyALineThatStartsTheCommandRunsIt(string line, string command, bool expected)
     {
         Assert.Equal(expected, Runs(line, command));
+    }
+
+    [Theory]
+    [InlineData("set -euo pipefail\ncodegraph init .", true)]
+    [InlineData("if false; then\n  codegraph init .\nfi", false)]
+    [InlineData("build() {\n  codegraph init .\n}", false)]
+    [InlineData("exit 0\ncodegraph init .", false)]
+    [InlineData("cat <<EOF\ncodegraph init .\nEOF", false)]
+    [InlineData("echo \\\ncodegraph init .", false)]
+    public void ALineThatMayNotRunDoesNotCount(string script, bool expected)
+    {
+        Assert.Equal(expected, LinesOf(script).Any(line => Runs(line, "codegraph init .")));
     }
 
     [Fact]
@@ -105,15 +125,35 @@ public sealed partial class CiDocsGateTests
         return index;
     }
 
-    private static string[] LinesOf(YamlMappingNode step) =>
-        (RepositoryYaml.Scalar(step, "run") ?? string.Empty).Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+    private static string[] LinesOf(YamlMappingNode step) => LinesOf(RepositoryYaml.Scalar(step, "run") ?? string.Empty);
 
-    /// <summary>Whether a script line starts the command itself, or starts this repository's own program with it.</summary>
-    private static bool Runs(string line, string command) =>
-        CliPrefix().Replace(line, string.Empty).StartsWith(command, StringComparison.Ordinal);
+    /// <summary>
+    /// The lines of a script that always run: those before the first one that opens a block, ends the script or goes on
+    /// in the next line. A command these steps need must not depend on a branch, so what follows does not count.
+    /// </summary>
+    private static string[] LinesOf(string script) =>
+    [
+        .. script.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+            .TakeWhile(line => !ControlFlow().IsMatch(line))
+    ];
 
-    [GeneratedRegex(@"^dotnet run --project src/KyberWeave\.Cli\s[^""'|;&]*?\s?--\s+(?=[a-z])", RegexOptions.CultureInvariant)]
-    private static partial Regex CliPrefix();
+    /// <summary>
+    /// Whether a script line is the command, and nothing joined to it can hide its result. A <c>docs</c> command is run
+    /// through this repository's own program, with the arguments the job uses.
+    /// </summary>
+    private static bool Runs(string line, string command)
+    {
+        string run = command.StartsWith("docs ", StringComparison.Ordinal) && line.StartsWith(Cli, StringComparison.Ordinal)
+            ? line[Cli.Length..]
+            : line;
+        return run.StartsWith(command, StringComparison.Ordinal) && Arguments().IsMatch(run[command.Length..]);
+    }
+
+    [GeneratedRegex(@"^(?:\s[^|;&#]*)?$", RegexOptions.CultureInvariant)]
+    private static partial Regex Arguments();
+
+    [GeneratedRegex(@"^(?:if|for|while|until|case|select|function|exit|return|exec)\b|^[({]|\(\)|<<|\\$", RegexOptions.CultureInvariant)]
+    private static partial Regex ControlFlow();
 
     [GeneratedRegex(@"@colbymchenry/codegraph@(?<version>\S+)", RegexOptions.CultureInvariant)]
     private static partial Regex CodeGraphPin();
