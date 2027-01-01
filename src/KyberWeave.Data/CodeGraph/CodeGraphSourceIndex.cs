@@ -13,7 +13,8 @@ namespace KyberWeave.Data.CodeGraph;
 /// <param name="processes">Runs <c>sqlite3</c> under a time limit.</param>
 /// <remarks>
 /// CodeGraph keeps a name it could not link to a definition, such as <c>fetch</c> or <c>Date.now</c>, apart from the ones it
-/// could. A rule asks about both, so both are read.
+/// could. A rule asks about both, so both are read. It also records where a type is only named, as the type of a parameter;
+/// that is no use of it and stays out.
 /// </remarks>
 public sealed class CodeGraphSourceIndex(IFileSystem files, IProcessRunner processes) : ISourceIndex
 {
@@ -36,13 +37,13 @@ public sealed class CodeGraphSourceIndex(IFileSystem files, IProcessRunner proce
         union all
         select 'U', file_path, line, replace(reference_name, char(10), ' '),
                case when reference_kind = 'instantiates' and language in ('typescript', 'tsx', 'javascript', 'jsx', 'java') then 'new' else '' end
-          from unresolved_refs where language <> 'csharp' and reference_kind in ('calls', 'instantiates', 'references', 'function_ref')
+          from unresolved_refs where language <> 'csharp' and reference_kind in ('calls', 'instantiates', 'function_ref')
         union all
         select 'U', s.file_path, coalesce(e.line, s.start_line),
                case when s.language = 'rust' then t.qualified_name else replace(t.qualified_name, '::', '.') end,
                case when e.kind = 'instantiates' and s.language in ('typescript', 'tsx', 'javascript', 'jsx', 'java') then 'new' else '' end
           from edges e join nodes s on s.id = e.source join nodes t on t.id = e.target
-          where s.language <> 'csharp' and e.kind in ('calls', 'instantiates', 'references') and coalesce(e.metadata, '') not like '%synthesizedBy%';
+          where s.language <> 'csharp' and e.kind in ('calls', 'instantiates') and coalesce(e.metadata, '') not like '%synthesizedBy%';
         """;
 
     private static readonly TimeSpan Limit = TimeSpan.FromSeconds(60);

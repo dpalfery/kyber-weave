@@ -42,11 +42,37 @@ public sealed class IndexedRuleTests : ISourceIndex
     {
         Index(
             "app/main.rs",
-            "fn main() {}\n",
+            "fn main() { panic!(1); a != b; }\n",
             new SourceOutline { Uses = [new("fs::read().unwrap", 1), new("unwrap", 2), new("x.unwrap_or", 3), new("fetch", 4)] });
 
         Assert.Equal(["fs::read().unwrap:1", "unwrap:2"], await FoundAsync(Rule() with { UsesForbidden = ["*.unwrap"] }));
-        Assert.Equal(["fetch:4"], await FoundAsync(Rule() with { UsesForbidden = ["fetch"] }));
+        Assert.Equal(["panic!:1", "fetch:4"], await FoundAsync(Rule() with { UsesForbidden = ["fetch", "panic!"] }));
+    }
+
+    [Fact]
+    public async Task ATypeThatIsOnlyNamedIsNoUseAndAMemberOfItIs()
+    {
+        Index(
+            "app/a.swift",
+            "func at(day: Date) -> Date { Date.now }\nlet task = URLSession.shared.dataTask(url)\n// Date.now\nlet a = \"Date.now\" + upDate.now + a.Date.now\n",
+            new SourceOutline());
+
+        Assert.Equal(["Date.now:1"], await FoundAsync(Rule() with { UsesForbidden = ["Date", "Date.now"] }));
+        Assert.Equal(["URLSession.shared:2"], await FoundAsync(Rule() with { UsesForbidden = ["URLSession.*"] }));
+        Assert.Equal(["URLSession.shared.dataTask:2"], await FoundAsync(Rule() with { UsesForbidden = ["*.dataTask"] }));
+    }
+
+    [Fact]
+    public async Task ACallIsFoundByItsWholeChainAndAnImportIsNoUse()
+    {
+        Index(
+            "app/a.ts",
+            "import window.localStorage.setItem;\nwindow.localStorage?.setItem(a);\nb().setItem(process.env.KEY);\n",
+            new SourceOutline { Uses = [new("setItem", 2), new("setItem", 3)], Imports = [new("x", 1)] });
+
+        Assert.Equal(["process.env:3"], await FoundAsync(Rule() with { UsesForbidden = ["process.*"] }));
+        Assert.Equal(["window.localStorage.setItem:2"], await FoundAsync(Rule() with { UsesForbidden = ["window.localStorage.setItem"] }));
+        Assert.Equal(["setItem:2", "window.localStorage.setItem:2", "setItem:3"], await FoundAsync(Rule() with { UsesForbidden = ["*.setItem"] }));
     }
 
     [Fact]

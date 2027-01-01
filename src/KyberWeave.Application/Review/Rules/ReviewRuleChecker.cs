@@ -279,7 +279,7 @@ public sealed class ReviewRuleChecker(IFileSystem files, IEnumerable<ISourceOutl
             if (forbidden.EndsWith(".*", StringComparison.Ordinal))
                 return use.StartsWith(forbidden[..^1], StringComparison.Ordinal) && use.IndexOf('.', forbidden.Length - 1) < 0;
 
-            // The index keeps only the last name of a long chain, so the bare name counts as well.
+            // What a chain such as a.b().c() starts with is not always known, so the bare name counts as well.
             return forbidden.StartsWith("*.", StringComparison.Ordinal)
                 ? use.EndsWith(forbidden[1..], StringComparison.Ordinal) || string.Equals(use, forbidden[2..], StringComparison.Ordinal)
                 : string.Equals(use, forbidden, StringComparison.Ordinal);

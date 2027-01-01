@@ -21,11 +21,14 @@ public sealed class RulesOverRealCodeGraphTests
             // URLSession and Date() in a comment are no use of them.
             public struct HomeView: View {
                 let clock: Clock
+                let opened = Date.now
                 public var body: some View { Text("Select a day") }
                 func load() {
                     let task = URLSession.shared
                     let now = Date()
+                    let later = Date.now
                 }
+                func at(day: Date) -> Date { day }
             }
             """,
         ["app/Contracts/Clock.swift"] =
@@ -44,7 +47,7 @@ public sealed class RulesOverRealCodeGraphTests
             export interface PanelProps { title: string }
             export function Panel({ title }: PanelProps) {
               const [at] = useState(Date.now());
-              const load = async () => { await fetch("/api/hours"); };
+              const load = async () => { await fetch("/api/hours"); window.localStorage.setItem("a", "b"); };
               return <button onClick={load}>{title} don't {at} {store.size}</button>;
             }
             """,
@@ -96,9 +99,10 @@ public sealed class RulesOverRealCodeGraphTests
             [.. Sources.Keys],
             [
                 Rule("views-skip-the-store", "app/Views/**") with { ImportsForbidden = ["HoursStore"] },
-                Rule("views-skip-the-network", "app/Views/**") with { UsesForbidden = ["URLSession", "Date"] },
+                Rule("views-skip-the-network", "app/Views/**") with { UsesForbidden = ["URLSession.*", "Date", "Date.now"] },
                 Rule("contracts-are-protocols", "app/Contracts/**") with { TypesAllowed = ["protocol"] },
                 Rule("components-skip-the-network", "web/components/**") with { UsesForbidden = ["fetch", "Date.now"] },
+                Rule("components-store-nothing", "web/components/**") with { UsesForbidden = ["window.localStorage.setItem"] },
                 Rule("components-skip-the-data", "web/components/**") with { ImportsForbidden = ["web/data"] },
                 Rule("no-test-classes", "web/**") with { TypeNamesForbidden = "Test$" },
                 Rule("no-api-paths", "web/components/**") with { TextForbidden = "^/api" },
@@ -111,11 +115,14 @@ public sealed class RulesOverRealCodeGraphTests
         Assert.Equal(
             [
                 "views-skip-the-store app/Views/HomeView.swift:2",
-                "views-skip-the-network app/Views/HomeView.swift:9",
+                "views-skip-the-network app/Views/HomeView.swift:7",
                 "views-skip-the-network app/Views/HomeView.swift:10",
+                "views-skip-the-network app/Views/HomeView.swift:11",
+                "views-skip-the-network app/Views/HomeView.swift:12",
                 "contracts-are-protocols app/Contracts/Clock.swift:4",
                 "components-skip-the-network web/components/Panel.tsx:7",
                 "components-skip-the-network web/components/Panel.tsx:8",
+                "components-store-nothing web/components/Panel.tsx:8",
                 "components-skip-the-data web/components/Panel.tsx:2",
                 "no-test-classes web/data/store.ts:1",
                 "no-api-paths web/components/Panel.tsx:8",

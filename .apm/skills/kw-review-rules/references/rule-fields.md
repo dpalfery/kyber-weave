@@ -42,9 +42,10 @@ The checks. A rule can have more than one:
 
 - `publicOnly: true` limits the type checks of a rule to public types.
 - C# is read with its own parser. Swift, TypeScript, JavaScript, React and Rust are read through the code index, so a repository with those needs one: `codegraph init`, then `codegraph sync` after a change. A file the index has not seen as it is now is reported as not checked.
-- What the index does not hold cannot be found: a Rust macro such as `panic!`, and a member that is read but not called, such as `process.env.KEY`. Optional services are seen only in C#.
-- In a long chain such as `a.b.c()` the index can keep only `c`. Write `*.c` to find it in every form.
-- Write a use as that language does: `new Date` in TypeScript, `Date` in Swift, `std::fs::read` in Rust. An import of a file of the repository is found by its path as well: `web/data` covers `import "../data/store"`.
+- Optional services are seen only in C#.
+- A type that is only named, as the type of a parameter, is not a use of it. `URLSession.*` covers `URLSession.shared`.
+- When a chain holds a call, as in `a.b().c()`, its start can be missing. Write `*.c` to find `c` in every form.
+- Write a use as that language does: `new Date` in TypeScript, `Date` in Swift, `std::fs::read` or `panic!` in Rust. An import of a file of the repository is found by its path as well: `web/data` covers `import "../data/store"`.
 - The tests inside a Rust file, after `#[cfg(test)]`, are left out.
 - Kinds of type: `interface`, `class`, `record`, `struct`, `enum`, `delegate`, `protocol`, `actor`, `extension`, `trait`, `type`.
 - Name a member the way the code writes it, without its namespace: `File.Exists`, not `System.IO.File.Exists`.

@@ -25,13 +25,45 @@ internal static partial class IndexedOutline
         string[] lines = text.ReplaceLineEndings("\n").Split('\n');
         bool isRust = path.EndsWith(".rs", StringComparison.OrdinalIgnoreCase);
         HashSet<int> tests = isRust ? [.. RustTestLines(lines)] : [];
+        string whole = string.Join('\n', lines);
+        HashSet<int> imports = [.. indexed.Imports.Select(import => import.Line)];
         return indexed with
         {
             Types = [.. indexed.Types.Where(type => !tests.Contains(type.Line)).Select(type => Spelled(type, lines))],
-            Uses = [.. indexed.Uses.Where(use => !tests.Contains(use.Line))],
+            Uses =
+            [
+                .. indexed.Uses.Concat(ChainsIn(whole, isRust).Where(use => !imports.Contains(use.Line)))
+                    .Where(use => !tests.Contains(use.Line))
+                    .Distinct()
+            ],
             Imports = [.. indexed.Imports.Where(import => !tests.Contains(import.Line))],
-            Texts = [.. TextsIn(string.Join('\n', lines), isRust).Where(one => !tests.Contains(one.Line))]
+            Texts = [.. TextsIn(whole, isRust).Where(one => !tests.Contains(one.Line))]
         };
+    }
+
+    /// <summary>
+    /// Every dotted name outside comments and texts, each step of a chain by itself, as a C# file gives them: <c>A.b</c> and
+    /// <c>A.b.c</c>. The index has the calls, but not every member that is only read.
+    /// </summary>
+    private static IEnumerable<SourceName> ChainsIn(string text, bool isRust)
+    {
+        string code = (isRust ? RustTextOrComment() : TextOrComment()).Replace(text, match => NotALineBreak().Replace(match.Value, " "));
+        int line = 1;
+        int counted = 0;
+        foreach (Match chain in Chain().Matches(code))
+        {
+            line += code.AsSpan(counted, chain.Index - counted).Count('\n');
+            counted = chain.Index;
+            string soFar = chain.Groups["first"].Value;
+            foreach (Capture step in chain.Groups["step"].Captures)
+            {
+                soFar += step.Value.TrimStart('?', '!');
+                yield return new SourceName(soFar, line);
+            }
+
+            if (isRust && chain.Groups["macro"].Success)
+                yield return new SourceName(chain.Value, line);
+        }
     }
 
     private static SourceType Spelled(SourceType type, string[] lines)
@@ -78,6 +110,12 @@ internal static partial class IndexedOutline
         @"(?<modifiers>(?:\b[A-Za-z]+(?:\([^)]*\))?\s+)*)\b(?<kind>class|struct|enum|interface|trait|protocol|actor|extension|typealias|type)\s+(?<name>\w+)",
         RegexOptions.CultureInvariant | RegexOptions.NonBacktracking)]
     private static partial Regex Declaration();
+
+    [GeneratedRegex(@"(?<![\w$.:)\]])(?<first>[A-Za-z_$][\w$]*)(?:(?<step>[?!]?\.[A-Za-z_$][\w$]*|::\w+)+|(?<macro>!)(?=[(\[{]))", RegexOptions.CultureInvariant)]
+    private static partial Regex Chain();
+
+    [GeneratedRegex(@"[^\n]")]
+    private static partial Regex NotALineBreak();
 
     // A comment is matched too, so that a quote inside it opens nothing. A quote that is not closed on its line is an apostrophe.
     [GeneratedRegex(
