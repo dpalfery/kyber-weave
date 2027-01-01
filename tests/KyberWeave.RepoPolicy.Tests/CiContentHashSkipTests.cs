@@ -95,7 +95,7 @@ public sealed class CiContentHashSkipTests
         "homebrew/**",
         "npm/**", "products/**", "samples/**", "scripts/**", "src/**", "templates/**", "tests/**",
         ".editorconfig", ".gitattributes", ".gitignore", ".gitleaks.toml", ".mcp.json",
-        "AGENTS.md", "CLAUDE.md", "CODE_OF_CONDUCT.md", "CONTRIBUTING.md", "Directory.Build.props",
+        "AGENTS.md", "CODE_OF_CONDUCT.md", "CONTRIBUTING.md", "Directory.Build.props",
         "HANDOVER-WAVE4.md", "HANDOVER.md", "KyberWeave.Unit.slnf", "KyberWeave.sln",
         "KyberWeave.sln.DotSettings", "LICENSE", "NOTICE", "README.md", "REFACTOR-LAYERS.md",
         "REVIEW.md", "SECURITY.md", "apm.yml", "global.json", "kilo.json",
