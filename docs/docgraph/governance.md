@@ -219,6 +219,7 @@ for bounded agent review and imported as content-addressed verdicts.
 ```bash
 kyber-weave docs integrity-check .                         # advisory by default
 kyber-weave docs integrity-check . --fail-on warning       # gate warnings and errors
+kyber-weave docs integrity-check . --base origin/main      # only what this change wrote
 kyber-weave docs review export . --out candidates.json
 kyber-weave docs review import . --in verdicts.json
 kyber-weave docs glossary .                        # preview
@@ -238,6 +239,7 @@ configured glossary and preserve reviewed/human-owned content.
 | `KW-DOC-ANALYSIS-004` | Operational Error | Ignore markup is malformed or unsupported |
 | `KW-DOC-ANALYSIS-005` | Warning | CodeGraph is unavailable; bounded lexical/document analysis continues |
 | `KW-DOC-ANALYSIS-006` | Warning / Operational Error | Embeddings unavailable in `prefer` / `required` mode |
+| `KW-DOC-ANALYSIS-007` | Operational Error | The lines changed since `--base` cannot be read from git |
 | `KW-DOC-REVIEW-001` | Operational Error | Review verdict bundle is invalid, stale, or cannot be persisted safely |
 | `KW-DOC-GLOSSARY-001` | Operational Error | Managed glossary structure or approved scope is invalid |
 

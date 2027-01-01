@@ -48,7 +48,8 @@ internal static class EmbeddingCandidateBuilder
             : scored;
         bool truncated = selected.Count > search.MaxCandidates;
         ClaimPairCandidate[] candidates = selected
-            .OrderBy(item => item.Pair.Left)
+            .OrderByDescending(item => item.Score)
+            .ThenBy(item => item.Pair.Left)
             .ThenBy(item => item.Pair.Right)
             .Take(search.MaxCandidates)
             .Select(item =>

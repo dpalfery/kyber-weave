@@ -681,9 +681,9 @@ jobs:
         run: dotnet build KyberWeave.sln -c ${{ env.CONFIGURATION }} --no-restore
 
       # CodeLookupServiceRealCodeGraphTests runs the real code tools against a fixture it indexes
-      # itself, so the CLI has to be installed. The version is pinned and bumped together with the
-      # doctor's minimum (CodeGraphIndexProvisioner.MinimumCodeGraphVersion), so CI proves the
-      # oldest supported parser shape rather than whatever npm served that morning.
+      # itself, so the CLI has to be installed. The version is pinned, so CI tests one known output
+      # shape rather than whatever npm served that morning. The oldest version the doctor accepts is
+      # CodeGraphIndexProvisioner.MinimumCodeGraphVersion; it can be older than this pin.
       - name: Setup Node
         if: steps.verdict.outputs.skip != 'true'
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -694,7 +694,7 @@ jobs:
         if: steps.verdict.outputs.skip != 'true'
         run: |
           set -euo pipefail
-          npm install --global @colbymchenry/codegraph@1.6.5
+          npm install --global @colbymchenry/codegraph@1.6.7
           codegraph --version
 
       # ProseRuleGradingTests asks Jev whether the shipped prose states each catalog rule
@@ -3097,14 +3097,11 @@ jobs:
           sarif_file: kyber-weave-sarif/skills-_apm_skills_kw-spec-conductor.sarif
           category: kyber-weave-skills-_apm_skills_kw-spec-conductor
 
-      # --merge-ready adds KW-DOC-LIFECYCLE-003 (a plan or specification still open
-      # fails the build) and KW-DOC-LIFECYCLE-004 (an archived entry the change
-      # touches must carry its closeout evidence). Open work is correct on a branch
-      # while it is built, never in a merge. --base scopes 004 to the change under
-      # review: the PR target on pull_request, the pushed range on push, and the
-      # remote default branch elsewhere (schedule, dispatch). Full history
-      # (fetch-depth: 0 above) is what lets git merge-base resolve that scope.
-      - name: Docs validate
+      # The change under review starts at the PR target on pull_request, the pushed range on push, and
+      # the remote default branch elsewhere (schedule, dispatch). Full history (fetch-depth: 0 above)
+      # is what lets git merge-base resolve it.
+      - name: Resolve the base of the change
+        id: base
         if: steps.verdict.outputs.skip != 'true'
         env:
           # Event values travel through env, never interpolated into run:,
@@ -3116,21 +3113,59 @@ jobs:
         run: |
           set -euo pipefail
           if [ "${EVENT_NAME}" = "pull_request" ]; then
-            BASE="origin/${BASE_REF}"
+            base="origin/${BASE_REF}"
           elif [ -n "${EVENT_BEFORE}" ] && [ "${EVENT_BEFORE}" != "0000000000000000000000000000000000000000" ]; then
-            BASE="${EVENT_BEFORE}"
+            base="${EVENT_BEFORE}"
           else
             # actions/checkout does not create the origin/HEAD symbolic ref, so name the
             # default branch itself (schedule and workflow_dispatch runs land here).
-            BASE="origin/${DEFAULT_BRANCH:-main}"
+            base="origin/${DEFAULT_BRANCH:-main}"
           fi
-          dotnet run --project src/KyberWeave.Cli --no-build -c ${{ env.CONFIGURATION }} -- \
-            docs validate . --merge-ready --base "$BASE" --format table
+          printf 'ref=%s\n' "${base}" >> "${GITHUB_OUTPUT}"
 
-      # docs drift needs a host-owned CodeGraph index (.codegraph/codegraph.db).
-      # Kyber-Weave does not create that index; without a CI indexer/cache the gate would
-      # fail closed on KW-DOC-DRIFT-001. Defer drift until an index is provisioned in CI.
-      # Local/PR authors still run: docs drift . (see AGENTS.md).
+      # --merge-ready adds KW-DOC-LIFECYCLE-003 (a plan or specification still open
+      # fails the build) and KW-DOC-LIFECYCLE-004 (an archived entry the change
+      # touches must carry its closeout evidence). Open work is correct on a branch
+      # while it is built, never in a merge. --base scopes 004 to the change under review.
+      - name: Docs validate
+        if: steps.verdict.outputs.skip != 'true'
+        env:
+          BASE: ${{ steps.base.outputs.ref }}
+        run: >
+          dotnet run --project src/KyberWeave.Cli --no-build -c ${{ env.CONFIGURATION }} --
+          docs validate . --merge-ready --base "$BASE" --format table
+
+      # docs drift reads the CodeGraph index, which is not in git, so this job builds one. Keep the
+      # version equal to the integration job's pin.
+      - name: Setup Node
+        if: steps.verdict.outputs.skip != 'true'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+
+      - name: Build the CodeGraph index
+        if: steps.verdict.outputs.skip != 'true'
+        run: |
+          set -euo pipefail
+          npm install --global @colbymchenry/codegraph@1.6.7
+          codegraph --version
+          codegraph init .
+
+      - name: Docs drift
+        if: steps.verdict.outputs.skip != 'true'
+        run: >
+          dotnet run --project src/KyberWeave.Cli --no-build -c ${{ env.CONFIGURATION }} --
+          docs drift . --format table
+
+      # Only the lines this change wrote: the whole corpus holds thousands of older entries. It runs
+      # after the index exists, because a missing index is a warning and would fail the step.
+      - name: Docs integrity (changed lines)
+        if: steps.verdict.outputs.skip != 'true'
+        env:
+          BASE: ${{ steps.base.outputs.ref }}
+        run: >
+          dotnet run --project src/KyberWeave.Cli --no-build -c ${{ env.CONFIGURATION }} --
+          docs integrity-check . --base "$BASE" --fail-on warning --format table
 
       # The receipt is written only on the miss path, so a hit never refreshes saved_at_epoch and a job
       # that keeps hitting ages out on schedule. A cache-reserve race must not fail a green job: the

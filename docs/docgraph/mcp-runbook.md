@@ -1600,31 +1600,76 @@ a source line.
 | Tool | Question | CodeGraph command it wraps |
 |---|---|---|
 | `code_find_symbol_definition(name, kind = null, limit = 20, charBudget = 4000, projectPath = null)` | Where is this class, method or property defined? | `codegraph query <name> -j -l <limit> [-k <kind>]` |
-| `code_list_callers_of_symbol(symbol, file = null, limit = 20, charBudget = 4000, projectPath = null)` | Who calls this method, or uses this type? | `codegraph callers <symbol> -j -l <limit> [-f <file>]` |
+| `code_list_callers_of_symbol(symbol, file = null, limit = 20, charBudget = 4000, projectPath = null)` | Who calls this method, or uses this type? | `codegraph callers <symbol> -j -l 100000 [-f <file>]`, and again with `-l <limit>` when that answer is over 16 MiB or 30 seconds, then `git grep --untracked -n -w -F -e <name>` over the definition's language for uses the index did not link |
 | `code_read_symbol_source(symbol, file = null, charBudget = 4000, projectPath = null)` | Read this symbol's line-numbered source. | `codegraph node <symbol> [-f <file>]` |
-| `code_show_impact_of_changing_symbol(symbol, file = null, depth = 2, charBudget = 4000, projectPath = null)` | What breaks if this symbol changes? | `codegraph impact <symbol> -j -d <depth> [-f <file>]`, then `docs_find_documents_citing_code_symbol` |
+| `code_show_impact_of_changing_symbol(symbol, file = null, depth = 2, charBudget = 4000, projectPath = null)` | What breaks if this symbol changes? | `codegraph impact <symbol> -j -d <depth> [-f <file>]`, then `docs_find_documents_citing_code_symbol` and the same `git grep --untracked` |
 | `code_trace_call_path_between_symbols(symbols, charBudget = 4000, projectPath = null)` | How does A reach B? | `codegraph explore --max-files 3 <symbols>`, falling back to `codegraph query` per symbol when no path exists |
 | `code_find_writes_to_member(member, type = null, charBudget = 4000, projectPath = null)` | Where is this field or property assigned? | `codegraph query` and `codegraph callers` for the definition and caller files, plus `git grep -l -w -e <member> -- <globs>` on every call, then a text scan of the union |
 
 The limits are part of the contract:
 
 - **`find` and `callers` return 20 matches by default, 100 at most.** `callers` lists
-  production callers before test callers, and `file` narrows an ambiguous name to one path
-  or suffix.
+  production callers before test callers.
+- **`file` narrows `callers`, `impact` and `read` to one path, or to paths that hold it as whole
+  names.** Exactly that path comes first, so a file at the repository root can be chosen by its
+  name, then the same path in another letter case. It can have `\` between folders, `./` in front,
+  or start at the root of the file system when it is inside the checkout. If no definition is in the
+  file given, the answer says so and is about definitions in other files: omit `file` to cover all
+  of them.
+- **`read` gives the whole source of a type or a long method.** CodeGraph prints only the
+  member list of a type that has members, and cuts any answer over 15,000 characters. The tool
+  then takes the symbol's last line from `codegraph query` and tries to read the source from the
+  file. Except for a changed file (see the sync rule below), a type with members whose source cannot
+  be read or does not fit `charBudget` is answered by its member list with line numbers and the name
+  to pass to read one member. That answer names a `charBudget` that fits the whole source when it
+  knows one. Any other source that does not fit is cut at a whole line.
+- **`read` says when the answer is not the only or the local one.** A name with several
+  definitions is answered by the first, or by the one in exactly the `file` given, followed by
+  where the others are. `file` cannot choose between definitions in one file, so for those the
+  answer gives the lines to read there. In a worktree with no index, CodeGraph answers from the
+  parent checkout's index, and a source or member list that comes from there says so.
+- **`read` syncs once when the symbol's file changed after it was indexed.** If CodeGraph
+  still reports the change after that, the answer shows lines only when CodeGraph printed the current
+  file in full, and otherwise names the changed file. If the lookup after the sync fails or no longer
+  finds the symbol, the answer says that instead.
 - **`impact` follows at most three caller hops; the default is two.** It reports dependents,
   the tests among them, and the documents whose `code-refs` formally claim the symbol, so a
   rename is planned from one answer.
+- **`callers` and `impact` never report "no uses" from the index alone.** CodeGraph does not
+  link a C# type that is named only as a type argument (`AddSingleton<IWriter, Writer>()`),
+  most `typeof(X)` expressions, or a static call's receiver, so a used type can come back with
+  no caller. Both tools therefore also search the source for the name, in the definition's own
+  language and those that can use its symbols, and list the lines the index did not link, one row
+  per file: the first line's text, then the other line numbers. `callers` shows at most `limit` files
+  and `impact` at most 20; the rest are counted. When the symbol is in the index, the last line of
+  the answer says what that search found, or why it did not run or finish, even when the budget cuts
+  the list. When the search finished, that line also names the file extensions searched, because a
+  file in another language can name the symbol too. An answer that stops earlier (an unknown or
+  rejected name, or a CodeGraph failure) says that instead, and no search runs. It is a text match:
+  another symbol with the same name can appear. Lines that hold only a comment are left out when the
+  line itself shows it. A line inside a longer comment is
+  left out only when it starts with `*` and has a documentation tag or three plain words in a row,
+  because `* Writer` can also be a multiplication. When the search runs for a `file` or a
+  qualified name, `codegraph callers` runs once more for every symbol of that name, so that their
+  declarations and the lines the index links to them are left out too. `callers` skips that run
+  when it could not list every caller of the narrowed symbol. If the run fails and the search
+  found lines to list, the last line says theirs can be among them.
 - **`trace` needs two to four symbols.** It returns the path with `file:line` per step and
   no source; when the index finds no path, it returns each symbol's location instead.
 - **`writes` is a text match, not an index.** CodeGraph records no write edge, so the tool
   scans only the files that reference the member. A same-named member of another type can
   therefore appear in the hits; pass `type` to narrow the definitions, and read each hit
-  before changing it. The response ends with that limit stated, so the caller does not take
-  the list as exhaustive.
+  before changing it. After the writes the response states that limit, then any files that were
+  not scanned and why, so the caller does not take the list as exhaustive. When the budget is too
+  small for everything, the writes are cut first, then the longest of those lines.
 
 These six read the index directly and do not run the server's CodeGraph refresh gate. A
 failed or timed-out `codegraph` call is reported in the answer as a `STATUS: TOOL_FAILURE`
-line followed by `tool:`, `reason:` and `fix:` lines, with the index repair named.
+line followed by `tool:`, `reason:` and `fix:` lines. The fix is the index repair or, for an answer
+over the 16 MiB limit, a search of the source. After a timeout or an answer over that limit, it also
+names what the call can still narrow by, if anything. `callers` first asks for every caller. When that
+is over the size or the time limit, as it can be for a symbol with thousands of callers, it asks again
+for `limit` of them. Lines of callers left out that way can appear among the uses the index did not link.
 
 ### `docs_find_duplicates_conflicts_ambiguous_terms(kind?, cursor?, limit = 20, charBudget = 12000, projectPath = null)`
 

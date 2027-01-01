@@ -14,8 +14,8 @@ protocol error with no useful detail.
   in a code path it reaches.
 - Logging is pinned to stderr in `Program.cs` via `LogToStandardErrorThreshold =
   LogLevel.Trace`. Do not relax it.
-- This is why the server is a **separate executable** from the CLI rather than a
-  `kyber-weave mcp` subcommand: the CLI is built on Spectre.Console, which writes to
+- This is why the server is a **separate executable** from the CLI rather than an
+  `mcp` subcommand of `kyber-weave`: the CLI is built on Spectre.Console, which writes to
   stdout. Separate entry points make the corruption structurally impossible instead of a
   matter of discipline. Do not merge them.
 

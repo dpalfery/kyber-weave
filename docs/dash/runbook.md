@@ -1527,11 +1527,9 @@ an `/api/kyber/*` call; the panel holds no scheduler of its own
   (`folderImportScheduled`), **Refresh cadence** (`refreshCadenceMinutes`), and the
   **OTLP receiver** (`receiverHosted`), alongside the job host's status — scheduled state,
   last success, last failure, next due.
-- **Model catalog refresh**: `POST /api/kyber/model-catalog/refresh` re-reads the model
-  context-window catalog (declared context windows per model, not prices). Its status line is
-  built from the row count, the refresh timestamp and the vendor names, including which
-  vendors failed on a partial refresh — never from a raw refresh error string, which can carry
-  a remote body. A failed refresh leaves the catalog as it was and says so.
+- **Model catalog refresh**: `POST /api/kyber/model-catalog/refresh` fetches nothing in the current
+  program. It returns the status `GET /api/kyber/model-catalog` returns: the embedded snapshot, and the
+  time of the last refresh the store recorded. The button's status line is built from that answer.
 - **Clean (database wipe)**: wipe all or per harness, confirmed, with the **Import folder
   history** checkbox carrying the post-wipe window (`reingestWeeks`); unchecked means no
   re-ingest ([§2b](#2b-database-clean-kyber-clean)). The confirmation and its scope are
@@ -2043,9 +2041,9 @@ payload: the status-line host renders stdout and may disable a command that keep
 so the recorder has to stay invisible to the line it feeds. On a recorder I/O failure it
 writes at most one line to stderr and still exits 0.
 
-An accepted payload appends one JSON line to `antigravity-statusline.jsonl` under
-KyberDash's cache directory (`~/.kyberdash/cache`, overridable with `KYBERDASH_CACHE_DIR`),
-created with directory mode `0700` and file mode `0600`. Refresh discovers that file as a
+An accepted payload appends one JSON line to `cache/antigravity-statusline.jsonl` in
+KyberDash's state directory (`~/.kyberdash`, overridable with `KYBERDASH_STATE_DIR`). The file gets
+your account's default permissions. Refresh discovers that file as a
 source with `project: 'antigravity-cli'`, so `agy` status-line data is attributed to harness
 `antigravity-cli`, never `gemini` (see
 [telemetry inventory](telemetry-inventory.md)).
@@ -2127,19 +2125,17 @@ here.
 - **Fix**: set `devin.acuUsdRate` to the USD-per-ACU rate. Do not invent a figure to make
   the tile look priced.
 
-### 8. Warp doctor says permission denied, or Warp checkpoints stay at 0 records
+### 8. Warp sessions are missing, or Warp checkpoints stay at 0 records
 
-- **Cause**: the Warp sqlite path exists but the process cannot read it (typically macOS
-  TCC on Group Containers), *or* kyberdash could not write its own sqlite cache copy.
-- **Behavior**: a readable database that only failed `copyfile(2)` is copied via read/write
-  and produces records. A true source-unreadable `EPERM`/`EACCES` is surfaced as
-  `<path> is not readable — permission denied` (Full Disk Access on macOS; owner/permissions
-  otherwise). Discovery returns no sessions; the 0-record checkpoint is the parsed count.
-  An unwritable `KYBERDASH_CACHE_DIR` is kyberdash's cache, not a Warp TCC denial — doctor
-  must not prescribe Full Disk Access for that case.
+- **Cause**: the Warp sqlite path exists but the process cannot read it, typically because macOS
+  privacy protection (TCC) covers Group Containers. Less often, the source is readable but its cache copy
+  could not be written.
+- **Behavior**: `doctor` gives no verdict on Warp. The import records `SQLITE_SOURCE_UNREADABLE` with the database path and the reason
+  ([§8a](#8a-a-sqlite-harness-import-records-sqlite_source_unreadable-or-sqlite_source_schema_missing)).
 - **Fix**: on macOS grant Full Disk Access to the process reading Warp. There is no TCC
-  workaround and no retry as another user. Check cache-directory ownership if the denial
-  is kyberdash's own write.
+  workaround and no retry as another user. When the reason names the cache copy, make
+  `<state directory>/sqlite-ro` writable by the user that runs KyberDash and check for free disk space; Full Disk
+  Access does not fix that case.
 
 ### 8a. A SQLite harness import records SQLITE_SOURCE_UNREADABLE or SQLITE_SOURCE_SCHEMA_MISSING
 
@@ -2149,7 +2145,8 @@ Applies to Kilo (`kilo.db`), Warp (`warp.sqlite`), Cursor (`state.vscdb`) and De
   directory is read-only or the file is locked it retries as an immutable open, then as a copy under
   `<state directory>/sqlite-ro`. A missing file or a permission denial is not retried. **Fix**: on macOS grant Full Disk
   Access to the process reading Warp's Group Containers folder; otherwise fix the file's owner and permissions, or close the
-  harness that holds the lock. The problem names the database path.
+  harness that holds the lock. When the reason names the cache copy, make `<state directory>/sqlite-ro` writable by the
+  user that runs KyberDash and check for free disk space. The problem names the database path.
 - **`SQLITE_SOURCE_SCHEMA_MISSING`**: the database lacks a table or column the reader requires, so it is refused rather
   than read in part. **Fix**: normally the harness was upgraded to a schema this build does not know; update KyberDash.
   The problem names what is missing.

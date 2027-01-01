@@ -17,7 +17,7 @@ decided-by:
 > `--project`. WHERE A HARNESS HAS A GLOBAL HOOK LOCATION, THE GLOBAL HOOK IS THE DEFAULT
 > INSTALL TARGET; WHERE ONLY A PROJECT LOCATION EXISTS, PROJECT SCOPE IS USED ONLY WHEN THE
 > USER EXPLICITLY CHOOSES `--project`; WHERE NO HOOKS ARE SUPPORTED, THE ARBITER MCP
-> `kyber-weave arbiter serve` FALLBACK CARRIES THE ENFORCEMENT PATH. THE ARBITER MCP IS A SEPARATE
+> `kyber-weave-arbiter serve` FALLBACK CARRIES THE ENFORCEMENT PATH. THE ARBITER MCP IS A SEPARATE
 > SERVER FROM THE DOCS MCP.**
 
 This rule governs every feature that installs or configures per-harness state. It is current
@@ -44,7 +44,7 @@ its first choice is the user-level location, and project scope is a deliberate o
   fall back to mutating project directories without `--project`.
 - **Unsupported hooks use the Arbiter MCP fallback.** When a harness has no supported hook path,
   the install still records the feature as enforceable through the Arbiter MCP server
-  `kyber-weave arbiter serve` rather than silently claiming a hook was rendered.
+  `kyber-weave-arbiter serve` rather than silently claiming a hook was rendered.
 - **The Arbiter MCP remains separate from the docs MCP.** There is no Arbiter feature added to
   the docs MCP. The docs MCP rule continues to govern repository-scope documentation wiring only.
 

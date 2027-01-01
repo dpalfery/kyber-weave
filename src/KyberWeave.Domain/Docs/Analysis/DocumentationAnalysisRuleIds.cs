@@ -17,6 +17,9 @@ public static class DocumentationAnalysisRuleIds
     public const string CodeGraphUnavailableRuleCode = "KW-DOC-ANALYSIS-005";
     public const string EmbeddingUnavailableRuleCode = "KW-DOC-ANALYSIS-006";
 
+    /// <summary>The lines a change touched could not be read, so a change-scoped analysis cannot answer.</summary>
+    public const string ChangeScopeRuleCode = "KW-DOC-ANALYSIS-007";
+
     /// <summary>The review exchange's rule id, raised when a bundle or verdict cannot be read.</summary>
     public const string ReviewRuleCode = "KW-DOC-REVIEW-001";
 

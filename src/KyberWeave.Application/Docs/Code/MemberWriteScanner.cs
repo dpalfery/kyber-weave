@@ -268,5 +268,9 @@ public static class MemberWriteScanner
     private static bool IsComment(string trimmed) =>
         trimmed.StartsWith("//", StringComparison.Ordinal)
         || trimmed.StartsWith('#')
-        || (trimmed.StartsWith('*') && (trimmed.Length == 1 || char.IsWhiteSpace(trimmed[1])));
+        || IsBlockCommentLine(trimmed);
+
+    /// <summary>Whether a trimmed line is laid out as the inside of a block comment: <c>*</c>, then white space or nothing.</summary>
+    internal static bool IsBlockCommentLine(string trimmed) =>
+        trimmed.StartsWith('*') && (trimmed.Length == 1 || char.IsWhiteSpace(trimmed[1]));
 }
