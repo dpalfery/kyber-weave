@@ -228,7 +228,8 @@ public static class SymbolMentionScanner
 
     /// <summary>
     /// Whether the line declares the name after a keyword, or as a method: after its return type or a modifier,
-    /// <c>public void Writer(</c>, or with its body, <c>Writer(options) {</c>. A bare <c>Writer(</c> can be a call.
+    /// <c>public void Writer(</c>, or with its body, <c>Writer(options) {</c>. A bare <c>Writer(</c> can be a call,
+    /// and the line above it is not known here, so a signature split just before its name is not recognised.
     /// An infix call of a method the program names itself, <c>x shouldBe Writer(</c>, cannot be told from a declaration.
     /// </summary>
     private static bool OnlyDeclares(string source, string name) => Regex.IsMatch(

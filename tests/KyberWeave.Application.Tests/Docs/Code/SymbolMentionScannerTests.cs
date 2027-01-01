@@ -121,6 +121,9 @@ public sealed class SymbolMentionScannerTests
     [InlineData("src/a.php", "#[Writer]")]
     [InlineData("src/A.PHP", "#[Writer]")]
     [InlineData("src/a.module", "#[Writer]")]
+    [InlineData("src/a.install", "#[Writer]")]
+    [InlineData("src/a.theme", "#[Writer]")]
+    [InlineData("src/a.inc", "#[Writer]")]
     [InlineData("src/a.rs", "#[derive(Writer)]")]
     [InlineData("src/a.h", "#define MAKE Writer()")]
     public void CodeThatOnlyLooksLikeACommentIsAUse(string file, string source) =>
@@ -207,6 +210,10 @@ public sealed class SymbolMentionScannerTests
     [InlineData("public System.Threading.Tasks.Task<int> Writer(int a,")]
     [InlineData("static Map<String, List<Integer>> Writer(")]
     [InlineData("private int[] Writer(")]
+    [InlineData("private int? Writer(")]
+    [InlineData("static Sink* Writer(")]
+    [InlineData("static Sink& Writer(")]
+    [InlineData("static $Sink Writer(")]
     [InlineData("public T Writer<T>(")]
     public void ABareNameInsideASplitAnnotationIsNotTakenForTheDeclaration(string declared)
     {
