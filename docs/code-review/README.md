@@ -18,6 +18,7 @@ Parallel code review with an auditable verdict.
 
 | Page | Covers |
 |---|---|
+| [Code Skeptic](code-skeptic.md) | Another reviewer: code checks what it can, workers judge the rest. Run by hand, in two tiers |
 | [Architecture](architecture.md) | The three layers, the two lens seats, the evidence schema, the verdict rules, permissions, configuration |
 | [Rule reference](../ci-pipelines/rule-reference.md#code-review--the-review-council) | Every `KW-REVIEW-*` id |
 | [ADR 0002](../adr/0002-three-layer-review-council-verdict-engine.md) | Three-layer review council and verdict engine decision record |

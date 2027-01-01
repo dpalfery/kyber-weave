@@ -1,0 +1,165 @@
+---
+id: code-review/code-skeptic
+title: Code Skeptic
+doc-type: reference
+status: current
+component: ReviewCouncil
+owner: dpalfery
+last-reviewed: 2027-01-01
+code-refs:
+  - ISkepticReviewService
+  - ISkepticFactCollector
+  - IReviewRuleChecker
+  - IDeliberateMistakeRunner
+  - ITestProofService
+---
+
+# Code Skeptic
+
+A review of a finished change in which code does everything that code can do, and models only judge.
+
+Two rules decide every question about its design:
+
+1. **What code can check, code checks.** A model is asked only for judgment, and for what no tool can do.
+2. **Architecture, clean code and readability count as much as bugs.**
+
+## Two tiers
+
+| Tier | Reviewer | Use it |
+|---|---|---|
+| First | `kw-code-skeptic` | On every change. One cheap look that finds the obvious bugs. |
+| Second | `kw-code-skeptic-v3`, described here | After those are fixed, when the change deserves a thorough look. |
+
+Both run on a developer's machine when someone asks for them. Neither is part of CI, and neither is the
+[review council](README.md).
+
+## What you give it
+
+- **The code**, checked out, and the base branch it goes to.
+- **The intent**: what the change was asked to do. It is the text of the issue, the linked user story, the plan or the
+  formal spec. The command does not fetch a link or a number, so pass the text or a file that holds it. When nobody wrote
+  it down, say so with `--no-intent`: the review goes on, and its report says that nobody checked the change against a
+  request.
+- **Proof that the tests pass**, when the project has tests. Make it with `review test-proof`. A project without tests is
+  reviewed without it, and the report says so.
+
+```bash
+kyber-weave review test-proof . --base main
+kyber-weave review skeptic start . --base main --intent issue-414.md
+```
+
+An agent runs it through the `kw-code-skeptic-v3` skill, which starts the workers and goes on until there is a report.
+
+## How a review runs
+
+```mermaid
+flowchart TD
+    Start["review skeptic start"] --> Proof{"Tests proven on<br/>exactly this code?"}
+    Proof -- "no" --> Blocked["STATUS: BLOCKED<br/>no model ran"]
+    Proof -- "yes, or no tests" --> Free["Code checks: rules, repeated code,<br/>untested lines, unnoticed mistakes"]
+    Free --> Read["Workers read: promises, code,<br/>tests, documents"]
+    Read --> Next1["review skeptic next<br/>checks each proof"]
+    Next1 --> Settle["Workers settle what is serious,<br/>unproven or repeated"]
+    Settle --> Next2["review skeptic next"]
+    Next2 --> Prove["A worker writes scripts for serious bugs;<br/>they run in a sandbox"]
+    Prove --> Report["Report"]
+    Next2 --> Report
+```
+
+`start` and `next` write the assignments and read the answers. Each prints a `start:` line for every worker and the
+command that comes after them, until the report is there. An answer that leaves something out is asked for once more, and
+what is still missing then makes the review `INCOMPLETE`. A change to the code while the review runs stops it.
+
+## What code checks
+
+| Check | Command | What it finds |
+|---|---|---|
+| Structure rules | `review rules` | A file, type, reference or call in a place where the project's own rules forbid it |
+| Repeated code | `review skeptic check` | A new method that looks like one that exists, for a worker to judge |
+| Untested lines | `review skeptic check` | Changed lines that no test ran |
+| Deliberate mistakes | `review test-proof` | Small mistakes made in the changed lines, in a copy of the project, that no test notices |
+
+`review skeptic check` runs all of them and prints the report without any model. It costs nothing.
+
+Repeated code, untested lines by file and deliberate mistakes read C# today. The rules about file names and folders hold
+for every language.
+
+### Structure rules
+
+A project writes its rules in `.kyber-weave/review-rules.json`; the `kw-review-rules` skill helps and lists the fields. An
+accepted breach is listed by name with a reason. Only breaches that a change adds fail it; `--all` lists the old ones too.
+
+Rules are also made from `REVIEW.md`. The review compares a fingerprint of that file with the one in
+`.kyber-weave/review-rules.generated.json`. When they differ, a worker turns the guidance into rules once, code checks that
+each rule quotes a sentence that is really there, and the file is saved. Commit it. Until then a breach of such a rule is a
+note and never fails anything. A sentence that needs judgment stays with the workers.
+
+### Proof that the tests passed
+
+`review test-proof` runs the project's tests and keeps a receipt with a fingerprint of the code: the commit, the changed
+files and the files git does not know. Any edit afterwards makes the receipt worthless. A run without a single test, or
+with one that failed, is no proof. Then the review stops before any model runs and shows the command.
+
+## What counts as proven
+
+Each finding has a kind, and each kind has its own proof. Code checks what it can about a proof: that the place exists, that
+a quoted rule is written down word for word, that the second place is named. A worker that did not report the finding
+judges the rest when it is serious.
+
+| Kind | Proof |
+|---|---|
+| bug | The input or state and the wrong result, or a script that showed it |
+| security | Who can reach it, and what they gain |
+| promise | The place that breaks the promise, and the input that shows it |
+| structure | The written rule, word for word, and the line that breaks it |
+| repeated | Both places, and the job they share |
+| clarity | What was counted, and the next change it makes harder |
+| tests | The mistake in the code that no test notices |
+| documents | Both places that disagree |
+
+What nobody proved is not thrown away. It comes last, under **OPINIONS**, and never decides the result. What was shown to be
+wrong is listed under **DROPPED** with the reason.
+
+Without a written rule, a point about architecture rests on best practice. It is Minor at most and names its source.
+
+## Severity
+
+| Severity | Meaning |
+|---|---|
+| Critical | Lost or wrong data, a security hole, or a crash in normal use |
+| Major | A wrong result in a less common case, a broken promise, a broken written structure rule, or a large slowdown |
+| Minor | A real gap with a small effect, also when it only costs speed; a missing test |
+| Nitpick | Style only |
+
+A project chooses the lowest severity it wants with `minimum-severity`. Checks that can only find less are not run, so a
+higher setting is also cheaper and faster.
+
+## Scripts
+
+A worker may write a short Python script to show a serious bug. The command runs it in the sandbox of the operating system
+(`sandbox-exec` on macOS, `bwrap` on Linux): no network, no home folder, no secrets from the environment, and a copy of the
+code instead of the code. Without such a sandbox no script runs, and the report says so. The sandbox on macOS is tested
+against the real system; the one on Linux is not yet.
+
+## Code from someone else
+
+Pass `--pull-request` for a change whose code may not run on this machine. The rules, settings and instructions then come
+from the base branch, no test and no script runs, and a change to the rules is named in the report.
+
+## What it costs
+
+`max-cost-usd` is held before the first worker starts, with an estimate from the size of the assignments. What does not fit
+is left out, the least important part first, and the report then starts with `INCOMPLETE` and names it. The estimate was
+measured once, with this repository's worker model, so another model costs something else. Every setting is in
+[configuration](../configuration.md#reviewskeptic).
+
+## Checks a tool could do
+
+Every worker ends with one line about what it had to do by hand. The report lists them. One that comes up in two reviews is
+worth building, and one review after another there is less for a model to do.
+
+## Related
+
+- [Commands](../cli-command-surface.md#review--the-deterministic-review-half)
+- [Rule ids](../ci-pipelines/rule-reference.md#structure-rules-and-the-skeptic--review-rules-review-skeptic)
+- [Review council](README.md)

@@ -860,6 +860,29 @@ that meets a blocking failure stops a concurrent gate that is still running and 
 as it does the gates that never started. No gate in this repository sets it. Set it only on a gate that neither reads nor writes what later gates
 produce; the runner does not check that.
 
+### `review.skeptic`
+
+What a [Code Skeptic](code-review/code-skeptic.md) review needs before it starts, what it skips, and what it may cost:
+
+| Key | Default | Effect |
+|---|---|---|
+| `minimum-severity` | `minor` | The lowest severity the review reports: `critical`, `major`, `minor` or `nitpick`. Checks that can only find less are not run, so a higher setting also costs less |
+| `require-test-proof` | `true` | A project with tests must prove that they passed on exactly the code under review (`review test-proof`), or the review stops before any model runs. A project without tests needs no proof |
+| `test-command` | `[]` | The command that `review test-proof` runs, as a list of arguments. It can also be given after `--` |
+| `coverage` | `false` | List the changed lines that no test ran. The test command must write a Cobertura report |
+| `deliberate-mistakes` | `false` | Make small mistakes in the changed C# lines of a copy of the project, and list the ones no test notices. It takes minutes |
+| `mistake-test-projects` | `[]` | The test projects that must notice a mistake, as globs. Empty takes every unit test project that reaches the changed code |
+| `max-cost-usd` | `6` | The most one review may cost, in US dollars, by an estimate. Work that does not fit is left out and named |
+
+```yaml
+review:
+  skeptic:
+    minimum-severity: minor
+    test-command: [bash, scripts/unit-tests-with-coverage.sh]
+    coverage: true
+    deliberate-mistakes: true
+```
+
 ## Harness profiles
 
 Harnesses differ in what they can express, so [agent parity](context-hygiene/agents.md)

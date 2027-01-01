@@ -272,7 +272,7 @@ schedulers, or jobs; shared engine, one datastore, one `/api/kyber/*` API. See
 
 ## Dependencies
 
-Core dependency policy (Markdig, YamlDotNet, sqlite3 CLI for CodeGraph): see
+Core dependency policy (Markdig, YamlDotNet, Roslyn, sqlite3 CLI for CodeGraph): see
 [`src/KyberWeave.Application/AGENTS.md`](src/KyberWeave.Application/AGENTS.md).
 
 ## Where to go next

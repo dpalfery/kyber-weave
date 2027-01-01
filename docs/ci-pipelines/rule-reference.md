@@ -362,6 +362,21 @@ failed gate.
 | `KW-REVIEW-037` | Error | The change against the base ref could not be read, so no line was scanned. A failure rather than a pass, because a gate that cannot see the change has no evidence either way |
 | `KW-REVIEW-064` | Warning | The change adds an AI-slop scanner ignore (`slopwatch-ignore`, `[SlopwatchSuppress]`, `slop-disable`, `@slop.ignore` or `@ignore(reason=…)`), or adds, edits or deletes a file under `.slopwatch/`, a `slop-scan.config.json`, a `slop-scan.baseline.json` or a `.slopconfig.yaml`. Listed whether or not a reason is given, for a reviewer to judge; it never changes the exit code |
 | `KW-REVIEW-065` | Warning | An untracked file is larger than 10 MB or cannot be read, so none of its lines was scanned. The file may be a large binary, so it never changes the exit code |
+
+### Structure rules and the skeptic — `review rules`, `review skeptic`
+
+Described in [Code Skeptic](../code-review/code-skeptic.md).
+
+| Id | Severity | Meaning |
+|---|---|---|
+| `KW-REVIEW-066` | Error / Warning / Info | A place breaks one of the project's structure rules. Error for a rule graded `critical` or `major`, a warning for `minor`, info for `nitpick`. Also info while the rule was made from the review guidance and its file is not committed yet. `--all` lists old breaches too, and then none of them fails the run |
+| `KW-REVIEW-067` | Error | A rule file cannot be used, so none of its rules was checked. The message names the field. A rule that cannot be used is never skipped |
+| `KW-REVIEW-068` | Warning / Info | Something for the person who keeps the rules: an exception that nothing needs, a rule that covers no file, a file that was not checked, no rules at all, or guidance that changed since rules were made from it |
+| `KW-REVIEW-069` | Warning | The change edits the rules or the review guidance that it is judged by. With `--pull-request` the version of the base branch counts |
+| `KW-REVIEW-070` | Error | The change against the base could not be read, so nothing was checked |
+| `KW-REVIEW-071` | Blocks | The project has tests, and nothing proves that they passed on exactly this code. No model ran. Run the command in the message |
+| `KW-REVIEW-072` | Blocks | The review could not start or go on: nothing changed, no intent was given and `--no-intent` was not either, a file it was given cannot be read, or the code changed since the review started |
+| `KW-REVIEW-073` | Incomplete | A part of the review was not done. The line names the part |
 | `KW-REVIEW-028` | Error | The `--base` ref or the path was refused before anything was read (client-input error, exit `2`) |
 
 Only added lines are judged, so a committed suppression is never re-litigated. A suppression on a
