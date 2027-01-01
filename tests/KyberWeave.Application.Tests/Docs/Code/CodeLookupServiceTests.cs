@@ -186,7 +186,7 @@ public sealed class CodeLookupServiceTests
         string response = await service.FindSymbolAsync("Widget", null, 200, charBudget);
 
         Assert.True(response.Length <= charBudget, $"response was {response.Length} characters for a budget of {charBudget}");
-        Assert.Contains("more; raise charBudget or narrow with kind/limit.", response, StringComparison.Ordinal);
+        Assert.Contains("more; raise charBudget, or pass kind or a smaller limit.", response, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -395,7 +395,7 @@ public sealed class CodeLookupServiceTests
         string response = await service.ImpactAsync("Compute", null, 2, 1_000);
 
         Assert.True(response.Length <= 1_000, $"response was {response.Length} characters");
-        Assert.Contains("more; raise charBudget or narrow with file/depth.", response, StringComparison.Ordinal);
+        Assert.Contains("more; raise charBudget, or pass file or a smaller depth.", response, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -406,8 +406,8 @@ public sealed class CodeLookupServiceTests
         string flow = "**Flow**\n\n" + string.Concat(Enumerable.Repeat("1. Explore (src/Explore.cs:1) a step of the path\n", 900));
         CodeLookupService service = Service(FakeByCommand(callers: callers, explore: flow));
 
-        Assert.Contains(" more; raise charBudget or narrow with file/limit.", await service.CallersAsync("Solo", null, 20, 4_000), StringComparison.Ordinal);
-        Assert.Contains(" more; narrow with file/limit.", await service.CallersAsync("Solo", null, 20, 20_000), StringComparison.Ordinal);
+        Assert.Contains(" more; raise charBudget, or pass file, a qualified name or a smaller limit.", await service.CallersAsync("Solo", null, 20, 4_000), StringComparison.Ordinal);
+        Assert.Contains(" more; pass file, a qualified name or a smaller limit.", await service.CallersAsync("Solo", null, 20, 20_000), StringComparison.Ordinal);
         Assert.EndsWith(" more; raise charBudget.", await service.TraceCallPathAsync(["Explore", "Solo"], 4_000), StringComparison.Ordinal);
         Assert.EndsWith(" more.", await service.TraceCallPathAsync(["Explore", "Solo"], 20_000), StringComparison.Ordinal);
     }
@@ -1672,6 +1672,71 @@ public sealed class CodeLookupServiceTests
             "\nUses the index did not link are missing from this answer: a line that names 'Writer' took too long to check.",
             answer,
             StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task AListCutShortDoesNotNameWhatTheCallerHasUsed()
+    {
+        string affected = string.Join(',', Enumerable.Range(1, 900).Select(index => string.Create(
+            CultureInfo.InvariantCulture,
+            $$"""{ "id": "{{index}}", "name": "DependentNumber{{index}}", "kind": "method", "filePath": "src/Dependents.cs", "startLine": {{index}} }""")));
+        string impact = $$"""
+            { "ambiguous": false, "definitions": [ { "definition": { "id": "target", "name": "Compute", "kind": "method", "qualifiedName": "NS::Index::Compute", "filePath": "src/Index.cs", "startLine": 10 }, "affected": [ {{affected}} ] } ] }
+            """;
+        CodeLookupService service = Service(FakeByCommand(impact: impact), query: new StubQuery(CitingAnswer));
+
+        Assert.Contains(" more; pass a smaller depth.\n", await service.ImpactAsync("Compute", "src/Index.cs", 2, 20_000), StringComparison.Ordinal);
+        Assert.Contains(" more.\n", await service.ImpactAsync("Compute", "src/Index.cs", 1, 20_000), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task WhatWasNotScannedIsSaidEvenWhenTheWritesAreCut()
+    {
+        const string query = """
+            [
+              { "node": { "kind": "property", "qualifiedName": "NS::Job::Value", "filePath": "src/Blob.cs", "startLine": 1 } },
+              { "node": { "kind": "property", "qualifiedName": "NS::Job::Value", "filePath": "src/Job.cs", "startLine": 1 } },
+              { "node": { "kind": "property", "qualifiedName": "NS::Job::Value", "filePath": "src/Gone.cs", "startLine": 1 } }
+            ]
+            """;
+        FakeFileSystem files = new FakeFileSystem()
+            .WithFile("src/Blob.cs", new string('a', 1_000_000) + " Value = 1;\n")
+            .WithFile("src/Job.cs", string.Concat(Enumerable.Repeat("job.Value = 2;\n", 400)));
+
+        string response = await Service(FakeByCommand(query: query), files, ProcessRunner(string.Empty)).WritesAsync("Value", "Job", 1_500);
+
+        Assert.True(response.Length <= 1_500, $"response was {response.Length} characters");
+        Assert.Contains(" more; raise charBudget.\ncould not read 1 file(s): src/Gone.cs;", response, StringComparison.Ordinal);
+        Assert.Contains("\n1 file(s) took too long to scan: src/Blob.cs; a write in one of them would be missed.\nText match over", response, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(99, "… 51 more callers of this definition; raise limit.")]
+    [InlineData(100, "… 50 more callers of this definition; 100 is the most this tool lists.")]
+    [InlineData(500, "… 50 more callers of this definition; 100 is the most this tool lists.")]
+    public async Task CallersPastTheLargestLimitAreNotBlamedOnTheLimitGiven(int limit, string expected)
+    {
+        string callers = string.Join(',', Enumerable.Range(1, 150).Select(index => string.Create(
+            CultureInfo.InvariantCulture,
+            $$"""{ "name": "Build{{index}}", "kind": "method", "filePath": "src/Factory.cs", "startLine": {{index}} }""")));
+        string json = $$"""
+            { "symbol": "Writer", "ambiguous": false, "definitions": [ { "definition": { "name": "Writer", "kind": "class", "qualifiedName": "NS::Writer", "filePath": "src/Writer.cs", "startLine": 3 }, "callers": [ {{callers}} ], "total": 150, "truncated": false } ] }
+            """;
+
+        string response = await Service(FakeByCommand(callers: json)).CallersAsync("Writer", null, limit, 20_000);
+
+        Assert.Contains("\n" + expected + "\n", response, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ATimeoutAlsoSaysHowToAskForLess()
+    {
+        CodeLookupService service = Service(new FakeCodeGraphCli(_ => new CodeGraphCliResult(-1, string.Empty, string.Empty, TimedOut: true)));
+        const string repair = "fix: run: kyber-weave doctor --ensure . to repair the code index, then retry.";
+
+        Assert.EndsWith(repair + " If it times out again, pass kind or a smaller limit.", await service.FindSymbolAsync("Writer", null, 20, 4_000), StringComparison.Ordinal);
+        Assert.EndsWith(repair + " If it times out again, pass a smaller limit.", await service.CallersAsync("NS::Writer", "src/Writer.cs", 20, 4_000), StringComparison.Ordinal);
+        Assert.EndsWith(repair, await service.ImpactAsync("Writer", "src/Writer.cs", 1, 4_000), StringComparison.Ordinal);
     }
 
     [Fact]

@@ -152,7 +152,7 @@ public sealed class CodeLookupService
         }
 
         if (lines.Count == 0) return NotInIndex(provenance, name);
-        return Fit(provenance, lines, budget, "kind/limit");
+        return Fit(provenance, lines, budget, narrower);
     }
 
     /// <summary>Who calls a symbol: its definitions, then production callers before test callers.</summary>
@@ -217,7 +217,7 @@ public sealed class CodeLookupService
             "callers",
             cancellationToken).ConfigureAwait(false);
         string[] note = answer.InFile ? [] : [NotInFile(symbol, file)];
-        return FitWithTail(provenance, [.. note, .. answer.Lines(symbol, shown), .. unlinked.Lines], unlinked.Summary, budget, "file/limit");
+        return FitWithTail(provenance, [.. note, .. answer.Lines(symbol, shown), .. unlinked.Lines], unlinked.Summary, budget, narrower);
     }
 
     /// <summary>One symbol's location and line-numbered source, with the follow-on trail removed.</summary>
@@ -577,7 +577,7 @@ public sealed class CodeLookupService
             DefaultLimit,
             "dependents",
             cancellationToken).ConfigureAwait(false);
-        return FitWithTail(provenance, [.. lines, .. unlinked.Lines], unlinked.Summary, budget, "file/depth");
+        return FitWithTail(provenance, [.. lines, .. unlinked.Lines], unlinked.Summary, budget, narrower);
     }
 
     /// <summary>
@@ -886,12 +886,13 @@ public sealed class CodeLookupService
             }
         }
 
-        List<string> body = hits.Count > 0
-            ? hits
-            : [$"no write to '{member}' found in the files that reference it."];
+        if (hits.Count == 0) hits.Add($"no write to '{member}' found in the files that reference it.");
+
+        // These say where a write can be missing, so they are kept when the budget cuts the writes.
+        List<string> limits = [];
         if (unreadable.Count > 0)
         {
-            body.Add(
+            limits.Add(
                 $"could not read {unreadable.Count.ToString(CultureInfo.InvariantCulture)} file(s): "
                 + FirstFew(unreadable)
                 + "; a write in one of them would be missed.");
@@ -899,7 +900,7 @@ public sealed class CodeLookupService
 
         if (tooSlow.Count > 0)
         {
-            body.Add(
+            limits.Add(
                 $"{tooSlow.Count.ToString(CultureInfo.InvariantCulture)} file(s) took too long to scan: "
                 + FirstFew(tooSlow)
                 + "; a write in one of them would be missed.");
@@ -907,31 +908,32 @@ public sealed class CodeLookupService
 
         if (gitGrep.Failure is { } gitGrepFailure)
         {
-            body.Add($"git grep failed: {gitGrepFailure}; only files the index names were scanned.");
+            limits.Add($"git grep failed: {gitGrepFailure}; only files the index names were scanned.");
         }
 
         if (overFileCap > 0)
         {
-            body.Add(
+            limits.Add(
                 $"skipped {overFileCap.ToString(CultureInfo.InvariantCulture)} file(s) over the "
                 + $"{MaxCandidateFiles.ToString(CultureInfo.InvariantCulture)}-file cap.");
         }
 
         if (tooLarge.Count > 0)
         {
-            body.Add(
+            limits.Add(
                 $"skipped {tooLarge.Count.ToString(CultureInfo.InvariantCulture)} file(s) larger than 1 MB: "
                 + FirstFew(tooLarge));
         }
 
         if (uncontained.Count > 0)
         {
-            body.Add(
+            limits.Add(
                 $"skipped {uncontained.Count.ToString(CultureInfo.InvariantCulture)} file(s) outside the repository: "
                 + FirstFew(uncontained));
         }
 
-        return FitWithTail(provenance, body, LimitLine(member, type), budget);
+        limits.Add(LimitLine(member, type));
+        return FitWithTail(provenance, hits, string.Join('\n', limits), budget);
     }
 
     /// <summary>
@@ -1180,7 +1182,11 @@ public sealed class CodeLookupService
     private static string? Failure(CodeGraphCliResult result, string? narrower = null)
     {
         if (result.TimedOut)
-            return Block("codegraph did not finish in its time limit");
+        {
+            return Block(
+                "codegraph did not finish in its time limit",
+                narrower is null ? Repair : $"{Repair} If it times out again, {narrower}.");
+        }
 
         if (result.OutputLimitExceeded)
         {
@@ -1254,12 +1260,12 @@ public sealed class CodeLookupService
 
     /// <param name="remaining">How many lines were left out.</param>
     /// <param name="budget">The budget they did not fit; the largest one cannot be raised.</param>
-    /// <param name="narrower">This tool's parameters that shorten the list, or null when it has none.</param>
+    /// <param name="narrower">How this tool's caller can ask for a shorter list, or null when it cannot.</param>
     private static string MoreLine(int remaining, int budget, string? narrower)
     {
         string advice = string.Join(
-            " or ",
-            new[] { budget < MaxCharBudget ? "raise charBudget" : null, narrower is null ? null : "narrow with " + narrower }.OfType<string>());
+            ", or ",
+            new[] { budget < MaxCharBudget ? "raise charBudget" : null, narrower }.OfType<string>());
         return string.Create(CultureInfo.InvariantCulture, $"… {remaining} more{(advice.Length == 0 ? string.Empty : "; ")}{advice}.");
     }
 
@@ -1756,7 +1762,7 @@ public sealed class CodeLookupService
                 {
                     lines.Add(string.Create(
                         CultureInfo.InvariantCulture,
-                        $"… {definition.Total - limit} more callers of this definition; raise limit."));
+                        $"… {definition.Total - limit} more callers of this definition; {(limit < MaxLimit ? "raise limit" : $"{MaxLimit} is the most this tool lists")}."));
                 }
             }
 
