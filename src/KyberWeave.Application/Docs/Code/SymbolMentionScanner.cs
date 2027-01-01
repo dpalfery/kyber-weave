@@ -196,8 +196,8 @@ public static class SymbolMentionScanner
     /// <summary>The line that declares the symbol, or null when none near the indexed start can.</summary>
     /// <remarks>
     /// The index can start a decorated type at its decorator, and a line of that decorator can name the type too:
-    /// <c>Writer,</c>, which is also how an enum member is declared, or <c>useExisting: Writer,</c>. So a line below
-    /// the start gives way to a later one that declares the name with a keyword.
+    /// <c>Writer,</c>, which is also how an enum member is declared. So a line below the start gives way to a later
+    /// one that can only be a declaration.
     /// </remarks>
     private static SymbolMention? Declaration(string name, SourceLocation definition, IEnumerable<SymbolMention> code)
     {
@@ -211,13 +211,15 @@ public static class SymbolMentionScanner
         ];
         SymbolMention? first = candidates.FirstOrDefault();
         return first is not null && first.Location.Line > definition.Line
-                ? candidates.FirstOrDefault(mention => HasTypeKeyword(mention.Source, name)) ?? first
+                ? candidates.FirstOrDefault(mention => OnlyDeclares(mention.Source, name)) ?? first
                 : first;
     }
 
-    private static bool HasTypeKeyword(string source, string name) => Regex.IsMatch(
+    /// <summary>Whether the line declares the name after a keyword, or as a method with its body: <c>async Writer(options) {</c>.</summary>
+    private static bool OnlyDeclares(string source, string name) => Regex.IsMatch(
         CodeOnly(source),
-        $@"\b(?:class|def|delegate|enum|fn|function|interface|record|struct|trait|type)\s+{Regex.Escape(name)}(?![\w$])",
+        $@"\b(?:class|const|def|delegate|enum|fn|function|interface|let|record|struct|trait|type|val|var)\s+{Regex.Escape(name)}(?![\w$])"
+        + $@"|^(?:(?!(?:await|case|else|new|return|throw|yield)\b)[\w$]+\s+)*{Regex.Escape(name)}\s*\(.*\{{$",
         RegexOptions.CultureInvariant,
         MatchTimeout);
 
@@ -228,7 +230,8 @@ public static class SymbolMentionScanner
     /// <summary>
     /// Whether the line can declare the symbol: it names it outside strings, comments, <c>typeof</c> and
     /// <c>nameof</c>, and outside the brackets of an attribute or a decorator. A line below the indexed start can be
-    /// inside one that opened above it, so a name in any brackets there is a use: <c>imports: [Writer],</c>.
+    /// inside one that opened above it, so a name in any brackets there is a use: <c>imports: [Writer],</c>. So is the
+    /// value of a key: <c>useExisting: Writer,</c>.
     /// </summary>
     private static bool CanDeclare(string source, string name, bool belowStart)
     {
@@ -247,11 +250,18 @@ public static class SymbolMentionScanner
             if (!wholeName) continue;
 
             string before = code[..index];
-            if (EndsInTypeOperator.IsMatch(before)) continue;
+            if (EndsInTypeOperator.IsMatch(before) || (belowStart && IsKeyBefore(before, code[end..]))) continue;
             if (!attribute || openBefore + OpenBrackets(before) <= 0) return true;
         }
 
         return false;
+    }
+
+    /// <summary>Whether the name is all that follows a colon, which is not the <c>::</c> of a qualified name.</summary>
+    private static bool IsKeyBefore(string before, string after)
+    {
+        string key = before.TrimEnd();
+        return key.EndsWith(':') && !key.EndsWith("::", StringComparison.Ordinal) && after.TrimStart() is "" or [',' or '}', ..];
     }
 
     private static int OpenBrackets(string code) =>

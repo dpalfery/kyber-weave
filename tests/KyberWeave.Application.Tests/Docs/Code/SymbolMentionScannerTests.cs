@@ -154,13 +154,15 @@ public sealed class SymbolMentionScannerTests
     }
 
     [Theory]
-    [InlineData("Writer,")]
-    [InlineData("Writer")]
-    [InlineData("Writer, // first")]
-    public void ABareNameInsideASplitDecoratorIsNotTakenForTheDeclaration(string source)
+    [InlineData("Writer,", "export class Writer {}")]
+    [InlineData("Writer", "export class Writer {}")]
+    [InlineData("Writer, // first", "export class Writer {}")]
+    [InlineData("Writer,", "export const Writer = create();")]
+    [InlineData("Writer,", "static async Writer(options) {")]
+    public void ABareNameInsideASplitDecoratorIsNotTakenForTheDeclaration(string source, string declared)
     {
         SymbolMention insideDecorator = new(new SourceLocation("src/Writer.cs", 4), source);
-        SymbolMention declaration = new(new SourceLocation("src/Writer.cs", 6), "export class Writer {}");
+        SymbolMention declaration = new(new SourceLocation("src/Writer.cs", 6), declared);
 
         Assert.Equal([insideDecorator], Unlinked(insideDecorator, declaration));
     }
@@ -170,6 +172,10 @@ public sealed class SymbolMentionScannerTests
     [InlineData("useExisting: forwardRef(() => Writer),", "export class Writer {")]
     [InlineData("useExisting: Writer,", "export class Writer {")]
     [InlineData("imports: [Writer],", "Writer(options) {")]
+    [InlineData("useExisting: Writer,", "Writer(options) {")]
+    [InlineData("useExisting: Writer,", "export const Writer = create();")]
+    [InlineData("useExisting: Writer,", "public readonly Writer = create();")]
+    [InlineData("'key': Writer", "Writer: string;")]
     public void AUseInADecoratorAboveTheDeclarationIsStillAUse(string source, string declared)
     {
         SymbolMention insideDecorator = new(new SourceLocation("src/Writer.cs", 4), source);
@@ -182,6 +188,9 @@ public sealed class SymbolMentionScannerTests
     [InlineData(3, "export class Writer {}")]
     [InlineData(4, "case Writer:")]
     [InlineData(4, "return new Writer();")]
+    [InlineData(4, "return new Writer(options) {")]
+    [InlineData(4, "return Writer(options) {")]
+    [InlineData(4, "const other = Writer(1, {")]
     public void AnEnumMemberIsStillTheDeclaration(int line, string later)
     {
         SymbolMention member = new(new SourceLocation("src/Writer.cs", line), "Writer,");
