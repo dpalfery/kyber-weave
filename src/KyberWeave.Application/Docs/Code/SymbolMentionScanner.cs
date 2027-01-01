@@ -41,7 +41,13 @@ public static class SymbolMentionScanner
 
     // Two words in a row are prose, unless one is an operator: "* Writer does this", not "* b as Writer)".
     private static readonly Regex Prose = new(
-        $@"(?<!\b(?:await|delete|new|typeof|void|{InfixWords}))(?<=\w)\s+(?!(?:{InfixWords})\b)\w",
+        $@"(?<!\b(?:await|delete|new|typeof|void|yield|{InfixWords}))(?<=\w)\s+(?!(?:{InfixWords})\b)\w",
+        RegexOptions.CultureInvariant,
+        MatchTimeout);
+
+    // A JavaScript generator method on one line: "* items() { yield Writer.Create() }".
+    private static readonly Regex GeneratorMethod = new(
+        @"^\*\s*[\w$#.\[\]]+\s*\([^{]*\)\s*(?::[^{]*)?\{(?!@)",
         RegexOptions.CultureInvariant,
         MatchTimeout);
 
@@ -148,11 +154,7 @@ public static class SymbolMentionScanner
         HashSet<SourceLocation> defining =
         [
             .. definitions
-                .Select(definition => code.FirstOrDefault(mention =>
-                    mention.Location.FilePath.Equals(definition.FilePath, StringComparison.Ordinal)
-                    && mention.Location.Line >= definition.Line
-                    && mention.Location.Line - definition.Line <= MaxLinesToDeclaration
-                    && CanDeclare(mention.Source, name)))
+                .Select(definition => Declaration(name, definition, code))
                 .OfType<SymbolMention>()
                 .Select(mention => mention.Location)
         ];
@@ -160,17 +162,47 @@ public static class SymbolMentionScanner
         return [.. code.Where(mention => !linked.Contains(mention.Location) && !defining.Contains(mention.Location))];
     }
 
+    /// <summary>The line that declares the symbol, or null when none near the indexed start can.</summary>
+    /// <remarks>
+    /// A name alone on a line declares an enum member, and is also how a split decorator names a type. The
+    /// index can start a decorated type at its decorator, so a lone name below the start gives way to a later
+    /// line that declares the name with a keyword.
+    /// </remarks>
+    private static SymbolMention? Declaration(string name, SourceLocation definition, IEnumerable<SymbolMention> code)
+    {
+        SymbolMention[] candidates =
+        [
+            .. code.Where(mention =>
+                mention.Location.FilePath.Equals(definition.FilePath, StringComparison.Ordinal)
+                && mention.Location.Line >= definition.Line
+                && mention.Location.Line - definition.Line <= MaxLinesToDeclaration
+                && CanDeclare(mention.Source, name))
+        ];
+        SymbolMention? first = candidates.FirstOrDefault();
+        return first is not null
+            && first.Location.Line > definition.Line
+            && CodeOnly(first.Source).TrimEnd(',').TrimEnd().Equals(name, StringComparison.Ordinal)
+                ? candidates.FirstOrDefault(mention => HasTypeKeyword(mention.Source, name)) ?? first
+                : first;
+    }
+
+    private static bool HasTypeKeyword(string source, string name) => Regex.IsMatch(
+        CodeOnly(source),
+        $@"\b(?:class|def|delegate|enum|fn|function|interface|record|struct|trait|type)\s+{Regex.Escape(name)}(?![\w$])",
+        RegexOptions.CultureInvariant,
+        MatchTimeout);
+
+    /// <summary>The line with its strings and comments blanked.</summary>
+    private static string CodeOnly(string source) =>
+        StringOrComment.Replace(source, match => new string(' ', match.Length)).Trim();
+
     /// <summary>
     /// Whether the line can declare the symbol: it names it outside strings, comments, <c>typeof</c> and
     /// <c>nameof</c>, and outside the brackets of an attribute or a decorator.
     /// </summary>
-    /// <remarks>
-    /// A bare name alone on an inner line of a split decorator passes, because an enum member is declared the
-    /// same way and the line that opens the decorator is not among the mentions.
-    /// </remarks>
     private static bool CanDeclare(string source, string name)
     {
-        string code = StringOrComment.Replace(source, match => new string(' ', match.Length)).Trim();
+        string code = CodeOnly(source);
         bool attribute = code.StartsWith('[') || code.StartsWith('@') || code.StartsWith('#')
             || code.Count(character => character == ']') > code.Count(character => character == '[');
         // Brackets opened on an earlier line count as open from the start of this one.
@@ -239,7 +271,8 @@ public static class SymbolMentionScanner
 
         return source.Length == 0
             || source.StartsWith("//", StringComparison.Ordinal)
-            || (MemberWriteScanner.IsBlockCommentLine(source) && !source.EndsWith(';') && Prose.IsMatch(OutsideParentheses(source[1..]).Trim()))
+            || (MemberWriteScanner.IsBlockCommentLine(source) && !source.EndsWith(';') && !GeneratorMethod.IsMatch(source)
+                && Prose.IsMatch(OutsideParentheses(source[1..]).Trim()))
             || (source.StartsWith('#') && Path.GetExtension(mention.Location.FilePath).ToUpperInvariant() is (".PY" or ".PYI"));
     }
 }

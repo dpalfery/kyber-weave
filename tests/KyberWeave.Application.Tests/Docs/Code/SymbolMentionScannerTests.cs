@@ -20,6 +20,8 @@ public sealed class SymbolMentionScannerTests
     [InlineData("src/A.ts", "* @see Writer")]
     [InlineData("src/a.pyi", "# Writer")]
     [InlineData("src/A.PY", "# Writer")]
+    [InlineData("src/a.ts", "* Writer pushed (R5.2). A miss becomes `{ status }` here")]
+    [InlineData("src/a.ts", "* Writer (see {@link Writer}) does this")]
     public void ACommentLineIsNotAUse(string file, string source) =>
         Assert.Empty(Unlinked(new SymbolMention(new SourceLocation(file, 9), source)));
 
@@ -41,6 +43,10 @@ public sealed class SymbolMentionScannerTests
     [InlineData("src/A.py", "* b not in Writer)")]
     [InlineData("src/A.py", "* b if Writer else c)")]
     [InlineData("src/A.cs", "* b switch { Writer => 1 }")]
+    [InlineData("src/A.js", "* yield Writer")]
+    [InlineData("src/A.js", "* items() { yield Writer.Create() }")]
+    [InlineData("src/A.js", "* items() { for (const w of all) yield new Writer(w); }")]
+    [InlineData("src/A.js", "* [Symbol.iterator]() { const w = new Writer(); yield w; }")]
     [InlineData("src/A.cs", "* Writer")]
     [InlineData("src/A.tsx", "{/* note */ } <Writer/>")]
     [InlineData("src/a.ts", "#writer = new Writer();")]
@@ -88,13 +94,28 @@ public sealed class SymbolMentionScannerTests
         Assert.Equal([use], Unlinked(declaration, use));
     }
 
-    [Fact]
-    public void ABareNameInsideASplitDecoratorLeavesTheDeclarationListed()
+    [Theory]
+    [InlineData("Writer,")]
+    [InlineData("Writer")]
+    [InlineData("Writer, // first")]
+    public void ABareNameInsideASplitDecoratorIsNotTakenForTheDeclaration(string source)
     {
-        SymbolMention insideDecorator = new(new SourceLocation("src/Writer.cs", 4), "Writer,");
+        SymbolMention insideDecorator = new(new SourceLocation("src/Writer.cs", 4), source);
         SymbolMention declaration = new(new SourceLocation("src/Writer.cs", 6), "export class Writer {}");
 
-        Assert.Equal([declaration], Unlinked(insideDecorator, declaration));
+        Assert.Equal([insideDecorator], Unlinked(insideDecorator, declaration));
+    }
+
+    [Theory]
+    [InlineData(3, "export class Writer {}")]
+    [InlineData(4, "case Writer:")]
+    [InlineData(4, "return new Writer();")]
+    public void AnEnumMemberIsStillTheDeclaration(int line, string later)
+    {
+        SymbolMention member = new(new SourceLocation("src/Writer.cs", line), "Writer,");
+        SymbolMention use = new(new SourceLocation("src/Writer.cs", 9), later);
+
+        Assert.Equal([use], Unlinked(member, use));
     }
 
     [Fact]
