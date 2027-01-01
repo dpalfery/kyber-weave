@@ -58,6 +58,10 @@ or lifetime is a class.
 the product's ontology, not an authoring convenience, and it moves together with the
 configuration defaults, the parser, and the documentation that describes it.
 
+**An injected service is required.** Its constructor parameter has no default value, and the body has
+no `?? new Something()`: either one hides a missing registration until the wrong service runs. A rule
+in `.kyber-weave/review-rules.json` checks this in changed code.
+
 **Nullable is enabled.** A nullable annotation is a claim; do not answer a warning with `!`
 when the honest fix is a check or a different signature.
 
