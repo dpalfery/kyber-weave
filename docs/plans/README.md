@@ -73,7 +73,6 @@ its `tasks.yml` is caught rather than carried as dead weight.
 
 | Plan | Status | Component | Goal |
 | --- | --- | --- | --- |
-| [Read the Loaded Context Size From LM Studio for New Local Runs](2027-01-01-lm-studio-loaded-size.md) | Completed | KyberDash | A new turn on a local LM Studio model keeps the context size the model was loaded with. |
 
 ## Archived Plans
 

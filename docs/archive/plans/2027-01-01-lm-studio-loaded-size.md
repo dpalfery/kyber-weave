@@ -2,7 +2,7 @@
 id: plans/2027-01-01-lm-studio-loaded-size
 title: Read the Loaded Context Size From LM Studio for New Local Runs
 doc-type: plan
-status: draft
+status: archived
 component: KyberDash
 owner: dpalfery
 last-reviewed: 2027-01-01
@@ -75,18 +75,18 @@ model had 753,705 of a possible 1,048,576.
 
 | ID | Destination | Documentation impact | Impact components | Last reviewed | Status | ADR disposition |
 |---|---|---|---|---|---|---|
-| D1 | [ADR 0102 decision 1](../adr/0102-kyberdash-reads-the-loaded-context-size-from-lm-studio-at-ingest.md#decision) | extends-component | KyberDash | 2027-01-01 | archived | [ADR 0102](../adr/0102-kyberdash-reads-the-loaded-context-size-from-lm-studio-at-ingest.md) |
-| D2 | [ADR 0102 decision 2](../adr/0102-kyberdash-reads-the-loaded-context-size-from-lm-studio-at-ingest.md#decision) | extends-component | KyberDash | 2027-01-01 | archived | [ADR 0102](../adr/0102-kyberdash-reads-the-loaded-context-size-from-lm-studio-at-ingest.md) |
-| D3 | [Telemetry inventory, LM Studio read](../dash/telemetry-inventory.md#where-each-tool-gets-its-context-size) | extends-component | KyberDash | 2027-01-01 | archived | [ADR 0102](../adr/0102-kyberdash-reads-the-loaded-context-size-from-lm-studio-at-ingest.md) |
-| D4 | [Telemetry inventory, LM Studio read](../dash/telemetry-inventory.md#where-each-tool-gets-its-context-size) | extends-component | KyberDash | 2027-01-01 | archived | no ADR — ADR waiver: the endpoint order is a fact of the LM Studio interface, recorded in the inventory |
-| D5 | [ADR 0102 decision 5](../adr/0102-kyberdash-reads-the-loaded-context-size-from-lm-studio-at-ingest.md#decision) | extends-component | KyberDash | 2027-01-01 | archived | [ADR 0102](../adr/0102-kyberdash-reads-the-loaded-context-size-from-lm-studio-at-ingest.md) |
-| D6 | [Runbook, LM Studio address](../dash/runbook.md#lm-studio-address) | extends-component | KyberDash | 2027-01-01 | archived | [ADR 0102](../adr/0102-kyberdash-reads-the-loaded-context-size-from-lm-studio-at-ingest.md) |
-| D7 | [Architecture, Context size per turn](../dash/architecture.md#context-size-per-turn) | extends-component | KyberDash | 2027-01-01 | archived | [ADR 0102](../adr/0102-kyberdash-reads-the-loaded-context-size-from-lm-studio-at-ingest.md) |
-| D8 | [ADR 0102 decision 6](../adr/0102-kyberdash-reads-the-loaded-context-size-from-lm-studio-at-ingest.md#decision) | extends-component | KyberDash | 2027-01-01 | archived | [ADR 0102](../adr/0102-kyberdash-reads-the-loaded-context-size-from-lm-studio-at-ingest.md) |
-| H1 | [Architecture, Context size per turn](../dash/architecture.md#context-size-per-turn) | extends-component | KyberDash | 2027-01-01 | archived | no ADR — ADR waiver: it names the seam and its adapter, which apply the pattern of ADR 0101 |
-| H2 | [Architecture, Context size per turn](../dash/architecture.md#context-size-per-turn) | extends-component | KyberDash | 2027-01-01 | archived | no ADR — ADR waiver: it places an existing pattern in the ingest path; the decision is ADR 0102 decision 2 |
-| H3 | [ADR 0102 decision 4](../adr/0102-kyberdash-reads-the-loaded-context-size-from-lm-studio-at-ingest.md#decision) | extends-component | KyberDash | 2027-01-01 | archived | [ADR 0102](../adr/0102-kyberdash-reads-the-loaded-context-size-from-lm-studio-at-ingest.md) |
-| H4 | [Telemetry inventory, LM Studio read](../dash/telemetry-inventory.md#where-each-tool-gets-its-context-size) | extends-component | KyberDash | 2027-01-01 | archived | no ADR — ADR waiver: it lists fields of an outside interface |
+| D1 | [ADR 0102 decision 1](../../adr/0102-kyberdash-reads-the-loaded-context-size-from-lm-studio-at-ingest.md#decision) | extends-component | KyberDash | 2027-01-01 | archived | [ADR 0102](../../adr/0102-kyberdash-reads-the-loaded-context-size-from-lm-studio-at-ingest.md) |
+| D2 | [ADR 0102 decision 2](../../adr/0102-kyberdash-reads-the-loaded-context-size-from-lm-studio-at-ingest.md#decision) | extends-component | KyberDash | 2027-01-01 | archived | [ADR 0102](../../adr/0102-kyberdash-reads-the-loaded-context-size-from-lm-studio-at-ingest.md) |
+| D3 | [Telemetry inventory, LM Studio read](../../dash/telemetry-inventory.md#where-each-tool-gets-its-context-size) | extends-component | KyberDash | 2027-01-01 | archived | [ADR 0102](../../adr/0102-kyberdash-reads-the-loaded-context-size-from-lm-studio-at-ingest.md) |
+| D4 | [Telemetry inventory, LM Studio read](../../dash/telemetry-inventory.md#where-each-tool-gets-its-context-size) | extends-component | KyberDash | 2027-01-01 | archived | no ADR — ADR waiver: the endpoint order is a fact of the LM Studio interface, recorded in the inventory |
+| D5 | [ADR 0102 decision 5](../../adr/0102-kyberdash-reads-the-loaded-context-size-from-lm-studio-at-ingest.md#decision) | extends-component | KyberDash | 2027-01-01 | archived | [ADR 0102](../../adr/0102-kyberdash-reads-the-loaded-context-size-from-lm-studio-at-ingest.md) |
+| D6 | [Runbook, LM Studio address](../../dash/runbook.md#lm-studio-address) | extends-component | KyberDash | 2027-01-01 | archived | [ADR 0102](../../adr/0102-kyberdash-reads-the-loaded-context-size-from-lm-studio-at-ingest.md) |
+| D7 | [Architecture, Context size per turn](../../dash/architecture.md#context-size-per-turn) | extends-component | KyberDash | 2027-01-01 | archived | [ADR 0102](../../adr/0102-kyberdash-reads-the-loaded-context-size-from-lm-studio-at-ingest.md) |
+| D8 | [ADR 0102 decision 6](../../adr/0102-kyberdash-reads-the-loaded-context-size-from-lm-studio-at-ingest.md#decision) | extends-component | KyberDash | 2027-01-01 | archived | [ADR 0102](../../adr/0102-kyberdash-reads-the-loaded-context-size-from-lm-studio-at-ingest.md) |
+| H1 | [Architecture, Context size per turn](../../dash/architecture.md#context-size-per-turn) | extends-component | KyberDash | 2027-01-01 | archived | no ADR — ADR waiver: it names the seam and its adapter, which apply the pattern of ADR 0101 |
+| H2 | [Architecture, Context size per turn](../../dash/architecture.md#context-size-per-turn) | extends-component | KyberDash | 2027-01-01 | archived | no ADR — ADR waiver: it places an existing pattern in the ingest path; the decision is ADR 0102 decision 2 |
+| H3 | [ADR 0102 decision 4](../../adr/0102-kyberdash-reads-the-loaded-context-size-from-lm-studio-at-ingest.md#decision) | extends-component | KyberDash | 2027-01-01 | archived | [ADR 0102](../../adr/0102-kyberdash-reads-the-loaded-context-size-from-lm-studio-at-ingest.md) |
+| H4 | [Telemetry inventory, LM Studio read](../../dash/telemetry-inventory.md#where-each-tool-gets-its-context-size) | extends-component | KyberDash | 2027-01-01 | archived | no ADR — ADR waiver: it lists fields of an outside interface |
 
 ## Tasks
 
