@@ -92,7 +92,6 @@ public sealed class CodeGraphCliAdapterTests
 
         CodeGraphCliResult result = await adapter.RunAsync("/repo", ["callers", "X", "-j"]);
 
-        Assert.True(result.OutputLimitExceeded);
-        Assert.NotEqual(0, result.ExitCode);
+        Assert.Equal(new CodeGraphCliResult(-1, string.Empty, "too much", TimedOut: false) { OutputLimitExceeded = true }, result);
     }
 }

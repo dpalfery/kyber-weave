@@ -1455,6 +1455,9 @@ public sealed class CodeLookupServiceTests
 
     private const string Searched = "Text search of .cs, .razor, .cshtml, .xaml, .axaml files: ";
 
+    /// <summary>The query for the callers of every symbol named Writer, which a narrowed answer leaves out.</summary>
+    private static readonly string[] EveryWriterCaller = ["callers", "-j", "-l", "100000", "--", "Writer"];
+
     private static string Mentions(params (string File, int Line, string Text)[] mentions) =>
         string.Concat(mentions.Select(mention =>
             string.Create(CultureInfo.InvariantCulture, $"{mention.File}\0{mention.Line}\0{mention.Text}\n")));
@@ -1466,17 +1469,18 @@ public sealed class CodeLookupServiceTests
             ("src/Writer.cs", 5, "public sealed class Writer"),
             ("src/Services.cs", 12, "    services.AddSingleton<IWriter, Writer>();"),
             ("src/Services.cs", 40, "    _ = typeof(Writer);"),
-            ("tests/WriterTests.cs", 7, "    Assert.IsType<Writer>(actual);")));
+            ("tests/WriterTests.cs", 7, "    Assert.IsType<Writer>(actual);"),
+            ("web/Startup.cs", 2, "    Add<Writer>();")));
         CodeLookupService service = Service(Fake(callers: NoCallers), runner: runner);
 
         string response = await service.CallersAsync("Writer", null, 20, 4_000);
 
         Assert.Contains("callers: none linked by the index", response, StringComparison.Ordinal);
         Assert.Contains(
-            "src/Services.cs:12  services.AddSingleton<IWriter, Writer>();  (also lines 40)\ntests/WriterTests.cs:7  Assert.IsType<Writer>(actual);",
+            "src/Services.cs:12  services.AddSingleton<IWriter, Writer>();  (also lines 40)\nweb/Startup.cs:2  Add<Writer>();\ntests/WriterTests.cs:7  Assert.IsType<Writer>(actual);",
             response,
             StringComparison.Ordinal);
-        Assert.Contains(Searched + "3 more line(s) in 2 file(s) name 'Writer'", response, StringComparison.Ordinal);
+        Assert.Contains(Searched + "4 more line(s) in 3 file(s) name 'Writer'", response, StringComparison.Ordinal);
         Assert.DoesNotContain("src/Writer.cs:5", response, StringComparison.Ordinal);
     }
 
@@ -1497,11 +1501,27 @@ public sealed class CodeLookupServiceTests
     }
 
     [Fact]
-    public async Task CallersSearchesOnlyTheLanguageOfTheDefinition()
+    public async Task ANameThatIsNotAnIdentifierIsNotSearchedFor()
     {
         FakeProcessRunner runner = ProcessRunner(string.Empty);
 
-        _ = await Service(Fake(callers: NoCallers), runner: runner).CallersAsync("NS.Writer", null, 20, 4_000);
+        string response = await Service(Fake(callers: NoCallers), runner: runner).CallersAsync("NS::operator +", null, 20, 4_000);
+
+        Assert.Empty(runner.Calls);
+        Assert.EndsWith(
+            "\nUses the index did not link were not searched: 'operator +' is not a plain identifier.",
+            response,
+            StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("NS.Writer")]
+    [InlineData("NS::Writer")]
+    public async Task CallersSearchesOnlyTheLanguageOfTheDefinition(string symbol)
+    {
+        FakeProcessRunner runner = ProcessRunner(string.Empty);
+
+        _ = await Service(Fake(callers: NoCallers), runner: runner).CallersAsync(symbol, null, 20, 4_000);
 
         Assert.Equal(
             ["git", "grep", "--untracked", "-n", "-z", "-I", "-w", "-F", "-e", "Writer", "--", ":(icase)*.cs", ":(icase)*.razor", ":(icase)*.cshtml", ":(icase)*.xaml", ":(icase)*.axaml"],
@@ -1561,6 +1581,9 @@ public sealed class CodeLookupServiceTests
 
         string response = await Service(cli, runner: runner).CallersAsync("Writer", "src/Writer.cs", 20, 4_000);
 
+        Assert.Equal(
+            [["callers", "-j", "-l", "100000", "-f", "src/Writer.cs", "--", "Writer"], EveryWriterCaller],
+            cli.Calls);
         Assert.Contains("src/Services.cs:12", response, StringComparison.Ordinal);
         Assert.DoesNotContain("other/", response, StringComparison.Ordinal);
     }
@@ -1716,7 +1739,7 @@ public sealed class CodeLookupServiceTests
           { "target": "w", "line": 1 },
           { "source": 5, "target": "w", "line": 2 },
           { "source": "b", "target": "w", "line": 9999999999 },
-          { "source": "b", "target": "w", "line": "9" },
+          { "source": "b", "target": "w", "line": "4" },
           { "source": "b", "target": "w", "line": 9 }
         ]
         """;
@@ -1732,7 +1755,11 @@ public sealed class CodeLookupServiceTests
             FakeByCommand(
                 callers: $$"""{ "definitions": [ { {{definition}}, "callers": [ {{build}} ], {{BadEdges}} } ] }""",
                 impact: $$"""{ "definitions": [ { {{definition}}, "affected": [ {{build}} ], {{BadEdges}} } ] }"""),
-            runner: ProcessRunner(Mentions(("src/Factory.cs", 9, "new Writer();"))));
+            runner: ProcessRunner(Mentions(
+                ("src/Factory.cs", 1, "new Writer();"),
+                ("src/Factory.cs", 2, "new Writer();"),
+                ("src/Factory.cs", 4, "new Writer();"),
+                ("src/Factory.cs", 9, "new Writer();"))));
 
         foreach (string response in new[]
                  {
@@ -1741,7 +1768,7 @@ public sealed class CodeLookupServiceTests
                  })
         {
             Assert.Contains("method Build — src/Factory.cs:8", response, StringComparison.Ordinal);
-            Assert.EndsWith(Searched + "no other source line names 'Writer'.", response, StringComparison.Ordinal);
+            Assert.Contains("\nsrc/Factory.cs:1  new Writer();  (also lines 2, 4)\n" + Searched + "3 more line(s)", response, StringComparison.Ordinal);
         }
     }
 
@@ -1844,6 +1871,7 @@ public sealed class CodeLookupServiceTests
     [Theory]
     [InlineData("Writer", "src/Writer.cs")]
     [InlineData("NS.Writer", null)]
+    [InlineData("NS::Writer", null)]
     public async Task TheTextSearchStillAnswersWhenTheOtherCallersCannotBeListed(string symbol, string? file)
     {
         int calls = 0;
@@ -1855,6 +1883,7 @@ public sealed class CodeLookupServiceTests
             .CallersAsync(symbol, file, 20, 4_000);
 
         Assert.Equal(2, calls);
+        Assert.Equal(EveryWriterCaller, cli.Arguments);
         Assert.Contains("src/Services.cs:12  Add<Writer>();", response, StringComparison.Ordinal);
         Assert.EndsWith("so their lines can be included.", response, StringComparison.Ordinal);
     }
