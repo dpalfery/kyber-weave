@@ -1630,7 +1630,8 @@ The limits are part of the contract:
   parent checkout's index, and a source or member list that comes from there says so.
 - **`read` syncs once when the symbol's file changed after it was indexed.** If CodeGraph
   still reports the change after that, the answer shows lines only when CodeGraph printed the current
-  file in full, and otherwise names the changed file.
+  file in full, and otherwise names the changed file. If the lookup after the sync fails or no longer
+  finds the symbol, the answer says that instead.
 - **`impact` follows at most three caller hops; the default is two.** It reports dependents,
   the tests among them, and the documents whose `code-refs` formally claim the symbol, so a
   rename is planned from one answer.
@@ -1641,8 +1642,8 @@ The limits are part of the contract:
   language and those that can use its symbols, and list the lines the index did not link, one row
   per file: the first line's text, then the other line numbers. `callers` shows at most `limit` files
   and `impact` at most 20; the rest are counted. When the symbol is in the index, the last line of
-  the answer says what that search found, or why it could not run, even when the budget cuts the
-  list. When the search gave a result, that line also names the file extensions searched, because a
+  the answer says what that search found, or why it did not run or finish, even when the budget cuts
+  the list. When the search finished, that line also names the file extensions searched, because a
   file in another language can name the symbol too. An answer that stops earlier (an unknown or
   rejected name, or a CodeGraph failure) says that instead, and no search runs. It is a text match:
   another symbol with the same name can appear. Lines that hold only a comment are left out when the
