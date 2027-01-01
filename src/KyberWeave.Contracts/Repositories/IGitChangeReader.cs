@@ -54,7 +54,8 @@ public interface IGitChangeReader
     /// <summary>
     /// The diff, without context lines, of the files matching <paramref name="pathspec"/> from the merge base of
     /// <paramref name="baseRef"/> and <c>HEAD</c> to the files on disk. Paths keep the <c>a/</c> and <c>b/</c>
-    /// prefixes whatever the user's git configuration says; untracked files are not in it.
+    /// prefixes and a renamed file is compared with its old name, whatever the user's git configuration says; untracked
+    /// files are not in it.
     /// </summary>
     /// <param name="workingDirectory">The repository root.</param>
     /// <param name="baseRef">The ref the merge base is resolved against.</param>

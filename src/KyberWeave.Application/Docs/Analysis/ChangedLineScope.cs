@@ -1,19 +1,31 @@
 using System.ComponentModel;
+using System.Text.RegularExpressions;
 using KyberWeave.Contracts.Repositories;
+using KyberWeave.Core.Arbiter.Facts;
 using KyberWeave.Core.Docs.Analysis.Claims;
 using KyberWeave.Core.Review;
 
 namespace KyberWeave.Core.Docs.Analysis;
 
-/// <summary>The documentation lines a change adds or edits, so an analysis can be limited to what the change wrote.</summary>
-/// <param name="repositoryRoot">The absolute root the changed paths are relative to.</param>
-/// <param name="addedLines">The added line numbers of each changed file, keyed by repository-relative path.</param>
-/// <param name="untracked">The repository-relative paths git does not track yet, whose every line is new.</param>
-public sealed class ChangedLineScope(
-    string repositoryRoot,
-    IReadOnlyDictionary<string, IReadOnlySet<int>> addedLines,
-    IReadOnlySet<string> untracked)
+/// <summary>The documentation a change adds, edits or shortens, so an analysis can be limited to what the change wrote.</summary>
+public sealed partial class ChangedLineScope
 {
+    private readonly string _repositoryRoot;
+
+    private readonly IReadOnlyDictionary<string, IReadOnlyList<ChangedBlock>> _blocks;
+
+    private readonly IReadOnlySet<string> _untracked;
+
+    private ChangedLineScope(
+        string repositoryRoot,
+        IReadOnlyDictionary<string, IReadOnlyList<ChangedBlock>> blocks,
+        IReadOnlySet<string> untracked)
+    {
+        _repositoryRoot = repositoryRoot;
+        _blocks = blocks;
+        _untracked = untracked;
+    }
+
     /// <summary>Reads the lines changed between the merge base of <paramref name="baseRef"/> and the files on disk.</summary>
     /// <param name="changes">Reads the change from git.</param>
     /// <param name="repositoryRoot">The absolute repository root.</param>
@@ -52,40 +64,116 @@ public sealed class ChangedLineScope(
         }
     }
 
-    /// <summary>Whether the claim has at least one line the change added or edited.</summary>
+    /// <summary>Whether the change added, edited or removed at least one line of the claim.</summary>
     /// <param name="claim">The claim to look for.</param>
     public bool Touches(Claim claim)
     {
         ArgumentNullException.ThrowIfNull(claim);
-        string path = Path.GetRelativePath(repositoryRoot, claim.FilePath).Replace('\\', '/');
-        return untracked.Contains(path)
-            || (addedLines.TryGetValue(path, out IReadOnlySet<int>? lines)
-                && lines.Any(line => line >= claim.StartLine && line <= claim.EndLine));
+        string path = Path.GetRelativePath(_repositoryRoot, claim.FilePath).Replace(Path.DirectorySeparatorChar, '/');
+        return _untracked.Contains(path)
+            || (_blocks.TryGetValue(path, out IReadOnlyList<ChangedBlock>? blocks)
+                && blocks.Any(block => block.Touches(claim)));
     }
 
-    private static ChangedLineScope FromPatch(string repositoryRoot, string patch, IReadOnlyList<ChangedPath> paths)
+    /// <summary>Builds the scope from git's output.</summary>
+    /// <param name="repositoryRoot">The absolute root the changed paths are relative to.</param>
+    /// <param name="patch">The diff, without context lines, of the changed documents.</param>
+    /// <param name="paths">Every path the change touches, untracked files included.</param>
+    /// <exception cref="InvalidOperationException">The diff names a file git's list does not.</exception>
+    internal static ChangedLineScope FromPatch(string repositoryRoot, string patch, IReadOnlyList<ChangedPath> paths)
     {
         HashSet<string> known = paths.Select(path => path.Path).ToHashSet(StringComparer.Ordinal);
-        Dictionary<string, IReadOnlySet<int>> added = new(StringComparer.Ordinal);
-        foreach ((string path, List<SuppressionScan.AddedLine> lines) in SuppressionScan.ParseAddedLines(patch))
+        Dictionary<string, IReadOnlyList<ChangedBlock>> blocks = new(StringComparer.Ordinal);
+        foreach (IGrouping<string, ChangedBlock> file in ParseBlocks(patch).GroupBy(block => block.Path, StringComparer.Ordinal))
         {
-            // git escapes some file names in a diff. The lines would then sit under a name no document has, and
-            // the run would look clean.
-            if (!known.Contains(path))
-                throw new InvalidOperationException($"the diff names '{path}', which is not in git's list of changed files.");
+            // The lines would sit under a name no document has, and the run would look clean.
+            if (!known.Contains(file.Key))
+                throw new InvalidOperationException($"the diff names '{file.Key}', which is not in git's list of changed files.");
 
-            added[path] = lines.Select(line => line.Number).ToHashSet();
+            blocks[file.Key] = [.. file];
         }
 
         return new ChangedLineScope(
             repositoryRoot,
-            added,
+            blocks,
             paths.Where(path => path.Kind == ChangeKind.Untracked)
                 .Select(path => path.Path)
                 .ToHashSet(StringComparer.Ordinal));
     }
 
+    /// <summary>Reads each hunk of a diff without context lines. A deleted file has no lines left, so it gives none.</summary>
+    private static List<ChangedBlock> ParseBlocks(string patch)
+    {
+        List<ChangedBlock> blocks = [];
+        string? path = null;
+        string[] lines = patch.Split('\n');
+        for (int index = 0; index < lines.Length; index++)
+        {
+            string line = lines[index];
+            if (line.StartsWith("+++ ", StringComparison.Ordinal))
+            {
+                path = GitQuotedPath.Read(line[4..].TrimEnd('\r', '\t'));
+                path = path.StartsWith("b/", StringComparison.Ordinal) ? path[2..] : null;
+            }
+            else if (line.StartsWith("@@ ", StringComparison.Ordinal)
+                && GitDiffParser.TryParseHunkHeader(line, out _, out int removedCount, out int start, out int addedCount))
+            {
+                // The body is counted, not recognised: a removed "-- x" prints as "--- x", like a file header.
+                List<string> removed = [];
+                for (int left = removedCount + addedCount; left > 0 && index + 1 < lines.Length;)
+                {
+                    string body = lines[++index];
+                    if (body.StartsWith('\\'))
+                        continue;
+
+                    left--;
+                    if (body.StartsWith('-'))
+                        removed.Add(body[1..]);
+                }
+
+                // git names the line before a hunk that adds nothing, and the first added line of any other.
+                int first = addedCount == 0 ? start + 1 : start;
+                if (path is not null)
+                    blocks.Add(new ChangedBlock(path, first, first + addedCount - 1, removed));
+            }
+        }
+
+        return blocks;
+    }
+
     private static InvalidOperationException Unreadable(string reason, Exception? inner = null) =>
         new($"{DocumentationAnalysisRuleIds.ChangeScopeRuleCode}: the changed lines could not be read: {reason.TrimEnd('.')}. "
             + "If the ref is missing, fetch the full history and re-run.", inner);
+
+    /// <summary>One run of changed lines in a document.</summary>
+    /// <param name="Path">The document's repository-relative path.</param>
+    /// <param name="First">The first added line, or the line after the removed text when nothing was added.</param>
+    /// <param name="Last">The last added line; one less than <paramref name="First"/> when nothing was added.</param>
+    /// <param name="Removed">The removed lines, in order.</param>
+    private sealed record ChangedBlock(string Path, int First, int Last, IReadOnlyList<string> Removed)
+    {
+        public bool Touches(Claim claim)
+        {
+            if (claim.StartLine <= Last && claim.EndLine >= First)
+                return true;
+
+            if (Removed.Count == 0)
+                return false;
+
+            // A removed line beside the claim was part of it only when nothing ended the block between them. Without
+            // that test, removing the next list item or table row would report an old repeat.
+            bool cutInside = claim.StartLine < First && claim.EndLine > Last;
+            bool cutAtEnd = claim.Kind is ClaimKind.Paragraph or ClaimKind.ListItem
+                && claim.EndLine == First - 1 && ContinuesProse(Removed[0]);
+            bool cutAtStart = claim.Kind == ClaimKind.Paragraph
+                && claim.StartLine == Last + 1 && ContinuesProse(Removed[^1]);
+            return cutInside || cutAtEnd || cutAtStart;
+        }
+
+        private static bool ContinuesProse(string line) => !string.IsNullOrWhiteSpace(line) && !BlockStartPattern().IsMatch(line);
+    }
+
+    /// <summary>A line that starts a Markdown block of its own: a heading, list item, quote, table row, fence, comment or rule.</summary>
+    [GeneratedRegex(@"^\s*(?:#{1,6}\s|[-*+]\s|\d+[.)]\s|[>|]|<!--|`{3}|~{3}|[-*_=]{3})", RegexOptions.CultureInvariant)]
+    private static partial Regex BlockStartPattern();
 }

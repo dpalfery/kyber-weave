@@ -253,7 +253,7 @@ public sealed class GitChangeReader(
         return await RunGitAsync(
                 workingDirectory,
                 cancellationToken,
-                "-c", "core.quotePath=false", "diff", "--no-color", "--no-ext-diff", "--unified=0",
+                "-c", "core.quotePath=false", "diff", "-M", "--no-color", "--no-ext-diff", "--unified=0", "--inter-hunk-context=0",
                 "--src-prefix=a/", "--dst-prefix=b/", "--relative", mergeBase[0].Trim(), "--", pathspec)
             .ConfigureAwait(false);
     }

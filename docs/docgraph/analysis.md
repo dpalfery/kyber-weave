@@ -104,13 +104,17 @@ the claim or rubric does.
 kyber-weave docs integrity-check . [--base <ref>] [--fail-on none|warning|error]
 ```
 
-`--base <ref>` reports only the repeated and conflicting claims that have at least one line changed
-since the merge base with that ref; commits, uncommitted edits and untracked files all count. Use it as a
-gate on a corpus that already has findings. Ambiguous terminology is left out, because a term's senses
+`--base <ref>` reports only the repeated and conflicting claims in which at least one line was added, edited
+or removed since the merge base with that ref; commits, uncommitted edits and untracked files all count. Use it
+as a gate on a corpus that already has findings. Ambiguous terminology is left out, because a term's senses
 come from the whole corpus and not from one change. When git cannot describe the change — an unknown
 ref, a shallow checkout, no git — the run fails with `KW-DOC-ANALYSIS-007` whatever `--fail-on` says.
-Word-for-word repeats are matched before any candidate limit. Near-repeats and conflicts come from the best
-`max-candidates` pairs of each source over the whole corpus, so a run that reports `truncated` can miss some.
+
+`max-candidates` limits a run in two places, and a run that reached either limit reports `truncated`. Each
+source (graph, lexical, embedding) keeps its `max-candidates` highest-scoring pairs from the whole corpus, so a
+near-repeat or a conflict can be missed; word-for-word repeats do not come from these sources. The report
+then lists at most `max-candidates` findings, word-for-word repeats included. `--base` is applied before this
+second limit, so only a change with more findings than that can lose one.
 
 JSON, SARIF, and Markdown output include related locations for clustered evidence; table
 output shows the primary location and a related-location count. When the table would bury

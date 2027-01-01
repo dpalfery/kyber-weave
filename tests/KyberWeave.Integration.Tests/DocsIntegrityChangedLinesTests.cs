@@ -38,6 +38,53 @@ public sealed class DocsIntegrityChangedLinesTests
         Assert.DoesNotContain("first.md", after.Output, StringComparison.Ordinal);
     }
 
+    /// <summary>The untracked file is the only change, so nothing else can bring the repeat into scope.</summary>
+    [Fact]
+    public async Task ARepeatInAnUntrackedFileIsReported()
+    {
+        using CloseoutGitRepo repo = await RepositoryWithAnOldRepeatAsync();
+        repo.Write("docs/extra.md", Document("extra", OldClaim));
+
+        CapturedConsoleExecution<int> result = Check(repo, "--base", "main");
+
+        Assert.Contains(RepeatRule, result.Output, StringComparison.Ordinal);
+        Assert.Contains("extra.md", result.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ARepeatThatRemovingALineCreatedIsReportedAndARemovedNeighbourIsNot()
+    {
+        using CloseoutGitRepo repo = await RepositoryWithAnOldRepeatAsync();
+        repo.Write("docs/trimmed.md", Document("trimmed", $"{NewClaim}\nIt then stops."));
+        repo.Write("docs/whole.md", Document("whole", NewClaim));
+        repo.Write("docs/second.md", Document("second", $"{OldClaim}\n\nAnother paragraph."));
+        await repo.GitAsync("add", "-A");
+        await repo.GitAsync("commit", "-m", "claims that do not repeat yet");
+        await repo.GitAsync("branch", "-f", "main", "HEAD");
+
+        repo.Write("docs/trimmed.md", Document("trimmed", NewClaim));
+        repo.Write("docs/second.md", Document("second", OldClaim));
+
+        CapturedConsoleExecution<int> result = Check(repo, "--base", "main");
+
+        Assert.Contains("trimmed.md", result.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("second.md", result.Output, StringComparison.Ordinal);
+    }
+
+    /// <summary>A rename writes nothing, whatever the user's git settings say about renames.</summary>
+    [Fact]
+    public async Task ARenamedFileBringsNoOldRepeatIntoScope()
+    {
+        using CloseoutGitRepo repo = await RepositoryWithAnOldRepeatAsync();
+        await repo.GitAsync("config", "diff.renames", "false");
+        await repo.GitAsync("mv", "docs/second.md", "docs/moved.md");
+
+        CapturedConsoleExecution<int> result = Check(repo, "--base", "main");
+
+        Assert.Equal(0, result.Result);
+        Assert.DoesNotContain(RepeatRule, result.Output, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task TheSameOldRepeatIsReportedWithoutABase()
     {
