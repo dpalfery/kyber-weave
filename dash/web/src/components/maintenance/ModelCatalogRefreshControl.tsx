@@ -40,8 +40,11 @@ function refreshLine(result: ModelCatalogRefreshResult): string {
 }
 
 function refusalLine(error: unknown): string {
-  return error instanceof KyberApiError && error.status === 409
-    ? `${jobRefusalLine(error.refusal)} The stored list was left as it was.`
+  if (error instanceof KyberApiError && error.status === 409) {
+    return `${jobRefusalLine(error.refusal)} The stored list was left as it was.`
+  }
+  return error instanceof KyberApiError && error.status === 403
+    ? 'KyberDash refused the refresh because it came from a browser page. The stored list was left as it was.'
     : 'The refresh failed. See the KyberDash log for the cause.'
 }
 

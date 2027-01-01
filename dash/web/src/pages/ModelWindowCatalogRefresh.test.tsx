@@ -206,15 +206,16 @@ describe('Refresh model windows control', () => {
     expect((await within(panel).findByTestId('model-catalog-refresh-status')).textContent).toBe(expected)
   })
 
-  it('says that another job is running', async () => {
-    stubRefresh({ ok: false, status: 409, json: async () => ({ outcome: 'busy' }) } as Response)
+  it.each([
+    [409, 'Another job is already running. Try again when it finishes. The stored list was left as it was.'],
+    [403, 'KyberDash refused the refresh because it came from a browser page. The stored list was left as it was.'],
+  ])('says why the refresh was refused (%i)', async (status, expected) => {
+    stubRefresh({ ok: false, status, json: async () => ({ outcome: 'busy' }) } as Response)
 
     const panel = await openMaintenance()
     fireEvent.click(within(panel).getByTestId('model-catalog-refresh-button'))
 
-    expect((await within(panel).findByTestId('model-catalog-refresh-status')).textContent).toBe(
-      'Another job is already running. Try again when it finishes. The stored list was left as it was.',
-    )
+    expect((await within(panel).findByTestId('model-catalog-refresh-status')).textContent).toBe(expected)
   })
 
   it('does not claim the list is unchanged when the refresh itself broke', async () => {
