@@ -1527,11 +1527,9 @@ an `/api/kyber/*` call; the panel holds no scheduler of its own
   (`folderImportScheduled`), **Refresh cadence** (`refreshCadenceMinutes`), and the
   **OTLP receiver** (`receiverHosted`), alongside the job host's status — scheduled state,
   last success, last failure, next due.
-- **Model catalog refresh**: `POST /api/kyber/model-catalog/refresh` re-reads the model
-  context-window catalog (declared context windows per model, not prices). Its status line is
-  built from the row count, the refresh timestamp and the vendor names, including which
-  vendors failed on a partial refresh — never from a raw refresh error string, which can carry
-  a remote body. A failed refresh leaves the catalog as it was and says so.
+- **Model catalog refresh**: `POST /api/kyber/model-catalog/refresh` fetches nothing in the current
+  program. It returns the status `GET /api/kyber/model-catalog` returns: the embedded snapshot, and the
+  time of the last refresh the store recorded. The button's status line is built from that answer.
 - **Clean (database wipe)**: wipe all or per harness, confirmed, with the **Import folder
   history** checkbox carrying the post-wipe window (`reingestWeeks`); unchecked means no
   re-ingest ([§2b](#2b-database-clean-kyber-clean)). The confirmation and its scope are
