@@ -25,22 +25,21 @@ public sealed record SymbolMention(SourceLocation Location, string Source);
 /// </remarks>
 public static class SymbolMentionScanner
 {
+    // CodeGraph reads each of these as PHP.
+    private static readonly string[] PhpExtensions = [".php", ".module", ".install", ".theme", ".inc"];
+
     // The languages that can use each other's symbols.
     private static readonly string[][] LanguageFamilies =
     [
         [".cs", ".razor", ".cshtml", ".xaml", ".axaml"],
-        [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs", ".vue", ".svelte"],
+        [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs", ".vue", ".svelte", ".astro", ".ets", ".xsjs", ".xsjslib"],
         [".py", ".pyi", ".pyw"],
-        [".c", ".h", ".cc", ".cpp", ".cxx", ".hpp", ".hxx", ".m", ".mm"],
-        [".java", ".kt", ".kts", ".scala"],
+        [".c", ".h", ".cc", ".cpp", ".cxx", ".hpp", ".hxx", ".m", ".mm", ".metal", ".cu", ".cuh"],
+        [".java", ".kt", ".kts", ".scala", ".sc"],
         [".rb", ".rake"],
+        PhpExtensions,
+        [".tf", ".tfvars", ".tofu"],
     ];
-
-    // CodeGraph reads each of these as PHP.
-    private static readonly HashSet<string> PhpExtensions = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ".php", ".module", ".install", ".theme", ".inc",
-    };
 
     // Elsewhere a line that starts with "#" is code: a C directive, a Rust attribute, a JavaScript private field.
     // CodeGraph indexes no shell, PowerShell, Perl or TOML file, so none of those is ever searched.
@@ -344,5 +343,5 @@ public static class SymbolMentionScanner
     /// <summary>Whether <c>#</c> starts a comment in the language; in PHP, <c>#[</c> starts an attribute instead.</summary>
     private static bool IsHashComment(string source, string extension) =>
         HashCommentExtensions.Contains(extension)
-        && !(PhpExtensions.Contains(extension) && source.StartsWith("#[", StringComparison.Ordinal));
+        && !(PhpExtensions.Contains(extension, StringComparer.OrdinalIgnoreCase) && source.StartsWith("#[", StringComparison.Ordinal));
 }

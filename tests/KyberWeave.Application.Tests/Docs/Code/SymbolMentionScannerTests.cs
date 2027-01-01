@@ -277,15 +277,22 @@ public sealed class SymbolMentionScannerTests
             [".rb", ".rake", ".py", ".pyi", ".pyw", ".go"],
             SymbolMentionScanner.Extensions(["a.rb", "b.py", "c.go", "d.rake"]));
 
+    /// <summary>Whichever file of a family defines the symbol, every file of that family is searched.</summary>
     [Theory]
-    [InlineData("a.cs", ".cs,.razor,.cshtml,.xaml,.axaml")]
-    [InlineData("a.TSX", ".ts,.tsx,.mts,.cts,.js,.jsx,.mjs,.cjs,.vue,.svelte")]
-    [InlineData("a.pyi", ".py,.pyi,.pyw")]
-    [InlineData("a.h", ".c,.h,.cc,.cpp,.cxx,.hpp,.hxx,.m,.mm")]
-    [InlineData("a.java", ".java,.kt,.kts,.scala")]
-    [InlineData("a.rb", ".rb,.rake")]
-    public void LanguagesThatShareTheirSymbolsAreSearchedTogether(string path, string expected) =>
-        Assert.Equal(expected.Split(','), SymbolMentionScanner.Extensions([path]));
+    [InlineData(".cs,.razor,.cshtml,.xaml,.axaml")]
+    [InlineData(".ts,.tsx,.mts,.cts,.js,.jsx,.mjs,.cjs,.vue,.svelte,.astro,.ets,.xsjs,.xsjslib")]
+    [InlineData(".py,.pyi,.pyw")]
+    [InlineData(".c,.h,.cc,.cpp,.cxx,.hpp,.hxx,.m,.mm,.metal,.cu,.cuh")]
+    [InlineData(".java,.kt,.kts,.scala,.sc")]
+    [InlineData(".rb,.rake")]
+    [InlineData(".php,.module,.install,.theme,.inc")]
+    [InlineData(".tf,.tfvars,.tofu")]
+    public void LanguagesThatShareTheirSymbolsAreSearchedTogether(string family)
+    {
+        string[] extensions = family.Split(',');
+
+        Assert.All(extensions, extension => Assert.Equal(extensions, SymbolMentionScanner.Extensions(["a" + extension.ToUpperInvariant()])));
+    }
 
     private static IReadOnlyList<SymbolMention> Unlinked(params SymbolMention[] mentions) =>
         SymbolMentionScanner.Unlinked("Writer", mentions, new HashSet<SourceLocation>(), [Definition]);
