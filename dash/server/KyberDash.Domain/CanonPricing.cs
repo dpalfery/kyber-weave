@@ -1225,27 +1225,34 @@ public static partial class CanonPricing
         ArgumentNullException.ThrowIfNull(records);
         foreach (CanonicalRecord record in records)
         {
-            if (!string.Equals(record.Op, "llm.invoke", StringComparison.Ordinal))
+            if (string.Equals(record.Op, "llm.invoke", StringComparison.Ordinal) && ModelIdentityOf(record) is { } model)
+                return model;
+        }
+
+        return null;
+    }
+
+    /// <summary>Returns the first non-empty model identifier <paramref name="record"/> carries.</summary>
+    public static string? ModelIdentityOf(CanonicalRecord record)
+    {
+        ArgumentNullException.ThrowIfNull(record);
+        if (record.Raw is null)
+            return null;
+
+        foreach (string key in ModelIdentityKeys)
+        {
+            if (!record.Raw.TryGetValue(key, out JsonElement value))
                 continue;
 
-            if (record.Raw is null)
-                continue;
-
-            foreach (string key in ModelIdentityKeys)
+            if (value.ValueKind == JsonValueKind.String)
             {
-                if (!record.Raw.TryGetValue(key, out JsonElement value))
-                    continue;
-
-                if (value.ValueKind == JsonValueKind.String)
-                {
-                    string? s = value.GetString();
-                    if (!string.IsNullOrEmpty(s))
-                        return s;
-                }
-                else if (value.ValueKind == JsonValueKind.Number && value.TryGetDouble(out double d) && double.IsFinite(d))
-                {
-                    return d.ToString(CultureInfo.InvariantCulture);
-                }
+                string? s = value.GetString();
+                if (!string.IsNullOrEmpty(s))
+                    return s;
+            }
+            else if (value.ValueKind == JsonValueKind.Number && value.TryGetDouble(out double d) && double.IsFinite(d))
+            {
+                return d.ToString(CultureInfo.InvariantCulture);
             }
         }
 
@@ -1256,6 +1263,32 @@ public static partial class CanonPricing
     public static bool IsUnnamedContextWindow(string? source) =>
         string.Equals(source, "default", StringComparison.Ordinal) ||
         string.Equals(source, "absent", StringComparison.Ordinal);
+
+    /// <summary>Source of a size looked up in the public model list: shown as "looked up", never as measured.</summary>
+    public const string CatalogContextLimitSource = "catalog";
+
+    /// <summary>
+    /// True when a size was declared or looked up, not reported for the turn, so fullness computed from it is
+    /// derived and a warning from it is inferred.
+    /// </summary>
+    /// <param name="source">The stored source of the size.</param>
+    public static bool IsDerivedContextWindow(string? source) =>
+        source is "declared" or CatalogContextLimitSource;
+
+    /// <summary>
+    /// Derives a record group's context window as <see cref="ContextLimitOf(IReadOnlyList{CanonicalRecord})"/> does,
+    /// and looks the size up only when the tool gave none.
+    /// </summary>
+    /// <param name="records">Records of one session.</param>
+    /// <param name="windows">Sizes of the public model list.</param>
+    public static ContextWindowResult ContextLimitOf(IReadOnlyList<CanonicalRecord> records, ModelWindowLookup windows)
+    {
+        ArgumentNullException.ThrowIfNull(windows);
+        ContextWindowResult given = ContextLimitOf(records);
+        return string.Equals(given.ContextLimitSource, "default", StringComparison.Ordinal)
+            ? windows.WindowOf(records) ?? given
+            : given;
+    }
 
     /// <summary>
     /// Derives a record group's context window: the reported window of its fullest turn wins

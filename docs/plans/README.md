@@ -73,7 +73,7 @@ its `tasks.yml` is caught rather than carried as dead weight.
 
 | Plan | Status | Component | Goal |
 | --- | --- | --- | --- |
-| [Refresh model context sizes from a public list](2027-01-01-model-window-refresh.md) | In progress | kyber-dash | Make "Refresh model windows" download real context sizes, use them where a tool gives none, and keep the sizes tools do give |
+| [Refresh model context sizes from a public list](2027-01-01-model-window-refresh.md) | In progress | KyberDash | Make "Refresh model windows" download real context sizes, use them where a tool gives none, and keep the sizes tools do give |
 
 ## Archived Plans
 

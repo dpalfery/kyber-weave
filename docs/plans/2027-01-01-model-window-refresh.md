@@ -3,11 +3,11 @@ id: plans/2027-01-01-model-window-refresh
 title: Refresh model context sizes from a public list
 doc-type: plan
 status: draft
-component: kyber-dash
-owner: unassigned
+component: KyberDash
+owner: dpalfery
 last-reviewed: 2027-01-01
 documentation-impact: extends-component
-impact-components: [kyber-dash]
+impact-components: [KyberDash]
 task-file: none
 ---
 
