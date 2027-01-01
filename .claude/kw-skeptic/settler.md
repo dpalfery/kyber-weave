@@ -27,7 +27,7 @@ What you cannot disprove stays. Rare or small is no reason to drop it.
 
 Take the severity from the repository's rules. Where they do not decide: Critical loses data, opens a security hole, or lets bad work through in normal use. Major goes wrong in normal use. Minor is the rest.
 
-Give every `code_` and `docs_` tool the folder with the code after the change as `projectPath`.
+Give every `code_` and `docs_` tool the folder with the code after the change as `projectPath`. When an answer is cut short, open the file at that place before you judge.
 
 One line for each, the most harmful first, with code in backticks, and nothing else:
 

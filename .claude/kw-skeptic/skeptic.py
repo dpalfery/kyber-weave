@@ -25,6 +25,7 @@ FOUND = re.compile(r"(?mi)^\s*[-*] \*\*(critical|major|minor)\*\* — (`[^`]+`.*
 NOTHING = re.compile(r"(?mi)^\W*no findings\.?\W*$")
 SETTLED = re.compile(r"(?mi)^\W*((?:F\d+[ ,]*)+)\|\W*(critical|major|minor|dropped)\W*\| (.+)$")
 LAST_LINE = "End of your assignment."
+CHECK_FAILED = (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError, AttributeError)  # the documentation check did not run, or answered in another form
 
 
 def unquote(name):
@@ -200,8 +201,8 @@ def plans_of(diff, request, tree):
     names += [path for path in re.findall(r"docs/[\w./-]+\.md", request) if PLAN_FILE.search(path)]
     for number in re.findall(r"\bADR[ -]?(\d+)", request):
         names += [str(path.relative_to(tree)) for path in sorted((tree / "docs/adr").glob(f"{int(number):04}-*.md"))]
-    docs = tree.resolve() / "docs"  # "docs/plans/../../x.md" is no plan
-    return [name for name in dict.fromkeys(names) if (tree / name).is_file() and (tree / name).resolve().is_relative_to(docs)]
+    inside = lambda path: all(path.is_relative_to(folder) for folder in ((tree / "docs").resolve(), tree.resolve()))  # "docs/plans/../../x.md" is no plan
+    return [name for name in dict.fromkeys(names) if (tree / name).is_file() and inside((tree / name).resolve())]
 
 
 def repeated(diff, tree):
@@ -230,7 +231,7 @@ def squeeze(text):
 
 @functools.lru_cache(maxsize=16)
 def squeezed(path, changed):
-    """A file without its spacing, kept for the next quote from it. "changed" is its time, so that an edited file is read again."""
+    """A file without its spacing, kept for the next quote from it. "changed" is its stamp, so that an edited file is read again."""
     return squeeze(path.read_text(errors="replace"))
 
 
@@ -242,7 +243,10 @@ def file_of(tree, place):
 def quoted(tree, place, code):
     """True when the quoted code really is in the file it names, whatever its spacing."""
     path, wanted = file_of(tree, place), squeeze(code.strip(" `"))
-    return bool(wanted) and path.is_relative_to(tree.resolve()) and path.is_file() and wanted in squeezed(path, path.stat().st_mtime_ns)
+    try:
+        return bool(wanted) and path.is_relative_to(tree.resolve()) and path.is_file() and wanted in squeezed(path, stamp(path))
+    except OSError:  # it went away just now
+        return False
 
 
 def listed_findings(found):
@@ -299,18 +303,18 @@ def proven(tree, pack, place, copied):
 
 
 def unused(tree, text, files):
-    """True when the text names code in backticks that no file in Git has, except the files the reports are about."""
+    """True when the text names code in backticks that no file has, except the files the reports are about and what Git ignores."""
     names = [name for name in re.findall(r"`([^`]+)`", text) if len(re.sub(r"\W", "", name)) > 2]
     if not names:
         return False
-    done = subprocess.run(["git", "-C", str(tree), "grep", "-lzIF", *(part for name in names for part in ("-e", name))], capture_output=True, text=True, errors="replace")
+    done = subprocess.run(["git", "-C", str(tree), "grep", "--untracked", "-lzIF", *(part for name in names for part in ("-e", name))], capture_output=True, text=True, errors="replace")
     return done.returncode in (0, 1) and all((tree / name).resolve() in files for name in done.stdout.split("\0") if name)
 
 
 def without_fix(text):
     """A settled finding as (what goes wrong, the fix). The last " | " parts them, unless it is inside code."""
-    ends = [m.start() for m in re.finditer(r" \| ", text) if text[:m.start()].count("`") % 2 == 0]
-    return (text[:ends[-1]], text[ends[-1] + 3:]) if ends else (text, "")
+    end = re.sub(r"(?<!`)(`+)(?!`).+?(?<!`)\1(?!`)", lambda code: "x" * len(code[0]), text).rfind(" | ")
+    return (text, "") if end < 0 else (text[:end], text[end + 3:])
 
 
 def settled(reply, reports, tree, pack):
@@ -440,7 +444,7 @@ def prepare(args):
     def repeats(diff, tree):
         try:
             return repeated(diff, tree)
-        except (OSError, subprocess.SubprocessError, ValueError, KeyError) as error:
+        except CHECK_FAILED as error:
             notes.append(f"The check for statements that stand in two documents did not run ({type(error).__name__}).")
             return ""
 
@@ -453,25 +457,25 @@ def prepare(args):
 
 
 def answer_of(work, name):
-    """A worker's findings and the lines that look like one but are not in the agreed form, or None without a usable answer."""
+    """A worker's findings, the lines that look like one but are not in the agreed form, and whether the answer can be used."""
     path = work / f"{name}.answer.md"
     text = path.read_text(errors="replace") if path.is_file() else ""
     found = [(severity.capitalize(), body) for severity, body in FOUND.findall(text)]
-    odd = [line.strip() for line in text.splitlines() if re.match(r"(?i)\s*(?:[-*]|\d+\.)\s|\W*(?:critical|major|minor)\b", line) and not FOUND.match(line) and not NOTHING.match(line)]
-    return (found, odd) if found or NOTHING.search(text) else None
+    odd = [line.strip() for line in text.splitlines() if re.match(r"(?i)\s*(?:[-*]|\d+\.)\s|\W*(?:critical|major|minor)\b\s*[:*`—–|(-]", line) and not FOUND.match(line) and not NOTHING.match(line)]
+    return found, odd, bool(found or NOTHING.search(text))
 
 
 def number(args):
     work = args.work.resolve()
     state = saved(work)
     answers = {name: answer_of(work, name) for name in state["workers"]}
-    again = [name for name, answer in answers.items() if answer is None or answer[1]]
+    again = [name for name, (_, odd, usable) in answers.items() if odd or not usable]
     if again and not args.go_on:
         print("\n".join(start_line(work, name, "again") for name in again))
         return
-    state["failed"] = [name for name, answer in answers.items() if answer is None]
-    state["odd"] = [f"{name} wrote a line that is not in the agreed form: {line}" for name, answer in answers.items() if answer for line in answer[1]]
-    reports = state["reports"] = numbered([finding for answer in answers.values() if answer for finding in answer[0]])
+    state["failed"] = [name for name, (*_, usable) in answers.items() if not usable]
+    state["odd"] = [f"{name} wrote a line that is not in the agreed form: {line}" for name, (_, odd, _) in answers.items() for line in odd]
+    reports = state["reports"] = numbered([finding for found, *_ in answers.values() for finding in found])
     save(work, state)
     if reports:
         assign(work, "settle", settlement(pathlib.Path(state["repo"]), work, reports))
@@ -483,7 +487,7 @@ def number(args):
 def report(args):
     work = args.work.resolve()
     state = saved(work)
-    reports, repo, failed, notes = state["reports"], pathlib.Path(state["repo"]), list(state["failed"]), state["notes"] + state["odd"]
+    reports, repo, failed, notes = state["reports"], pathlib.Path(state["repo"]), list(state["failed"]), state["notes"] + state.get("odd", [])
     if reports is None:
         blocked("the findings are not numbered yet; run number first")
     answer = work / "settle.answer.md"
