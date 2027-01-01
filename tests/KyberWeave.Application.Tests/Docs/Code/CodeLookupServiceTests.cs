@@ -414,15 +414,21 @@ public sealed class CodeLookupServiceTests
         Assert.EndsWith(" more; name fewer symbols.", await service.TraceCallPathAsync(["Explore", "Solo", "Run"], 20_000), StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task ImpactWithOnlyTestsSaysThatNoProductionCodeDepends()
+    /// <summary>A folder and a file ending each make a path a test by itself.</summary>
+    [Theory]
+    [InlineData("tests/A.cs")]
+    [InlineData("src/Test/A.cs")]
+    [InlineData("src/ATests.cs")]
+    [InlineData("src/a.test.ts")]
+    [InlineData("src/a.spec.ts")]
+    public async Task ImpactWithOnlyTestsSaysThatNoProductionCodeDepends(string path)
     {
-        string impact = DefinedIn("affected", "src/A.cs").Replace("use/src/A.cs", "tests/ATests.cs", StringComparison.Ordinal);
+        string impact = DefinedIn("affected", "src/A.cs").Replace("use/src/A.cs", path, StringComparison.Ordinal);
 
         string response = await Service(FakeByCommand(impact: impact)).ImpactAsync("Solo", null, 2, 4_000);
 
         Assert.Contains(
-            "\nproduction dependents: none linked by the index\ntests:\nmethod Uses — tests/ATests.cs:7\n",
+            $"\nproduction dependents: none linked by the index\ntests:\nmethod Uses — {path}:7\n",
             response,
             StringComparison.Ordinal);
     }
@@ -2038,6 +2044,7 @@ public sealed class CodeLookupServiceTests
 
     [Theory]
     [InlineData(false, null)]
+    [InlineData(false, "src/Writer.cs")]
     [InlineData(true, null)]
     [InlineData(true, "src/Writer.cs")]
     public async Task CallersTooManyToReadAreAskedForAgainAtTheLimit(bool timedOut, string? file)

@@ -22,7 +22,15 @@ public sealed class SymbolMentionScannerTests
     [InlineData("src/A.PY", "# Writer")]
     [InlineData("src/a.pyw", "# Writer")]
     [InlineData("src/a.rb", "# Writer")]
+    [InlineData("src/a.rake", "# Writer")]
+    [InlineData("src/a.r", "# Writer")]
+    [InlineData("src/a.yml", "# Writer")]
+    [InlineData("src/a.yaml", "# Writer")]
+    [InlineData("src/a.nix", "# Writer")]
+    [InlineData("src/a.properties", "# Writer")]
     [InlineData("infra/a.tf", "# Writer")]
+    [InlineData("infra/a.tfvars", "# Writer")]
+    [InlineData("infra/a.tofu", "# Writer")]
     [InlineData("src/a.php", "# Writer")]
     [InlineData("src/a.module", "# Writer")]
     [InlineData("src/a.install", "# Writer")]
@@ -111,6 +119,7 @@ public sealed class SymbolMentionScannerTests
     [InlineData("src/A.tsx", "{/* note */ } <Writer/>")]
     [InlineData("src/a.ts", "#writer = new Writer();")]
     [InlineData("src/a.php", "#[Writer]")]
+    [InlineData("src/A.PHP", "#[Writer]")]
     [InlineData("src/a.module", "#[Writer]")]
     [InlineData("src/a.rs", "#[derive(Writer)]")]
     [InlineData("src/a.h", "#define MAKE Writer()")]
@@ -174,9 +183,25 @@ public sealed class SymbolMentionScannerTests
 
     /// <summary>CodeGraph starts an annotated C#, Java, Kotlin or Scala symbol at its first annotation line.</summary>
     [Theory]
-    [InlineData("object Writer {")]
-    [InlineData("fun Writer(")]
-    [InlineData("fun <T> Writer(")]
+    [InlineData("class Writer")]
+    [InlineData("const Writer")]
+    [InlineData("def Writer")]
+    [InlineData("delegate Writer")]
+    [InlineData("enum Writer")]
+    [InlineData("fn Writer")]
+    [InlineData("fun Writer")]
+    [InlineData("func Writer")]
+    [InlineData("function Writer")]
+    [InlineData("interface Writer")]
+    [InlineData("let Writer")]
+    [InlineData("object Writer")]
+    [InlineData("record Writer")]
+    [InlineData("struct Writer")]
+    [InlineData("trait Writer")]
+    [InlineData("type Writer")]
+    [InlineData("val Writer")]
+    [InlineData("var Writer")]
+    [InlineData("fun <T> Writer")]
     [InlineData("public void Writer(")]
     [InlineData("public Task<int> Writer(")]
     [InlineData("public System.Threading.Tasks.Task<int> Writer(int a,")]
@@ -200,6 +225,8 @@ public sealed class SymbolMentionScannerTests
     [InlineData("useExisting: Writer,", "export const Writer = create();")]
     [InlineData("useExisting: Writer,", "public readonly Writer = create();")]
     [InlineData("'key': Writer", "Writer: string;")]
+    [InlineData("imports: [Writer],", "Writer: string;")]
+    [InlineData("useExisting: forwardRef(() => Writer),", "Writer: string;")]
     public void AUseInADecoratorAboveTheDeclarationIsStillAUse(string source, string declared)
     {
         SymbolMention insideDecorator = new(new SourceLocation("src/Writer.cs", 4), source);
@@ -242,6 +269,12 @@ public sealed class SymbolMentionScannerTests
         Assert.Equal([".GO"], SymbolMentionScanner.Extensions(["a/Foo.GO", "b/other.go"]));
         Assert.Empty(SymbolMentionScanner.Extensions(["bin/tool", string.Empty]));
     }
+
+    [Fact]
+    public void ASymbolDefinedInTwoLanguagesIsSearchedForInBoth() =>
+        Assert.Equal(
+            [".rb", ".rake", ".py", ".pyi", ".pyw", ".go"],
+            SymbolMentionScanner.Extensions(["a.rb", "b.py", "c.go", "d.rake"]));
 
     [Theory]
     [InlineData("a.cs", ".cs,.razor,.cshtml,.xaml,.axaml")]
