@@ -37,7 +37,9 @@ public sealed class SkepticWorkFolder(IWritableFileSystem files, IProcessEnviron
         }
 
         string work = Path.Combine(all, clock.GetUtcNow().ToString(Stamp, CultureInfo.InvariantCulture));
-        files.CreateDirectory(work);
+
+        // A worker may be allowed to write files and not to make folders.
+        files.CreateDirectory(Path.Combine(work, SkepticAssignments.ScriptFolder));
         return work;
     }
 
