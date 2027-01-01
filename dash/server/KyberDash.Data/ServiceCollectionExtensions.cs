@@ -18,6 +18,7 @@ using KyberDash.Data.Harnesses.Otlp;
 using KyberDash.Data.Harnesses.Pi;
 using KyberDash.Data.Harnesses.RooCode;
 using KyberDash.Data.Harnesses.Warp;
+using KyberDash.Data.LocalModels;
 using KyberDash.Data.Repositories;
 using KyberDash.Data.Tokenization;
 using KyberDash.Domain;
@@ -81,6 +82,10 @@ public static class ServiceCollectionExtensions
 
         services.TryAddSingleton<IWebAssetRepository>(provider =>
             new WebAssetRepository(provider.GetService<DashOptions>()?.DashboardDir));
+
+        services.TryAddSingleton<ILoadedModelSizes>(provider => new LmStudioLoadedModels(
+            provider.GetRequiredService<DashOptions>().LmStudioAddress,
+            provider.GetService<TimeProvider>() ?? TimeProvider.System));
 
         services.TryAddSingleton<ITextTokenizer>(_ => LocalTextTokenizer.Shared);
 

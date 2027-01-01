@@ -2535,6 +2535,15 @@ read from are in the [field register](field-register.md) and the [telemetry inve
   window is that turn's own size.
 - **The compaction warning picks the fullest turn,** the highest share of its own size, not the most tokens, and
   states that turn's percentage against its size.
+- **LM Studio gives a local turn its loaded size.** Just before a live OpenCode batch is written,
+  `NormalizedSpanBatch.WriteTo` applies `LoadedContextWindows`. For each turn whose `opencode.model.provider` is
+  `lmstudio` or `lm-studio` and that ended within the last five minutes, it asks `ILoadedModelSizes.Find(modelId, usedAt)`
+  ([ADR 0102](../adr/0102-kyberdash-reads-the-loaded-context-size-from-lm-studio-at-ingest.md)). The adapter is
+  `LmStudioLoadedModels`. A size it returns is stored as the turn's reported size and replaces one the tool sent.
+  `TranscriptIngestionService.IngestSpans` normalizes first, so normalization stays without a network. Any failure is
+  no size, and the turn keeps what the tool sent. The endpoints and fields read are in the
+  [telemetry inventory](telemetry-inventory.md#where-each-tool-gets-its-context-size); the address is in the
+  [runbook](runbook.md#lm-studio-address).
 - **A merge carries the size.** When a file copy of a turn merges into its telemetry copy, the telemetry copy takes
   the size and the declared size when it has none (`TwinDeduplicator.DonorFillKeys`). Some tools write their size
   only to their own files. The merge happens only for a tool stored under one name from both sources; see

@@ -6,7 +6,7 @@ status: current
 component: KyberDash
 source-root: dash
 owner: dpalfery
-last-reviewed: 2026-12-31
+last-reviewed: 2027-01-01
 decided-by:
   - adr/0084-kyberdash-csharp-engine
   - adr/0031-kyberdash-capture-command-owns-harness-telemetry-keys
@@ -182,6 +182,14 @@ listens on `127.0.0.1:4318`. Pass `--otlp-port <n>` to choose another port; with
 `KYBER_OTLP_PORT`, a busy `4318` makes the receiver use a free port. It is loopback only, so there is
 no `--host` option. `kyberdash otel` holds the same engine lock as `kyberdash web` but serves no
 dashboard: stop it before you start `kyberdash web`.
+
+#### LM Studio address
+
+`kyberdash-api` reads the environment variable `KYBERDASH_LM_STUDIO_URL` when it starts. It is the address of the
+local LM Studio server, asked for the size a model is loaded with ([ADR 0102](../adr/0102-kyberdash-reads-the-loaded-context-size-from-lm-studio-at-ingest.md)).
+The default is `http://localhost:1234`. The value must be http or https and hold no user name or password. A bad
+value stops the start with a message that does not repeat it. No token is sent. What the read does is in the
+[architecture](architecture.md#context-size-per-turn).
 
 ### 1a. Enabling Claude Code content on the sender
 

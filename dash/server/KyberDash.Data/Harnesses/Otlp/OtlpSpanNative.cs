@@ -338,6 +338,12 @@ public record OtlpSpanNative(
         "opencode.model.context_limit",
     ];
 
+    /// <summary>OTLP attribute key that names the provider an OpenCode step used.</summary>
+    public const string OpenCodeModelProviderKey = "opencode.model.provider";
+
+    /// <summary>Names OpenCode configurations give the LM Studio provider.</summary>
+    public static readonly IReadOnlySet<string> LmStudioProviders = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "lmstudio", "lm-studio" };
+
     /// <summary>OTLP harness-reported USD cost attribute keys.</summary>
     public static readonly IReadOnlyList<string> CostUsdKeys = ["gen_ai.usage.cost", "cost_usd", "cost"];
 

@@ -18,6 +18,12 @@ public class DashOptions
     /// <summary>Override dashboard SPA directory (<c>KYBERDASH_DASH_DIR</c> fallback when omitted).</summary>
     public string? DashboardDir { get; set; }
 
+    /// <summary>
+    /// Address of the LM Studio server that is asked for the size a local model is loaded with
+    /// (<c>KYBERDASH_LM_STUDIO_URL</c>).
+    /// </summary>
+    public Uri LmStudioAddress { get; set; } = new("http://localhost:1234");
+
     /// <summary>Reported binary/engine semantic version.</summary>
     public string Version { get; set; } = DashVersion.Current;
 

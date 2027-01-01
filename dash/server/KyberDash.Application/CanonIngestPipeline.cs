@@ -127,24 +127,7 @@ public static class CanonIngestPipeline
             return new IngestOutcome(0, 0, 0);
         }
 
-        IngestSpanNormalizer.NormalizedSpanBatch normalized = NormalizeBatch(spans, adapters);
-
-        foreach (StoredQuarantinedSpan quarantinedSpan in normalized.QuarantinedSpans)
-        {
-            operationalStore.PutQuarantinedSpan(quarantinedSpan);
-        }
-
-        foreach (CollectedBatch batch in normalized.RelationalBatches)
-        {
-            writer.WriteBatch(batch);
-        }
-
-        foreach (CollectedProblem problem in normalized.StandaloneProblems)
-        {
-            writer.WriteProblem(problem);
-        }
-
-        return normalized.Outcome;
+        return NormalizeBatch(spans, adapters).WriteTo(writer, operationalStore);
     }
 
     /// <summary>

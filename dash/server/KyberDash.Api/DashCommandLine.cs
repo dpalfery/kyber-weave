@@ -203,6 +203,9 @@ internal static class DashCommandLine
             settings.OtlpPort = otlpPort;
             settings.OtlpPortExplicit = true;
         }
+
+        settings.LmStudioAddress = DashRuntimeSettings.ParseLmStudioAddress(
+            Environment.GetEnvironmentVariable(DashRuntimeSettings.LmStudioAddressVariable));
     }
 
     private static bool TryReadPortEnvironment(string name, out int port)
