@@ -1268,6 +1268,24 @@ public sealed class CodeLookupServiceTests
         + $"\n\n---\n\n**Run** (method)\n\n**Location:** {second}:9\n\n```csharp\n9\t    void Second() {{ }}\n```";
 
     [Theory]
+    [InlineData("run.cs", "ambiguous: more than one file named 'run.cs' defines 'Run'; pass the path to choose one: Run.cs, RUN.CS")]
+    [InlineData("RUN.CS", "**Location:** RUN.CS:9\nAlso defined at Run.cs:3;")]
+    public async Task ReadAsksWhichFileWhenTwoAtTheRootDifferOnlyInLetterCase(string file, string expected)
+    {
+        const string query = """
+            [
+              { "node": { "kind": "method", "name": "Run", "qualifiedName": "A::Run", "filePath": "Run.cs", "startLine": 3 } },
+              { "node": { "kind": "method", "name": "Run", "qualifiedName": "B::Run", "filePath": "RUN.CS", "startLine": 9 } },
+              { "node": { "kind": "method", "name": "Run", "qualifiedName": "C::Run", "filePath": "lib/Run.cs", "startLine": 5 } }
+            ]
+            """;
+
+        string response = await Service(FakeByCommand(query: query, node: TwoFiles("Run.cs", "RUN.CS"))).ReadSymbolAsync("Run", file, 4_000);
+
+        Assert.StartsWith($"{Provenance}\n{expected}", response, StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData("lib/src/A.cs", "src/A.cs")]
     [InlineData("lib/Run.cs", "Run.cs")]
     [InlineData("lib/Run.cs", "Run.cs", "run.CS")]
@@ -1699,13 +1717,16 @@ public sealed class CodeLookupServiceTests
     }
 
     [Theory]
-    [InlineData("src/A.cs,src/A.cs", 1, " more.")]
-    [InlineData("src/A.cs,src/B.cs", 1, " more; pass file.")]
-    public async Task ACutCallerListOffersOnlyWhatTellsItsDefinitionsApart(string files, int limit, string expected)
+    [InlineData("src/A.cs,src/A.cs", "NS::Solo", " more.")]
+    [InlineData("src/A.cs,src/B.cs", "NS::Solo", " more; pass file.")]
+    [InlineData("src/A.cs,src/A.cs", "NS::Other::Solo", " more; pass a qualified name.")]
+    [InlineData("src/A.cs,src/B.cs", "NS::Other::Solo", " more; pass file or a qualified name.")]
+    public async Task ACutCallerListOffersOnlyWhatTellsItsDefinitionsApart(string files, string firstName, string expected)
     {
-        string callers = DefinedIn("callers", string.Join(',', Enumerable.Repeat(files, 200)));
+        string callers = DefinedIn("callers", string.Join(',', Enumerable.Repeat(files, 200)))
+            .Replace("\"d0\", \"qualifiedName\": \"NS::Solo\"", $"\"d0\", \"qualifiedName\": \"{firstName}\"", StringComparison.Ordinal);
 
-        string response = await Service(FakeByCommand(callers: callers)).CallersAsync("Solo", null, limit, 20_000);
+        string response = await Service(FakeByCommand(callers: callers)).CallersAsync("Solo", null, 1, 20_000);
 
         Assert.Contains(expected + "\n", response, StringComparison.Ordinal);
     }

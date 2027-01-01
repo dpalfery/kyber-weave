@@ -1095,10 +1095,9 @@ public sealed class CodeLookupService
                 .Select(located => located.FilePath)
                 .Where(path => string.Equals(Path.GetFileName(path), file, StringComparison.OrdinalIgnoreCase))
                 .Distinct(StringComparer.Ordinal)];
-            // A file at the repository root has its bare name as its path, so that name already chooses it.
-            return matches.Length == 0 || matches.Contains(file, StringComparer.OrdinalIgnoreCase)
-                ? new NodeFile(file, [])
-                : new NodeFile(matches[0], matches);
+            // A file at the repository root has its bare name as its path, so that name chooses it over the others.
+            string[] best = [.. matches.GroupBy(path => PathRank(path, file)).MaxBy(rank => rank.Key) ?? Enumerable.Empty<string>()];
+            return best.Length == 0 ? new NodeFile(file, []) : new NodeFile(best[0], best);
         }
         catch (Exception exception) when (IsUnparsable(exception))
         {
