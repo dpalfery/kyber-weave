@@ -602,6 +602,7 @@ class Team(Case):
             calls.append((prompt, named))
             if leave:
                 self.put("cases/a/tree/.agent_scratchpad/kw-skeptic/x/review.md", reply)
+                self.said(tree / ".agent_scratchpad/kw-skeptic/x")
             return reply
         with mock.patch.object(review_eval, "launch", launch):
             review_eval.team(pack.parent, tree, pack, "abc123")
@@ -637,7 +638,7 @@ class Team(Case):
         self.assertTrue((out / "work/x/review.md").is_file())
         self.assertFalse((tree / ".agent_scratchpad/kw-skeptic").exists())
 
-    def stopped(self, launch, **more):
+    def stopped(self, launch):
         """A run whose temporary folder is its own, as (the run's folder, the code, what it said when it stopped)."""
         tree, pack = self.work / "cases/a/tree", self.work / "runs/team-a-1/pack"
         tree.mkdir(parents=True)
@@ -650,26 +651,46 @@ class Team(Case):
                 return pack.parent, tree, str(stop)
         return pack.parent, tree, None
 
+    def said(self, *folders):
+        """The log of a run whose script named these folders."""
+        self.put("runs/team-a-1/team.jsonl", "".join(json.dumps({"output": f"work: {folder}\nstart: code1"}) + "\n" for folder in folders))
+
+    def test_the_log_names_the_folders_of_its_own_run(self):
+        for folder in ("/tmp/a b/20270101-1-x_y", "C:\\tmp\\new\\20270101-1-x_y", '/t/\u00e9 "q"/20270101-1-x_y'):
+            for after in ("\nstart: code1 | /else/where", ".", ""):
+                self.assertEqual(review_eval.own_folders(json.dumps({"output": f"work: {folder}{after}"})), {"20270101-1-x_y"}, folder + after)
+        self.assertEqual(review_eval.own_folders(json.dumps({"output": "ls: /tmp/20270101-1-x_y"})), set())
+
     def test_what_the_workers_wrote_is_kept_when_the_run_stops_or_the_folder_is_outside_the_code(self):
-        def made(name, tree):
-            self.put(f"tmp/kw-skeptic-{name}/state.json", json.dumps({"repo": str(tree)}))
+        inside, outside = self.work / "cases/a/tree/.agent_scratchpad/kw-skeptic", self.work / "tmp"
 
         def launch(*_, **__):
-            self.put("cases/a/tree/.agent_scratchpad/kw-skeptic/x/review.md", "x")
-            made("mine", self.work / "cases/a/tree")
-            made("other", self.work / "cases/b/tree")
-            self.put("tmp/kw-skeptic-blocked/diff.patch", "x")
+            for folder in (inside / "mine", outside / "kw-skeptic-mine", outside / "kw-skeptic-of_another_run"):
+                self.put(folder / "review.md", "x")
+            self.said(inside / "mine", outside / "kw-skeptic-mine")
             sys.exit("copilot stopped")
-        made("earlier", self.work / "cases/a/tree")
         out, tree, why = self.stopped(launch)
         self.assertEqual(why, "copilot stopped")
-        self.assertTrue((out / "work/x/review.md").is_file())
-        self.assertFalse((tree / ".agent_scratchpad/kw-skeptic").exists())
-        self.assertEqual([path.name for path in out.glob("kw-skeptic-*")], ["kw-skeptic-mine"])
+        self.assertEqual(sorted(path.name for path in (out / "work").iterdir()), ["kw-skeptic-mine", "mine"])
+        self.assertTrue((outside / "kw-skeptic-of_another_run/review.md").is_file())
+        self.assertFalse(inside.exists())
+
+    def test_a_folder_the_log_does_not_name_stays(self):
+        inside = self.work / "cases/a/tree/.agent_scratchpad/kw-skeptic"
+
+        def launch(*_, **__):
+            self.put(inside / "of-another-run/review.md", "x")
+            return "STATUS: COMPLETE"
+        out, *_ = self.stopped(launch)
+        self.assertTrue((inside / "of-another-run/review.md").is_file())
+        self.assertFalse((out / "work").exists())
 
     def test_a_work_folder_that_cannot_be_moved_hides_nothing(self):
+        inside = self.work / "cases/a/tree/.agent_scratchpad/kw-skeptic"
+
         def launch(*_, **__):
-            self.put("cases/a/tree/.agent_scratchpad/kw-skeptic/x/review.md", "x")
+            self.put(inside / "mine/review.md", "x")
+            self.said(inside / "mine")
             return "STATUS: COMPLETE"
         with mock.patch.object(shutil, "move", side_effect=PermissionError("no")):
             out, _, why = self.stopped(launch)

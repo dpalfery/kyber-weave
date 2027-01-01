@@ -22,7 +22,7 @@ second agent try to refute what is broken. "replay" repeats only the checking on
 "settle" runs only its last step, on the saved findings of a flow run (or of the kind in KW_REVIEW_SECOND_OF).
 KW_REVIEW_EFFORT sets the model's thinking effort and KW_REVIEW_CAP the most units one launch may use.
 """
-import concurrent.futures, fcntl, functools, json, math, os, pathlib, re, shutil, statistics, subprocess, sys, tempfile, threading, time, uuid
+import concurrent.futures, contextlib, fcntl, functools, json, math, os, pathlib, re, shutil, statistics, subprocess, sys, tempfile, threading, time, uuid
 
 import front
 import skeptic  # front.py puts its folder on the path
@@ -576,29 +576,29 @@ def flow(out, tree, pack):
     (out / "review.md").write_text(listed_findings(in_tracks(out, tree, pack, (HERE / "flow.md").read_text(), tracks, hint)))
 
 
-def work_outside(tree):
-    """The folders of reviews of this code that are outside it, where the script puts them when Git does not ignore its scratch folder."""
-    found = set()
-    for state in pathlib.Path(tempfile.gettempdir()).glob("kw-skeptic-*/state.json"):
-        try:
-            if json.loads(state.read_text())["repo"] == str(tree.resolve()):
-                found.add(state.parent)
-        except (OSError, ValueError, KeyError, TypeError):
-            continue
-    return found
+def own_folders(log):
+    """The names of the work folders a run was given: the script says "work: <folder>", and the last part of that path is used only once."""
+    return set(re.findall(r'work: (?:[^\\"]|\\[^n])*(?:/|\\\\)([\w-]+)', log))  # the log is JSON: a line ends with \n in text, and a backslash is two
 
 
-def keep_work(out, scratch, earlier):
-    """Move what the workers wrote to the run. A folder that cannot be moved is named, and hides neither the reply nor why a run stopped."""
-    places = [(scratch, out / "work")] if scratch.exists() else []
-    places += [(place, out / place.name) for place in sorted(work_outside(scratch.parents[1]) - earlier)]
-    if not places:
-        print(f"{out.name}: the workers left no folder", flush=True)
-    for place, goal in places:
-        try:
-            shutil.move(place, goal)
-        except OSError as error:
-            print(f"{out.name}: {place} is still there and could not be moved: {error}", flush=True)
+def keep_work(out, scratch):
+    """Move the work folders of this run to it. They are in the code, or in the temporary folder when Git does not ignore the scratch folder.
+
+    Another run may use either place, so a folder that the log does not name stays. What goes wrong here hides neither the reply nor why a run stopped.
+    """
+    temporary, log = pathlib.Path(tempfile.gettempdir()), out / "team.jsonl"
+    try:
+        names = own_folders(log.read_text(errors="replace")) if log.is_file() else set()
+        places = [place for place in (*scratch.glob("*"), *temporary.glob("kw-skeptic-*")) if place.name in names]
+        for place in places:
+            (out / "work").mkdir(exist_ok=True)
+            shutil.move(place, out / "work" / place.name)
+        if not places:
+            print(f"{out.name}: its log names no work folder that is there", flush=True)
+    except OSError as error:
+        print(f"{out.name}: not every work folder could be moved; look in {scratch} and {temporary}: {error}", flush=True)
+    with contextlib.suppress(OSError):  # only an empty folder goes
+        scratch.rmdir()
 
 
 def team(out, tree, pack, base):
@@ -610,11 +610,10 @@ def team(out, tree, pack, base):
     scratch = tree / ".agent_scratchpad/kw-skeptic"
     if scratch.exists():
         sys.exit(f"{scratch}: left by an earlier run, and a worker could read it; move it away first")
-    earlier = work_outside(tree)
     try:
         reply = launch(out, "team", f"repo: {tree}\nbase: {base}\nrequest: {pack}/request.md", tree, pack, agent="kw-skeptic", docs=sorted({tool for tools in (*TRACK_TOOLS.values(), SETTLE_TOOLS) for tool in tools}))
     finally:  # also when Copilot stopped: the answers are paid for
-        keep_work(out, scratch, earlier)
+        keep_work(out, scratch)
     (out / "review.md").write_text(reply + "\n")
     if not reply.startswith("STATUS: COMPLETE"):
         (out / "team.failed").write_text(f"{reply.splitlines()[0] if reply else 'no reply'}\n")
