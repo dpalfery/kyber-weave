@@ -1619,10 +1619,10 @@ The limits are part of the contract:
 - **`read` gives the whole source of a type or a long method.** CodeGraph prints only the
   member list of a type that has members, and cuts any answer over 15,000 characters. The tool
   then takes the symbol's last line from `codegraph query` and tries to read the source from the
-  file. When a type has members and its source cannot be read or does not fit `charBudget`, the
-  answer is the member list with line numbers and the name to pass to read one member. It names a
-  `charBudget` that fits the whole source when it knows one. Any other source that does not fit is
-  cut at a whole line.
+  file. Except for a changed file (see the sync rule below), a type with members whose source cannot
+  be read or does not fit `charBudget` is answered by its member list with line numbers and the name
+  to pass to read one member. That answer names a `charBudget` that fits the whole source when it
+  knows one. Any other source that does not fit is cut at a whole line.
 - **`read` says when the answer is not the only or the local one.** A name with several
   definitions is answered by the first, or by the one in exactly the `file` given, followed by
   where the others are. `file` cannot choose between definitions in one file, so for those the
@@ -1648,11 +1648,11 @@ The limits are part of the contract:
   another symbol with the same name can appear. Lines that hold only a comment are left out when the
   line itself shows it. A line inside a longer comment is
   left out only when it starts with `*` and has a documentation tag or three plain words in a row,
-  because `* Writer` can also be a multiplication. With `file` or a qualified name, `codegraph
-  callers` runs once more for every symbol of that name, so that their declarations and the lines the
-  index links to them are left out too. `callers` skips that run when it
-  could not list every caller of the narrowed symbol. If the run fails and the search found lines to list, the last
-  line says theirs can be among them.
+  because `* Writer` can also be a multiplication. When the search runs for a `file` or a
+  qualified name, `codegraph callers` runs once more for every symbol of that name, so that their
+  declarations and the lines the index links to them are left out too. `callers` skips that run
+  when it could not list every caller of the narrowed symbol. If the run fails and the search
+  found lines to list, the last line says theirs can be among them.
 - **`trace` needs two to four symbols.** It returns the path with `file:line` per step and
   no source; when the index finds no path, it returns each symbol's location instead.
 - **`writes` is a text match, not an index.** CodeGraph records no write edge, so the tool
