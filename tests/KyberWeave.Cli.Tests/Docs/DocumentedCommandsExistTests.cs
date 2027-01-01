@@ -51,6 +51,8 @@ public sealed partial class DocumentedCommandsExistTests
     [InlineData("--help docs validate --merge-ready", null)]
     [InlineData("--version docs gone", "no command 'docs gone'")]
     [InlineData("--gone docs validate", "no option '--gone'")]
+    [InlineData("docs -1 validate --merge-ready", "no option '-1' on 'docs'")]
+    [InlineData("docs - validate --merge-ready", "no option '-' on 'docs'")]
     [InlineData("docs closeout|finalize --archive", "no option '--archive' on 'docs finalize'")]
     [InlineData("docs validate --gone", "no option '--gone' on 'docs validate'")]
     [InlineData("docs validate --gone=1", "no option '--gone' on 'docs validate'")]
@@ -77,6 +79,9 @@ public sealed partial class DocumentedCommandsExistTests
 
         // An option may come before the command, so the walk goes on; any other word ends the command.
         bool option = words[0].StartsWith('-');
+        if (option && node.Children.Count > 0 && !OptionPattern().IsMatch(words[0]))
+            return [NoOption(words[0], node)];
+
         return
         [
             .. OptionProblems(node, option ? words.Take(1) : words.TakeWhile(word => word != "--")),
@@ -87,7 +92,10 @@ public sealed partial class DocumentedCommandsExistTests
     private static IEnumerable<string> OptionProblems(CommandNode node, IEnumerable<string> words) => words
         .SelectMany(word => OptionPattern().Matches(word).Select(match => match.Value))
         .Where(option => !node.Options.Contains(option))
-        .Select(option => $"no option '{option}' on '{node.Path}'".Replace(" on ''", string.Empty, StringComparison.Ordinal));
+        .Select(option => NoOption(option, node));
+
+    private static string NoOption(string option, CommandNode node) =>
+        node.Path.Length == 0 ? $"no option '{option}'" : $"no option '{option}' on '{node.Path}'";
 
     private static CommandNode ReadCommandTree()
     {
