@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
 using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Arbiter;
 using KyberWeave.Core.Docs.Code;
@@ -68,9 +70,12 @@ public sealed class CodeLookupServiceRealCodeGraphTests
 
         string registered = await service.CallersAsync(
             "JobService", file: null, limit: 20, charBudget: CodeLookupService.DefaultCharBudget);
-        AssertAnswer("callers of a type only named as a type argument", registered, Registration);
-        Assert.Contains("callers: none linked by the index", registered, StringComparison.Ordinal);
-        Assert.Contains("not in the list above, found by text search for 'JobService':", registered, StringComparison.Ordinal);
+        AssertAnswer(
+            "callers of a type only named as a type argument",
+            registered,
+            "\ncallers: none linked by the index\nnot in the list above, found by text search for 'JobService':\n"
+            + Registration
+            + "\nText search of .cs, .razor, .cshtml, .xaml, .axaml files: 1 more line(s) in 1 file(s) name 'JobService'");
 
         // SetStatus is called on a line the index links, so the text search must not list that line again.
         Assert.DoesNotContain("src/JobService.cs:9  ", callers, StringComparison.Ordinal);
@@ -95,6 +100,135 @@ public sealed class CodeLookupServiceRealCodeGraphTests
         string writes = await service.WritesAsync(
             "Status", type: "Job", charBudget: CodeLookupService.DefaultCharBudget);
         AssertAnswer("writes", writes, StatusWrite);
+    }
+
+    /// <summary>
+    /// CodeGraph answers a type with its member list and cuts an answer over 15,000 characters. Neither may
+    /// reach a caller as a tool failure, or as source that stops early without saying so.
+    /// </summary>
+    [Fact]
+    public async Task ReadGivesTheWholeSourceOfATypeAndOfALongMethod()
+    {
+        using TempDirectory temp = new();
+        await RequireCodeGraphAsync(temp.Path);
+        string repositoryRoot = await CreateIndexedFixtureAsync(temp.Path);
+        await File.WriteAllTextAsync(
+            Path.Combine(repositoryRoot, "src", "Generated.cs"),
+            "public class Generated\n{\n    public void Fill()\n    {\n"
+            + string.Concat(Enumerable.Repeat("        System.Console.WriteLine(12345);\n", 380))
+            + "    }\n}\n");
+        await RunAsync(repositoryRoot, "codegraph", "sync", "-q", repositoryRoot);
+
+        CodeLookupService service = new(
+            repositoryRoot,
+            new StubQueryService(repositoryRoot),
+            new CodeGraphCliAdapter(DocsPorts.Process),
+            DocsPorts.Disk,
+            DocsPorts.Process);
+
+        string type = await service.ReadSymbolAsync("JobService", file: null, CodeLookupService.DefaultCharBudget);
+        AssertAnswer("read a class", type, "1\tpublic class JobService : IJobService\n2\t{\n3\t    public void SetStatus(Job job)");
+        Assert.EndsWith("11\t    private void Broadcast() { }\n12\t}\n```", type, StringComparison.Ordinal);
+
+        string contract = await service.ReadSymbolAsync("IJobService", file: null, CodeLookupService.DefaultCharBudget);
+        AssertAnswer("read an interface", contract, "1\tpublic interface IJobService");
+
+        string ambiguous = await service.ReadSymbolAsync("Job", file: null, CodeLookupService.DefaultCharBudget);
+        AssertAnswer("read one of two classes", ambiguous, "1\tpublic class Job");
+        Assert.Contains(FirstJobDefinition, ambiguous, StringComparison.Ordinal);
+        Assert.Contains(SecondJobDefinition, ambiguous, StringComparison.Ordinal);
+
+        string method = await service.ReadSymbolAsync("Generated.Fill", file: null, CodeLookupService.MaxCharBudget);
+        Assert.DoesNotContain(ReturnStatus.ToolFailureLine, method, StringComparison.Ordinal);
+        Assert.EndsWith("384\t        System.Console.WriteLine(12345);\n385\t    }\n```", method, StringComparison.Ordinal);
+
+        string large = await service.ReadSymbolAsync("Generated", file: null, CodeLookupService.DefaultCharBudget);
+        AssertAnswer("read a class over the budget", large, "- Fill (method):3");
+        Match hint = Regex.Match(large, "pass charBudget (?<budget>[0-9]+) for all of it, or read one member, for example symbol '(?<symbol>[^']+)'");
+        Assert.True(hint.Success, large);
+
+        string member = await service.ReadSymbolAsync(
+            hint.Groups["symbol"].Value, file: null, CodeLookupService.DefaultCharBudget);
+        AssertAnswer("read the member the hint names", member, "3\t    public void Fill()");
+
+        string whole = await service.ReadSymbolAsync(
+            "Generated", file: null, int.Parse(hint.Groups["budget"].Value, CultureInfo.InvariantCulture));
+        Assert.EndsWith("386\t}\n```", whole, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The callers hint says a qualified name chooses between definitions in one file. That holds only while
+    /// CodeGraph lists the overloads of one type in one file as one definition.
+    /// </summary>
+    [Fact]
+    public async Task CallersOfAnAmbiguousNameCanBeNarrowedToEachDefinitionByItsQualifiedName()
+    {
+        using TempDirectory temp = new();
+        await RequireCodeGraphAsync(temp.Path);
+        string repositoryRoot = await CreateIndexedFixtureAsync(temp.Path);
+        await File.WriteAllTextAsync(
+            Path.Combine(repositoryRoot, "src", "Gates.cs"),
+            "public class FirstGate\n{\n    public void Open() { }\n    public void Open(int count) { }\n}\n"
+            + "public class SecondGate\n{\n    public void Open() { }\n}\n");
+        await RunAsync(repositoryRoot, "codegraph", "sync", "-q", repositoryRoot);
+
+        CodeLookupService service = new(
+            repositoryRoot,
+            new StubQueryService(repositoryRoot),
+            new CodeGraphCliAdapter(DocsPorts.Process),
+            DocsPorts.Disk,
+            DocsPorts.Process);
+
+        string both = await service.CallersAsync("Open", file: null, limit: 20, CodeLookupService.DefaultCharBudget);
+        AssertAnswer("callers of an ambiguous name", both, "pass one of the qualified names below");
+        string[] names = [.. Regex.Matches(both, "^definition: (?<name>\\S+)", RegexOptions.Multiline).Select(match => match.Groups["name"].Value)];
+        Assert.Equal(["FirstGate::Open", "SecondGate::Open"], names);
+
+        foreach (string name in names)
+        {
+            string one = await service.CallersAsync(name, file: null, limit: 20, CodeLookupService.DefaultCharBudget);
+            AssertAnswer("callers of a qualified name", one, $"definition: {name} ");
+            Assert.DoesNotContain("ambiguous", one, StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>
+    /// CodeGraph matches a file by any ending of its path, so the name of a file at the repository root also matches
+    /// a file of that name in a folder and a file whose name ends with it.
+    /// </summary>
+    [Fact]
+    public async Task CallersAndImpactCanBeNarrowedToAFileAtTheRepositoryRoot()
+    {
+        using TempDirectory temp = new();
+        await RequireCodeGraphAsync(temp.Path);
+        string repositoryRoot = await CreateIndexedFixtureAsync(temp.Path);
+        foreach ((string file, string type) in new[] { ("Gate.cs", "RootGate"), ("src/Gate.cs", "NestedGate"), ("src/BigGate.cs", "BigGate") })
+        {
+            await File.WriteAllTextAsync(
+                Path.Combine(repositoryRoot, file),
+                $"public class {type}\n{{\n    public void Open() {{ }}\n    public void Use{type}()\n    {{\n        Open();\n    }}\n}}\n");
+        }
+
+        await RunAsync(repositoryRoot, "codegraph", "sync", "-q", repositoryRoot);
+
+        CodeLookupService service = new(
+            repositoryRoot,
+            new StubQueryService(repositoryRoot),
+            new CodeGraphCliAdapter(DocsPorts.Process),
+            DocsPorts.Disk,
+            DocsPorts.Process);
+
+        foreach ((string file, string used) in new[] { ("Gate.cs", "UseRootGate"), ("src/Gate.cs", "UseNestedGate") })
+        {
+            string callers = await service.CallersAsync("Open", file, limit: 20, CodeLookupService.DefaultCharBudget);
+            string impact = await service.ImpactAsync("Open", file, depth: 1, CodeLookupService.DefaultCharBudget);
+
+            foreach ((string tool, string answer) in new[] { ("callers", callers), ("impact", impact) })
+            {
+                AssertAnswer($"{tool} in {file}", answer, $"method {used} — {file}:4");
+                Assert.Equal(used, Assert.Single(Regex.Matches(answer, "Use(Root|Nested|Big)Gate").Select(match => match.Value).Distinct()));
+            }
+        }
     }
 
     private static void AssertAnswer(string tool, string answer, string expected)
