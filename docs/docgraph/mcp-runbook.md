@@ -1635,8 +1635,9 @@ The limits are part of the contract:
   link a C# type that is named only as a type argument (`AddSingleton<IWriter, Writer>()`),
   most `typeof(X)` expressions, or a static call's receiver, so a used type can come back with
   no caller. Both tools therefore also search the source for the name, in the definition's own
-  language, and list the lines the index did not link, one row per file: the first line's text,
-  then the other line numbers. `callers` shows at most `limit` files and `impact` at most 20;
+  language and those that can use its symbols, and list the lines the index did not link, one row
+  per file: the first line's text, then the other line numbers. The last line names the file
+  extensions searched, because a file in another language can name it too. `callers` shows at most `limit` files and `impact` at most 20;
   the rest are counted. When the symbol is in the index, the last line of the answer says what
   that search found, or why it could not run, even when the budget cuts the list. An answer that
   stops earlier (an unknown or rejected name, or a CodeGraph failure) says that instead, and no
@@ -1645,8 +1646,9 @@ The limits are part of the contract:
   left out only when it starts with `*` and has a documentation tag or three plain words in a row,
   because `* Writer` can also be a multiplication. With `file` or a qualified name, `codegraph callers` runs once more
   for every symbol of that name, so the lines the index links to another one are left out too.
-  If that run fails, the last line says they can be included. A line the index links to no
-  symbol is always listed, whichever one it uses.
+  If that run fails and the search found lines to list, the last line says theirs can be among
+  them. A line the index links to no symbol is not left out by this step, whichever symbol it
+  uses; the comment rule and the limits above still apply to it.
 - **`trace` needs two to four symbols.** It returns the path with `file:line` per step and
   no source; when the index finds no path, it returns each symbol's location instead.
 - **`writes` is a text match, not an index.** CodeGraph records no write edge, so the tool

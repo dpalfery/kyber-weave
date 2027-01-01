@@ -1453,6 +1453,8 @@ public sealed class CodeLookupServiceTests
         }
         """;
 
+    private const string Searched = "Text search of .cs, .razor, .cshtml, .xaml, .axaml files: ";
+
     private static string Mentions(params (string File, int Line, string Text)[] mentions) =>
         string.Concat(mentions.Select(mention =>
             string.Create(CultureInfo.InvariantCulture, $"{mention.File}\0{mention.Line}\0{mention.Text}\n")));
@@ -1474,7 +1476,7 @@ public sealed class CodeLookupServiceTests
             "src/Services.cs:12  services.AddSingleton<IWriter, Writer>();  (also lines 40)\ntests/WriterTests.cs:7  Assert.IsType<Writer>(actual);",
             response,
             StringComparison.Ordinal);
-        Assert.Contains("Text search: 3 more line(s) in 2 file(s) name 'Writer'", response, StringComparison.Ordinal);
+        Assert.Contains(Searched + "3 more line(s) in 2 file(s) name 'Writer'", response, StringComparison.Ordinal);
         Assert.DoesNotContain("src/Writer.cs:5", response, StringComparison.Ordinal);
     }
 
@@ -1491,7 +1493,7 @@ public sealed class CodeLookupServiceTests
             .CallersAsync("Writer", null, 20, 4_000);
 
         Assert.Contains("method Build — src/Factory.cs:8", response, StringComparison.Ordinal);
-        Assert.EndsWith("Text search: no other source line names 'Writer'.", response, StringComparison.Ordinal);
+        Assert.EndsWith(Searched + "no other source line names 'Writer'.", response, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -1564,6 +1566,61 @@ public sealed class CodeLookupServiceTests
     }
 
     [Fact]
+    public async Task TheTextSearchSaysWhichFilesItCoveredWhenTheNameIsAlsoDefinedInAnotherLanguage()
+    {
+        FakeCodeGraphCli cli = new(arguments => new CodeGraphCliResult(
+            0,
+            arguments.Contains("-f") ? NoCallers : DefinedIn("callers", "web/writer.ts"),
+            string.Empty,
+            TimedOut: false));
+        FakeProcessRunner runner = ProcessRunner(string.Empty);
+
+        string response = await Service(cli, runner: runner).CallersAsync("Writer", "src/Writer.cs", 20, 4_000);
+
+        Assert.DoesNotContain(":(icase)*.ts", Assert.Single(runner.Calls).Argv);
+        Assert.EndsWith("\n" + Searched + "no other source line names 'Writer'.", response, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ALineTooSlowToCheckCostsOnlyTheTextSearch()
+    {
+        string slow = "* Writer " + string.Concat(Enumerable.Repeat("a<", 200_000));
+        CodeLookupService service = Service(
+            FakeByCommand(callers: UnlinkedCallers, impact: DefinedIn("affected", "src/Writer.cs")),
+            runner: ProcessRunner(Mentions(("src/Bundle.cs", 1, slow))));
+
+        string callers = await service.CallersAsync("Writer", null, 20, 4_000);
+        string impact = await service.ImpactAsync("Writer", null, 2, 4_000);
+
+        Assert.Contains("method Build — src/Factory.cs:8", callers, StringComparison.Ordinal);
+        Assert.Contains("method Uses — use/src/Writer.cs:7", impact, StringComparison.Ordinal);
+        Assert.All(new[] { callers, impact }, answer => Assert.EndsWith(
+            "\nUses the index did not link are missing from this answer: a line that names 'Writer' took too long to check.",
+            answer,
+            StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task AFileTooSlowToScanCostsOnlyItsOwnWrites()
+    {
+        const string query = """
+            [
+              { "node": { "kind": "property", "qualifiedName": "NS::Job::Value", "filePath": "src/Blob.cs", "startLine": 1 } },
+              { "node": { "kind": "property", "qualifiedName": "NS::Job::Value", "filePath": "src/Job.cs", "startLine": 1 } }
+            ]
+            """;
+        FakeFileSystem files = new FakeFileSystem()
+            .WithFile("src/Blob.cs", new string('a', 1_000_000) + " Value = 1;\n")
+            .WithFile("src/Job.cs", "job.Value = 2;\n");
+
+        string response = await Service(FakeByCommand(query: query), files, ProcessRunner(string.Empty))
+            .WritesAsync("Value", "Job", 4_000);
+
+        Assert.Contains("src/Job.cs:1  job.Value = 2;", response, StringComparison.Ordinal);
+        Assert.Contains("1 file(s) took too long to scan: src/Blob.cs; a write in one of them would be missed.", response, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task CallersPastTheLimitAreCountedAndNotReportedAsUnlinked()
     {
         const string two = """
@@ -1605,7 +1662,7 @@ public sealed class CodeLookupServiceTests
         string response = await Service(Fake(callers: NoCallers), runner: runner).CallersAsync("Writer", null, 100, 1_000);
 
         Assert.True(response.Length <= 1_000, $"response was {response.Length} characters");
-        Assert.Contains("Text search: 60 more line(s) in 60 file(s) name 'Writer'", response, StringComparison.Ordinal);
+        Assert.Contains(Searched + "60 more line(s) in 60 file(s) name 'Writer'", response, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -1635,7 +1692,7 @@ public sealed class CodeLookupServiceTests
 
         Assert.Contains("class Writer — src/Writer.cs:3", response, StringComparison.Ordinal);
         Assert.Contains("src/Writer.cs:9  Register<IWriter>();", response, StringComparison.Ordinal);
-        Assert.Contains("Text search: 1 more line(s) in 1 file(s) name 'IWriter' and are not among the dependents above.", response, StringComparison.Ordinal);
+        Assert.Contains(Searched + "1 more line(s) in 1 file(s) name 'IWriter' and are not among the dependents above.", response, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -1650,7 +1707,7 @@ public sealed class CodeLookupServiceTests
         string response = await Service(Fake(callers: Fixture("callers.json")), runner: runner)
             .CallersAsync("ComputeTopicConfidence", null, 20, 4_000);
 
-        Assert.EndsWith("Text search: no other source line names 'ComputeTopicConfidence'.", response, StringComparison.Ordinal);
+        Assert.EndsWith(Searched + "no other source line names 'ComputeTopicConfidence'.", response, StringComparison.Ordinal);
     }
 
     private const string BadEdges = """
@@ -1684,7 +1741,7 @@ public sealed class CodeLookupServiceTests
                  })
         {
             Assert.Contains("method Build — src/Factory.cs:8", response, StringComparison.Ordinal);
-            Assert.EndsWith("Text search: no other source line names 'Writer'.", response, StringComparison.Ordinal);
+            Assert.EndsWith(Searched + "no other source line names 'Writer'.", response, StringComparison.Ordinal);
         }
     }
 

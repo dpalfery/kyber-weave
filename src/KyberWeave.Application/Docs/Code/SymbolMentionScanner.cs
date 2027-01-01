@@ -25,11 +25,22 @@ public sealed record SymbolMention(SourceLocation Location, string Source);
 /// </remarks>
 public static class SymbolMentionScanner
 {
+    // The languages that can use each other's symbols.
     private static readonly string[][] LanguageFamilies =
     [
         [".cs", ".razor", ".cshtml", ".xaml", ".axaml"],
         [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs", ".vue", ".svelte"],
+        [".py", ".pyi", ".pyw"],
+        [".c", ".h", ".cc", ".cpp", ".cxx", ".hpp", ".hxx", ".m", ".mm"],
+        [".java", ".kt", ".kts", ".scala"],
+        [".rb", ".rake"],
     ];
+
+    // Elsewhere a line that starts with "#" is code: a C directive, a Rust attribute, a JavaScript private field.
+    private static readonly HashSet<string> HashCommentExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".py", ".pyi", ".pyw", ".rb", ".rake", ".r", ".php", ".yml", ".yaml", ".nix", ".properties", ".tf", ".tfvars", ".tofu",
+    };
 
     private static readonly (string Open, string Close)[] BlockComments =
         [("/*", "*/"), ("<!--", "-->"), ("@*", "*@")];
@@ -100,13 +111,13 @@ public static class SymbolMentionScanner
             && name.All(character => char.IsLetterOrDigit(character) || character is '_' or '$');
     }
 
-    /// <summary>The file globs that can use a symbol defined in <paramref name="definitionPaths"/>.</summary>
+    /// <summary>The extensions of the files that can use a symbol defined in <paramref name="definitionPaths"/>.</summary>
     /// <param name="definitionPaths">The files that define the symbol.</param>
     /// <returns>
-    /// The globs of each definition's own language, in either letter case and without repeats; empty when no
-    /// path has an extension.
+    /// The extensions of each definition's own language, without repeats in either letter case; empty when no
+    /// path has one.
     /// </returns>
-    public static IReadOnlyList<string> Globs(IEnumerable<string> definitionPaths)
+    public static IReadOnlyList<string> Extensions(IEnumerable<string> definitionPaths)
     {
         ArgumentNullException.ThrowIfNull(definitionPaths);
         return
@@ -118,7 +129,6 @@ public static class SymbolMentionScanner
                 .SelectMany(extension =>
                     LanguageFamilies.FirstOrDefault(family => family.Contains(extension, StringComparer.OrdinalIgnoreCase))
                     ?? [extension])
-                .Select(extension => ":(icase)*" + extension)
                 .Distinct(StringComparer.OrdinalIgnoreCase)
         ];
     }
@@ -185,9 +195,9 @@ public static class SymbolMentionScanner
 
     /// <summary>The line that declares the symbol, or null when none near the indexed start can.</summary>
     /// <remarks>
-    /// A name alone on a line declares an enum member, and is also how a split decorator names a type. The
-    /// index can start a decorated type at its decorator, so a lone name below the start gives way to a later
-    /// line that declares the name with a keyword.
+    /// The index can start a decorated type at its decorator, and a line of that decorator can name the type too:
+    /// <c>Writer,</c>, which is also how an enum member is declared, or <c>useExisting: Writer,</c>. So a line below
+    /// the start gives way to a later one that declares the name with a keyword.
     /// </remarks>
     private static SymbolMention? Declaration(string name, SourceLocation definition, IEnumerable<SymbolMention> code)
     {
@@ -197,12 +207,10 @@ public static class SymbolMentionScanner
                 mention.Location.FilePath.Equals(definition.FilePath, StringComparison.Ordinal)
                 && mention.Location.Line >= definition.Line
                 && mention.Location.Line - definition.Line <= MaxLinesToDeclaration
-                && CanDeclare(mention.Source, name))
+                && CanDeclare(mention.Source, name, belowStart: mention.Location.Line > definition.Line))
         ];
         SymbolMention? first = candidates.FirstOrDefault();
-        return first is not null
-            && first.Location.Line > definition.Line
-            && CodeOnly(first.Source).TrimEnd(',').TrimEnd().Equals(name, StringComparison.Ordinal)
+        return first is not null && first.Location.Line > definition.Line
                 ? candidates.FirstOrDefault(mention => HasTypeKeyword(mention.Source, name)) ?? first
                 : first;
     }
@@ -219,12 +227,13 @@ public static class SymbolMentionScanner
 
     /// <summary>
     /// Whether the line can declare the symbol: it names it outside strings, comments, <c>typeof</c> and
-    /// <c>nameof</c>, and outside the brackets of an attribute or a decorator.
+    /// <c>nameof</c>, and outside the brackets of an attribute or a decorator. A line below the indexed start can be
+    /// inside one that opened above it, so a name in any brackets there is a use: <c>imports: [Writer],</c>.
     /// </summary>
-    private static bool CanDeclare(string source, string name)
+    private static bool CanDeclare(string source, string name, bool belowStart)
     {
         string code = CodeOnly(source);
-        bool attribute = code.StartsWith('[') || code.StartsWith('@') || code.StartsWith('#')
+        bool attribute = belowStart || code.StartsWith('[') || code.StartsWith('@') || code.StartsWith('#')
             || code.Count(character => character == ']') > code.Count(character => character == '[');
         // Brackets opened on an earlier line count as open from the start of this one.
         int openBefore = Math.Max(0, -OpenBrackets(code));
@@ -301,6 +310,11 @@ public static class SymbolMentionScanner
         return source.Length == 0
             || source.StartsWith("//", StringComparison.Ordinal)
             || (MemberWriteScanner.IsBlockCommentLine(source) && !source.EndsWith(';') && IsProse(source))
-            || (source.StartsWith('#') && Path.GetExtension(mention.Location.FilePath).ToUpperInvariant() is (".PY" or ".PYI"));
+            || (source.StartsWith('#') && IsHashComment(source, Path.GetExtension(mention.Location.FilePath)));
     }
+
+    /// <summary>Whether <c>#</c> starts a comment in the language; in PHP, <c>#[</c> starts an attribute instead.</summary>
+    private static bool IsHashComment(string source, string extension) =>
+        HashCommentExtensions.Contains(extension)
+        && !(extension.Equals(".php", StringComparison.OrdinalIgnoreCase) && source.StartsWith("#[", StringComparison.Ordinal));
 }

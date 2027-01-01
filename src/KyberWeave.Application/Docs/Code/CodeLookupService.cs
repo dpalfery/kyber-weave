@@ -588,8 +588,8 @@ public sealed class CodeLookupService
             return new UnlinkedUses([], $"Uses the index did not link were not searched: '{shownName}' is not a plain identifier.");
 
         List<SourceLocation> defining = [.. definitions];
-        IReadOnlyList<string> globs = SymbolMentionScanner.Globs(defining.Select(definition => definition.FilePath));
-        if (globs.Count == 0)
+        IReadOnlyList<string> extensions = SymbolMentionScanner.Extensions(defining.Select(definition => definition.FilePath));
+        if (extensions.Count == 0)
         {
             return new UnlinkedUses(
                 [],
@@ -603,7 +603,7 @@ public sealed class CodeLookupService
             ? EveryCallerAsync(name, cancellationToken)
             : Task.FromResult<CallersAnswer?>(null);
         Task<GitGrepOutput> search = GitGrepAsync(
-            ["--untracked", "-n", "-z", "-I", "-w", "-F", "-e", name, "--", .. globs],
+            ["--untracked", "-n", "-z", "-I", "-w", "-F", "-e", name, "--", .. extensions.Select(extension => ":(icase)*" + extension)],
             cancellationToken);
         await Task.WhenAll(everyCaller, search).ConfigureAwait(false);
         CallersAnswer? everywhere = await everyCaller.ConfigureAwait(false);
@@ -628,13 +628,16 @@ public sealed class CodeLookupService
         {
             mentions = SymbolMentionScanner.Unlinked(name, SymbolMentionScanner.Parse(grep.Text), known, defining);
         }
-        catch (FormatException exception)
+        catch (Exception exception) when (exception is FormatException or TimeoutException)
         {
-            return new UnlinkedUses([], $"Uses the index did not link are missing from this answer: {exception.Message}.");
+            string reason = exception is TimeoutException ? $"a line that names '{shownName}' took too long to check" : exception.Message;
+            return new UnlinkedUses([], $"Uses the index did not link are missing from this answer: {reason}.");
         }
 
+        // Another language can define the same name, so the answer covers only the files that were searched.
+        string searched = $"Text search of {string.Join(", ", extensions)} files:";
         if (mentions.Count == 0)
-            return new UnlinkedUses([], $"Text search: no other source line names '{shownName}'.");
+            return new UnlinkedUses([], $"{searched} no other source line names '{shownName}'.");
 
         IGrouping<string, SymbolMention>[] files =
         [
@@ -655,7 +658,7 @@ public sealed class CodeLookupService
             lines,
             string.Create(
                 CultureInfo.InvariantCulture,
-                $"Text search: {mentions.Count} more line(s) in {files.Length} file(s) name '{shownName}' and are not among the {listName} above. Another symbol can share the name: read them before calling '{shownName}' unused.")
+                $"{searched} {mentions.Count} more line(s) in {files.Length} file(s) name '{shownName}' and are not among the {listName} above. Another symbol can share the name: read them before calling '{shownName}' unused.")
             + (linkedIsPartial
                 ? " codegraph's full list of callers was too large to read, so lines of the callers it leaves out can be included."
                 : string.Empty)
@@ -820,6 +823,7 @@ public sealed class CodeLookupService
         List<string> uncontained = [];
         List<string> unreadable = [];
         List<string> tooLarge = [];
+        List<string> tooSlow = [];
         foreach (string file in files.OrderBy(file => IsTestPath(file)))
         {
             string fullPath;
@@ -857,11 +861,15 @@ public sealed class CodeLookupService
                 continue;
             }
 
-            foreach (MemberWrite write in MemberWriteScanner.Scan(member, text, type))
+            try
             {
-                hits.Add(string.Create(
+                hits.AddRange(MemberWriteScanner.Scan(member, text, type).Select(write => string.Create(
                     CultureInfo.InvariantCulture,
-                    $"{file}:{write.Line}  {write.Source}"));
+                    $"{file}:{write.Line}  {write.Source}")));
+            }
+            catch (TimeoutException)
+            {
+                tooSlow.Add(file);
             }
         }
 
@@ -873,6 +881,14 @@ public sealed class CodeLookupService
             body.Add(
                 $"could not read {unreadable.Count.ToString(CultureInfo.InvariantCulture)} file(s): "
                 + FirstFew(unreadable)
+                + "; a write in one of them would be missed.");
+        }
+
+        if (tooSlow.Count > 0)
+        {
+            body.Add(
+                $"{tooSlow.Count.ToString(CultureInfo.InvariantCulture)} file(s) took too long to scan: "
+                + FirstFew(tooSlow)
                 + "; a write in one of them would be missed.");
         }
 
