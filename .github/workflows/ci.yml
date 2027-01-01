@@ -681,9 +681,9 @@ jobs:
         run: dotnet build KyberWeave.sln -c ${{ env.CONFIGURATION }} --no-restore
 
       # CodeLookupServiceRealCodeGraphTests runs the real code tools against a fixture it indexes
-      # itself, so the CLI has to be installed. The version is pinned and bumped together with the
-      # doctor's minimum (CodeGraphIndexProvisioner.MinimumCodeGraphVersion), so CI proves the
-      # oldest supported parser shape rather than whatever npm served that morning.
+      # itself, so the CLI has to be installed. The version is pinned, so CI tests one known output
+      # shape rather than whatever npm served that morning. The oldest version the doctor accepts is
+      # CodeGraphIndexProvisioner.MinimumCodeGraphVersion; it can be older than this pin.
       - name: Setup Node
         if: steps.verdict.outputs.skip != 'true'
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -694,7 +694,7 @@ jobs:
         if: steps.verdict.outputs.skip != 'true'
         run: |
           set -euo pipefail
-          npm install --global @colbymchenry/codegraph@1.6.5
+          npm install --global @colbymchenry/codegraph@1.6.7
           codegraph --version
 
       # ProseRuleGradingTests asks Jev whether the shipped prose states each catalog rule

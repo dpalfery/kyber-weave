@@ -37,6 +37,9 @@ public sealed class CodeLookupServiceRealCodeGraphTests
     /// <summary>The line that writes <c>Status</c> through a receiver naming <c>Job</c>.</summary>
     private const string StatusWrite = "src/JobService.cs:5";
 
+    /// <summary>The line that names <c>JobService</c> only as a type argument, which CodeGraph does not link.</summary>
+    private const string Registration = "src/Startup.cs:3  public void Add(Services services) => services.AddSingleton<IJobService, JobService>();";
+
     /// <summary>Both <c>Job</c> classes, which exercise an ambiguous name.</summary>
     private const string FirstJobDefinition = "src/Job.cs:1";
 
@@ -64,6 +67,15 @@ public sealed class CodeLookupServiceRealCodeGraphTests
         string callers = await service.CallersAsync(
             "SetStatus", file: null, limit: 20, charBudget: CodeLookupService.DefaultCharBudget);
         AssertAnswer("callers", callers, SetStatusCaller);
+
+        string registered = await service.CallersAsync(
+            "JobService", file: null, limit: 20, charBudget: CodeLookupService.DefaultCharBudget);
+        AssertAnswer("callers of a type only named as a type argument", registered, Registration);
+        Assert.Contains("callers: none linked by the index", registered, StringComparison.Ordinal);
+        Assert.Contains("not in the list above, found by text search for 'JobService':", registered, StringComparison.Ordinal);
+
+        // SetStatus is called on a line the index links, so the text search must not list that line again.
+        Assert.DoesNotContain("src/JobService.cs:9  ", callers, StringComparison.Ordinal);
 
         string bareNameRead = await service.ReadSymbolAsync(
             "SetStatus", file: "JobService.cs", charBudget: CodeLookupService.DefaultCharBudget);
@@ -217,7 +229,7 @@ public sealed class CodeLookupServiceRealCodeGraphTests
         {
             Assert.Fail(
                 $"The codegraph CLI is not on PATH, but {RequiredVariable}=1 requires this test to run " +
-                "the real command line. Install it with: npm install --global @colbymchenry/codegraph@1.6.5");
+                "the real command line. Install it with: npm install --global @colbymchenry/codegraph@1.6.7");
         }
 
         Assert.Skip("The codegraph CLI is not on PATH, so the real command line cannot be exercised.");
@@ -253,6 +265,12 @@ public sealed class CodeLookupServiceRealCodeGraphTests
             + "    public void Run(Job job) => SetStatus(job);\n"
             + "\n"
             + "    private void Broadcast() { }\n"
+            + "}\n");
+        await File.WriteAllTextAsync(
+            Path.Combine(repositoryRoot, "src", "Startup.cs"),
+            "public class Startup\n"
+            + "{\n"
+            + "    public void Add(Services services) => services.AddSingleton<IJobService, JobService>();\n"
             + "}\n");
         await File.WriteAllTextAsync(
             Path.Combine(repositoryRoot, "other", "Job.cs"),

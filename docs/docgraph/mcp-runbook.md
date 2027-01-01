@@ -1600,9 +1600,9 @@ a source line.
 | Tool | Question | CodeGraph command it wraps |
 |---|---|---|
 | `code_find_symbol_definition(name, kind = null, limit = 20, charBudget = 4000, projectPath = null)` | Where is this class, method or property defined? | `codegraph query <name> -j -l <limit> [-k <kind>]` |
-| `code_list_callers_of_symbol(symbol, file = null, limit = 20, charBudget = 4000, projectPath = null)` | Who calls this method, or uses this type? | `codegraph callers <symbol> -j -l <limit> [-f <file>]` |
+| `code_list_callers_of_symbol(symbol, file = null, limit = 20, charBudget = 4000, projectPath = null)` | Who calls this method, or uses this type? | `codegraph callers <symbol> -j -l 100000 [-f <file>]`, then `git grep --untracked -n -w -F -e <name>` over the definition's language for uses the index did not link. `limit` only cuts what is shown |
 | `code_read_symbol_source(symbol, file = null, charBudget = 4000, projectPath = null)` | Read this symbol's line-numbered source. | `codegraph node <symbol> [-f <file>]` |
-| `code_show_impact_of_changing_symbol(symbol, file = null, depth = 2, charBudget = 4000, projectPath = null)` | What breaks if this symbol changes? | `codegraph impact <symbol> -j -d <depth> [-f <file>]`, then `docs_find_documents_citing_code_symbol` |
+| `code_show_impact_of_changing_symbol(symbol, file = null, depth = 2, charBudget = 4000, projectPath = null)` | What breaks if this symbol changes? | `codegraph impact <symbol> -j -d <depth> [-f <file>]`, then `docs_find_documents_citing_code_symbol` and the same `git grep --untracked` |
 | `code_trace_call_path_between_symbols(symbols, charBudget = 4000, projectPath = null)` | How does A reach B? | `codegraph explore --max-files 3 <symbols>`, falling back to `codegraph query` per symbol when no path exists |
 | `code_find_writes_to_member(member, type = null, charBudget = 4000, projectPath = null)` | Where is this field or property assigned? | `codegraph query` and `codegraph callers` for the definition and caller files, plus `git grep -l -w -e <member> -- <globs>` on every call, then a text scan of the union |
 
@@ -1628,6 +1628,22 @@ The limits are part of the contract:
 - **`impact` follows at most three caller hops; the default is two.** It reports dependents,
   the tests among them, and the documents whose `code-refs` formally claim the symbol, so a
   rename is planned from one answer.
+- **`callers` and `impact` never report "no uses" from the index alone.** CodeGraph does not
+  link a C# type that is named only as a type argument (`AddSingleton<IWriter, Writer>()`),
+  most `typeof(X)` expressions, or a static call's receiver, so a used type can come back with
+  no caller. Both tools therefore also search the source for the name, in the definition's own
+  language, and list the lines the index did not link, one row per file: the first line's text,
+  then the other line numbers. `callers` shows at most `limit` files and `impact` at most 20;
+  the rest are counted. When the symbol is in the index, the last line of the answer says what
+  that search found, or why it could not run, even when the budget cuts the list. An answer that
+  stops earlier (an unknown or rejected name, or a CodeGraph failure) says that instead, and no
+  search runs. It is a text match: another symbol with the same name can appear. Lines that hold
+  only a comment are left out when the line itself shows it. A line inside a longer comment is
+  left out only when it starts with `*` and has a documentation tag or three plain words in a row,
+  because `* Writer` can also be a multiplication. With `file` or a qualified name, `codegraph callers` runs once more
+  for every symbol of that name, so the lines the index links to another one are left out too.
+  If that run fails, the last line says they can be included. A line the index links to no
+  symbol is always listed, whichever one it uses.
 - **`trace` needs two to four symbols.** It returns the path with `file:line` per step and
   no source; when the index finds no path, it returns each symbol's location instead.
 - **`writes` is a text match, not an index.** CodeGraph records no write edge, so the tool
@@ -1638,7 +1654,9 @@ The limits are part of the contract:
 
 These six read the index directly and do not run the server's CodeGraph refresh gate. A
 failed or timed-out `codegraph` call is reported in the answer as a `STATUS: TOOL_FAILURE`
-line followed by `tool:`, `reason:` and `fix:` lines, with the index repair named.
+line followed by `tool:`, `reason:` and `fix:` lines. The fix is the index repair, except for an
+answer over the 16 MiB limit, where it says how that tool can ask for less. `limit` does not help
+`callers`, which always reads every caller.
 
 ### `docs_find_duplicates_conflicts_ambiguous_terms(kind?, cursor?, limit = 20, charBudget = 12000, projectPath = null)`
 

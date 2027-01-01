@@ -6,6 +6,7 @@ using KyberWeave.Contracts.Docs;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Docs.Code;
+using KyberWeave.Core.Processes;
 using KyberWeave.Domain.Docs;
 using KyberWeave.Domain.Processes;
 using Xunit;
@@ -372,7 +373,7 @@ public sealed class CodeLookupServiceTests
 
         _ = await service.ImpactAsync("ComputeTopicConfidence", "DocumentIndex.Explore.cs", 9, 4_000);
 
-        Assert.Equal(["impact", "-j", "-f", "/DocumentIndex.Explore.cs", "-d", "3", "--", "ComputeTopicConfidence"], cli.Arguments);
+        Assert.Equal(["impact", "-j", "-f", "/DocumentIndex.Explore.cs", "-d", "3", "--", "ComputeTopicConfidence"], cli.Calls[0]);
     }
 
     [Fact]
@@ -1335,7 +1336,380 @@ public sealed class CodeLookupServiceTests
 
         _ = await service.CallersAsync("ComputeTopicConfidence", "JobRepository.cs", 20, 4_000);
 
-        Assert.Equal(["callers", "-j", "-l", "20", "-f", "/JobRepository.cs", "--", "ComputeTopicConfidence"], cli.Arguments);
+        Assert.Equal(["callers", "-j", "-l", "100000", "-f", "/JobRepository.cs", "--", "ComputeTopicConfidence"], cli.Calls[0]);
+    }
+
+    private const string UnlinkedCallers = """
+        {
+          "ambiguous": false,
+          "definitions": [
+            {
+              "definition": { "id": "w", "name": "Writer", "kind": "class", "qualifiedName": "NS::Writer", "filePath": "src/Writer.cs", "startLine": 3 },
+              "callers": [
+                { "id": "b", "name": "Build", "kind": "method", "filePath": "src/Factory.cs", "startLine": 8 }
+              ],
+              "edges": [
+                { "source": "b", "target": "w", "kind": "references", "line": 8 },
+                { "source": "b", "target": "w", "kind": "instantiates", "line": 9 }
+              ]
+            }
+          ]
+        }
+        """;
+
+    private const string NoCallers = """
+        {
+          "ambiguous": false,
+          "definitions": [
+            { "definition": { "id": "w", "name": "Writer", "kind": "class", "qualifiedName": "NS::Writer", "filePath": "src/Writer.cs", "startLine": 3 }, "callers": [] }
+          ]
+        }
+        """;
+
+    private static string Mentions(params (string File, int Line, string Text)[] mentions) =>
+        string.Concat(mentions.Select(mention =>
+            string.Create(CultureInfo.InvariantCulture, $"{mention.File}\0{mention.Line}\0{mention.Text}\n")));
+
+    [Fact]
+    public async Task CallersListsARegistrationTheIndexDidNotLink()
+    {
+        FakeProcessRunner runner = ProcessRunner(Mentions(
+            ("src/Writer.cs", 5, "public sealed class Writer"),
+            ("src/Services.cs", 12, "    services.AddSingleton<IWriter, Writer>();"),
+            ("src/Services.cs", 40, "    _ = typeof(Writer);"),
+            ("tests/WriterTests.cs", 7, "    Assert.IsType<Writer>(actual);")));
+        CodeLookupService service = Service(Fake(callers: NoCallers), runner: runner);
+
+        string response = await service.CallersAsync("Writer", null, 20, 4_000);
+
+        Assert.Contains("callers: none linked by the index", response, StringComparison.Ordinal);
+        Assert.Contains(
+            "src/Services.cs:12  services.AddSingleton<IWriter, Writer>();  (also lines 40)\ntests/WriterTests.cs:7  Assert.IsType<Writer>(actual);",
+            response,
+            StringComparison.Ordinal);
+        Assert.Contains("Text search: 3 more line(s) in 2 file(s) name 'Writer'", response, StringComparison.Ordinal);
+        Assert.DoesNotContain("src/Writer.cs:5", response, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task CallersLeavesOutLinkedLinesAndCommentsFromTheTextSearch()
+    {
+        FakeProcessRunner runner = ProcessRunner(Mentions(
+            ("src/Factory.cs", 8, "public Writer Build() =>"),
+            ("src/Factory.cs", 9, "new Writer();"),
+            ("src/Factory.cs", 2, "/// <see cref=\"Writer\"/>"),
+            ("src/Writer.cs", 3, "public sealed class Writer")));
+
+        string response = await Service(Fake(callers: UnlinkedCallers), runner: runner)
+            .CallersAsync("Writer", null, 20, 4_000);
+
+        Assert.Contains("method Build — src/Factory.cs:8", response, StringComparison.Ordinal);
+        Assert.EndsWith("Text search: no other source line names 'Writer'.", response, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task CallersSearchesOnlyTheLanguageOfTheDefinition()
+    {
+        FakeProcessRunner runner = ProcessRunner(string.Empty);
+
+        _ = await Service(Fake(callers: NoCallers), runner: runner).CallersAsync("NS.Writer", null, 20, 4_000);
+
+        Assert.Equal(
+            ["git", "grep", "--untracked", "-n", "-z", "-I", "-w", "-F", "-e", "Writer", "--", ":(icase)*.cs", ":(icase)*.razor", ":(icase)*.cshtml", ":(icase)*.xaml", ":(icase)*.axaml"],
+            Assert.Single(runner.Calls).Argv);
+    }
+
+    [Fact]
+    public async Task CallersSaysTheTextSearchFailedInsteadOfReportingNoUse()
+    {
+        FakeProcessRunner runner = new(new FakeClock())
+        {
+            Respond = _ => new ProcessRunResult(128, string.Empty, false) { StandardError = "fatal: not a git repository" },
+        };
+
+        string response = await Service(Fake(callers: NoCallers), runner: runner).CallersAsync("Writer", null, 20, 4_000);
+
+        Assert.Contains("Uses the index did not link are missing from this answer", response, StringComparison.Ordinal);
+        Assert.Contains("fatal: not a git repository", response, StringComparison.Ordinal);
+        Assert.DoesNotContain("no other source line", response, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("src/Services.cs:12:text\n")]
+    [InlineData("src/Services.cs\0twelve\0text\n")]
+    [InlineData("src/Services.cs\00\0text\n")]
+    [InlineData("\012\0text\n")]
+    public async Task CallersSaysTheTextSearchCouldNotBeReadInsteadOfDroppingALine(string output)
+    {
+        string response = await Service(Fake(callers: NoCallers), runner: ProcessRunner(output))
+            .CallersAsync("Writer", null, 20, 4_000);
+
+        Assert.Contains("git grep returned a line that is not a path, a line number and text", response, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task CallersNarrowedToAFileDoesNotListLinesLinkedToTheOtherDefinitions()
+    {
+        const string other = """
+            {
+              "ambiguous": false,
+              "definitions": [
+                {
+                  "definition": { "id": "o", "name": "Writer", "kind": "class", "qualifiedName": "Other::Writer", "filePath": "other/Writer.cs", "startLine": 1 },
+                  "callers": [ { "id": "u", "name": "Use", "kind": "method", "filePath": "other/Use.cs", "startLine": 4 } ],
+                  "edges": [ { "source": "u", "target": "o", "kind": "instantiates", "line": 5 } ]
+                }
+              ]
+            }
+            """;
+        FakeCodeGraphCli cli = new(arguments =>
+            new CodeGraphCliResult(0, arguments.Contains("-f") ? NoCallers : other, string.Empty, TimedOut: false));
+        FakeProcessRunner runner = ProcessRunner(Mentions(
+            ("other/Writer.cs", 1, "class Writer"),
+            ("other/Use.cs", 5, "new Writer();"),
+            ("src/Writer.cs", 3, "class Writer"),
+            ("src/Services.cs", 12, "Add<Writer>();")));
+
+        string response = await Service(cli, runner: runner).CallersAsync("Writer", "src/Writer.cs", 20, 4_000);
+
+        Assert.Contains("src/Services.cs:12", response, StringComparison.Ordinal);
+        Assert.DoesNotContain("other/", response, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task CallersPastTheLimitAreCountedAndNotReportedAsUnlinked()
+    {
+        const string two = """
+            {
+              "definitions": [
+                {
+                  "definition": { "id": "w", "name": "Writer", "kind": "class", "qualifiedName": "NS::Writer", "filePath": "src/Writer.cs", "startLine": 3 },
+                  "callers": [
+                    { "id": "t", "name": "Checks", "kind": "method", "filePath": "tests/WriterTests.cs", "startLine": 4 },
+                    { "id": "b", "name": "Build", "kind": "method", "filePath": "src/Factory.cs", "startLine": 8 }
+                  ],
+                  "edges": [
+                    { "source": "t", "target": "w", "kind": "instantiates", "line": 5 },
+                    { "source": "b", "target": "w", "kind": "instantiates", "line": 9 }
+                  ]
+                }
+              ]
+            }
+            """;
+        FakeProcessRunner runner = ProcessRunner(Mentions(
+            ("src/Factory.cs", 9, "new Writer();"),
+            ("tests/WriterTests.cs", 5, "new Writer();")));
+
+        string response = await Service(Fake(callers: two), runner: runner).CallersAsync("Writer", null, 1, 4_000);
+
+        Assert.Contains("method Build", response, StringComparison.Ordinal);
+        Assert.DoesNotContain("method Checks", response, StringComparison.Ordinal);
+        Assert.Contains("… 1 more callers of this definition; raise limit.", response, StringComparison.Ordinal);
+        Assert.Contains("no other source line names 'Writer'", response, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task CallersKeepsTheTextSearchSummaryWhenTheBudgetCutsTheList()
+    {
+        FakeProcessRunner runner = ProcessRunner(Mentions(
+            [.. Enumerable.Range(1, 60).Select(index =>
+                (FormattableString.Invariant($"src/Registration{index}.cs"), index, "services.AddSingleton<IWriter, Writer>();"))]));
+
+        string response = await Service(Fake(callers: NoCallers), runner: runner).CallersAsync("Writer", null, 100, 1_000);
+
+        Assert.True(response.Length <= 1_000, $"response was {response.Length} characters");
+        Assert.Contains("Text search: 60 more line(s) in 60 file(s) name 'Writer'", response, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ImpactListsUsesTheIndexDidNotLinkAndLeavesOutTheLinkedOnes()
+    {
+        const string impact = """
+            {
+              "definitions": [
+                {
+                  "definition": { "id": "w", "name": "IWriter", "kind": "interface", "qualifiedName": "NS::IWriter", "filePath": "src/IWriter.cs", "startLine": 1 },
+                  "affected": [ { "id": "c", "name": "Writer", "kind": "class", "filePath": "src/Writer.cs", "startLine": 3 } ],
+                  "edges": [
+                    { "source": "c", "target": "w", "kind": "implements", "line": 3 },
+                    { "source": "c", "target": "x", "kind": "calls", "line": 9 },
+                    { "source": "c", "target": "w", "kind": "contains" }
+                  ]
+                }
+              ]
+            }
+            """;
+        FakeProcessRunner runner = ProcessRunner(Mentions(
+            ("src/IWriter.cs", 1, "public interface IWriter"),
+            ("src/Writer.cs", 3, "public sealed class Writer : IWriter"),
+            ("src/Writer.cs", 9, "Register<IWriter>();")));
+
+        string response = await Service(FakeByCommand(impact: impact), runner: runner).ImpactAsync("IWriter", null, 2, 4_000);
+
+        Assert.Contains("class Writer — src/Writer.cs:3", response, StringComparison.Ordinal);
+        Assert.Contains("src/Writer.cs:9  Register<IWriter>();", response, StringComparison.Ordinal);
+        Assert.Contains("Text search: 1 more line(s) in 1 file(s) name 'IWriter' and are not among the dependents above.", response, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task CallersReadsLinkedLinesFromTheRecordedAnswer()
+    {
+        const string file = "src/KyberWeave.Application/Docs/Search/DocumentIndex.Explore.cs";
+        FakeProcessRunner runner = ProcessRunner(Mentions(
+            (file, 82, "ComputeTopicConfidence(hits);"),
+            (file, 277, "ComputeTopicConfidence(hits);"),
+            (file, 957, "private static double ComputeTopicConfidence(")));
+
+        string response = await Service(Fake(callers: Fixture("callers.json")), runner: runner)
+            .CallersAsync("ComputeTopicConfidence", null, 20, 4_000);
+
+        Assert.EndsWith("Text search: no other source line names 'ComputeTopicConfidence'.", response, StringComparison.Ordinal);
+    }
+
+    private const string BadEdges = """
+        "edges": [
+          7,
+          { "target": "w", "line": 1 },
+          { "source": 5, "target": "w", "line": 2 },
+          { "source": "b", "target": "w", "line": 9999999999 },
+          { "source": "b", "target": "w", "line": "9" },
+          { "source": "b", "target": "w", "line": 9 }
+        ]
+        """;
+
+    [Fact]
+    public async Task ALinkThatCannotBeReadDoesNotFailEitherAnswer()
+    {
+        const string definition = """
+            "definition": { "id": "w", "name": "Writer", "kind": "class", "qualifiedName": "NS::Writer", "filePath": "src/Writer.cs", "startLine": 3 }
+            """;
+        const string build = """{ "id": "b", "name": "Build", "kind": "method", "filePath": "src/Factory.cs", "startLine": 8 }""";
+        CodeLookupService service = Service(
+            FakeByCommand(
+                callers: $$"""{ "definitions": [ { {{definition}}, "callers": [ {{build}} ], {{BadEdges}} } ] }""",
+                impact: $$"""{ "definitions": [ { {{definition}}, "affected": [ {{build}} ], {{BadEdges}} } ] }"""),
+            runner: ProcessRunner(Mentions(("src/Factory.cs", 9, "new Writer();"))));
+
+        foreach (string response in new[]
+                 {
+                     await service.CallersAsync("Writer", null, 20, 4_000),
+                     await service.ImpactAsync("Writer", null, 2, 4_000),
+                 })
+        {
+            Assert.Contains("method Build — src/Factory.cs:8", response, StringComparison.Ordinal);
+            Assert.EndsWith("Text search: no other source line names 'Writer'.", response, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public async Task AnAnswerOverTheOutputLimitSaysHowThatToolCanAskForLess()
+    {
+        FakeCodeGraphCli cli = new(_ =>
+            new CodeGraphCliResult(-1, string.Empty, "too much", TimedOut: false) { OutputLimitExceeded = true });
+
+        CodeLookupService service = Service(cli);
+
+        foreach ((string response, string fix) in new[]
+                 {
+                     (await service.FindSymbolAsync("Writer", null, 20, 4_000), "pass kind or a smaller limit"),
+                     (await service.CallersAsync("Writer", null, 20, 4_000), "pass file or a qualified name (a smaller limit does not shrink this query)"),
+                     (await service.ReadSymbolAsync("Writer", null, 4_000), "pass file"),
+                     (await service.ImpactAsync("Writer", null, 2, 4_000), "pass file or a smaller depth"),
+                     (await service.TraceCallPathAsync(["Writer", "Build"], 4_000), "name fewer symbols"),
+                 })
+        {
+            AssertToolFailure(response);
+            Assert.Contains("larger answer than this tool reads", response, StringComparison.Ordinal);
+            Assert.EndsWith($"fix: {fix}, or search the source for the name instead.", response, StringComparison.Ordinal);
+        }
+
+        Assert.EndsWith(
+            "fix: search the source for the name instead.",
+            await service.WritesAsync("Value", null, 4_000),
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ATraceLookupOverTheOutputLimitDoesNotSuggestFewerSymbols()
+    {
+        FakeCodeGraphCli cli = new(arguments => arguments[0] == "explore"
+            ? new CodeGraphCliResult(0, "no flow here", string.Empty, TimedOut: false)
+            : new CodeGraphCliResult(-1, string.Empty, "too much", TimedOut: false) { OutputLimitExceeded = true });
+
+        string response = await Service(cli).TraceCallPathAsync(["Writer", "Build"], 4_000);
+
+        Assert.Equal("query", cli.Arguments[0]);
+        AssertToolFailure(response);
+        Assert.EndsWith("fix: search the source for the name instead.", response, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task TheTextSearchBoundsItsOutputAndSaysSoWhenItIsExceeded()
+    {
+        KyberWeave.Tests.Fakes.ScriptedProcessRunner runner = new();
+        ProcessRunRequest? captured = null;
+        runner.Script("git", request =>
+        {
+            captured = request;
+            throw new OutputLimitExceededException("The process output exceeded the limit.");
+        });
+
+        string response = await Service(Fake(callers: NoCallers), runner: runner).CallersAsync("Writer", null, 20, 4_000);
+
+        Assert.Equal(ProcessRunRequest.DefaultMaxOutputBytes, captured!.MaxOutputBytes);
+        Assert.Contains("missing from this answer: git grep did not run to the end: The process output exceeded the limit.", response, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("Writer", "src/Writer.cs")]
+    [InlineData("NS.Writer", null)]
+    public async Task TheTextSearchStillAnswersWhenTheOtherCallersCannotBeListed(string symbol, string? file)
+    {
+        int calls = 0;
+        FakeCodeGraphCli cli = new(_ => ++calls == 1
+            ? new CodeGraphCliResult(0, NoCallers, string.Empty, TimedOut: false)
+            : new CodeGraphCliResult(0, string.Empty, string.Empty, TimedOut: true));
+
+        string response = await Service(cli, runner: ProcessRunner(Mentions(("src/Services.cs", 12, "Add<Writer>();"))))
+            .CallersAsync(symbol, file, 20, 4_000);
+
+        Assert.Equal(2, calls);
+        Assert.Contains("src/Services.cs:12  Add<Writer>();", response, StringComparison.Ordinal);
+        Assert.EndsWith("so their lines can be included.", response, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ADefinitionInAFileWithoutAnExtensionIsNotSearchedForInEveryFile()
+    {
+        FakeProcessRunner runner = ProcessRunner(string.Empty);
+
+        string response = await Service(
+                Fake(callers: NoCallers.Replace("src/Writer.cs", "bin/writer", StringComparison.Ordinal)),
+                runner: runner)
+            .CallersAsync("Writer", null, 20, 4_000);
+
+        Assert.Empty(runner.Calls);
+        Assert.Contains("were not searched: no file that defines 'Writer' has an extension", response, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ALongNameAndALongSearchErrorStayInsideTheBudget()
+    {
+        string name = new('W', 2_000);
+        FakeProcessRunner failing = new(new FakeClock())
+        {
+            Respond = _ => new ProcessRunResult(128, string.Empty, false) { StandardError = new string('e', 2_000) },
+        };
+
+        string found = await Service(Fake(callers: NoCallers), runner: ProcessRunner(Mentions(("src/A.cs", 1, name))))
+            .CallersAsync(name, null, 20, 1_000);
+        string failed = await Service(Fake(callers: NoCallers), runner: failing).CallersAsync(name, null, 20, 1_000);
+
+        Assert.True(found.Length <= 1_000, $"response was {found.Length} characters");
+        Assert.Contains("unused.", found, StringComparison.Ordinal);
+        Assert.True(failed.Length <= 1_000, $"response was {failed.Length} characters");
+        Assert.Contains("git grep exited with code 128", failed, StringComparison.Ordinal);
+        Assert.EndsWith("e….", failed, StringComparison.Ordinal);
     }
 
     private static string LimitLine(string member) =>
