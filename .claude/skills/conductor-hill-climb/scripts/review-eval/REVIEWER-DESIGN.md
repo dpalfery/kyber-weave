@@ -1,6 +1,6 @@
 # Code Skeptic: the merged design
 
-For the owner, 2027-01-01. Built beside the current version, which is unchanged. First tried on 2027-01-01 (rounds 9 to 11). It merges three things: the sceptical text and four tracks that scored best, the owner's research on how Anthropic, OpenCode and Google review code, and the results in [RESULTS.md](RESULTS.md). It replaces the workflow in [WORKFLOW-DRAFT.md](WORKFLOW-DRAFT.md).
+For the owner, 2027-01-01. Built beside the current version, which is unchanged. First tried on 2027-01-01 (rounds 9 to 12). It merges three things: the sceptical text and four tracks that scored best, the owner's research on how Anthropic, OpenCode and Google review code, and the results in [RESULTS.md](RESULTS.md). It replaces the workflow in [WORKFLOW-DRAFT.md](WORKFLOW-DRAFT.md).
 
 **In one line:** keep the four sceptical finders, give the code finder a list of where a change in behaviour lands, and add one step at the end that joins, disproves and rates.
 
@@ -81,7 +81,7 @@ One call to one agent runs the review. The current version, the agent and the sk
 | [kw-skeptic-worker](../../../../agents/kw-skeptic-worker.md) | The worker agent, started five times: plan, code, tests, documents, and settling |
 | [reviewer.md](../../../../kw-skeptic/reviewer.md), [settler.md](../../../../kw-skeptic/settler.md) | How a reviewer and the settler behave. They are opposites, so neither is in the worker's own text |
 | [code.md](../../../../kw-skeptic/code.md), [tests.md](../../../../kw-skeptic/tests.md), [docs.md](../../../../kw-skeptic/docs.md), [plan.md](../../../../kw-skeptic/plan.md) | What to check in each part |
-| [skeptic.py](../../../../kw-skeptic/skeptic.py) | The bookkeeping: it saves the change, writes the assignments, numbers the findings and checks the settler's proof. It starts no model and no harness |
+| [skeptic.py](../../../../kw-skeptic/skeptic.py) | The bookkeeping: it saves the change, writes the assignments, sends a worker back for files its answer does not name, numbers the findings and checks the settler's proof. It starts no model and no harness |
 
 Decisions of the owner, 2027-01-01:
 
@@ -103,7 +103,7 @@ The test kit has two kinds for this version: `team` makes the one call in Copilo
 
 ## How to test it
 
-Steps 1 and 2 are done; [RESULTS.md](RESULTS.md) has them as rounds 9 to 11. In short: the settler lost none of the 11 matches and left 10 Critical, and the whole flow found 8 of Kilo's 11 on 847. Step 3 is open.
+Steps 1 and 2 are done; [RESULTS.md](RESULTS.md) has them as rounds 9 to 11, and round 12 is the same change with a cheaper model. In short: the settler lost none of the 11 matches and left 10 Critical, and the whole flow found 8 of Kilo's 11 on 847. Step 3 is open.
 
 1. **The settler alone, on the 83 findings of 877 that are already paid for.** Capped at $1.80, like every session: one that reaches its cap loses its whole answer. Good when it loses none of the 11 matches with Kilo, joins most of the 24 repeats, and leaves fewer than 16 Critical.
 2. **The whole flow, once, on 847.** About $5 to $6, capped at $9.00. The score to beat is 6 of Kilo's 11. Findings are matched before and after the settler, so one run shows what each half does.
@@ -113,7 +113,7 @@ Steps 1 and 2 are done; [RESULTS.md](RESULTS.md) has them as rounds 9 to 11. In 
 
 - **Cost.** 877 cost $4.40 and the settler comes on top, so this is still above the $3.00 target. The plan track is the dearest at $1.59. First get the catches, then look at whether plan and code can be one session.
 - **The list for the code finder is a bet.** Round 5 also gave the code pass more questions, and it found fewer problems (8, from 12). That text was much longer and told the finder to prove each problem first. This one does neither.
-- **Lost notes.** All four sessions on 877 had their memory shortened at least once, and they report only at the end. None of the three misses shows up in their messages, so there is no sign yet that this cost us anything.
+- **Lost notes.** All four sessions on 877 had their memory shortened at least once, and they reported only at the end. Since round 12 a worker writes after each item. None of the three misses shows up in their messages, so there is no sign yet that this cost us anything.
 
 ## Sources
 

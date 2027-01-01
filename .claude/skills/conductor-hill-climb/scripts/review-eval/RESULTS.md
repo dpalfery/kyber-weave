@@ -658,6 +658,31 @@ One call to `kw-skeptic` in Copilot, as a caller would make it: the parent start
 - **The parent loads the old skill first.** The description of `kw-code-skeptic` fits the request, so Copilot loads it before anything else. A line that forbids it did not help and was taken out. It costs about $0.06, the workers never see it, and it ends when the new version takes over the name.
 - **The tools are used.** Round 10 made 578 look-ups in the code graph and 131 in the documents, next to 391 searches and opened files. Eight look-ups of a whole type failed: the docs tool cannot read the answer when the code graph gives a list of members. That bug gets its own pull request.
 
-Spent so far: 8,335.7 units.
-
 After these rounds Kilo reviewed the new version itself (pull request 882, 35 findings). The script is now stricter about the proof for a dropped finding, and the checklists say where a tool stops. Rounds 9 to 11 ran on the text and script from before that.
+
+## Round 12: both versions on 847, with Claude Haiku 5.5 at max effort
+
+The owner asked for both versions side by side on the cheapest fast model in the Copilot plan. One run each on 2027-01-01, at the same time, each on its own copy of the change. The new version ran with the text and script as merged in 882.
+
+| 847 | Old version, Haiku 5.5 | New version, Haiku 5.5 | Old version, GPT-6.1 Terra | New version, GPT-6.1 Terra |
+|---|---|---|---|---|
+| Kilo's 11 findings also reported | 3 | 4 | 5 | 8 |
+| Of its 2 warnings | 2 | 2 | 2 | 2 |
+| Findings reported | 10 | 16, from 24 | 34 | 26, from 52 |
+| Tokens written | 190,000 | 718,000 | not counted | 346,000 |
+| Time | 13.0 min | 20.3 min | 13.4 min | 37.8 min |
+| Cost | $0.91 | $2.81 | $1.23 | $4.83 |
+
+All four at effort `max`. The Terra columns are saved runs: a comparison run of round 4, matched again by hand, and round 10. The Terra run of the new version used the text from before 882. In `kilo-round1.json`, round 12 stands for the new version on Haiku.
+
+- **The new version finds one more, for three times the price.** It adds the `fix` key that the council gates do not have. With one run each, a difference of one can be chance.
+- **The old version has one loose match that is not counted:** it says that no test uses a backslash, which is a part of two of Kilo's test findings.
+- **No worker followed the loop.** Each of the five wrote its answer once, as its last step, and so did each worker of round 11. In round 10 they wrote 4 to 24 times. The text asked for that: it said to read every item first, and the worker agent said to write the answer after the work.
+- **Files went missing without a word.** In each of rounds 10, 11 and 12, eight to eleven of the 19 files on the lists are not named in an answer. Nobody can tell whether they were checked.
+- **The price step decides the cost.** Haiku 5.5 costs five times more in a request above 100,000 tokens. At the lower price the same tokens would have cost about $0.73 and $0.20.
+- **Haiku hardly uses the code graph:** 14 look-ups there and 11 in the documents, next to 255 opened files and searches. In round 10 it was 583 and 133.
+- **Its one Major is not settled.** It says that Windows does not add `.exe` to a program given as a path, so doctor would report a gate program that cannot start. Microsoft's page on `CreateProcessW` says that in one sentence and shows the opposite in an example. Only a test on Windows can tell.
+
+**What changed after it.** A worker now writes after each item, under the name of the item. The script compares those names with the list, and sends a worker back once for only the files it left out. A file that is still missing makes the review incomplete. No run has tried this yet.
+
+Spent so far: 8,706.8 units.

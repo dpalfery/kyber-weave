@@ -24,6 +24,7 @@ PLAN_FILE = re.compile(r"^docs/(?:archive/)?(?:plans|specs|todo|adr)/(?!README)"
 FOUND = re.compile(r"(?mi)^\s*[-*] \*\*(critical|major|minor)\*\* — (`[^`]+`.*)$")
 NOTHING = re.compile(r"(?mi)^\W*no findings\.?\W*$")
 SETTLED = re.compile(r"(?mi)^\W*((?:F\d+[ ,]*)+)\|\W*(critical|major|minor|dropped)\W*\| (.+)$")
+LISTED = re.compile(r"(?m)^## (.+?)(?: \(deleted\))?(?:, part \d+ of \d+)?\n\n```diff$")  # a changed file in an assignment
 LAST_LINE = "End of your assignment."
 CHECK_FAILED = (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError, AttributeError)  # the documentation check did not run, or answered in another form
 
@@ -451,7 +452,7 @@ def prepare(args):
     jobs = assignments(repo, work, text_of("reviewer"), {part: text_of(part) for part in PARTS}, plans=plans, repeats=repeats)
     for name, _, text in jobs:
         assign(work, name, text)
-    save(work, {"repo": str(repo), "code": before, "workers": [name for name, *_ in jobs], "failed": [], "notes": notes, "odd": [], "reports": None})
+    save(work, {"repo": str(repo), "code": before, "workers": [name for name, *_ in jobs], "lists": {name: list(dict.fromkeys(LISTED.findall(text))) for name, part, text in jobs if part != "plan"}, "failed": [], "notes": notes, "odd": [], "reports": None})
     print(f"work: {work}")
     print("\n".join(start_line(work, name) for name, *_ in jobs))
 
@@ -465,15 +466,28 @@ def answer_of(work, name):
     return found, odd, bool(found or NOTHING.search(text))
 
 
+def left_out(work, name, files):
+    """The files on a worker's list that its answer does not name, in a heading or as the place of a finding."""
+    path = work / f"{name}.answer.md"
+    lines = path.read_text(errors="replace").splitlines() if path.is_file() else []
+    named = "\n".join(line for line in lines if line.startswith("#") or FOUND.match(line))
+    return [file for file in files if file not in named]
+
+
 def number(args):
     work = args.work.resolve()
     state = saved(work)
     answers = {name: answer_of(work, name) for name in state["workers"]}
-    again = [name for name, (_, odd, usable) in answers.items() if odd or not usable]
-    if again and not args.go_on:
-        print("\n".join(start_line(work, name, "again") for name in again))
+    unread = [name for name, (_, odd, usable) in answers.items() if odd or not usable]
+    skipped = {name: left for name, files in state.get("lists", {}).items() if name not in unread and (left := left_out(work, name, files))}  # an older script kept no lists
+    if (unread or skipped) and not args.go_on:
+        for name in answers:
+            if name in unread:
+                print(start_line(work, name, "again"))
+            elif name in skipped:
+                print(start_line(work, name, "again"), f"It does not name these files yet. Do only these, and add them to it: {', '.join(f'`{file}`' for file in skipped[name])}")
         return
-    state["failed"] = [name for name, (*_, usable) in answers.items() if not usable]
+    state["failed"] = [name for name, (*_, usable) in answers.items() if not usable] + [f"{name} left out {', '.join(left)}" for name, left in skipped.items()]
     state["odd"] = [f"{name} wrote a line that is not in the agreed form: {line}" for name, (_, odd, _) in answers.items() for line in odd]
     reports = state["reports"] = numbered([finding for found, *_ in answers.values() for finding in found])
     save(work, state)

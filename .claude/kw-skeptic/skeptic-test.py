@@ -9,6 +9,7 @@ sys.path.insert(0, str(HERE))
 import skeptic  # noqa: E402
 
 AGENTS = HERE.parent / "agents"
+NOTHING_FOUND = "## src/A.cs\nNo findings.\n\n## tests/ATests.cs\nNo findings.\n"
 
 
 class Review(unittest.TestCase):
@@ -57,7 +58,7 @@ class Review(unittest.TestCase):
         """Prepare, answer for every worker, and number."""
         said = self.prepare()
         for name in re.findall(r"(?m)^start: (\w+) \|", said):
-            self.answer(name, answers.get(name, "No findings.\n"))
+            self.answer(name, answers.get(name, NOTHING_FOUND))
         return self.call("number", self.work)
 
     def test_each_worker_gets_the_reviewer_its_own_checks_and_an_end_mark(self):
@@ -94,19 +95,39 @@ class Review(unittest.TestCase):
             self.assertIn(why, said)
 
     def test_the_settler_sees_neither_severity_nor_who_found_it(self):
-        self.found(tests1="- **Critical** \u2014 `src/B.cs:7`: b\n", code1="- **Minor** \u2014 `src/A.cs:2`: a\n")
+        self.found(tests1="## tests/ATests.cs\n- **Critical** \u2014 `src/B.cs:7`: b\n", code1="- **Minor** \u2014 `src/A.cs:2`: a\n")
         given = (self.work / "settle.md").read_text().split("# The reports")[1]
         self.assertEqual(given.split(skeptic.LAST_LINE)[0].strip(), "F001 | `src/A.cs:2`: a\nF002 | `src/B.cs:7`: b")
 
     def test_a_worker_without_a_readable_answer_is_asked_again_and_then_named(self):
         self.prepare()
         for name in ("plan1", "code1", "docs1"):
-            self.answer(name, "No findings.\n")
+            self.answer(name, NOTHING_FOUND)
         self.assertEqual(re.findall(r"(?m)^again: (\w+) \|", self.call("number", self.work)), ["tests1"])
         self.answer("tests1", "All good here!\n")
         self.assertIn("again: tests1", self.call("number", self.work))
         self.call("number", self.work, "--go-on")
         self.assertTrue(self.call("report", self.work).startswith("STATUS: INCOMPLETE \u2014 tests1\n"))
+
+    def test_a_file_the_answer_does_not_name_is_done_before_the_findings_are_numbered(self):
+        self.put("src/B.cs", "three\n")
+        self.put("docs/b.md", "It always runs.\n")
+        self.commit("more")
+        said = self.found(code1="## src/A.cs\n- **Major** \u2014 `src/A.cs:2`: a\n", docs1="No findings.\n")
+        self.assertEqual(re.findall(r"(?m)^again: (\w+) \|.*Do only these, and add them to it: (.+)$", said), [("code1", "`src/B.cs`"), ("docs1", "`docs/b.md`")])
+        self.answer("code1", "### `src/A.cs`\n- **Major** \u2014 `src/A.cs:2`: a\n\n### `src/B.cs`\nNo findings.\n")
+        self.answer("docs1", "- **Minor** \u2014 `docs/b.md:1`: it does not\n")
+        self.assertIn("start: settle", self.call("number", self.work))
+
+    def test_a_file_that_is_still_not_named_makes_the_review_incomplete(self):
+        self.found(code1="No findings.\n")
+        self.call("number", self.work, "--go-on")
+        self.assertTrue(self.call("report", self.work).startswith("STATUS: INCOMPLETE \u2014 code1 left out src/A.cs\n"))
+
+    def test_a_deleted_file_is_named_without_its_mark(self):
+        self.git("rm", "-q", "src/A.cs")
+        self.commit("gone")
+        self.assertIn("No findings to settle", self.found())
 
     def test_a_finding_in_another_form_is_not_lost(self):
         said = self.found(code1="- **Major** \u2014 `src/A.cs:2`: a\n- Critical: src/A.cs loses data\n")
@@ -135,7 +156,7 @@ class Review(unittest.TestCase):
     def test_a_review_that_an_older_script_started_can_be_finished(self):
         self.found()
         state = json.loads((self.work / "state.json").read_text())
-        del state["odd"]
+        del state["odd"], state["lists"]
         (self.work / "state.json").write_text(json.dumps(state))
         self.assertTrue(self.call("report", self.work).startswith("STATUS: COMPLETE"))
 
@@ -179,7 +200,7 @@ class Review(unittest.TestCase):
         self.put("local.env", "KW_HERE=1\n")
         with (self.repo / ".git/info/exclude").open("a") as ignored:  # on this machine only, so no setup of the repository
             ignored.write("local.env\n")
-        self.found(code1="- **Major** \u2014 `src/A.cs:2`: a\n")
+        self.found(code1="- **Major** \u2014 `src/A.cs:2`: a\n", docs1="## docs/setup.md\nNo findings.\n")
         for proof, gone in (("`KW_SLOW`", True), ("`KW_FAST`", False), ("`KW_LATE`", False), ("`KW_HERE`", True), ("`KW_SLOW` and `KW_FAST`", False), ("`Run()`", True), ("x", False), ("`x`", False), ("searched everywhere", False)):
             self.answer("settle", f"F001 | dropped | nobody | - | {proof}\n")
             self.assertEqual("DROPPED: 1" in self.call("report", self.work), gone, proof)

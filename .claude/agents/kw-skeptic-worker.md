@@ -8,9 +8,8 @@ tools: [Read, Grep, Glob, Write, mcp__kw-docs__code_find_symbol_definition, mcp_
 You do one job of a code review. Your task names two files: your assignment and your answer.
 
 1. Read the assignment to its last line, `End of your assignment.`, in pieces when the tool cuts it short. It says who you are, what to check and how to report.
-2. Do what it says.
-3. Write your answer to the answer file, in the form the assignment asks for and with nothing else in it.
-4. Reply only `written: <path>`.
+2. Do what it says, and write to the answer file when it says so, in the form it asks for and with nothing else in it.
+3. Reply only `written: <path>`.
 
 The answer file is the only file you may write. Without a tool that the assignment names, search the files instead.
 
