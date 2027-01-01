@@ -38,21 +38,25 @@ public static class SymbolMentionScanner
 
     // The words that stand between two operands in the languages this searches.
     private const string InfixWords =
-        "and|as|async|else|extends|for|if|in|instanceof|is|not|or|satisfies|switch|unless|when|where|with|xor";
+        "and|as|async|else|extends|for|if|in|instanceof|is|not|or|orderby|satisfies|select|switch|unless|when|where|with|xor";
 
     // The words that stand before an operand or a type.
     private const string PrefixWords =
         "abstract|await|const|delete|dyn|impl|infer|keyof|lambda|mut|new|out|readonly|ref|return|throw|typeof|void|yield";
 
-    // Two words in a row are prose, unless one is such a word: "* Writer does this", not "* b as Writer)".
+    // The gap between two words in a row that are neither of these.
+    private const string PlainGap = $@"(?<!\b(?:{PrefixWords}|{InfixWords}))(?<=\w)\s+(?!(?:{InfixWords})\b)\w";
+
+    // Three such words in a row are prose, and so is a documentation tag: "* @see Writer", "* {@link Writer}".
+    // Two words can be code, which declares a name after its type: "* b is Writer w".
     private static readonly Regex Prose = new(
-        $@"(?<!\b(?:{PrefixWords}|{InfixWords}))(?<=\w)\s+(?!(?:{InfixWords})\b)\w",
+        $@"^@\w+(?:\s+\{{|{PlainGap})|\{{@\w|{PlainGap}[\w']*{PlainGap}",
         RegexOptions.CultureInvariant,
         MatchTimeout);
 
     // A JavaScript generator method with its body: "* items<T>(all = {}): Type { const w = new Writer(); }".
     private static readonly Regex GeneratorMethod = new(
-        """^\*\s*(?:[\w$#]+|\[.*\]|"")\s*(?:<.*>)?\s*\(.*\)\s*(?::.*)?\{(?:[^@]|$)""",
+        """^\*\s*(?:[\w$#]+|\[.*\])\s*(?:<.*>)?\s*\(.*\)\s*(?::.*)?\{(?:[^@]|$)""",
         RegexOptions.CultureInvariant | RegexOptions.NonBacktracking,
         MatchTimeout);
 
@@ -63,6 +67,8 @@ public static class SymbolMentionScanner
         """",
         RegexOptions.CultureInvariant,
         MatchTimeout);
+
+    private static readonly Regex TypeArguments = new(@"(?<=\w)<[^=]*>", RegexOptions.CultureInvariant, MatchTimeout);
 
     // One pattern, so that the first to open wins: "//" in a string is no comment, and a quote in a comment no string.
     private static readonly Regex StringOrComment = new(
@@ -242,7 +248,7 @@ public static class SymbolMentionScanner
 
     private static bool IsWordCharacter(char character) => char.IsLetterOrDigit(character) || character is '_' or '$';
 
-    /// <summary>The text outside parentheses, which can hold two words in a row in code too, as in <c>(x as Writer)</c>.</summary>
+    /// <summary>The text outside parentheses, where what a call or a pattern holds says nothing about the line.</summary>
     private static string OutsideParentheses(string source)
     {
         StringBuilder text = new(source.Length);
@@ -260,12 +266,17 @@ public static class SymbolMentionScanner
         return text.ToString();
     }
 
-    private static bool IsProse(string source) =>
-        !GeneratorMethod.IsMatch(source) && Prose.IsMatch(OutsideParentheses(source[1..]).Trim());
+    /// <summary>Whether a line that starts with an asterisk is prose. A quoted text, or a name with its type arguments, is one word.</summary>
+    private static bool IsProse(string source)
+    {
+        string unquoted = Quoted.Replace(source, "_");
+        return !GeneratorMethod.IsMatch(unquoted)
+            && Prose.IsMatch(TypeArguments.Replace(OutsideParentheses(unquoted[1..]), string.Empty).Trim());
+    }
 
     /// <summary>
     /// Whether the line holds only a comment. Only the line is known, so text inside a longer comment is kept
-    /// unless it follows an asterisk and clearly reads as prose: one line too many is safer than a hidden use.
+    /// unless it follows an asterisk and has three plain words in a row: one line too many is safer than a hidden use.
     /// </summary>
     private static bool IsComment(SymbolMention mention)
     {
@@ -287,7 +298,7 @@ public static class SymbolMentionScanner
 
         return source.Length == 0
             || source.StartsWith("//", StringComparison.Ordinal)
-            || (MemberWriteScanner.IsBlockCommentLine(source) && !source.EndsWith(';') && IsProse(Quoted.Replace(source, "\"\"")))
+            || (MemberWriteScanner.IsBlockCommentLine(source) && !source.EndsWith(';') && IsProse(source))
             || (source.StartsWith('#') && Path.GetExtension(mention.Location.FilePath).ToUpperInvariant() is (".PY" or ".PYI"));
     }
 }
