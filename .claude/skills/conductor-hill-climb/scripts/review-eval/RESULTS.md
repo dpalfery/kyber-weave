@@ -599,3 +599,23 @@ The owner asked for the docs tools on the documents, a track that compares the c
 - **Less text around a changed document.** Ten lines on each side in place of sixty, and no whole file above 40,000 characters. The index of archived plans alone was 70,000 tokens for one added line.
 
 None of the five test changes has a plan; 847 and 849 have decision records. 865 has one and is prepared as a case, with 6 Kilo findings on its first commit. Kilo's findings there have not been checked yet.
+
+## Round 8: the four tracks, tried on 877
+
+The owner chose 877 in place of 847: Kilo had just reviewed it, and no version of the text had seen it. One run, same model at max effort, $1.80 cap for each session. The docs and code tools were a local build of 877 and 878 (at commit 35111a9a7) together, so the installed version played no part. All 14 findings of Kilo were checked against the code before the run ended, and all 14 hold.
+
+| 877 | Kilo | Ours |
+|---|---|---|
+| Kilo's 14 findings reported | 14 | 11 |
+| Of its 6 warnings | 6 | 5 |
+| Findings reported | 14 | 83, about 59 different ones |
+| Cost | not known | $4.40 |
+
+- **Missed:** the sentence that calls the embedding pairs the best ones; an option in front of the command, which ends the command check (a neighbouring case, a malformed command word, is reported at the same place); the unguarded casts in a static initializer.
+- **Counted although the match is looser:** the rename setting is reported at the test of the git arguments and not at the call, and the npm README without the frozen handover files.
+- **It stays on the change.** 81 of 83 are within three lines of a changed line. In round 7 it was 37 of 141 within ten.
+- **Few are false.** Of 18 drawn at random from those that are not Kilo's and not Critical, none was shown to be false; one, a test in the wrong project, is arguable. Seven of the 18 are nitpicks. Of the Critical ones the candidate limit that hides an exact repeat could not be made to happen in 24 tries: with one source the exact pair always keeps a place.
+- **It found real problems that Kilo did not.** Made to happen with the local build: a document that git treats as binary, a file removed and written again without `git add`, a file name with a backslash, and a repeat in the text before the first `##` all pass the new check; `-5` and `+5` count as the same statement; wrapping an old repeat anew fails the check. The runbook still tells the reader to run `kyberdash kyber capture disable`, which does not exist.
+- **It says the same thing several times.** About 24 of the 83 repeat another one, because the tracks do not see each other's findings.
+- **The severities are too high.** 16 are Critical, among them file names with a different case on Windows.
+- **What each track added to the 11 matches:** plan 3 that no other track had ($1.59), tests 3 ($1.25), docs 1 ($0.67), code none ($0.89). One change only.
