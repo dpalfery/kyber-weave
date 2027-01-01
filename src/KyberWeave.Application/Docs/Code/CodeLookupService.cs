@@ -174,10 +174,10 @@ public sealed class CodeLookupService
         string provenance = await _query.ProvenanceAsync(cancellationToken).ConfigureAwait(false);
         if (symbol.StartsWith('-')) return provenance + "\n" + RejectedName("symbol");
 
-        bool inOneFile = !string.IsNullOrWhiteSpace(file);
+        string? path = IndexPath(file);
         int shown = ClampLimit(limit);
         Task<CliRun> ListAsync(string most) => RunAsync(
-            ["callers", "-j", "-l", most, .. inOneFile ? ["-f", file!] : Array.Empty<string>(), "--", symbol],
+            ["callers", "-j", "-l", most, .. path is null ? Array.Empty<string>() : ["-f", path], "--", symbol],
             cancellationToken);
 
         CliRun run = await ListAsync(AllCallers).ConfigureAwait(false);
@@ -189,7 +189,7 @@ public sealed class CodeLookupService
         if (run.Result is null) return StartFailureResponse(provenance, run.StartFailure);
         CodeGraphCliResult result = run.Result;
         string? narrower = Pass(
-            inOneFile ? null : "file",
+            path is null ? "file" : null,
             IsQualified(symbol) ? null : "a qualified name",
             shown > 1 ? "a smaller limit" : null);
         if (Failure(result, narrower) is { } failure) return provenance + "\n" + failure;
@@ -198,7 +198,7 @@ public sealed class CodeLookupService
         CallersAnswer answer;
         try
         {
-            answer = ParseCallers(result.StandardOutput, file);
+            answer = ParseCallers(result.StandardOutput, path);
         }
         catch (Exception exception) when (IsUnparsable(exception))
         {
@@ -212,7 +212,7 @@ public sealed class CodeLookupService
             answer.Definitions.Select(definition => new SourceLocation(definition.FilePath, definition.StartLine)),
             answer.LinkedLines(),
             linkedIsPartial: tooMany && answer.Definitions.Any(definition => definition.Total > definition.Callers.Count),
-            inOneFile,
+            path is not null,
             shown,
             "callers",
             cancellationToken).ConfigureAwait(false);
@@ -241,7 +241,9 @@ public sealed class CodeLookupService
         if (symbol.StartsWith('-')) return provenance + "\n" + RejectedName("symbol");
 
         List<string> arguments = ["node"];
-        if (!string.IsNullOrWhiteSpace(file))
+        string? given = file;
+        file = IndexPath(file);
+        if (file is not null)
         {
             NodeFile narrowed = await NodeFileAsync(symbol, file, cancellationToken).ConfigureAwait(false);
             if (narrowed.Ambiguous.Count > 1)
@@ -262,7 +264,7 @@ public sealed class CodeLookupService
         CliRun run = await RunAsync(arguments, cancellationToken).ConfigureAwait(false);
         if (run.Result is null) return StartFailureResponse(provenance, run.StartFailure);
         CodeGraphCliResult result = run.Result;
-        string? narrower = Pass(string.IsNullOrWhiteSpace(file) ? "file" : null);
+        string? narrower = Pass(file is null ? "file" : null);
         if (Failure(result, narrower) is { } failure) return provenance + "\n" + failure;
         if (LooksNotFound(result.StandardOutput)) return NotInIndex(provenance, symbol);
         if (IsOtherWorktreeNotice(result.StandardOutput) && LooksNotFound(result.StandardOutput.Split('\n', 2)[^1]))
@@ -295,6 +297,14 @@ public sealed class CodeLookupService
         {
             return provenance + "\n" + Block(
                 $"codegraph node returned neither the source nor the members of '{symbol}', so its answer could not be read.");
+        }
+
+        if (file is not null && !HasPath(answer.FilePath, file))
+        {
+            answer = answer with
+            {
+                Location = answer.Location + $"\nNo definition of '{symbol}' is in '{given}', so this is one in another file.",
+            };
         }
 
         return await FitNodeAsync(provenance, symbol, answer, budget, cancellationToken).ConfigureAwait(false);
@@ -501,11 +511,12 @@ public sealed class CodeLookupService
         string provenance = await _query.ProvenanceAsync(cancellationToken).ConfigureAwait(false);
         if (symbol.StartsWith('-')) return provenance + "\n" + RejectedName("symbol");
 
+        string? path = IndexPath(file);
         List<string> arguments = ["impact", "-j"];
-        if (!string.IsNullOrWhiteSpace(file))
+        if (path is not null)
         {
             arguments.Add("-f");
-            arguments.Add(file);
+            arguments.Add(path);
         }
 
         int hops = Math.Clamp(depth, 1, 3);
@@ -517,14 +528,14 @@ public sealed class CodeLookupService
         CliRun run = await RunAsync(arguments, cancellationToken).ConfigureAwait(false);
         if (run.Result is null) return StartFailureResponse(provenance, run.StartFailure);
         CodeGraphCliResult result = run.Result;
-        string? narrower = Pass(string.IsNullOrWhiteSpace(file) ? "file" : null, hops > 1 ? "a smaller depth" : null);
+        string? narrower = Pass(path is null ? "file" : null, hops > 1 ? "a smaller depth" : null);
         if (Failure(result, narrower) is { } failure) return provenance + "\n" + failure;
         if (LooksNotFound(result.StandardOutput)) return NotInIndex(provenance, symbol);
 
         ImpactAnswer answer;
         try
         {
-            answer = ParseImpact(result.StandardOutput, file);
+            answer = ParseImpact(result.StandardOutput, path);
         }
         catch (Exception exception) when (IsUnparsable(exception))
         {
@@ -562,7 +573,7 @@ public sealed class CodeLookupService
             answer.Definitions,
             answer.LinkedLines,
             linkedIsPartial: false,
-            !string.IsNullOrWhiteSpace(file),
+            path is not null,
             DefaultLimit,
             "dependents",
             cancellationToken).ConfigureAwait(false);
@@ -1060,12 +1071,11 @@ public sealed class CodeLookupService
 
     /// <summary>
     ///     The file filter for <c>codegraph node</c>. A bare file name is resolved to the indexed path of the
-    ///     definition whose file has exactly that name, and is passed unchanged when the index names no such file.
-    ///     A path with a <c>/</c> is passed without a leading <c>./</c>, which this command does not match.
+    ///     definition whose file has exactly that name. A path with a folder, or a name the index does not hold, is
+    ///     passed unchanged.
     /// </summary>
     private async Task<NodeFile> NodeFileAsync(string symbol, string file, CancellationToken cancellationToken)
     {
-        file = WithoutCurrentDirectory(file);
         if (file.Contains('/', StringComparison.Ordinal)) return new NodeFile(file, []);
 
         CliRun lookup = await RunAsync(["query", "-j", "-l", DefinitionQueryLimit, "--", symbol], cancellationToken)
@@ -1092,8 +1102,20 @@ public sealed class CodeLookupService
     /// <summary>The file filter a read passes to <c>codegraph node</c>, and every indexed path that matched a bare name.</summary>
     private sealed record NodeFile(string Path, IReadOnlyList<string> Ambiguous);
 
-    private static string WithoutCurrentDirectory(string file) =>
-        file.StartsWith("./", StringComparison.Ordinal) ? file[2..] : file;
+    /// <summary>
+    /// A file as the index spells it, or null when none is given: <c>/</c> between folders, and no <c>./</c> or
+    /// checkout root in front, because CodeGraph matches none of the other spellings.
+    /// </summary>
+    private string? IndexPath(string? file)
+    {
+        if (string.IsNullOrWhiteSpace(file)) return null;
+
+        string path = file.Trim().Replace('\\', '/');
+        string root = _repositoryRoot.Replace('\\', '/').TrimEnd('/') + "/";
+        StringComparison comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        if (path.StartsWith(root, comparison)) path = path[root.Length..];
+        return path.StartsWith("./", StringComparison.Ordinal) ? path[2..] : path;
+    }
 
     private static string NotInFile(string symbol, string? file) =>
         $"No definition of '{symbol}' is in '{file}', so this is about definitions in other files. Omit file to cover all of them.";
@@ -1103,12 +1125,11 @@ public sealed class CodeLookupService
     /// by any ending of its path, so its answer for <c>A.cs</c> can hold <c>BarA.cs</c>, and it lists every definition
     /// when nothing matches. Exactly that path comes before paths that end with it as a whole.
     /// </summary>
-    private static (IReadOnlyList<JsonElement> Definitions, bool InFile) DefinitionsIn(string? file, JsonElement definitions)
+    private static (IReadOnlyList<JsonElement> Definitions, bool InFile) DefinitionsIn(string? path, JsonElement definitions)
     {
         JsonElement[] listed = [.. definitions.EnumerateArray()];
-        if (string.IsNullOrWhiteSpace(file)) return (listed, true);
+        if (path is null) return (listed, true);
 
-        string path = WithoutCurrentDirectory(file);
         string ending = path.StartsWith('/') ? path : "/" + path;
         JsonElement[] InFile(Func<string, bool> matches) =>
             [.. listed.Where(entry => matches(entry.GetProperty("definition").GetProperty("filePath").GetString() ?? string.Empty))];
@@ -1537,8 +1558,8 @@ public sealed class CodeLookupService
 
     /// <summary>
     /// The lines of the one definition to answer with, from its location to the next definition's. Each definition of
-    /// a name has its own location: a class and its constructor are two. CodeGraph matches a file by the end of its
-    /// path, so a definition in exactly the file given comes before the first one listed.
+    /// a name has its own location: a class and its constructor are two. CodeGraph matches a file by any part of its
+    /// path, so a definition in exactly the file given comes first, then one whose path holds it as whole names.
     /// </summary>
     private static Range AnsweredDefinition(string[] lines, string? file)
     {
@@ -1546,10 +1567,16 @@ public sealed class CodeLookupService
             .Where(index => lines[index].StartsWith(LocationPrefix, StringComparison.Ordinal))];
         if (locations.Length == 0) return 0..0;
 
-        int chosen = Math.Max(0, Array.FindIndex(locations, index =>
-            string.Equals(ParsePosition(lines[index][LocationPrefix.Length..]).FilePath, file, StringComparison.Ordinal)));
+        string[] paths = [.. locations.Select(index => ParsePosition(lines[index][LocationPrefix.Length..]).FilePath)];
+        int chosen = Array.FindIndex(paths, path => string.Equals(path, file, StringComparison.Ordinal));
+        if (chosen < 0 && file is not null) chosen = Array.FindIndex(paths, path => HasPath(path, file));
+        chosen = Math.Max(0, chosen);
         return locations[chosen]..(chosen + 1 < locations.Length ? locations[chosen + 1] : lines.Length);
     }
+
+    /// <summary>Whether an indexed path holds the one given as whole names, in any letter case, as this command matches it.</summary>
+    private static bool HasPath(string indexed, string path) =>
+        $"/{indexed}/".Contains($"/{path.Trim('/')}/", StringComparison.OrdinalIgnoreCase);
 
     private static NodeAnswer? ParseNode(string text, string? file)
     {

@@ -1354,15 +1354,43 @@ public sealed class CodeLookupServiceTests
         Assert.Equal(["node", "-f", "src/KyberWeave.Data/JobRepository.cs", "--", "ComputeTopicConfidence"], cli.Arguments);
     }
 
-    [Fact]
-    public async Task ReadDropsALeadingCurrentDirectoryThatCodeGraphDoesNotMatch()
+    [Theory]
+    [InlineData("./src/A.cs")]
+    [InlineData(@"src\A.cs")]
+    [InlineData(@".\src\A.cs")]
+    [InlineData("/repo/src/A.cs")]
+    public async Task ReadPassesAFileTheWayCodeGraphSpellsIt(string file)
     {
         FakeCodeGraphCli cli = Fake(node: TwoFiles("lib/src/A.cs", "src/A.cs"));
 
-        string response = await Service(cli).ReadSymbolAsync("Run", "./src/A.cs", 4_000);
+        string response = await Service(cli).ReadSymbolAsync("Run", file, 4_000);
 
         Assert.Equal(["node", "-f", "src/A.cs", "--", "Run"], cli.Arguments);
         Assert.Contains("**Location:** src/A.cs:9", response, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(@"src\Nope.cs")]
+    [InlineData("rc/A.cs")]
+    public async Task ReadSaysWhenTheSymbolIsNotInTheFileGiven(string file)
+    {
+        string response = await Service(Fake(node: TwoFiles("lib/src/A.cs", "src/A.cs"))).ReadSymbolAsync("Run", file, 4_000);
+
+        Assert.StartsWith(
+            $"{Provenance}\n**Location:** lib/src/A.cs:3\nNo definition of 'Run' is in '{file}', so this is one in another file.\nAlso defined at src/A.cs:9;",
+            response,
+            StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("SRC/a.cs", "src/A.cs")]
+    [InlineData("b/A.cs", "src/b/A.cs")]
+    [InlineData("src/b", "src/b/A.cs")]
+    public async Task ReadPrefersAWholePathEndingAndAcceptsWhatCodeGraphMatches(string file, string expected)
+    {
+        string response = await Service(Fake(node: TwoFiles("lib/A.cs", expected))).ReadSymbolAsync("Run", file, 4_000);
+
+        Assert.StartsWith($"{Provenance}\n**Location:** {expected}:9\nAlso defined at lib/A.cs:3;", response, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -1393,6 +1421,9 @@ public sealed class CodeLookupServiceTests
     [InlineData("Foo.cs", "BarFoo.cs,Foo.cs,sub/Foo.cs", "Foo.cs")]
     [InlineData("./Foo.cs", "BarFoo.cs,Foo.cs,sub/Foo.cs", "Foo.cs")]
     [InlineData("src/Foo.cs", "lib/src/Foo.cs,src/Foo.cs", "src/Foo.cs")]
+    [InlineData(@"src\Foo.cs", "lib/src/Foo.cs,src/Foo.cs", "src/Foo.cs")]
+    [InlineData(@".\Foo.cs", "BarFoo.cs,Foo.cs,sub/Foo.cs", "Foo.cs")]
+    [InlineData("/repo/src/Foo.cs", "lib/src/Foo.cs,src/Foo.cs", "src/Foo.cs")]
     [InlineData("Foo.cs", "lib/Foo.cs,src/BarFoo.cs,sub/Foo.cs", "lib/Foo.cs,sub/Foo.cs")]
     [InlineData("/Foo.cs", "sub/Foo.cs", "sub/Foo.cs")]
     public async Task CallersAndImpactAnswerOnlyForTheFileGiven(string file, string listed, string expected)
@@ -1402,6 +1433,10 @@ public sealed class CodeLookupServiceTests
         string callers = await Service(cli).CallersAsync("Solo", file, 20, 4_000);
         string impact = await Service(cli).ImpactAsync("Solo", file, 2, 4_000);
 
+        string passed = cli.Calls[0][cli.Calls[0].ToList().IndexOf("-f") + 1];
+        Assert.DoesNotContain('\\', passed);
+        Assert.False(passed.StartsWith("/repo", StringComparison.Ordinal), passed);
+        Assert.Equal(passed, cli.Calls.Single(call => call[0] == "impact")[3]);
         string[] files = expected.Split(',');
         Assert.Equal(files, Regex.Matches(callers, "^definition: NS::Solo — (?<file>.+):4$", RegexOptions.Multiline).Select(match => match.Groups["file"].Value));
         Assert.Equal(files, Regex.Matches(callers, "^method Uses — use/(?<file>.+):7$", RegexOptions.Multiline).Select(match => match.Groups["file"].Value));
