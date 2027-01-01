@@ -99,9 +99,18 @@ Proof, 2027-01-01: the real service in an isolated home, copies of recent sessio
 | Refresh with no connection | refused as unreachable, list unchanged |
 | Request with a foreign `Origin` | 403 |
 
+| Synthetic turn without a reported size | Result |
+| --- | --- |
+| Claude Code, `claude-opus-5-6` | 1,000,000, looked up |
+| Codex, `gpt-5.3-codex`, both services agree | 272,000, looked up |
+| Codex, `gpt-5.1-codex-max`, the services disagree | unknown |
+| Copilot, `claude-opus-5-6` | unknown |
+| Droid, `claude-opus-5-6` | unknown |
+
+The three unknown ones were listed as models without a known size.
+
 - Declared gates pass: 809 application and 118 domain tests. The targeted data tests (31), presentation tests (177) and
   page tests (1,444) pass.
-- Copilot staying unknown, and a Codex turn without a reported size, are proven by unit tests only.
 
 ## Closeout mapping
 

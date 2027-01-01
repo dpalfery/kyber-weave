@@ -79,7 +79,9 @@ The rule did not hold:
   where it came from.
 - **"It cannot know what the session ran with."** Still true. A looked-up size is the most the service accepts for the
   model. It is not proof of what the tool was set to use: a setting, a tier or a local load can make the real size
-  smaller. The session can therefore be fuller than shown, never emptier, as long as the list is right. This is why decisions 3 and 4 refuse every case
+  smaller. The session can therefore be fuller than shown, never emptier, as long as the list is right.
+  Codex shows how far apart the two can be: on 2027-01-01 it reported 258,400 or 475,000 for models the list gives
+  922,000. Codex reports its size on every turn seen so far, so the list is not used for those turns. This is why decisions 3 and 4 refuse every case
   where the service or the model is not certain, and why a tool's own size always wins.
 
 ## Alternatives rejected
