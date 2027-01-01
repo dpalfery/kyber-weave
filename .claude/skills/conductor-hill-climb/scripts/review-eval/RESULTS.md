@@ -681,7 +681,7 @@ All four at effort `max`. The Terra columns are saved runs: a comparison run of 
 - **Files went missing without a word.** In each of rounds 10, 11 and 12, eight to eleven of the 19 files on the lists are not named in an answer. Nobody can tell whether they were checked.
 - **The price step decides the cost.** Haiku 5.5 costs five times more in a request above 100,000 tokens. At the lower price the same tokens would have cost about $0.73 and $0.20.
 - **Haiku hardly uses the code graph:** 14 look-ups there and 11 in the documents, next to 255 opened files and searches. In round 10 it was 583 and 133.
-- **Its one Major is not settled.** It says that Windows does not add `.exe` to a program given as a path, so doctor would report a gate program that cannot start. Microsoft's page on `CreateProcessW` says that in one sentence and shows the opposite in an example. Only a test on Windows can tell.
+- **Its one Major is a false alarm.** It says that Windows does not add `.exe` to a program given as a path, so doctor would report a gate program that cannot start. A test on Windows settled it on 2027-01-01 (pull request 885): a gate starts `./check` with only `check.exe` there, and `./check.v2` with only `check.v2.exe`.
 
 **What changed after it.** A worker now writes after each item, under the name of the item. The script compares those names with the list, and sends a worker back once for only the files it left out. A file that is still missing makes the review incomplete. No run has tried this yet.
 
