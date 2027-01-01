@@ -1,5 +1,7 @@
+using System.Collections;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 using System.Text.RegularExpressions;
 using KyberWeave.Domain.Review.Rules;
 
@@ -19,7 +21,8 @@ public static class ReviewRuleFileParser
     public static readonly IReadOnlyList<string> TypeKinds =
         ["interface", "class", "record", "struct", "enum", "delegate", "protocol", "actor", "extension", "trait", "type"];
 
-    private static readonly JsonSerializerOptions Options = new()
+    /// <summary>How a rule is written in JSON, in both rule files.</summary>
+    internal static readonly JsonSerializerOptions Options = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
@@ -28,6 +31,7 @@ public static class ReviewRuleFileParser
         RespectNullableAnnotations = true,
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingDefault,
         WriteIndented = true,
+        TypeInfoResolver = new DefaultJsonTypeInfoResolver { Modifiers = { LeaveOutEmptyLists } },
         Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
     };
 
@@ -119,6 +123,15 @@ public static class ReviewRuleFileParser
     /// <summary>A rule's pattern, in the mode that takes time in proportion to the text whatever the pattern is.</summary>
     /// <param name="pattern">The pattern as written.</param>
     internal static Regex Pattern(string pattern) => new(pattern, RegexOptions.NonBacktracking | RegexOptions.CultureInvariant);
+
+    private static void LeaveOutEmptyLists(JsonTypeInfo type)
+    {
+        if (type.Type != typeof(ReviewRule))
+            return;
+
+        foreach (JsonPropertyInfo property in type.Properties.Where(one => typeof(IEnumerable).IsAssignableFrom(one.PropertyType) && one.PropertyType != typeof(string)))
+            property.ShouldSerialize = static (_, value) => value is IEnumerable list && list.GetEnumerator().MoveNext();
+    }
 
     private sealed record RuleDocument
     {

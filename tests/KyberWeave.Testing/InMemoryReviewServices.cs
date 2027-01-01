@@ -32,6 +32,7 @@ namespace KyberWeave.Tests;
 internal sealed class InMemoryReviewServices : IDisposable
 {
     private readonly ServiceProvider _provider;
+    private readonly Dictionary<string, string> _atCommit = new(StringComparer.Ordinal);
 
     /// <summary>Creates the services over a fresh in-memory tree.</summary>
     /// <param name="files">The file system; a new empty one when null.</param>
@@ -174,10 +175,23 @@ internal sealed class InMemoryReviewServices : IDisposable
                 "--src-prefix=a/", "--dst-prefix=b/", "--relative", "base123", "--", ".")
             .Script("git", new ProcessRunResult(0, string.Empty, false), "diff", "-z", "--name-only", "--relative", "base123", "--")
             .Script("git", new ProcessRunResult(0, NulSeparated(untracked), false), "ls-files", "-z", "--others", "--exclude-standard", "--")
-            .Script("git", new ProcessRunResult(0, NulSeparated(files), false), "ls-files", "-z", "--cached", "--others", "--exclude-standard");
+            .Script("git", new ProcessRunResult(0, NulSeparated(files), false), "ls-files", "-z", "--cached", "--others", "--exclude-standard")
+            .Script("git", AtCommit);
 
         static string NulSeparated(string[] paths) => string.Concat(paths.Select(path => $"{path}\0"));
     }
+
+    /// <summary>Gives git a file as it was at a commit. After <see cref="ScriptPatch"/>, any other file did not exist there.</summary>
+    /// <param name="commit">The commit, such as <c>base123</c> or <c>HEAD</c>.</param>
+    /// <param name="path">The repository-relative path.</param>
+    /// <param name="text">The file's text at that commit.</param>
+    public void WriteAt(string commit, string path, string text) => _atCommit[$"{commit}:./{path}"] = text;
+
+    private ProcessRunResult AtCommit(ProcessRunRequest request) => request.Arguments is not ["show", { } file]
+        ? throw new UnscriptedProcessCallException($"No process result is scripted for git with arguments [{string.Join(", ", request.Arguments)}].")
+        : _atCommit.TryGetValue(file, out string? text)
+            ? new ProcessRunResult(0, text, false)
+            : new ProcessRunResult(128, "fatal: path does not exist", false);
 
     /// <summary>Writes a file under <see cref="Root"/>, with its folder.</summary>
     /// <param name="path">The repository-relative path.</param>

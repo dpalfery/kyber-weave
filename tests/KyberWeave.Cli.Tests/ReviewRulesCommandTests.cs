@@ -114,14 +114,32 @@ public sealed class ReviewRulesCommandTests : IDisposable
             -{ }
             +{ "rules": [] }
             """);
-        _ = _services.Processes.Script(
-            "git", new ProcessRunResult(0, OnlyInterfaces, false), "show", "base123:./.kyber-weave/review-rules.json");
+        _services.WriteAt("base123", ".kyber-weave/review-rules.json", OnlyInterfaces);
 
         CapturedConsoleExecution<int> run = Run("--pull-request");
 
         Assert.Equal(1, run.Result);
         Assert.Contains("`New`", run.Output, StringComparison.Ordinal);
         Assert.Contains("KW-REVIEW-069", run.Output, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(false, 0, "INFO KW-REVIEW-066")]
+    [InlineData(true, 1, "ERROR KW-REVIEW-066")]
+    public void ANewRuleFromTheGuidanceIsANoteUntilItsFileIsCommitted(bool isCommitted, int exitCode, string shown)
+    {
+        string generated = $$"""{ "source": "x", "judgment": [], {{OnlyInterfaces.TrimStart('{', ' ')}}""";
+        _services.Write(".kyber-weave/review-rules.generated.json", generated);
+        _services.Write("src/Contracts/Rows.cs", "record Old;\nrecord New;");
+        _services.ScriptPatch(OneLineAdded);
+
+        if (isCommitted)
+            _services.WriteAt("HEAD", ".kyber-weave/review-rules.generated.json", generated);
+
+        CapturedConsoleExecution<int> run = Run();
+
+        Assert.Equal(exitCode, run.Result);
+        Assert.Contains(shown, run.Output, StringComparison.Ordinal);
     }
 
     [Fact]

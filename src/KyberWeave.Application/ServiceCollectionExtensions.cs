@@ -350,6 +350,7 @@ internal static class ApplicationAdapterRegistration
         services.TryAddSingleton<IReviewChangeReader, ReviewChangeReader>();
         services.TryAddSingleton<IReviewRuleSource, ReviewRuleSource>();
         services.TryAddSingleton<IReviewRulesService, ReviewRulesService>();
+        services.TryAddSingleton<IGuidanceRuleMaker, GuidanceRuleMaker>();
         services.TryAddSingleton<IReviewSuppressionsService>(sp => new ReviewSuppressionsService(
             sp.GetRequiredService<ISuppressionScanService>(),
             sp.GetRequiredService<IFileSystem>(),

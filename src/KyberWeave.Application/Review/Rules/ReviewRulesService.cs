@@ -63,6 +63,27 @@ public sealed class ReviewRulesService(
         ReviewRuleSet rules = await source
             .LoadAsync(root, request.PullRequest ? change?.BaseCommit : null, cancellationToken)
             .ConfigureAwait(false);
+        AddRuleFileState(report, rules);
+        IReadOnlyList<string> listed = await lister.ListAsync(root, cancellationToken).ConfigureAwait(false);
+        ReviewRuleResult result = checker.Check(root, listed, rules.Rules, cancellationToken);
+        ReviewRuleBreach[] shown = request.All || change is null ? [.. result.Breaches] : [.. AddedBreaches.Of(result.Breaches, change)];
+        foreach (ReviewRuleBreach breach in shown)
+            report.Add(Describe(breach, rules.Unconfirmed.Contains(breach.Rule.Id)));
+
+        foreach (string remark in result.Remarks)
+            report.Add(new Diagnostic(ReviewRuleOutcome.Remark, Severity.Warning, remark, Subject));
+
+        AddRuleEdits(report, change, request.PullRequest);
+        report.AddMetric("rules", rules.Rules.Count);
+        report.AddMetric("files", result.FilesRead);
+        report.AddMetric("breaches", shown.Length);
+        bool fails = rules.Problems.Count > 0 || (!request.All && shown.Any(one => SeverityOf(one.Rule) == Severity.Error && !rules.Unconfirmed.Contains(one.Rule.Id)));
+        return ReviewCommandResultFactory.Reported(fails ? 1 : 0, report);
+    }
+
+    /// <summary>What a reader must know about the rule files before reading what they found.</summary>
+    private static void AddRuleFileState(DiagnosticReport report, ReviewRuleSet rules)
+    {
         foreach (ReviewRuleFileProblem refusedFile in rules.Problems)
         {
             report.Add(new Diagnostic(
@@ -83,15 +104,20 @@ public sealed class ReviewRulesService(
                 Subject));
         }
 
-        IReadOnlyList<string> listed = await lister.ListAsync(root, cancellationToken).ConfigureAwait(false);
-        ReviewRuleResult result = checker.Check(root, listed, rules.Rules, cancellationToken);
-        ReviewRuleBreach[] shown = request.All || change is null ? [.. result.Breaches] : [.. AddedBreaches.Of(result.Breaches, change)];
-        foreach (ReviewRuleBreach breach in shown)
-            report.Add(Describe(breach));
+        if (rules.IsOutOfDate)
+        {
+            report.Add(new Diagnostic(
+                ReviewRuleOutcome.Remark,
+                Severity.Info,
+                $"{ReviewRuleSet.GuidanceFile} changed since rules were made from it, or none were made yet.",
+                ReviewRuleSet.GuidanceFile,
+                ReviewRuleSet.GuidanceFile,
+                Hint: "The next skeptic review makes them. Until then the saved rules count."));
+        }
+    }
 
-        foreach (string remark in result.Remarks)
-            report.Add(new Diagnostic(ReviewRuleOutcome.Remark, Severity.Warning, remark, Subject));
-
+    private static void AddRuleEdits(DiagnosticReport report, ReviewedChange? change, bool isPullRequest)
+    {
         foreach (string edited in change?.Files.Select(file => file.Path).Intersect(JudgingFiles, StringComparer.Ordinal) ?? [])
         {
             report.Add(new Diagnostic(
@@ -100,23 +126,19 @@ public sealed class ReviewRulesService(
                 $"The change edits {edited}, which decides how changes like this one are judged.",
                 edited,
                 edited,
-                Hint: request.PullRequest ? "This run used the version on the base branch." : "This run used the edited version."));
+                Hint: isPullRequest ? "This run used the version on the base branch." : "This run used the edited version."));
         }
-
-        report.AddMetric("rules", rules.Rules.Count);
-        report.AddMetric("files", result.FilesRead);
-        report.AddMetric("breaches", shown.Length);
-        bool fails = rules.Problems.Count > 0 || (!request.All && shown.Any(one => SeverityOf(one.Rule) == Severity.Error));
-        return ReviewCommandResultFactory.Reported(fails ? 1 : 0, report);
     }
 
-    private static Diagnostic Describe(ReviewRuleBreach breach) => new(
+    private static Diagnostic Describe(ReviewRuleBreach breach, bool isUnconfirmed) => new(
         ReviewRuleOutcome.Breach,
-        SeverityOf(breach.Rule),
+        isUnconfirmed ? Severity.Info : SeverityOf(breach.Rule),
         $"{breach.Path}:{breach.Line}: `{breach.Subject}` breaks rule `{breach.Rule.Id}`: {breach.Rule.Why}.",
         breach.Path,
         breach.Path,
-        Hint: $"Change the code, or add an exception for `{breach.Subject}` with its reason to the rule.",
+        Hint: isUnconfirmed
+            ? $"This rule is new. It counts once {ReviewRuleSet.GeneratedFile} is committed."
+            : $"Change the code, or add an exception for `{breach.Subject}` with its reason to the rule.",
         StartLine: breach.Line,
         EndLine: breach.Line);
 
