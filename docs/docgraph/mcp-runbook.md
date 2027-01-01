@@ -1659,7 +1659,7 @@ The limits are part of the contract:
   therefore appear in the hits; pass `type` to narrow the definitions, and read each hit
   before changing it. After the writes the response states that limit, then any files that were
   not scanned and why, so the caller does not take the list as exhaustive. When the budget is too
-  small for everything, the writes are cut first and the end of those lines last.
+  small for everything, the writes are cut first, then the longest of those lines.
 
 These six read the index directly and do not run the server's CodeGraph refresh gate. A
 failed or timed-out `codegraph` call is reported in the answer as a `STATUS: TOOL_FAILURE`

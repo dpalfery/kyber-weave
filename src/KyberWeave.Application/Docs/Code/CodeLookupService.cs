@@ -229,8 +229,8 @@ public sealed class CodeLookupService
     /// <param name="charBudget">The most characters the whole response may contain; clamped to 1000-20000.</param>
     /// <param name="cancellationToken">Cancels the query.</param>
     /// <returns>
-    /// The provenance line, the location line and a fenced, line-numbered source block; or, for a type that does
-    /// not fit the budget, its member list and how to read one member.
+    /// The provenance line, the location line and a fenced, line-numbered source block; or, for a type with members
+    /// whose source does not fit the budget or cannot be read, its member list and how to read one member.
     /// </returns>
     public async Task<string> ReadSymbolAsync(
         string symbol,
@@ -315,8 +315,8 @@ public sealed class CodeLookupService
 
     /// <summary>
     /// Fits the symbol's whole source into the budget. CodeGraph answers a type with its member list instead of
-    /// its source, and cuts any answer over 15,000 characters; the source is then read from the file. A type that
-    /// still does not fit is answered by its member list, which says more than the type's first lines would.
+    /// its source, and cuts any answer over 15,000 characters; the source is then read from the file. A type with
+    /// members that still does not fit is answered by its member list, which says more than its first lines would.
     /// </summary>
     private async Task<string> FitNodeAsync(
         string provenance,
@@ -330,8 +330,8 @@ public sealed class CodeLookupService
             ? await SourceFromFileAsync(symbol, answer, cancellationToken).ConfigureAwait(false)
             : answer;
 
-        // Without the source, the end of a type is unknown: a same-named definition below it is taken as its constructor.
-        int lastLine = outlined && whole is null ? int.MaxValue : answer.Line + (whole ?? answer).Source.Count - 1;
+        // A same-named definition inside a type is its constructor. Without the source, the type reaches at least its last member.
+        int lastLine = outlined && whole is null ? LastMemberLine(answer) : answer.Line + (whole ?? answer).Source.Count - 1;
         string location = answer.Location + OtherDefinitions(answer, lastLine);
         if (answer.FromAnotherWorktree) location += OtherWorktreeWarning;
 
@@ -437,6 +437,10 @@ public sealed class CodeLookupService
 
         return text;
     }
+
+    /// <summary>The last line a listed member starts on, or the type's own line when none has one.</summary>
+    private static int LastMemberLine(NodeAnswer answer) =>
+        answer.Members.Select(line => ParsePosition(line).Line).Append(answer.Line).Max();
 
     /// <summary>A member to show in the hint: the first that is not the type's constructor.</summary>
     private static string ExampleMember(NodeAnswer answer)
@@ -892,10 +896,9 @@ public sealed class CodeLookupService
             }
         }
 
-        if (hits.Count == 0) hits.Add($"no write to '{member}' found in the files that reference it.");
-
         // These say where a write can be missing, so they are kept when the budget cuts the writes.
         List<string> limits = [LimitLine(member, type)];
+        if (hits.Count == 0) limits.Insert(0, $"no write to '{member}' found in the files that reference it.");
         if (unreadable.Count > 0)
         {
             limits.Add(
@@ -1293,7 +1296,10 @@ public sealed class CodeLookupService
         return onlyNote.Length <= budget ? onlyNote : provenance;
     }
 
-    /// <summary>Fits whole body lines into the budget while always keeping <paramref name="tail"/> last.</summary>
+    /// <summary>
+    /// Fits whole body lines into the budget while always keeping <paramref name="tail"/> last. A tail that is too
+    /// long by itself has its longest lines cut, because each of its lines says something else.
+    /// </summary>
     private static string FitWithTail(
         string provenance,
         IReadOnlyList<string> lines,
@@ -1304,7 +1310,7 @@ public sealed class CodeLookupService
         string Compose(string provenance, IReadOnlyList<string> lines, string tail, int shown)
         {
             StringBuilder text = new(provenance);
-            text.Append('\n').AppendJoin('\n', lines.Take(shown));
+            if (shown > 0) text.Append('\n').AppendJoin('\n', lines.Take(shown));
             if (shown < lines.Count) text.Append('\n').Append(MoreLine(lines.Count - shown, budget, narrower));
 
             text.Append('\n').Append(tail);
@@ -1317,6 +1323,13 @@ public sealed class CodeLookupService
         for (int shown = lines.Count - 1; shown >= 0; shown--)
         {
             string candidate = Compose(provenance, lines, tail, shown);
+            if (candidate.Length <= budget) return candidate;
+        }
+
+        string[] said = tail.Split('\n');
+        for (int length = Math.Min(said.Max(line => line.Length), budget) - 1; length > 0; length--)
+        {
+            string candidate = Compose(provenance, lines, string.Join('\n', said.Select(line => Clip(line, length))), shown: 0);
             if (candidate.Length <= budget) return candidate;
         }
 
