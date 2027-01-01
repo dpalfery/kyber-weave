@@ -2125,14 +2125,17 @@ here.
 - **Fix**: set `devin.acuUsdRate` to the USD-per-ACU rate. Do not invent a figure to make
   the tile look priced.
 
-### 8. Warp doctor says permission denied, or Warp checkpoints stay at 0 records
+### 8. Warp sessions are missing, or Warp checkpoints stay at 0 records
 
 - **Cause**: the Warp sqlite path exists but the process cannot read it, typically because macOS
-  privacy protection (TCC) covers Group Containers.
-- **Behavior**: the import records `SQLITE_SOURCE_UNREADABLE` with the database path
+  privacy protection (TCC) covers Group Containers. Less often, the source is readable but its cache copy
+  could not be written.
+- **Behavior**: `doctor` gives no verdict on Warp. The import records `SQLITE_SOURCE_UNREADABLE` with the database path and the reason
   ([§8a](#8a-a-sqlite-harness-import-records-sqlite_source_unreadable-or-sqlite_source_schema_missing)).
 - **Fix**: on macOS grant Full Disk Access to the process reading Warp. There is no TCC
-  workaround and no retry as another user.
+  workaround and no retry as another user. When the reason names the cache copy, make
+  `<state directory>/sqlite-ro` writable by the user that runs KyberDash and check for free disk space; Full Disk
+  Access does not fix that case.
 
 ### 8a. A SQLite harness import records SQLITE_SOURCE_UNREADABLE or SQLITE_SOURCE_SCHEMA_MISSING
 
@@ -2142,7 +2145,8 @@ Applies to Kilo (`kilo.db`), Warp (`warp.sqlite`), Cursor (`state.vscdb`) and De
   directory is read-only or the file is locked it retries as an immutable open, then as a copy under
   `<state directory>/sqlite-ro`. A missing file or a permission denial is not retried. **Fix**: on macOS grant Full Disk
   Access to the process reading Warp's Group Containers folder; otherwise fix the file's owner and permissions, or close the
-  harness that holds the lock. The problem names the database path.
+  harness that holds the lock. When the reason names the cache copy, make `<state directory>/sqlite-ro` writable by the
+  user that runs KyberDash and check for free disk space. The problem names the database path.
 - **`SQLITE_SOURCE_SCHEMA_MISSING`**: the database lacks a table or column the reader requires, so it is refused rather
   than read in part. **Fix**: normally the harness was upgraded to a schema this build does not know; update KyberDash.
   The problem names what is missing.
