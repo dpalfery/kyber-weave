@@ -106,6 +106,43 @@ public sealed class GateProgramsDoctorTests
         Assert.Contains("'/opt/check' (web, api)", check.Reason, StringComparison.Ordinal);
     }
 
+    /// <summary>A bare name is the same program wherever a gate starts, so it is one thing to install.</summary>
+    [Fact]
+    public async Task ABareProgramMissingInTwoWorkingDirectoriesIsNamedOnce()
+    {
+        DoctorCheck check = Assert.Single(await Run(
+            [new GateCommand("web", null, ["uvx"], "web"), new GateCommand("api", null, ["uvx"], "api")],
+            _ => false));
+
+        Assert.Contains("have: 'uvx' (web, api); install", check.Reason, StringComparison.Ordinal);
+    }
+
+    /// <summary>Installing a program on the path cannot supply a file a gate names by path.</summary>
+    [Theory]
+    [InlineData("./check.sh")]
+    [InlineData("/opt/check")]
+    public async Task AMissingFileNamedByPathIsNotToldToGoOnThePath(string program)
+    {
+        DoctorCheck check = Assert.Single(await Run([Gate("a", program)], _ => false));
+
+        Assert.Contains($"'{program}' (a)", check.Reason, StringComparison.Ordinal);
+        Assert.Contains("write a relative one from the gate's working-directory", check.Reason, StringComparison.Ordinal);
+        Assert.DoesNotContain("PATH", check.Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AMissingProgramAndAMissingFileEachGetTheirOwnAdvice()
+    {
+        DoctorCheck check = Assert.Single(await Run([Gate("a", "uvx"), Gate("b", "./check.sh")], _ => false));
+
+        string[] problems = check.Reason!.Split(". ");
+        Assert.Equal(2, problems.Length);
+        Assert.Contains("'uvx' (a); install each and put it on PATH", problems[0], StringComparison.Ordinal);
+        Assert.DoesNotContain("check.sh", problems[0], StringComparison.Ordinal);
+        Assert.Contains("'./check.sh' (b); correct each path", problems[1], StringComparison.Ordinal);
+        Assert.DoesNotContain("uvx", problems[1], StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task AProgramPathThatCannotBeResolvedIsReportedMissingInsteadOfThrowing()
     {
@@ -201,6 +238,18 @@ public sealed class GateProgramsDoctorTests
         Assert.Contains("'dotnet slopwatch' (slopwatch)", check.Reason, StringComparison.Ordinal);
         Assert.Contains("run: dotnet tool restore", check.Reason, StringComparison.Ordinal);
         Assert.Equal("dotnet tool restore", check.Fix);
+    }
+
+    /// <summary>Only dotnet reads the tool manifest: another launcher given the same tool name starts its own copy.</summary>
+    [Fact]
+    public async Task AToolNameGivenToAnotherLauncherGetsNoRestoreAdvice()
+    {
+        WriteManifest();
+
+        Assert.Empty(await Run(
+            [Gate("slopwatch", "npx", "slopwatch")],
+            _ => true,
+            () => new ProcessRunResult(1, "Run \"dotnet tool restore\" to make the command available.", false)));
     }
 
     /// <summary>dotnet matches a tool command without regard to case, so the gate's spelling need not be the manifest's.</summary>
