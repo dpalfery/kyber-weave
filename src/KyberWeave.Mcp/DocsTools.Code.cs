@@ -62,8 +62,9 @@ public sealed partial class DocsTools
     /// <summary>The line-numbered source of one symbol, safe to edit from.</summary>
     [McpServerTool(Name = "code_read_symbol_source", ReadOnly = true, OpenWorld = false)]
     [Description("""
-        The line-numbered source of one symbol only, safe to edit from. Use instead of reading a
-        whole file or a codegraph_explore answer.
+        The line-numbered source of one symbol only, safe to edit from. A type too large for
+        charBudget comes back as its member list. Use instead of reading a whole file or a
+        codegraph_explore answer.
         """)]
     public async Task<string> ReadCodeSymbolAsync(
         [Description("The symbol to read, e.g. 'ComputeTopicConfidence'.")] string symbol,

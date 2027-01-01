@@ -20,6 +20,10 @@ public sealed class SymbolMentionScannerTests
     [InlineData("src/A.ts", "* @see Writer")]
     [InlineData("src/a.pyi", "# Writer")]
     [InlineData("src/A.PY", "# Writer")]
+    [InlineData("src/a.pyw", "# Writer")]
+    [InlineData("src/a.rb", "# Writer")]
+    [InlineData("infra/a.tf", "# Writer")]
+    [InlineData("src/a.php", "# Writer")]
     [InlineData("src/a.ts", "* Writer pushed (R5.2). A miss becomes `{ status }` here")]
     [InlineData("src/a.ts", "* Writer (see {@link Writer}) does this")]
     [InlineData("src/a.ts", "* List<Writer> does this")]
@@ -102,6 +106,9 @@ public sealed class SymbolMentionScannerTests
     [InlineData("src/A.cs", "* Writer")]
     [InlineData("src/A.tsx", "{/* note */ } <Writer/>")]
     [InlineData("src/a.ts", "#writer = new Writer();")]
+    [InlineData("src/a.php", "#[Writer]")]
+    [InlineData("src/a.rs", "#[derive(Writer)]")]
+    [InlineData("src/a.h", "#define MAKE Writer()")]
     public void CodeThatOnlyLooksLikeACommentIsAUse(string file, string source) =>
         Assert.Single(Unlinked(new SymbolMention(new SourceLocation(file, 9), source)));
 
@@ -147,13 +154,32 @@ public sealed class SymbolMentionScannerTests
     }
 
     [Theory]
-    [InlineData("Writer,")]
-    [InlineData("Writer")]
-    [InlineData("Writer, // first")]
-    public void ABareNameInsideASplitDecoratorIsNotTakenForTheDeclaration(string source)
+    [InlineData("Writer,", "export class Writer {}")]
+    [InlineData("Writer", "export class Writer {}")]
+    [InlineData("Writer, // first", "export class Writer {}")]
+    [InlineData("Writer,", "export const Writer = create();")]
+    [InlineData("Writer,", "static async Writer(options) {")]
+    public void ABareNameInsideASplitDecoratorIsNotTakenForTheDeclaration(string source, string declared)
     {
         SymbolMention insideDecorator = new(new SourceLocation("src/Writer.cs", 4), source);
-        SymbolMention declaration = new(new SourceLocation("src/Writer.cs", 6), "export class Writer {}");
+        SymbolMention declaration = new(new SourceLocation("src/Writer.cs", 6), declared);
+
+        Assert.Equal([insideDecorator], Unlinked(insideDecorator, declaration));
+    }
+
+    [Theory]
+    [InlineData("imports: [Writer],", "export class Writer {")]
+    [InlineData("useExisting: forwardRef(() => Writer),", "export class Writer {")]
+    [InlineData("useExisting: Writer,", "export class Writer {")]
+    [InlineData("imports: [Writer],", "Writer(options) {")]
+    [InlineData("useExisting: Writer,", "Writer(options) {")]
+    [InlineData("useExisting: Writer,", "export const Writer = create();")]
+    [InlineData("useExisting: Writer,", "public readonly Writer = create();")]
+    [InlineData("'key': Writer", "Writer: string;")]
+    public void AUseInADecoratorAboveTheDeclarationIsStillAUse(string source, string declared)
+    {
+        SymbolMention insideDecorator = new(new SourceLocation("src/Writer.cs", 4), source);
+        SymbolMention declaration = new(new SourceLocation("src/Writer.cs", 6), declared);
 
         Assert.Equal([insideDecorator], Unlinked(insideDecorator, declaration));
     }
@@ -162,6 +188,9 @@ public sealed class SymbolMentionScannerTests
     [InlineData(3, "export class Writer {}")]
     [InlineData(4, "case Writer:")]
     [InlineData(4, "return new Writer();")]
+    [InlineData(4, "return new Writer(options) {")]
+    [InlineData(4, "return Writer(options) {")]
+    [InlineData(4, "const other = Writer(1, {")]
     public void AnEnumMemberIsStillTheDeclaration(int line, string later)
     {
         SymbolMention member = new(new SourceLocation("src/Writer.cs", line), "Writer,");
@@ -179,11 +208,21 @@ public sealed class SymbolMentionScannerTests
     }
 
     [Fact]
-    public void GlobsIgnoreLetterCaseAndRepeats()
+    public void ExtensionsIgnoreLetterCaseAndRepeats()
     {
-        Assert.Equal([":(icase)*.PY"], SymbolMentionScanner.Globs(["a/Foo.PY", "b/other.py"]));
-        Assert.Empty(SymbolMentionScanner.Globs(["bin/tool", string.Empty]));
+        Assert.Equal([".GO"], SymbolMentionScanner.Extensions(["a/Foo.GO", "b/other.go"]));
+        Assert.Empty(SymbolMentionScanner.Extensions(["bin/tool", string.Empty]));
     }
+
+    [Theory]
+    [InlineData("a.cs", ".cs,.razor,.cshtml,.xaml,.axaml")]
+    [InlineData("a.TSX", ".ts,.tsx,.mts,.cts,.js,.jsx,.mjs,.cjs,.vue,.svelte")]
+    [InlineData("a.pyi", ".py,.pyi,.pyw")]
+    [InlineData("a.h", ".c,.h,.cc,.cpp,.cxx,.hpp,.hxx,.m,.mm")]
+    [InlineData("a.java", ".java,.kt,.kts,.scala")]
+    [InlineData("a.rb", ".rb,.rake")]
+    public void LanguagesThatShareTheirSymbolsAreSearchedTogether(string path, string expected) =>
+        Assert.Equal(expected.Split(','), SymbolMentionScanner.Extensions([path]));
 
     private static IReadOnlyList<SymbolMention> Unlinked(params SymbolMention[] mentions) =>
         SymbolMentionScanner.Unlinked("Writer", mentions, new HashSet<SourceLocation>(), [Definition]);
