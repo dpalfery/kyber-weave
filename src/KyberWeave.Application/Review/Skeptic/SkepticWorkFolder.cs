@@ -1,0 +1,104 @@
+using System.Globalization;
+using System.Text.Json;
+using KyberWeave.Contracts.Repositories;
+using KyberWeave.Core.FileSystem;
+using KyberWeave.Domain.Review.Skeptic;
+
+namespace KyberWeave.Application.Review.Skeptic;
+
+/// <summary>Keeps the files of a review: the assignments and answers in the repository's cache, and the state in the home folder.</summary>
+/// <param name="files">Reads and writes them.</param>
+/// <param name="environment">Names the home folder.</param>
+/// <param name="clock">Names a new folder by its time.</param>
+/// <remarks>
+/// The workers read text that a stranger may have written, and they can write into the work folder. So the state, which
+/// holds the settings and the findings, stays where they have no business, and only their answers are read back.
+/// </remarks>
+public sealed class SkepticWorkFolder(IWritableFileSystem files, IProcessEnvironment environment, TimeProvider clock)
+{
+    private const string Stamp = "yyyyMMdd-HHmmssfff";
+    private const string LastLine = "End of your assignment.";
+
+    private static readonly TimeSpan Kept = TimeSpan.FromDays(14);
+
+    /// <summary>Makes the folder of a new review, and removes the ones of reviews long gone.</summary>
+    /// <param name="root">The repository root.</param>
+    /// <returns>The absolute folder.</returns>
+    internal string Create(string root)
+    {
+        KeepCacheOutOfGit(files, root);
+        string all = Path.Combine(root, UserStatePaths.SkepticReviewsRelativeDirectory);
+        files.CreateDirectory(all);
+        string oldest = (clock.GetUtcNow() - Kept).ToString(Stamp, CultureInfo.InvariantCulture);
+        foreach (string old in files.EnumerateDirectories(all).Where(folder => string.CompareOrdinal(Path.GetFileName(folder), oldest) < 0).ToArray())
+        {
+            files.DeleteTreeNoFollow(old);
+            files.DeleteFile(StateOf(old));
+        }
+
+        string work = Path.Combine(all, clock.GetUtcNow().ToString(Stamp, CultureInfo.InvariantCulture));
+        files.CreateDirectory(work);
+        return work;
+    }
+
+    /// <summary>Lets git ignore the cache, also in a repository that never set Kyber-Weave up.</summary>
+    /// <param name="files">Writes the file.</param>
+    /// <param name="root">The repository root.</param>
+    internal static void KeepCacheOutOfGit(IWritableFileSystem files, string root)
+    {
+        string ignore = Path.Combine(root, UserStatePaths.AnalysisCacheRelativeDirectory, ".gitignore");
+        if (files.FileExists(ignore))
+            return;
+
+        files.CreateDirectory(Path.GetDirectoryName(ignore)!);
+        files.WriteAllText(ignore, "*\n");
+    }
+
+    /// <summary>Writes an assignment.</summary>
+    /// <param name="work">The folder of the review.</param>
+    /// <param name="name">The name of the assignment.</param>
+    /// <param name="text">What it says.</param>
+    internal void Assign(string work, string name, string text) => Write(work, $"{name}.md", $"{text.TrimEnd()}\n\n{LastLine}\n");
+
+    /// <summary>What an assignment says, without its last line.</summary>
+    /// <param name="work">The folder of the review.</param>
+    /// <param name="name">The name of the assignment.</param>
+    internal string Assignment(string work, string name) =>
+        files.ReadAllText(Path.Combine(work, $"{name}.md")).Replace(LastLine, string.Empty, StringComparison.Ordinal).TrimEnd();
+
+    /// <summary>Writes another file of the review.</summary>
+    /// <param name="work">The folder of the review.</param>
+    /// <param name="file">The name of the file.</param>
+    /// <param name="text">What it says.</param>
+    internal void Write(string work, string file, string text) => files.WriteAllText(Path.Combine(work, file), text);
+
+    /// <summary>What a worker answered, or an empty text when it wrote nothing.</summary>
+    /// <param name="work">The folder of the review.</param>
+    /// <param name="name">The name of the assignment.</param>
+    internal string Answer(string work, string name)
+    {
+        string path = Path.Combine(work, $"{name}.answer.md");
+        return files.FileExists(path) ? files.ReadAllText(path) : string.Empty;
+    }
+
+    /// <summary>Saves where the review stands.</summary>
+    /// <param name="work">The folder of the review.</param>
+    /// <param name="state">The state.</param>
+    internal void Save(string work, SkepticReviewState state)
+    {
+        string path = StateOf(work);
+        files.CreateDirectory(Path.GetDirectoryName(path)!);
+        files.WriteAllTextAtomic(path, JsonSerializer.Serialize(state));
+    }
+
+    /// <summary>Where the review stands, or null when this folder belongs to none.</summary>
+    /// <param name="work">The folder of the review.</param>
+    internal SkepticReviewState? Load(string work)
+    {
+        string path = StateOf(work);
+        return files.FileExists(path) ? JsonSerializer.Deserialize<SkepticReviewState>(files.ReadAllText(path)) : null;
+    }
+
+    private string StateOf(string work) =>
+        Path.Combine(UserStatePaths.SkepticStatesDirectory(environment.HomeDirectory), $"{Path.GetFileName(Path.TrimEndingDirectorySeparator(work))}.json");
+}

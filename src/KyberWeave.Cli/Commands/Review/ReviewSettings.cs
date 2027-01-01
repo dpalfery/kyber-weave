@@ -140,6 +140,26 @@ public class ReviewSkepticSettings : AnalysisSettings
     public bool PullRequest { get; set; }
 }
 
+/// <summary>Settings for <c>review skeptic start</c>.</summary>
+public sealed class ReviewSkepticStartSettings : ReviewSkepticSettings
+{
+    [CommandOption("--intent <TEXT_OR_FILE>")]
+    [Description("What the change was asked to do: the text, or a file with the text, of the issue, user story, plan or spec.")]
+    public string? Intent { get; set; }
+
+    [CommandOption("--no-intent")]
+    [Description("Nobody wrote down what was asked. The review then checks everything except whether the change does it.")]
+    public bool NoIntent { get; set; }
+}
+
+/// <summary>Settings for <c>review skeptic next</c>.</summary>
+public sealed class ReviewSkepticNextSettings : CommandSettings
+{
+    [CommandArgument(0, "<WORK>")]
+    [Description("The folder of the review, as the last step printed it.")]
+    public string Work { get; set; } = string.Empty;
+}
+
 /// <summary>Settings for <c>review duplicates</c>.</summary>
 public sealed class ReviewDuplicatesSettings : AnalysisSettings
 {

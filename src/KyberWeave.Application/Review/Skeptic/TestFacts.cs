@@ -37,8 +37,7 @@ public sealed class TestFacts(IUntestedLineFinder untested)
 
         if (settings.DeliberateMistakes && ReadMistakes(change, state.Proof, notes) is { Unnoticed: { Count: > 0 } unnoticed })
         {
-            foreach (DeliberateMistake one in unnoticed)
-                details.Add(string.Create(CultureInfo.InvariantCulture, $"`{one.Path}:{one.Line}`: in `{one.Code.Replace('`', '\'')}`, {one.What}, and no test failed."));
+            details.AddRange(unnoticed.GroupBy(one => (one.Path, one.Line)).Select(line => Describe([.. line])));
             if (place.Length == 0)
                 place = string.Create(CultureInfo.InvariantCulture, $"{unnoticed[0].Path}:{unnoticed[0].Line}");
         }
@@ -70,6 +69,10 @@ public sealed class TestFacts(IUntestedLineFinder untested)
         notes.Add(MistakeProofs.Describe(made.Result));
         return made.Result;
     }
+
+    private static string Describe(DeliberateMistake[] line) => string.Create(
+        CultureInfo.InvariantCulture,
+        $"`{line[0].Path}:{line[0].Line}`: in `{line[0].Code.Replace('`', '\'')}`, {line[0].What}, and no test failed.{(line.Length > 1 ? $" The same for {line.Length - 1} more on this line." : string.Empty)}");
 
     private static string Describe(LineRange range) => range.First == range.Last
         ? range.First.ToString(CultureInfo.InvariantCulture)

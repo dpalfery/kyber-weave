@@ -358,7 +358,7 @@ internal static class ApplicationAdapterRegistration
         services.TryAddSingleton<ISimilarCodeFinder, SimilarCodeFinder>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IMistakePlanter, CSharpMistakePlanter>());
         services.TryAddSingleton<TestProjectMap>();
-        services.TryAddSingleton<LikelyTests>();
+        services.TryAddSingleton<LikelyTestFinder>();
         services.TryAddSingleton<MistakeTrials>();
         services.TryAddSingleton<IDeliberateMistakeRunner, DeliberateMistakeRunner>();
         services.TryAddSingleton<MistakeProofs>();
@@ -367,6 +367,19 @@ internal static class ApplicationAdapterRegistration
         services.TryAddSingleton<TestFacts>();
         services.TryAddSingleton<ISkepticFactCollector, SkepticFactCollector>();
         services.TryAddSingleton<ISkepticCheckService, SkepticCheckService>();
+        services.TryAddSingleton<ChangeExcerpts>();
+        services.TryAddSingleton<SkepticAssignments>();
+        services.TryAddSingleton<SkepticWorkFolder>();
+        services.TryAddSingleton<SkepticBriefing>();
+        services.TryAddSingleton<ProofCheck>();
+        services.TryAddSingleton<SkepticReading>();
+        services.TryAddSingleton<ReportSettler>();
+        services.TryAddSingleton<ClosedBox>();
+        services.TryAddSingleton<SkepticProving>();
+        services.TryAddSingleton<FreshRules>();
+        services.TryAddSingleton<SkepticSteps>();
+        services.TryAddSingleton<SkepticStarter>();
+        services.TryAddSingleton<ISkepticReviewService, SkepticReviewService>();
         services.TryAddSingleton<IReviewSuppressionsService>(sp => new ReviewSuppressionsService(
             sp.GetRequiredService<ISuppressionScanService>(),
             sp.GetRequiredService<IFileSystem>(),

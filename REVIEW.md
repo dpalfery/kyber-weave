@@ -193,6 +193,7 @@ Check each when the diff touches the pattern.
 Everything from here down is council reference material.
 
 - **`code-reviewer` council**: each lens takes the sections that match it ([lens map](#lens-map)). The adjudicator discards any finding that does not meet the *Ground rules*.
+- **`kw-code-skeptic-v3`**: its workers take sections 1, 3, 10, 11 for every change, and the sections of each technology that changed ([by technology](#by-technology)).
 - Each review-lens seat returns `guidance: [<section ids>]` on every finding, for example `guidance: [R8, §1]`.
 - Rules tagged with an id (`R2`–`R17`) are cited by that id. Untagged bullets are cited by section number (`§N`), or by heading where a section has none (`Ground rules 6`, `Scope discipline`). Never invent an id for an untagged bullet.
 - A `NO FINDINGS` reply names the sections it checked.

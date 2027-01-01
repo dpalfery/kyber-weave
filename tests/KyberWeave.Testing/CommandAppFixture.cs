@@ -182,7 +182,12 @@ internal static class CommandAppFixture
         config.AddBranch("review", review =>
         {
             review.AddCommand<ReviewTestProofCommand>("test-proof");
-            review.AddBranch("skeptic", skeptic => skeptic.AddCommand<ReviewSkepticCheckCommand>("check"));
+            review.AddBranch("skeptic", skeptic =>
+            {
+                skeptic.AddCommand<ReviewSkepticCheckCommand>("check");
+                skeptic.AddCommand<ReviewSkepticStartCommand>("start");
+                skeptic.AddCommand<ReviewSkepticNextCommand>("next");
+            });
         });
 
     private static void ArbiterTuneBranch(IConfigurator config) =>

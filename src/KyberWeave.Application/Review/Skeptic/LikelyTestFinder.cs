@@ -9,7 +9,7 @@ namespace KyberWeave.Application.Review.Skeptic;
 /// <param name="files">Reads the tests.</param>
 /// <param name="outliners">Finds the types a file declares.</param>
 /// <remarks>A guess that only saves time: a mistake these tests miss is still tried on all the others.</remarks>
-public sealed partial class LikelyTests(IFileSystem files, IEnumerable<ISourceOutliner> outliners)
+public sealed partial class LikelyTestFinder(IFileSystem files, IEnumerable<ISourceOutliner> outliners)
 {
     // Long enough to hold the tests of one file, and short enough for a command line.
     private const int MostClasses = 60;

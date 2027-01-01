@@ -31,6 +31,9 @@ public static class UserStatePaths
     /// <summary>What the last test run printed, relative to a repository root.</summary>
     public const string TestProofLogRelativePath = AnalysisCacheRelativeDirectory + "/test-proof.log";
 
+    /// <summary>The assignments and answers of the skeptic reviews, relative to a repository root.</summary>
+    public const string SkepticReviewsRelativeDirectory = AnalysisCacheRelativeDirectory + "/skeptic";
+
     /// <summary>The gitignore that keeps the analysis cache out of the index, relative to a repository root.</summary>
     public const string AnalysisCacheIgnoreRelativePath = DirectoryName + "/.gitignore";
 
@@ -66,6 +69,11 @@ public static class UserStatePaths
     /// <param name="home">The operator's home directory.</param>
     /// <returns>The absolute directory path.</returns>
     public static string ArbiterProjectsDirectory(string home) => Path.Combine(ArbiterDirectory(home), "projects");
+
+    /// <summary>Where the skeptic reviews under way keep their state, out of reach of the workers that write answers.</summary>
+    /// <param name="home">The operator's home directory.</param>
+    /// <returns>The absolute directory path.</returns>
+    public static string SkepticStatesDirectory(string home) => Path.Combine(StateDirectory(home), "skeptic-reviews");
 
     /// <summary>The Factory worker session ledger's directory.</summary>
     /// <param name="home">The operator's home directory.</param>

@@ -22,7 +22,7 @@ public sealed partial class DeliberateMistakeRunner(
     IProcessRunner programs,
     IEnumerable<IMistakePlanter> planters,
     TestProjectMap projects,
-    LikelyTests likely,
+    LikelyTestFinder likely,
     MistakeTrials trials) : IDeliberateMistakeRunner
 {
     private const int BuildAttempts = 3;
@@ -75,8 +75,7 @@ public sealed partial class DeliberateMistakeRunner(
         string copy = disk.CreateTemporaryDirectory("kw-mistakes-");
         try
         {
-            foreach (string path in files)
-                disk.WriteAllBytes(EnsureFolder(Path.Combine(copy, path)), disk.ReadAllBytes(Path.Combine(root, path)));
+            RepositoryCopy.Make(disk, root, files, copy);
             IReadOnlyList<PlantedMistake>? planted = await BuildAsync(root, copy, targets, notes, cancellationToken).ConfigureAwait(false);
             return planted is null or { Count: 0 }
                 ? new MistakeResult(0, 0, [], notes)
@@ -175,12 +174,6 @@ public sealed partial class DeliberateMistakeRunner(
                 break;
             }
         }
-    }
-
-    private string EnsureFolder(string path)
-    {
-        disk.CreateDirectory(Path.GetDirectoryName(path)!);
-        return path;
     }
 
     [GeneratedRegex(@"^(?<path>[^(\r\n]+)\((?<line>\d+),\d+\): error ", RegexOptions.Multiline | RegexOptions.CultureInvariant)]

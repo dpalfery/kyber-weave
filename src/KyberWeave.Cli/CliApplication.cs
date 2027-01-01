@@ -396,6 +396,13 @@ internal static class CliApplication
                         .WithDescription("Report what code alone can find in a change: broken project rules, untested lines and methods that look alike.")
                         .WithExample("review", "skeptic", "check", ".")
                         .WithExample("review", "skeptic", "check", ".", "--base", "origin/main");
+                    skeptic.AddCommand<ReviewSkepticStartCommand>("start")
+                        .WithDescription("Start a review: run the checks that need no judgment and write an assignment for each worker.")
+                        .WithExample("review", "skeptic", "start", ".", "--intent", "issue.md")
+                        .WithExample("review", "skeptic", "start", ".", "--intent", "\"Retry a failed upload three times.\"", "--base", "origin/main");
+                    skeptic.AddCommand<ReviewSkepticNextCommand>("next")
+                        .WithDescription("Read what the workers wrote and print what comes next: more work for them, or the report.")
+                        .WithExample("review", "skeptic", "next", ".kyber-weave/cache/skeptic/20270101-120000000");
                 });
 
                 review.AddCommand<ReviewMigrateTaskGatesCommand>("migrate-task-gates")

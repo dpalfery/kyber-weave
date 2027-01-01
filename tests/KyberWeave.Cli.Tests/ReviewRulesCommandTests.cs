@@ -87,6 +87,21 @@ public sealed class ReviewRulesCommandTests : IDisposable
     }
 
     [Fact]
+    public void AReferenceInAProjectFileIsCheckedToo()
+    {
+        _services.Write(
+            ".kyber-weave/review-rules.json",
+            """{ "rules": [{ "id": "no-data", "why": "An entry point skips data", "in": ["src/App/**"], "referencesForbidden": ["Data"] }] }""");
+        _services.Write("src/App/App.csproj", """<Project><ItemGroup><ProjectReference Include="../Data/Data.csproj" /></ItemGroup></Project>""");
+        _services.ScriptPatch(string.Empty, "src/App/App.csproj");
+
+        CapturedConsoleExecution<int> run = Run();
+
+        Assert.Equal(1, run.Result);
+        Assert.Contains("src/App/App.csproj:1: `Data`", run.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void AMisspelledRuleFailsTheRunAndNamesTheField()
     {
         _services.Write(".kyber-weave/review-rules.json", OnlyInterfaces.Replace("typesAllowed", "typesAlowed", StringComparison.Ordinal));

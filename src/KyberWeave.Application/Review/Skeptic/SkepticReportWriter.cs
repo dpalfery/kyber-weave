@@ -30,6 +30,7 @@ internal static class SkepticReportWriter
 
         AddList(lines, "DROPPED", report.Dropped);
         AddList(lines, "LOOKS ALIKE, for you to judge", [.. report.Similar.Select(Describe)]);
+        AddList(lines, "CHECKS A TOOL COULD DO, asked for by a worker", report.Wishes);
         AddList(lines, "NOTES", report.Notes);
         return lines;
     }
@@ -73,7 +74,9 @@ internal static class SkepticReportWriter
             $"{Of(ReviewFixLevel.Critical)} critical, {Of(ReviewFixLevel.Major)} major, {Of(ReviewFixLevel.Minor)} minor, {Of(ReviewFixLevel.Nitpick)} nitpick");
     }
 
-    private static string NameOf(SkepticKind kind) => kind switch
+    /// <summary>The word for a kind.</summary>
+    /// <param name="kind">The kind.</param>
+    internal static string NameOf(SkepticKind kind) => kind switch
     {
         SkepticKind.Bug => "bug",
         SkepticKind.Security => "security",

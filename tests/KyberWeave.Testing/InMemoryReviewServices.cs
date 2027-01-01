@@ -9,6 +9,7 @@ using KyberWeave.Core.Arbiter.Providers;
 using KyberWeave.Core.Arbiter.Rules;
 using KyberWeave.Core.Doctor;
 using KyberWeave.Data.Review;
+using KyberWeave.Domain.Host;
 using KyberWeave.Domain.Processes;
 using KyberWeave.Kernel.FileSystem;
 using KyberWeave.Tests.Arbiter;
@@ -37,7 +38,8 @@ internal sealed class InMemoryReviewServices : IDisposable
     /// <summary>Creates the services over a fresh in-memory tree.</summary>
     /// <param name="files">The file system; a new empty one when null.</param>
     /// <param name="caseSensitive">True for Linux name rules when the file system is created here.</param>
-    public InMemoryReviewServices(InMemoryFileSystem? files = null, bool caseSensitive = false)
+    /// <param name="system">The system the environment says it is.</param>
+    public InMemoryReviewServices(InMemoryFileSystem? files = null, bool caseSensitive = false, OperatingSystemKind system = OperatingSystemKind.Unknown)
     {
         Time = new FakeTimeProvider(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
         Files = files ?? new InMemoryFileSystem(Time, caseSensitive);
@@ -47,7 +49,8 @@ internal sealed class InMemoryReviewServices : IDisposable
         Environment = new FakeProcessEnvironment(
             currentDirectory: Root,
             homeDirectory: Path.Combine(Files.Root, "home"),
-            tempDirectory: Path.Combine(Files.Root, "temp"));
+            tempDirectory: Path.Combine(Files.Root, "temp"),
+            operatingSystem: system);
         Ids = new FakeIdGenerator();
         Processes = new ScriptedProcessRunner();
         Log = new FakeArbiterLogStore();
