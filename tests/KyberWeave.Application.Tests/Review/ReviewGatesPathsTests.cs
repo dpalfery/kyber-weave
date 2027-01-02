@@ -26,16 +26,16 @@ public sealed class ReviewGatesPathsTests
     }
 
     [Theory]
-    [InlineData("src/a.cs,,notes/todo.md")]
-    [InlineData("src/a.cs, ,notes/todo.md")]
-    [InlineData(",src/a.cs")]
-    [InlineData("src/a.cs,")]
-    public void ACommaWithoutAPathOnBothSidesIsRefused(string value)
+    [InlineData("src/a.cs,,src/b.cs", "src/a.cs|src/b.cs")]
+    [InlineData("src/a.cs, ,src/b.cs", "src/a.cs|src/b.cs")]
+    [InlineData(",src/a.cs", "src/a.cs")]
+    [InlineData("src/a.cs,", "src/a.cs")]
+    public void ACommaWithoutAPathOnBothSidesIsRefused(string value, string kept)
     {
         List<string> refusals = [];
-        ReviewGatesPaths.Parse([value], refusals);
 
-        Assert.Single(refusals);
+        Assert.Equal(kept.Split('|'), ReviewGatesPaths.Parse([value], refusals));
+        Assert.Equal(["--paths has a comma with no path before or after it. Remove the extra comma."], refusals);
     }
 
     [Fact]
