@@ -20,11 +20,12 @@ internal sealed class StatusLineProductArtifactSource : IUtilitiesStatusLineArti
     private const string ManifestYamlFileName = "manifest.yml";
 
     private readonly IStatusLineFiles _files;
+    private readonly IProcessEnvironment _environment;
     private readonly string _productRoot;
 
     /// <param name="files">Reads the artifact tree.</param>
     /// <param name="paths">Turns the product root into a full path.</param>
-    /// <param name="environment">Names the directory a relative product root is read against.</param>
+    /// <param name="environment">Names the directory a relative product root is read against and the host OS.</param>
     /// <param name="productRoot">The absolute path of <c>products/kyber-utilities/statusline</c>.</param>
     public StatusLineProductArtifactSource(
         IStatusLineFiles files,
@@ -37,6 +38,7 @@ internal sealed class StatusLineProductArtifactSource : IUtilitiesStatusLineArti
         ArgumentNullException.ThrowIfNull(environment);
         ArgumentException.ThrowIfNullOrWhiteSpace(productRoot);
         _files = files;
+        _environment = environment;
         _productRoot = paths.GetFullPath(productRoot, environment.CurrentDirectory);
     }
 
@@ -61,6 +63,12 @@ internal sealed class StatusLineProductArtifactSource : IUtilitiesStatusLineArti
             string relativePath = Path
                 .GetRelativePath(directory, physicalPath)
                 .Replace(Path.DirectorySeparatorChar, '/');
+            if (!UtilitiesStatusLineArtifacts.IsIncludedForOperatingSystem(
+                    target,
+                    relativePath,
+                    _environment.OperatingSystem))
+                continue;
+
             files.Add(new StatusLineDeploymentFile(relativePath, _files.ReadAllBytes(physicalPath)));
         }
 

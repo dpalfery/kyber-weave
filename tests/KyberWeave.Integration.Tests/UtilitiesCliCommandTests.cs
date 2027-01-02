@@ -84,10 +84,12 @@ public sealed class UtilitiesCliCommandTests : IDisposable
 
     /// <summary>Every executable doctor probes, other than the optional <c>kyberdash</c> (C8).</summary>
     private static readonly string[] StubExecutables =
-        ["claude", "agy", "pi", "cmd", "bash", "jq", "git", "awk", "python3", "node"];
+        ["claude", "agy", "pi", "cmd", "bash", "jq", "git", "awk", "python3", "python", "pwsh", "node"];
 
     /// <summary>Every runtime prerequisite the T0 inventory declares, for the healthy-doctor case.</summary>
-    private static readonly string[] DeclaredPrerequisites = ["bash", "jq", "git", "awk", "python3", "node"];
+    private static readonly string[] DeclaredPrerequisites = OperatingSystem.IsWindows()
+        ? ["pwsh", "git", "python", "node"]
+        : ["bash", "jq", "git", "awk", "python3", "node"];
 
     /// <summary>
     /// The harness settings files this slice must never create, open, or modify, relative to the
@@ -237,11 +239,31 @@ public sealed class UtilitiesCliCommandTests : IDisposable
 
         // The snippet values, not merely the paths somewhere in the output: this is what the operator
         // copies into their own settings, so it is the value that must be absolute.
-        Assert.Contains(Compact($"\"command\": \"{DeployedPath("claude")}\""), output, StringComparison.Ordinal);
-        Assert.Contains(Compact($"\"command\": \"{DeployedPath("agy")}\""), output, StringComparison.Ordinal);
-        Assert.Contains(Compact($"\"extensions\": [\"{DeployedPath("pi")}\"]"), output, StringComparison.Ordinal);
-        Assert.Contains(Compact(DeployedPath("commandcode")), output, StringComparison.Ordinal);
-        Assert.Contains(Compact("~/.commandcode/mods/"), output, StringComparison.Ordinal);
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.Contains(
+                Compact(System.Text.Json.JsonSerializer.Serialize($"pwsh -File \"{DeployedPath("claude")}\"")),
+                output,
+                StringComparison.Ordinal);
+            Assert.Contains(
+                Compact(System.Text.Json.JsonSerializer.Serialize($"python \"{DeployedPath("agy")}\"")),
+                output,
+                StringComparison.Ordinal);
+            Assert.Contains(
+                Compact($"\"extensions\": [{System.Text.Json.JsonSerializer.Serialize(DeployedPath("pi"))}]"),
+                output,
+                StringComparison.Ordinal);
+            Assert.Contains(Compact(DeployedPath("commandcode")), output, StringComparison.Ordinal);
+            Assert.Contains(Compact(Path.Combine(_home, ".commandcode", "mods")), output, StringComparison.Ordinal);
+        }
+        else
+        {
+            Assert.Contains(Compact($"\"command\": \"{DeployedPath("claude")}\""), output, StringComparison.Ordinal);
+            Assert.Contains(Compact($"\"command\": \"{DeployedPath("agy")}\""), output, StringComparison.Ordinal);
+            Assert.Contains(Compact($"\"extensions\": [\"{DeployedPath("pi")}\"]"), output, StringComparison.Ordinal);
+            Assert.Contains(Compact(DeployedPath("commandcode")), output, StringComparison.Ordinal);
+            Assert.Contains(Compact("~/.commandcode/mods/"), output, StringComparison.Ordinal);
+        }
         Assert.Contains(Compact(ApplyYourselfLine), output, StringComparison.Ordinal);
         Assert.DoesNotContain("\"command\":\"~", output, StringComparison.Ordinal);
         Assert.DoesNotContain("\"extensions\":[\"~", output, StringComparison.Ordinal);
@@ -541,12 +563,18 @@ public sealed class UtilitiesCliCommandTests : IDisposable
         Directory.CreateDirectory(directory);
         foreach (string executable in executables)
         {
+            if (OperatingSystem.IsWindows())
+            {
+                string cmdPath = Path.Combine(directory, executable + ".cmd");
+                File.WriteAllText(cmdPath, $"@echo off\r\necho {executable} 9.9.9\r\n");
+                continue;
+            }
+
             string path = Path.Combine(directory, executable);
             File.WriteAllText(path, $"#!/bin/sh\necho \"{executable} 9.9.9\"\n");
-            if (!OperatingSystem.IsWindows())
-                File.SetUnixFileMode(
-                    path,
-                    UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            File.SetUnixFileMode(
+                path,
+                UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         }
     }
 
@@ -700,7 +728,7 @@ public sealed class UtilitiesCliCommandTests : IDisposable
     {
         return token switch
         {
-            "claude" => "statusline.sh",
+            "claude" => OperatingSystem.IsWindows() ? "statusline.ps1" : "statusline.sh",
             "agy" => "statusline.py",
             "pi" => "statusbar.ts",
             "commandcode" => "statusbar.ts",

@@ -1,6 +1,7 @@
 using System.Text;
 using KyberWeave.Application.Utilities;
 using KyberWeave.Contracts.Repositories;
+using KyberWeave.Domain.Host;
 using KyberWeave.Domain.StatusLine;
 using KyberWeave.Tests.Fakes;
 using KyberWeave.Tests.FileSystem;
@@ -16,8 +17,14 @@ public sealed class StatusLineProductArtifactSourceTests
     private readonly InMemoryFileSystem _disk = new();
     private readonly FilesFake _files = new();
 
-    private StatusLineProductArtifactSource Source(string productRoot) =>
-        new(_files, new FakePathResolver(_disk), new FakeProcessEnvironment(currentDirectory: Work), productRoot);
+    private StatusLineProductArtifactSource Source(
+        string productRoot,
+        OperatingSystemKind operatingSystem = OperatingSystemKind.Linux) =>
+        new(
+            _files,
+            new FakePathResolver(_disk),
+            new FakeProcessEnvironment(currentDirectory: Work, operatingSystem: operatingSystem),
+            productRoot);
 
     [Fact]
     public void ARelativeProductRootIsReadAgainstTheWorkingDirectory()
@@ -28,6 +35,21 @@ public sealed class StatusLineProductArtifactSourceTests
 
         StatusLineDeploymentFile file = Assert.Single(loaded);
         Assert.Equal("statusline.sh", file.RelativePath);
+    }
+
+    [Fact]
+    public void ClaudeArtifactsSelectPowerShellOnWindowsAndBashOnPosix()
+    {
+        _files.Add("/kw/product/claude/statusline.sh", "#!/usr/bin/env bash\n");
+        _files.Add("/kw/product/claude/statusline.ps1", "#Requires -Version 7.0\n");
+
+        StatusLineDeploymentFile windowsFile = Assert.Single(
+            Source("/kw/product", OperatingSystemKind.Windows).Load(StatusLineTarget.Claude));
+        StatusLineDeploymentFile linuxFile = Assert.Single(
+            Source("/kw/product", OperatingSystemKind.Linux).Load(StatusLineTarget.Claude));
+
+        Assert.Equal("statusline.ps1", windowsFile.RelativePath);
+        Assert.Equal("statusline.sh", linuxFile.RelativePath);
     }
 
     [Fact]

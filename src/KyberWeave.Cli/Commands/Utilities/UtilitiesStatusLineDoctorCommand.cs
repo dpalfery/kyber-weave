@@ -127,11 +127,25 @@ public sealed class UtilitiesStatusLineDoctorCommand : AsyncCommand<UtilitiesSta
             $"  [green]ok[/] {Markup.Escape(token)}: harness '{Markup.Escape(harnessExecutable)}' " +
             $"({Markup.Escape(version ?? "version unknown")})");
 
-        foreach (UtilitiesStatusLinePrerequisite prerequisite in UtilitiesStatusLinePrerequisites.For(target))
+        foreach (UtilitiesStatusLinePrerequisite prerequisite in UtilitiesStatusLinePrerequisites.For(
+                     target,
+                     _environment.OperatingSystem))
             if (_host.IsOnPath(prerequisite.Executable))
             {
-                _console.MarkupLine(
-                    $"  [green]ok[/] {Markup.Escape(token)}: prerequisite '{Markup.Escape(prerequisite.Executable)}'");
+                if (string.Equals(prerequisite.Executable, "pwsh", StringComparison.OrdinalIgnoreCase))
+                {
+                    string? pwshVersion = await UtilitiesStatusLineHarnessProbe
+                        .TryVersionAsync(_processRunner, prerequisite.Executable, cancellationToken)
+                        .ConfigureAwait(false);
+                    _console.MarkupLine(
+                        $"  [green]ok[/] {Markup.Escape(token)}: prerequisite '{Markup.Escape(prerequisite.Executable)}' " +
+                        $"({Markup.Escape(pwshVersion ?? "version unknown")})");
+                }
+                else
+                {
+                    _console.MarkupLine(
+                        $"  [green]ok[/] {Markup.Escape(token)}: prerequisite '{Markup.Escape(prerequisite.Executable)}'");
+                }
             }
             else
             {
@@ -153,7 +167,7 @@ public sealed class UtilitiesStatusLineDoctorCommand : AsyncCommand<UtilitiesSta
         {
             commandPath = SquadPathPolicy.ResolveFile(
                 stagingRoot,
-                UtilitiesStatusLineArtifacts.PrimaryFileName(target),
+                UtilitiesStatusLineArtifacts.PrimaryFileName(target, _environment.OperatingSystem),
                 _semantics);
         }
         catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
@@ -164,7 +178,12 @@ public sealed class UtilitiesStatusLineDoctorCommand : AsyncCommand<UtilitiesSta
             return false;
         }
 
-        UtilitiesStatusLineOutput.PrintActivationGuidance(_console, target, commandPath);
+        UtilitiesStatusLineOutput.PrintActivationGuidance(
+            _console,
+            target,
+            commandPath,
+            _environment.OperatingSystem,
+            roots);
 
         return healthy;
     }
@@ -258,7 +277,7 @@ public sealed class UtilitiesStatusLineDoctorCommand : AsyncCommand<UtilitiesSta
                 continue;
             }
 
-            if (UtilitiesStatusLineArtifacts.RequiresExecutableBit(file.RelativePath) &&
+            if (UtilitiesStatusLineArtifacts.RequiresExecutableBit(file.RelativePath, _environment.OperatingSystem) &&
                 !_host.HasExecutableBit(physicalPath))
             {
                 _console.MarkupLine(

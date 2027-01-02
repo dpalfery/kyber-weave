@@ -1,5 +1,7 @@
 using KyberWeave.Application.Utilities;
 using KyberWeave.Contracts.Repositories;
+using KyberWeave.Domain.Host;
+using KyberWeave.Domain.StatusLine;
 using KyberWeave.Tests.Fakes;
 using Xunit;
 
@@ -13,10 +15,20 @@ public sealed class StatusLineHostServiceTests
 
     private readonly PathFiles _files = new(dangling: "/kw/dangling/agy", executable: "/kw/real/agy");
 
-    private StatusLineHostService Service(string path) =>
+    private StatusLineHostService Service(
+        string path,
+        OperatingSystemKind operatingSystem = OperatingSystemKind.Linux,
+        string? pathExt = null) =>
         new(
             _files,
-            new FakeProcessEnvironment(readVariable: name => name == "PATH" ? path : null),
+            new FakeProcessEnvironment(
+                operatingSystem: operatingSystem,
+                readVariable: name => name switch
+                {
+                    "PATH" => path,
+                    "PATHEXT" => pathExt,
+                    _ => null
+                }),
             null!,
             null!,
             null!);
@@ -31,6 +43,64 @@ public sealed class StatusLineHostServiceTests
     public void ADanglingLinkAloneIsNotOnPath()
     {
         Assert.False(Service(Dangling).IsOnPath("agy"));
+    }
+
+    [Fact]
+    public void OnWindowsIsOnPathResolvesPathextExtensionsWithoutPosixExecuteBit()
+    {
+        PathFiles files = new(
+            dangling: string.Empty,
+            executable: Path.Combine(Real, "pwsh.exe"));
+        StatusLineHostService service = new(
+            files,
+            new FakeProcessEnvironment(
+                operatingSystem: OperatingSystemKind.Windows,
+                readVariable: name => name switch
+                {
+                    "PATH" => Real,
+                    "PATHEXT" => ".COM;.EXE;.BAT;.CMD",
+                    _ => null
+                }),
+            null!,
+            null!,
+            null!);
+
+        Assert.True(service.IsOnPath("pwsh"));
+        Assert.False(service.IsOnPath("missing"));
+    }
+
+    [Fact]
+    public void OnWindowsIsOnPathDefaultsPathextWhenUnsetAndRespectsExplicitExtension()
+    {
+        PathFiles files = new(
+            dangling: string.Empty,
+            executable: Path.Combine(Real, "git.cmd"));
+        StatusLineHostService service = new(
+            files,
+            new FakeProcessEnvironment(
+                operatingSystem: OperatingSystemKind.Windows,
+                readVariable: name => name == "PATH" ? Real : null),
+            null!,
+            null!,
+            null!);
+
+        Assert.True(service.IsOnPath("git"));
+        Assert.True(service.IsOnPath("git.cmd"));
+    }
+
+    [Fact]
+    public void OnWindowsHasExecutableBitIsAlwaysTrueAndApplyExecutableBitIsANoOp()
+    {
+        PathFiles files = new(dangling: string.Empty, executable: string.Empty);
+        StatusLineHostService service = new(
+            files,
+            new FakeProcessEnvironment(operatingSystem: OperatingSystemKind.Windows),
+            null!,
+            null!,
+            null!);
+
+        Assert.True(service.HasExecutableBit("/kw/staging/statusline.ps1"));
+        service.ApplyExecutableBit("/kw/staging", [new StatusLineDeploymentFile("statusline.ps1", "echo"u8.ToArray())]);
     }
 
     private sealed class PathFiles(string dangling, string executable) : IStatusLineFiles

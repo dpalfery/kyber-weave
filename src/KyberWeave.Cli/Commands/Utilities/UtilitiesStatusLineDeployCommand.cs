@@ -169,7 +169,8 @@ public sealed class UtilitiesStatusLineDeployCommand : Command<UtilitiesStatusLi
                 target,
                 plan.StagingRoot,
                 files,
-                _semantics);
+                _semantics,
+                _environment.OperatingSystem);
         }
         catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
         {
@@ -182,11 +183,16 @@ public sealed class UtilitiesStatusLineDeployCommand : Command<UtilitiesStatusLi
         {
             _console.MarkupLine(
                 $"  [yellow]warn[/] the {Markup.Escape(token)} artifact set has no " +
-                $"'{Markup.Escape(UtilitiesStatusLineArtifacts.PrimaryFileName(target))}' to activate.");
+                $"'{Markup.Escape(UtilitiesStatusLineArtifacts.PrimaryFileName(target, _environment.OperatingSystem))}' to activate.");
             return true;
         }
 
-        UtilitiesStatusLineOutput.PrintActivationGuidance(_console, target, commandPath);
+        UtilitiesStatusLineOutput.PrintActivationGuidance(
+            _console,
+            target,
+            commandPath,
+            _environment.OperatingSystem,
+            roots);
         return true;
     }
 }

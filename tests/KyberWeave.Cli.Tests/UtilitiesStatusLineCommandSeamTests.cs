@@ -1,8 +1,10 @@
 using System.Diagnostics;
+using System.Text.Json;
 using KyberWeave.Application.StatusLine;
 using KyberWeave.Cli.Commands.Utilities;
 using KyberWeave.Core.Processes;
 using KyberWeave.Core.Squad.Deployment;
+using KyberWeave.Domain.Host;
 using KyberWeave.Domain.StatusLine;
 using KyberWeave.Tests.Fakes;
 using Spectre.Console.Testing;
@@ -508,6 +510,77 @@ public sealed class UtilitiesStatusLineCommandSeamTests : IDisposable
         Assert.Equal(1, result);
         Assert.Contains("fail", _console.Output, StringComparison.Ordinal);
         Assert.DoesNotContain("Activation — claude", _console.Output, StringComparison.Ordinal);
+    }
+
+    // -----------------------------------------------------------------------------------------
+    // Windows: PowerShell activation guidance, JSON escaping, and pwsh doctor checks.
+    // -----------------------------------------------------------------------------------------
+
+    [Fact]
+    public void WindowsActivationGuidanceUsesPwshPythonJsonEscapingAndNoTilde()
+    {
+        string claudePath = @"C:\Users\alice\.claude\kyber\statusline\statusline.ps1";
+        string agyPath = @"C:\Users\alice\.gemini\antigravity-cli\kyber\statusline\statusline.py";
+        string piPath = @"C:\Users\alice\.pi\agent\kyber\statusline\statusbar.ts";
+        string ccPath = @"C:\Users\alice\.commandcode\kyber\statusline\statusbar.ts";
+
+        string claudeSnippet = string.Join('\n',
+            UtilitiesStatusLineActivationGuidance.Build(StatusLineTarget.Claude, claudePath, OperatingSystemKind.Windows));
+        string agySnippet = string.Join('\n',
+            UtilitiesStatusLineActivationGuidance.Build(StatusLineTarget.Agy, agyPath, OperatingSystemKind.Windows));
+        string piSnippet = string.Join('\n',
+            UtilitiesStatusLineActivationGuidance.Build(
+                StatusLineTarget.Pi,
+                piPath,
+                OperatingSystemKind.Windows,
+                @"C:\Users\alice\.pi\agent\extensions"));
+        string ccSnippet = string.Join('\n',
+            UtilitiesStatusLineActivationGuidance.Build(
+                StatusLineTarget.CommandCode,
+                ccPath,
+                OperatingSystemKind.Windows,
+                @"C:\Users\alice\.commandcode\mods"));
+
+        Assert.Contains(JsonSerializer.Serialize($"pwsh -File \"{claudePath}\""), claudeSnippet, StringComparison.Ordinal);
+        Assert.Contains(JsonSerializer.Serialize($"python \"{agyPath}\""), agySnippet, StringComparison.Ordinal);
+        Assert.Contains(JsonSerializer.Serialize(piPath), piSnippet, StringComparison.Ordinal);
+        Assert.Contains(@"C:\Users\alice\.commandcode\mods", ccSnippet, StringComparison.Ordinal);
+        Assert.DoesNotContain("~/", piSnippet, StringComparison.Ordinal);
+        Assert.DoesNotContain("~\\", piSnippet, StringComparison.Ordinal);
+        Assert.DoesNotContain("~/", ccSnippet, StringComparison.Ordinal);
+        Assert.DoesNotContain("~\\", ccSnippet, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task WindowsDoctorChecksPwshAndVersionAndSkipsPosixExecuteBit()
+    {
+        _host.Executables.Add("claude");
+        _host.Executables.Add("pwsh");
+        _host.Executables.Add("git");
+        _host.FilesWithoutExecutableBit.Add("statusline.ps1");
+        _plans.WithReceipt(StatusLineTarget.Claude, Owned("statusline/statusline.ps1"));
+
+        FakeProcessEnvironment windowsEnv = new(
+            currentDirectory: Work,
+            homeDirectory: Home,
+            operatingSystem: OperatingSystemKind.Windows);
+
+        int result = await new UtilitiesStatusLineDoctorCommand(
+                windowsEnv,
+                _plans,
+                _host,
+                (info, _, _) => Task.FromResult(new ProcessResult(
+                    0,
+                    info.FileName == "pwsh" ? "PowerShell 7.4.6\n" : "claude 2.1.0\n",
+                    string.Empty)),
+                _semantics,
+                _console)
+            .ExecuteAsync(null!, new UtilitiesStatusLineSettings(), CancellationToken.None);
+
+        Assert.Equal(0, result);
+        Assert.Contains("prerequisite 'pwsh' (PowerShell 7.4.6)", _console.Output, StringComparison.Ordinal);
+        Assert.Contains("ok claude: statusline/statusline.ps1", _console.Output, StringComparison.Ordinal);
+        Assert.Contains("pwsh -File", _console.Output, StringComparison.Ordinal);
     }
 
     private UtilitiesStatusLineStatusCommand Status() =>

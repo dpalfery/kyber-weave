@@ -128,7 +128,7 @@ export function addUsage(state: BarState, usage: unknown): void {
 /** Basename of a path, used as the repo label. */
 function basename(p: string | undefined): string | undefined {
   if (!p) return undefined;
-  const parts = p.replace(/\/+$/, '').split('/');
+  const parts = p.replace(/[/\\]+$/, '').split(/[/\\]/);
   return parts[parts.length - 1] || undefined;
 }
 

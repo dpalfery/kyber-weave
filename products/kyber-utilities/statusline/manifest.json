@@ -10,6 +10,13 @@
       "notes": "Near-literal import; ctx% prefers context_window.used_percentage with the original usage-ratio fallback."
     },
     {
+      "file": "claude/statusline.ps1",
+      "harness": "claude",
+      "runtime": "pwsh (PowerShell 7+, git)",
+      "origin": "Windows PowerShell 7+ port of claude/statusline.sh",
+      "notes": "Matches statusline.sh segments, git porcelain counts, and ctx% fallback without bash/jq/awk."
+    },
+    {
       "file": "antigravity/statusline.py",
       "harness": "agy",
       "runtime": "python3 (stdlib only), git",

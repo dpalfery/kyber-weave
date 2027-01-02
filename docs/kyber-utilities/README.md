@@ -88,8 +88,7 @@ Gemini CLI is out of scope; the Gemini-family target is `agy`.
 
 **OpenCode: not supported in this slice; see [issue #165](https://github.com/dpalfery/kyber-weave/issues/165).**
 
-**Windows: not supported; see [issue #163](https://github.com/dpalfery/kyber-weave/issues/163).**
-This slice is per-user scope on macOS and Linux only.
+**Windows:** supported per-user across all four harnesses (`claude` via `statusline.ps1` and `pwsh -File`, `agy` via `statusline.py` and `python`, `pi`, and `commandcode` with JSON-escaped absolute paths).
 
 ---
 
@@ -103,5 +102,3 @@ Explore the Kyber Utilities documentation:
   files and never owns harness settings, and why activation is manual.
 - **[Status-line slice plan](../archive/plans/2026-09-28-kyber-utilities-status-line-slice.md)** — the
   approved slice that ships this component.
-- **[Windows support](https://github.com/dpalfery/kyber-weave/issues/163)** — how Windows support
-  would be built (deferred).

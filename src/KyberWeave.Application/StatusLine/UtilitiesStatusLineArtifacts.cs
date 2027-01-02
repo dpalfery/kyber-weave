@@ -1,3 +1,4 @@
+using KyberWeave.Domain.Host;
 using KyberWeave.Domain.StatusLine;
 
 namespace KyberWeave.Application.StatusLine;
@@ -14,11 +15,20 @@ public static class UtilitiesStatusLineArtifacts
     ///     suite pin these names, so a change here moves together with
     ///     <c>products/kyber-utilities/statusline/</c>.
     /// </remarks>
-    public static string PrimaryFileName(StatusLineTarget target)
+    public static string PrimaryFileName(StatusLineTarget target) =>
+        PrimaryFileName(target, OperatingSystemKind.Linux);
+
+    /// <summary>
+    ///     The file a harness's activation snippet names for <paramref name="operatingSystem" />,
+    ///     relative to the target's artifact directory.
+    /// </summary>
+    public static string PrimaryFileName(StatusLineTarget target, OperatingSystemKind operatingSystem)
     {
         return target switch
         {
-            StatusLineTarget.Claude => "statusline.sh",
+            StatusLineTarget.Claude => operatingSystem == OperatingSystemKind.Windows
+                ? "statusline.ps1"
+                : "statusline.sh",
             StatusLineTarget.Agy => "statusline.py",
             StatusLineTarget.Pi => "statusbar.ts",
             StatusLineTarget.CommandCode => "statusbar.ts",
@@ -30,6 +40,24 @@ public static class UtilitiesStatusLineArtifacts
     }
 
     /// <summary>
+    ///     Whether an artifact at <paramref name="relativePath" /> belongs in the deployment for
+    ///     <paramref name="target" /> on <paramref name="operatingSystem" />.
+    /// </summary>
+    public static bool IsIncludedForOperatingSystem(
+        StatusLineTarget target,
+        string relativePath,
+        OperatingSystemKind operatingSystem)
+    {
+        if (target != StatusLineTarget.Claude)
+            return true;
+
+        string fileName = Path.GetFileName(relativePath);
+        return operatingSystem == OperatingSystemKind.Windows
+            ? !string.Equals(fileName, "statusline.sh", StringComparison.OrdinalIgnoreCase)
+            : !string.Equals(fileName, "statusline.ps1", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
     ///     Whether a deployed file must carry the executable bit.
     /// </summary>
     /// <remarks>
@@ -37,8 +65,17 @@ public static class UtilitiesStatusLineArtifacts
     ///     extension is loaded by Node and must not be. Doctor checks the same predicate a deploy
     ///     applies, so the two cannot disagree about which files the bit is owed to.
     /// </remarks>
-    public static bool RequiresExecutableBit(string relativePath)
+    public static bool RequiresExecutableBit(string relativePath) =>
+        RequiresExecutableBit(relativePath, OperatingSystemKind.Linux);
+
+    /// <summary>
+    ///     Whether a deployed file must carry the executable bit on <paramref name="operatingSystem" />.
+    /// </summary>
+    public static bool RequiresExecutableBit(string relativePath, OperatingSystemKind operatingSystem)
     {
+        if (operatingSystem == OperatingSystemKind.Windows)
+            return false;
+
         string extension = Path.GetExtension(relativePath);
         return extension is ".sh" or ".py";
     }
