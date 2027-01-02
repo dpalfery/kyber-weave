@@ -165,7 +165,7 @@ judges the rest when it is serious.
 |---|---|
 | bug | The input or state and the wrong result, or a script that showed it |
 | security | Who can reach it, and what they gain |
-| promise | The place that breaks the promise, and the input that shows it |
+| promise | The words of what was asked and the input that shows the change doing something else, or the input that shows something nobody asked for |
 | structure | The written rule, word for word, and the line that breaks it |
 | repeated | Both places, and the job they share |
 | clarity | What was counted, and the next change it makes harder |
@@ -192,9 +192,11 @@ higher setting is also cheaper and faster.
 ## Scripts
 
 A worker may write a short script in C#, Python or JavaScript to show a serious bug. The command runs it in the sandbox of the operating system
-(`sandbox-exec` on macOS, `bwrap` on Linux): no network, nothing of the home folder except the downloaded packages, no
-secrets from the environment, and a copy of the code instead of the code. Without such a sandbox no script runs, and the
-report says so. Both are tested against the real system. On Linux only Python scripts are tried so far.
+(`sandbox-exec` on macOS, `bwrap` on Linux): no network, no secrets from the environment, and a copy of the code instead of the
+code. Of the disk it can read that copy, the installed programs and their libraries, and the downloaded packages. The rest is
+hidden, such as the home folder, shared folders and other disks. Files that a link leads to are not in the copy. A script that
+ends with an error, or prints more than 256 KB, decides nothing. Without such a sandbox no script runs, and the report says so.
+Both are tested against the real system, with Python and C# scripts.
 
 ## Code from someone else
 
@@ -204,8 +206,8 @@ from the base branch, no test and no script runs, and a change to the rules is n
 ## What it costs
 
 `max-cost-usd` is held before the first worker starts, with an estimate from the size of the assignments. What does not fit
-is left out, the least important part first, and the report then starts with `INCOMPLETE` and names it. The estimate was
-measured once, with this repository's worker model, so another model costs something else. Every setting is in
+is left out, the least important part first, and the report then starts with `INCOMPLETE` and names it. When not even the first
+assignment fits, no worker starts, and the report holds what code found. The estimate was measured once, with this repository's worker model, so another model costs something else. Every setting is in
 [configuration](../configuration.md#reviewskeptic).
 
 ## What the workers can look up

@@ -43,6 +43,7 @@ The kind decides what counts as proof. A problem without its proof is still wort
 
 - **bug**: the input or the state, and the wrong result it gives
 - **security**: who can reach it, and what they gain
+- **promise**: the words of what was asked, and the input that shows the change doing something else. For something nobody asked for: the input that shows it, and that no promise asks for it
 - **structure**: the written rule it breaks, copied word for word in quotes, and the file it is in. When no rule is written, name the published practice instead; then it is Minor at most
 - **repeated**: the place that already does the same job
 - **clarity**: what you counted, such as lines, branches or callers, and the next change it makes harder
