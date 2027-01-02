@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using KyberDash.Application;
 using KyberDash.Application.Tests.Fakes;
 using KyberDash.Contracts.Repositories;
+using KyberDash.Core.Exceptions;
 using KyberDash.Data.Collector;
 using KyberDash.Data.Tests.Repositories;
 using KyberDash.Domain;
@@ -139,6 +140,62 @@ public sealed class ProjectionQueryBudgetTests : IDisposable
     }
 
     [Fact]
+    public void AnIncrementalPassWhereOnlyTheParentSessionChanges_PreservesTheChildsParentLink()
+    {
+        RecordingStoreDatabase database = new(directory.Combine($"parent-link-{Guid.NewGuid():N}.db"));
+        Harnessed store = Harnessed.Over(database, database.OpenStore());
+        const string ParentKey = "sess-parent";
+        const string ChildKey = "sess-parent#agent-sub1";
+
+        WriteSession(store.Store, ParentKey, [Turn(ParentKey, 0)]);
+        WriteSession(store.Store, ChildKey, [Turn(ChildKey, 1)]);
+        Assert.Equal(2, store.Projector.ProjectIncremental().Built);
+        Assert.Equal($"exec:{ParentKey}", store.Store.GetExecution($"exec:{ChildKey}")?.ParentExecutionId);
+
+        WriteSession(store.Store, ParentKey, [Turn(ParentKey, 0), Turn(ParentKey, 2)]);
+        store.Database.ClearRecordedSql();
+        Assert.Equal(1, store.Projector.ProjectIncremental().Built);
+
+        Assert.Single(store.Database.ExecutedSql, static sql => sql.Contains("INSERT INTO run (", StringComparison.Ordinal));
+        Assert.Single(store.Database.ExecutedSql, static sql => sql.Contains("INSERT INTO execution (", StringComparison.Ordinal));
+        Assert.DoesNotContain(store.Database.ExecutedSql, static sql => sql.Contains("DELETE FROM execution WHERE", StringComparison.Ordinal));
+
+        StoredExecution? child = store.Store.GetExecution($"exec:{ChildKey}");
+        Assert.NotNull(child);
+        Assert.Equal($"exec:{ParentKey}", child!.ParentExecutionId);
+        Assert.Contains(
+            store.Store.ListExecutions(),
+            execution => execution.ExecutionId == $"exec:{ChildKey}" && execution.ParentExecutionId == $"exec:{ParentKey}");
+    }
+
+    [Fact]
+    public void AnIncrementalPassWhereBothParentAndChildChange_UpdatesBothWithoutDuplicateOrCascade()
+    {
+        RecordingStoreDatabase database = new(directory.Combine($"parent-child-both-{Guid.NewGuid():N}.db"));
+        Harnessed store = Harnessed.Over(database, database.OpenStore());
+        const string ParentKey = "sess-parent";
+        const string ChildKey = "sess-parent#agent-sub1";
+
+        WriteSession(store.Store, ParentKey, [Turn(ParentKey, 0)]);
+        WriteSession(store.Store, ChildKey, [Turn(ChildKey, 1)]);
+        Assert.Equal(2, store.Projector.ProjectIncremental().Built);
+
+        WriteSession(store.Store, ParentKey, [Turn(ParentKey, 0), Turn(ParentKey, 2)]);
+        WriteSession(store.Store, ChildKey, [Turn(ChildKey, 1), Turn(ChildKey, 3)]);
+        store.Database.ClearRecordedSql();
+        Assert.Equal(2, store.Projector.ProjectIncremental().Built);
+
+        Assert.Equal(2, store.Database.ExecutedSql.Count(static sql => sql.Contains("INSERT INTO run (", StringComparison.Ordinal)));
+        Assert.Equal(2, store.Database.ExecutedSql.Count(static sql => sql.Contains("INSERT INTO execution (", StringComparison.Ordinal)));
+        Assert.DoesNotContain(store.Database.ExecutedSql, static sql => sql.Contains("DELETE FROM execution WHERE", StringComparison.Ordinal));
+
+        StoredExecution? child = store.Store.GetExecution($"exec:{ChildKey}");
+        Assert.NotNull(child);
+        Assert.Equal($"exec:{ParentKey}", child!.ParentExecutionId);
+        Assert.Equal("2026-11-19T12:03:00.000Z", child.EndedAtUtc);
+    }
+
+    [Fact]
     public void HarnessTotals_ReadNoExecutionOfARunWhoseHarnessHasNoSessions()
     {
         const string Unused = "run-of-a-harness-without-sessions";
@@ -265,15 +322,22 @@ public sealed class ProjectionQueryBudgetTests : IDisposable
     public void ManyChangedRuns_HaveTheirExecutionsClearedInOneStatement()
     {
         Harnessed store = Seeded(5);
+        List<StoredExecution> withStrays = [.. store.Store.ListExecutions()];
         for (int index = 0; index < 5; index++)
         {
+            withStrays.Add(new StoredExecution($"exec:stray-{index}", RunOf(Key(index)), Harness, IsRoot: true));
             WriteSession(store.Store, Key(index), [Turn(Key(index), 5)]);
         }
 
+        store.Store.ReplaceExecutions(withStrays);
         store.Database.ClearRecordedSql();
         _ = store.Service.ProjectAll();
 
-        Assert.Single(store.Database.ExecutedSql, static sql => sql.Contains("DELETE FROM execution WHERE run_id", StringComparison.Ordinal));
+        Assert.Single(store.Database.ExecutedSql, static sql => sql.Contains("DELETE FROM execution WHERE execution_id", StringComparison.Ordinal));
+        Assert.DoesNotContain(store.Database.ExecutedSql, static sql => sql.Contains("DELETE FROM execution WHERE run_id", StringComparison.Ordinal));
+        Assert.Equal(
+            Enumerable.Range(0, 5).Select(static index => $"exec:{Key(index)}"),
+            store.Store.ListExecutions().Select(static execution => execution.ExecutionId).OrderBy(static id => id, StringComparer.Ordinal));
     }
 
     [Fact]
@@ -302,6 +366,43 @@ public sealed class ProjectionQueryBudgetTests : IDisposable
         foreach (IProjectionStore store in (IProjectionStore[])[Seeded(1).Store, memory])
         {
             Assert.ThrowsAny<ArgumentException>(() => store.DeleteExecutionsForRuns([RunOf(Key(0)), blank!]));
+            Assert.Single(store.ListExecutions());
+        }
+    }
+
+    [Fact]
+    public void DeletingManyExecutions_TakesOneStatementAndDeletesThemAll()
+    {
+        Harnessed store = Seeded(3);
+        string[] extra = [.. Enumerable.Range(0, 500).Select(static index => $"exec-extra-{index}")];
+        store.Store.ReplaceExecutions(extra.Select(static id => new StoredExecution(id, RunOf(Key(1)), Harness, IsRoot: true)));
+        store.Database.ClearRecordedSql();
+
+        store.Store.DeleteExecutions([$"exec:{Key(0)}", .. extra, $"exec:{Key(2)}"]);
+
+        Assert.Single(store.Database.ExecutedSql, static sql => sql.Contains("DELETE FROM execution WHERE execution_id", StringComparison.Ordinal));
+        Assert.Equal([$"exec:{Key(1)}"], store.Store.ListExecutions().Select(static execution => execution.ExecutionId));
+        store.Store.DeleteExecutions([]);
+        Assert.Single(store.Store.ListExecutions());
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(" ")]
+    public void DeletingABlankOrJsonExecution_IsRefusedAndDeletesNothing(string? blank)
+    {
+        InMemoryRelationalStore memory = new();
+        WriteSession(memory, Key(0), [Turn(Key(0), 0)]);
+        memory.ReplaceRuns([new StoredRun(RunOf(Key(0)), Harness, "derived", "session_fallback", 1)]);
+        memory.ReplaceExecutions([new StoredExecution("exec", RunOf(Key(0)), Harness, IsRoot: true)]);
+
+        foreach (IProjectionStore store in (IProjectionStore[])[Seeded(1).Store, memory])
+        {
+            Assert.Throws<ArgumentNullException>(() => store.DeleteExecutions(null!));
+            string stored = Assert.Single(store.ListExecutions()).ExecutionId;
+            Assert.ThrowsAny<ArgumentException>(() => store.DeleteExecutions([stored, blank!]));
+            Assert.Throws<DashValidationException>(() => store.DeleteExecutions([stored, "[1]"]));
+            Assert.Throws<DashValidationException>(() => store.DeleteExecutionsForRuns([RunOf(Key(0)), "[1]"]));
             Assert.Single(store.ListExecutions());
         }
     }

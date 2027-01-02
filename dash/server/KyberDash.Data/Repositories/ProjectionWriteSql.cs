@@ -284,14 +284,17 @@ internal static class ProjectionWriteSql
 
     internal static void AppendExecutionReplace(List<IStoreStatement> statements, StoredExecution execution)
     {
-        statements.Add(new DeleteExecution { ExecutionId = execution.ExecutionId });
-        statements.Add(new InsertExecution
+        statements.Add(new UpsertExecution
         {
             ExecutionId = execution.ExecutionId,
             RunId = execution.RunId,
             HarnessId = execution.HarnessId,
             IsRoot = execution.IsRoot,
         });
+        statements.Add(new DeleteExecutionSession { ExecutionId = execution.ExecutionId });
+        statements.Add(new DeleteExecutionParent { ExecutionId = execution.ExecutionId });
+        statements.Add(new DeleteExecutionAgent { ExecutionId = execution.ExecutionId });
+        statements.Add(new DeleteExecutionBounds { ExecutionId = execution.ExecutionId });
     }
 
     internal static void AppendExecutionDetails(List<IStoreStatement> statements, StoredExecution execution)

@@ -4,7 +4,7 @@ title: Todos
 doc-type: index
 status: current
 owner: dpalfery
-last-reviewed: 2026-12-31
+last-reviewed: 2027-01-02
 ---
 
 # Todos
@@ -74,7 +74,7 @@ last-reviewed: YYYY-MM-DD
 | [factory-tool-call-identity-ambiguous.md](factory-tool-call-identity-ambiguous.md) | KyberDash | draft | Factory's tool hook payload carries no per-call id, so two tool calls in one session can land on one row; decide whether an identifier can be obtained or the record must be accepted as ambiguous. |
 | [session-parse-cache-holds-prompt-text.md](session-parse-cache-holds-prompt-text.md) | KyberDash | draft | The session parse cache writes a cached turn's user message (capped at 2000 characters) into a plain JSON file under the state directory's cache tree, outside the store's retention rules and wipes; decide whether the cache should carry prompt text at all. |
 | [factory-uninstall-drops-disabled-plugin-entry.md](factory-uninstall-drops-disabled-plugin-entry.md) | KyberDash | draft | The harness's own uninstall deletes a pre-existing `enabledPlugins: false` entry rather than restoring it, so the teardown loses an entry the owner had; decide how the uninstaller restores it. |
-| [otel-nested-attribute-values-not-identity-stripped.md](otel-nested-attribute-values-not-identity-stripped.md) | KyberDash | draft | The receiver strips account identity from an attribute map's top-level keys only, so an identity key inside a nested key-value-list value survives; decide whether nested values are stripped too, and what that costs. |
+| [otel-nested-attribute-values-not-identity-stripped.md](../archive/todo/otel-nested-attribute-values-not-identity-stripped.md) | KyberDash | archived | Delivered 2027-01-02: `OtlpCollector.StripIdentityAttributes` strips account identity inside nested OTLP attribute maps and arrays at decode, at every depth the decoders accept (issue #934). |
 | [canon-records-raw-never-purged.md](canon-records-raw-never-purged.md) | KyberDash | draft | Settled in the C# engine, whose store keeps no raw payload; ready to close. |
 | [metric-point-content-digest-identity.md](metric-point-content-digest-identity.md) | KyberDash | draft | A metric point's identity is a content digest, so byte-identical decoded points collapse into one row and a re-delivered point lands on the row it already occupies; no shipped test pins the collision. |
 | [native-metric-points-stored-but-not-projected.md](native-metric-points-stored-but-not-projected.md) | KyberDash | draft | The native export's metric points are persisted in `metric_point` and no projection consumes them, so they reach no session, turn, cost or chart; decide what should consume them. |
