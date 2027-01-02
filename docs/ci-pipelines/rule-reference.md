@@ -371,8 +371,8 @@ Described in [Code Skeptic](../code-review/code-skeptic.md).
 
 | Id | Severity | Meaning |
 |---|---|---|
-| `KW-REVIEW-066` | Error / Warning / Info | A place breaks one of the project's structure rules. Error for a rule graded `critical` or `major`, a warning for `minor`, info for `nitpick`. Also info while the rule was made from the review guidance and its file is not committed yet. `--all` lists old breaches too, and then none of them fails the run |
-| `KW-REVIEW-067` | Error | A rule file cannot be used, so none of its rules was checked. The message names the field. A rule that cannot be used is never skipped |
+| `KW-REVIEW-074` | Error / Warning / Info | A place breaks one of the project's structure rules. Error for a rule graded `critical` or `major`, a warning for `minor`, info for `nitpick`. Also info while the rule was made from the review guidance and its file is not committed yet. `--all` lists old breaches too, and then none of them fails the run |
+| `KW-REVIEW-075` | Error | A rule file cannot be used, so none of its rules was checked. The message names the field. A rule that cannot be used is never skipped |
 | `KW-REVIEW-068` | Warning / Info | Something for the person who keeps the rules: an exception that nothing needs, a rule that covers no file, a file that was not checked, no rules at all, a place in `review.skeptic.rule-sources` without a file, or guidance that changed since rules were made from it |
 | `KW-REVIEW-069` | Warning | The change edits the rules, the settings or the guidance that it is judged by. With `--pull-request` the version of the base branch counts |
 | `KW-REVIEW-070` | Error | The change against the base could not be read, so nothing was checked |

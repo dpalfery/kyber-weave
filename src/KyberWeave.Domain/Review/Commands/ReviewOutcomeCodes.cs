@@ -46,10 +46,10 @@ public static class ReviewSuppressionOutcome
 public static class ReviewRuleOutcome
 {
     /// <summary>A place that breaks one of the project's rules.</summary>
-    public const string Breach = "KW-REVIEW-066";
+    public const string Breach = "KW-REVIEW-074";
 
     /// <summary>A rule file that could not be used, so none of its rules was checked.</summary>
-    public const string RuleFileRefused = "KW-REVIEW-067";
+    public const string RuleFileRefused = "KW-REVIEW-075";
 
     /// <summary>Something the person who keeps the rules should know: an unused exception, a rule without files, a file that was not checked.</summary>
     public const string Remark = "KW-REVIEW-068";
