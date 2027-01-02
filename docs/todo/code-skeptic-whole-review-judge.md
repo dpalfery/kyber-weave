@@ -20,7 +20,7 @@ instructions did not help it (round 5), and a session that loops over the change
 more on 844 and found no more (round 6). A text of 132 words with the same flow found the most
 on 844, 8 of 11, but reported 141 findings for $5.65 (round 7). Four tracks (code, tests, documents, plan) with the docs and code graph tools, kept to the change, found 11 of 14 on 877,
 a change no version had seen, for $4.40 (round 8). A new version stands beside the current one: one call to the agent `kw-skeptic`, which starts
-`kw-skeptic-worker` five times for a small change, explained in `REVIEWER-DESIGN.md`. On 847 it found 8 of 11 for $4.83
+`kw-skeptic-worker` once for each list and once to settle (five times on 847), explained in `REVIEWER-DESIGN.md`. On 847 it found 8 of 11 for $4.83
 in 38 minutes at the highest effort, and 3 of 11 for $0.89 in 6 minutes one setting lower (rounds 10 and 11). The next step is to get the score of
 the first at close to the time of the second. Then confirm on the unseen pull requests 837, 846, 848 and 860, and bring the cost from $4.85 to under $3.00.
 `RESULTS.md` has the rounds, and `kilo-round1.json` lists every finding. The rest of this file describes the judge and is kept as a record.

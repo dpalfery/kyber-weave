@@ -35,6 +35,11 @@ def unquote(name):
     return name
 
 
+def on_one_line(name):
+    """A path as the workers see and repeat it. What would end a line or a code span is escaped, and the backslash too, so two files never look the same."""
+    return re.sub(r"[\x00-\x1f\x7f\x85\u2028\u2029\\`]", lambda c: r"\x60" if c[0] == "`" else c[0].encode("unicode_escape").decode(), name)
+
+
 def header_path(row):
     """The file a "--- " or "+++ " header names, with or without Git's a/ or b/, or None for /dev/null."""
     name = unquote(row[4:].split("\t")[0])
@@ -163,7 +168,7 @@ def walk_items(diff, tree):
         kept = tree / name if named.get("+++ ") else None
         own = kept and kept.is_file() and kept.resolve() == tree.resolve() / name  # a link can lead out of the repository; Git shows where it points
         source = kept.read_text(errors="replace").split("\n") if own else None
-        shown = re.sub(r"[\x00-\x1f\x7f]", lambda c: repr(c[0])[1:-1], name)  # a line break would cut a title in two
+        shown = on_one_line(name)
         for n, piece in enumerate(pieces, 1):
             title = shown + (" (deleted)" if not named.get("+++ ") else "") + (f", part {n} of {len(pieces)}" if len(pieces) > 1 else "")
             items.append((part, title, f"```diff\n{(in_place(source, piece, AROUND_DOCS if part == 'docs' else AROUND) if source else ''.join(piece)).rstrip()}\n```", shown))
@@ -180,7 +185,7 @@ def without_lines(diff):
         twice = first.removeprefix("diff --git ")  # "a/x b/x": the same name two times, unless the file moved
         name = unquote(moved) if moved else unquote(twice[:len(twice) // 2])[2:]
         if not hunks or not part_of(name):
-            names.append(name)
+            names.append(on_one_line(name))
     return names
 
 

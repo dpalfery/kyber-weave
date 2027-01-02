@@ -162,12 +162,15 @@ class Review(unittest.TestCase):
         self.assertIn("No findings to settle", said)
 
     def test_an_unusual_file_name_is_on_the_list(self):
-        self.put("src/two\nlines.cs", "one\n")
-        self.put("src/B.cs (deleted)", "one\n")
+        shown = {"src/B.cs (deleted)": "src/B.cs (deleted)", "src/a\tb.cs": r"src/a\tb.cs", r"src/a\tb.cs": r"src/a\\tb.cs", "src/c`d.cs": r"src/c\x60d.cs",
+                 "src/two\nlines.cs": r"src/two\nlines.cs", "src/u\x85v.cs": r"src/u\x85v.cs", "src/u\u2028v.cs": r"src/u\u2028v.cs", "src/u\u2029v.cs": r"src/u\u2029v.cs"}
+        for name in shown:
+            self.put(name, "one\n")
         self.commit("more")
-        self.assertEqual(self.left_out(self.found()), {"code1": r"`src/B.cs (deleted)`, `src/two\nlines.cs`"})
-        self.answer("code1", "".join(f"## {name}\nNo findings.\n" for name in ("src/A.cs", "src/B.cs (deleted)", r"src/two\nlines.cs")))
-        self.assertIn("No findings to settle", self.call("number", self.work))
+        self.assertEqual(self.left_out(self.found()), {"code1": ", ".join(f"`{name}`" for name in shown.values())})
+        for name in shown.values():  # each one alone, so that no name stands for another
+            self.answer("code1", "## src/A.cs\nNo findings.\n" + "".join(f"- **Minor** \u2014 `{other}:1`: a\n" for other in shown.values() if other != name))
+            self.assertEqual(self.left_out(self.call("number", self.work)), {"code1": f"`{name}`"})
 
     def test_each_worker_names_a_file_that_was_cut_into_parts(self):
         rows = [f"{n}\n" for n in range(300)]
