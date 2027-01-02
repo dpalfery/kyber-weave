@@ -873,11 +873,18 @@ What a [Code Skeptic](code-review/code-skeptic.md) review needs before it starts
 | `deliberate-mistakes` | `false` | Make small mistakes in the changed C# lines of a copy of the project, and list the ones no test notices. It takes minutes |
 | `mistake-test-projects` | `[]` | The test projects that must notice a mistake, as globs. Empty takes every unit test project that reaches the changed code |
 | `max-cost-usd` | `6` | The most one review may cost, in US dollars, by an estimate. Work that does not fit is left out and named |
+| `rule-sources` | see below | Where the project wrote its rules down, to make [structure rules](code-review/code-skeptic.md#structure-rules) from |
+
+A `rule-sources` entry is a file, a folder (all Markdown files below it) or a glob. An entry that starts with `!` leaves files
+out and needs quotes. When two files disagree, the place that is named first decides. An entry that matches no file is
+reported. Without the setting the sources are `REVIEW.md` and, in every folder of `ontology.docs-root`, `standards` and
+`rules`, without `standards/skills` and without `README.md` files.
 
 ```yaml
 review:
   skeptic:
     minimum-severity: minor
+    rule-sources: [REVIEW.md, team/handbook, .cursor/rules/*.mdc, "!team/handbook/archive"]
     test-command: [bash, scripts/unit-tests-with-coverage.sh]
     coverage: true
     deliberate-mistakes: true

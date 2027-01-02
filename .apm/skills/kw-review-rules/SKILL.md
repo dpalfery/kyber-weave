@@ -40,8 +40,19 @@ change against them in a few seconds and without a model. A rule says which file
 - **A person decides on an exception.** Propose it with its reason. Do not add one to make a run pass.
 - Old breaches need no exception. A change is only blamed for what it adds.
 
-## Rules that come from REVIEW.md
+## Rules that come from the project's own guidance
 
-`.kyber-weave/review-rules.generated.json` is made from `REVIEW.md` whenever that file changes. Do not edit it. To
-change such a rule, change its sentence in `REVIEW.md`, or write a rule with the same `id` in `review-rules.json`: the
-one a person wrote wins.
+The skeptic review makes `.kyber-weave/review-rules.generated.json` from `REVIEW.md`, the standards and the rules of the
+project, and only from files that changed. Do not edit it. Each rule names its files and sentences under `from`.
+
+- To change such a rule, change its sentence, or write a rule with the same `id` in `review-rules.json`: the one a person
+  wrote wins.
+- A project that keeps its guidance elsewhere names the places in `.kyber-weave/kyber-weave.yml`:
+
+  ```yaml
+  review:
+    skeptic:
+      rule-sources: [REVIEW.md, team/handbook, "!team/handbook/archive"]
+  ```
+
+- Do not write a rule that is already there. Look at `from` in both files first.

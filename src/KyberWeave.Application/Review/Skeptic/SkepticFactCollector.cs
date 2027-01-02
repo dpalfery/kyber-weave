@@ -63,7 +63,7 @@ public sealed class SkepticFactCollector(
 
         IReadOnlyList<string> files = await lister.ListAsync(root, cancellationToken).ConfigureAwait(false);
         (ReviewRuleSet rules, List<SkepticFinding> findings, List<string> notes) =
-            await structure.FindAsync(root, files, change, from, cancellationToken).ConfigureAwait(false);
+            await structure.FindAsync(root, files, change, from, request.Config, cancellationToken).ConfigureAwait(false);
         AddTestState(notes, state, mine);
         if (mine.MinimumSeverity is ReviewFixLevel.Minor or ReviewFixLevel.Nitpick)
             findings.AddRange(tests.Find(root, change, state, mine, notes));

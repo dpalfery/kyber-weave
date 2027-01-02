@@ -1,17 +1,23 @@
+using KyberWeave.Domain.Review.Rules;
+
 namespace KyberWeave.Contracts.Services;
 
-/// <summary>Has the structure rules made again from a project's review guidance. The model call itself is the caller's.</summary>
+/// <summary>Has structure rules made from what a project wrote down. The model call itself is the caller's.</summary>
 public interface IGuidanceRuleMaker
 {
-    /// <summary>What a model is asked: the guidance, the project's folders and instructions, and the fields of a rule.</summary>
+    /// <summary>What workers are asked: one assignment for the guidance that is new or changed, or more when it is long.</summary>
     /// <param name="root">The repository root.</param>
+    /// <param name="config">An explicit configuration file, or null for the project's own.</param>
     /// <param name="cancellationToken">Cancels the run.</param>
-    /// <returns>The assignment, or null when the project has no guidance.</returns>
-    Task<string?> AssignmentAsync(string root, CancellationToken cancellationToken = default);
+    /// <returns>The assignments, none when rules were made from every file as it is now.</returns>
+    Task<IReadOnlyList<RuleAssignment>> AssignmentsAsync(string root, string? config, CancellationToken cancellationToken = default);
 
-    /// <summary>Checks a model's answer and saves the rules in it.</summary>
+    /// <summary>Checks a worker's answer and adds its rules to the saved ones, without repeating what a rule already checks.</summary>
     /// <param name="root">The repository root.</param>
+    /// <param name="config">An explicit configuration file, or null for the project's own.</param>
+    /// <param name="about">The guidance files the answer is about.</param>
     /// <param name="answer">The answer.</param>
+    /// <param name="cancellationToken">Cancels the run.</param>
     /// <returns>Why the answer cannot be used, in which case nothing is written, or null.</returns>
-    string? Accept(string root, string answer);
+    Task<string?> AcceptAsync(string root, string? config, IReadOnlyList<string> about, string answer, CancellationToken cancellationToken = default);
 }

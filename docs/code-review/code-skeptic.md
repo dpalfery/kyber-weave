@@ -100,10 +100,24 @@ These rules are tried with CodeGraph 1.6.7. An index they cannot read is reporte
 A project writes its rules in `.kyber-weave/review-rules.json`; the `kw-review-rules` skill helps and lists the fields. An
 accepted breach is listed by name with a reason. Only breaches that a change adds fail it; `--all` lists the old ones too.
 
-Rules are also made from `REVIEW.md`. The review compares a fingerprint of that file with the one in
-`.kyber-weave/review-rules.generated.json`. When they differ, a worker turns the guidance into rules once, code checks that
-each rule quotes a sentence that is really there, and the file is saved. Commit it. Until then a breach of such a rule is a
-note and never fails anything. A sentence that needs judgment stays with the workers.
+Rules are also made from what the project wrote down for people: `REVIEW.md`, its standards and its rules. The setting
+[`review.skeptic.rule-sources`](../configuration.md#reviewskeptic) names the files and folders, so a project with other
+folder names lists its own.
+
+1. **Only what changed is read.** `.kyber-weave/review-rules.generated.json` holds a fingerprint of every source file. A
+   worker reads the files that are new or changed, and the other rules stay as they are.
+2. **Code checks the answer.** Every rule quotes the sentences it comes from, and they must be in the files. A rule that
+   covers no file is refused.
+3. **One thing is forbidden by one rule.** A statement that stands in three files is one rule with three sources. Code
+   compares what the rules forbid and in which files, not their words: when a rule that is at least as serious already
+   checks all of it, only the source is added. A rule that a person wrote always stands. When two rules overlap only in
+   part, both stay, and a place that breaks both is reported once.
+4. **A person accepts it.** The report shows each new rule with the places in today's code that break it. Commit the file to
+   accept. Until then a breach of a new rule is a note and never fails anything.
+
+A rule goes when its last source is gone. A sentence that needs judgment stays with the workers. With `--pull-request` the
+sources and the rules are those of the base branch, and no rules are made. Rule-making counts towards the cost limit and
+comes last, so a very large change can leave it out. The report says so.
 
 ### Proof that the tests passed
 

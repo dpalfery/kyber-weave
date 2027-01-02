@@ -58,6 +58,8 @@ internal sealed class ReviewSkepticYaml
     public List<string>? MistakeTestProjects { get; init; }
 
     public decimal? MaxCostUsd { get; init; }
+
+    public List<string>? RuleSources { get; init; }
 }
 
 /// <summary>The <c>review.duplicates</c> mapping.</summary>

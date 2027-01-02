@@ -372,11 +372,12 @@ public class ReviewConfigTests
     public void TheSkepticSettingsAreReadAndKeepTheirDefaults()
     {
         ReviewSkeptic read = KyberWeaveConfigAssembler.FromYaml(
-            "review:\n  skeptic:\n    minimum-severity: major\n    test-command: [make, test]\n    max-cost-usd: 2.5\n").Review.Skeptic;
+            "review:\n  skeptic:\n    minimum-severity: major\n    test-command: [make, test]\n    max-cost-usd: 2.5\n    rule-sources: [docs/a, \"!docs/a/b\"]\n").Review.Skeptic;
 
         Assert.Equal(ReviewFixLevel.Major, read.MinimumSeverity);
         Assert.Equal(["make", "test"], read.TestCommand);
         Assert.Equal(2.5m, read.MaxCostUsd);
+        Assert.Equal(["docs/a", "!docs/a/b"], read.RuleSources);
         Assert.True(read.RequireTestProof);
         Assert.False(read.Coverage);
         Assert.False(read.DeliberateMistakes);
@@ -388,6 +389,7 @@ public class ReviewConfigTests
     [InlineData("test-command: [make, \"\"]", "test-command")]
     [InlineData("mistake-test-projects: [\"\"]", "mistake-test-projects")]
     [InlineData("minimum-severity: huge", "review.skeptic.minimum-severity")]
+    [InlineData("rule-sources: [docs/a, \"!\"]", "review.skeptic.rule-sources")]
     public void AWrongSkepticSettingIsRefusedByName(string line, string named)
     {
         YamlException refused = Assert.Throws<YamlException>(() => KyberWeaveConfigAssembler.FromYaml($"review:\n  skeptic:\n    {line}\n"));

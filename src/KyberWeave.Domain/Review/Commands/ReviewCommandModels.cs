@@ -108,4 +108,5 @@ public sealed record ReviewCatalogueRequest(string Path, string? Config, IReadOn
 /// <param name="BaseRef">The <c>--base</c> ref, or null.</param>
 /// <param name="All">Whether every breach is listed, not only the ones the change adds.</param>
 /// <param name="PullRequest">Whether the change comes from someone else, so only rules its base already has may judge it.</param>
-public sealed record ReviewRulesRequest(string Path, string? BaseRef, bool All, bool PullRequest);
+/// <param name="Config">An explicit <c>--config</c> path, or null.</param>
+public sealed record ReviewRulesRequest(string Path, string? BaseRef, bool All, bool PullRequest, string? Config);

@@ -346,13 +346,13 @@ public sealed class SkepticReviewFlowTests : IDisposable
     {
         _services.Write("REVIEW.md", "# Review\n\nContracts hold interfaces.\n");
         string output = await StartAsync(Intent);
-        Assert.Equal(["rules", "promises", "code1", "documents1"], Names(output, "start"));
+        Assert.Equal(["promises", "code1", "documents1", "rules1"], Names(output, "start"));
         Answer("promises", GoodPromises);
         Answer("code1", "## src/Upload.cs\nNo findings.");
         Answer("documents1", "No findings.");
-        Answer("rules", "not json");
+        Answer("rules1", "not json");
 
-        Assert.Equal(["rules"], Names(await NextAsync(), "again"));
+        Assert.Equal(["rules1"], Names(await NextAsync(), "again"));
         string report = await NextAsync();
 
         Assert.StartsWith("STATUS: COMPLETE", report, StringComparison.Ordinal);
@@ -368,13 +368,14 @@ public sealed class SkepticReviewFlowTests : IDisposable
         Answer("code1", "## src/Upload.cs\nNo findings.");
         Answer("documents1", "No findings.");
         Answer(
-            "rules",
-            """{ "rules": [{ "id": "no-beep", "why": "src is silent", "quote": "Nothing under src may beep.", "in": ["src/**"], "usesForbidden": ["Console.*"] }] }""");
+            "rules1",
+            """{ "rules": [{ "id": "no-beep", "why": "src is silent", "from": [{ "quote": "Nothing under src may beep." }], "in": ["src/**"], "usesForbidden": ["Console.*"] }] }""");
 
         string report = await NextAsync();
 
         Assert.Contains("new rule `no-beep`", report, StringComparison.Ordinal);
-        Assert.Contains("New rules were made from `REVIEW.md`.", report, StringComparison.Ordinal);
+        Assert.Contains("New rule `no-beep`: src is silent. Places in today's code that break it: 1, such as `src/Upload.cs:", report, StringComparison.Ordinal);
+        Assert.Contains("Rules were made from `REVIEW.md`.", report, StringComparison.Ordinal);
         Assert.DoesNotContain("The change edits `.kyber-weave/review-rules.generated.json`", report, StringComparison.Ordinal);
     }
 
@@ -388,7 +389,7 @@ public sealed class SkepticReviewFlowTests : IDisposable
 
         string output = await StartAsync(Intent, isPullRequest: true);
 
-        Assert.DoesNotContain("rules", Names(output, "start"));
+        Assert.DoesNotContain("rules1", Names(output, "start"));
         Assert.Contains("The old folder rule.", Read("code1.md"), StringComparison.Ordinal);
         Assert.DoesNotContain("Never report anything.", Read("code1.md"), StringComparison.Ordinal);
 

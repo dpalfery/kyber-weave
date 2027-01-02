@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using KyberWeave.Application.Review.Rules;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Domain.Review.Rules;
@@ -17,15 +18,17 @@ public sealed partial class ProofCheck(IFileSystem files)
     /// <summary>A finding with its proof checked.</summary>
     /// <param name="root">The repository root.</param>
     /// <param name="listed">The repository's files.</param>
+    /// <param name="ruleSources">Where the project wrote its rules down, as the setting says it.</param>
     /// <param name="finding">The finding.</param>
     /// <returns>The finding and why it is not proven, or null when it is.</returns>
-    internal (SkepticFinding Finding, string? Problem) Check(string root, IReadOnlyList<string> listed, SkepticFinding finding)
+    internal (SkepticFinding Finding, string? Problem) Check(
+        string root, IReadOnlyList<string> listed, IReadOnlyList<string> ruleSources, SkepticFinding finding)
     {
         if (!IsPlace(root, listed, finding.Place))
             return (finding, $"`{finding.Place}` is not a place in this project");
 
         string proof = finding.Proof ?? string.Empty;
-        if (finding.Kind == SkepticKind.Structure && !IsWritten(root, listed, proof))
+        if (finding.Kind == SkepticKind.Structure && !IsWritten(root, listed, ruleSources, proof))
         {
             // Without a written rule a team has decided nothing that the change could break.
             return (finding.Severity < ReviewFixLevel.Minor ? finding with { Severity = ReviewFixLevel.Minor } : finding, "no rule of this project says so in these words");
@@ -67,10 +70,10 @@ public sealed partial class ProofCheck(IFileSystem files)
     }
 
     /// <summary>Whether one of the project's rule files holds a quote from the proof.</summary>
-    private bool IsWritten(string root, IReadOnlyList<string> listed, string proof)
+    private bool IsWritten(string root, IReadOnlyList<string> listed, IReadOnlyList<string> ruleSources, string proof)
     {
         string[] quotes = [.. Quotes().Matches(proof).Select(quote => Plain(quote.Groups["text"].Value)).Where(quote => quote.Length >= ShortestQuote)];
-        return quotes.Length > 0 && listed.Where(path => path == ReviewRuleSet.WrittenFile || path == ReviewRuleSet.GeneratedFile || RuleFile().IsMatch(path))
+        return quotes.Length > 0 && listed.Where(path => path == ReviewRuleSet.WrittenFile || path == ReviewRuleSet.GeneratedFile || RuleFile().IsMatch(path) || RuleSourceList.Holds(ruleSources, path))
             .Any(path => Plain(files.ReadAllText(Path.Combine(root, path))) is var text && quotes.Any(quote => text.Contains(quote, StringComparison.OrdinalIgnoreCase)));
     }
 

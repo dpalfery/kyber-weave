@@ -180,11 +180,30 @@ public sealed class ReviewRuleCheckerTests
         Assert.Contains(result.Remarks, one => one.Contains("`src/Bad.csproj` was not checked", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public async Task OnePlaceThatTwoRulesForbidIsReportedOnceByTheFirst()
+    {
+        ReviewRuleResult result = await CheckAsync(
+            [
+                Rule("app", "src/App/**") with { UsesForbidden = ["Console.*"], Severity = "major" },
+                Rule("everywhere", "src/**") with { UsesForbidden = ["Console.Write"], Severity = "minor", TypesAllowed = ["interface"] },
+                Rule("names", "src/**") with { TypeNamesForbidden = "^Bad" }
+            ],
+            ("src/App/Bad.cs", "class Bad { void M() { Console.Write(1); } }"),
+            ("src/Cli/Good.cs", "class Good { void M() { Console.Write(1); } }"));
+
+        Assert.Equal(
+            ["app Console.Write", "everywhere Bad", "everywhere Console.Write", "everywhere Good", "names Bad"],
+            result.Breaches.Select(one => $"{one.Rule.Id} {one.Subject}").Order(StringComparer.Ordinal));
+    }
+
     private static ReviewRule Rule(string id, params string[] covers) => new() { Id = id, Why = "Because", In = covers };
 
     private static string[] Found(ReviewRuleResult result) => [.. result.Breaches.Select(one => $"{one.Subject}:{one.Line}")];
 
-    private Task<ReviewRuleResult> CheckAsync(ReviewRule rule, params (string Path, string Text)[] sources)
+    private Task<ReviewRuleResult> CheckAsync(ReviewRule rule, params (string Path, string Text)[] sources) => CheckAsync([rule], sources);
+
+    private Task<ReviewRuleResult> CheckAsync(ReviewRule[] rules, params (string Path, string Text)[] sources)
     {
         foreach ((string path, string text) in sources)
         {
@@ -194,7 +213,7 @@ public sealed class ReviewRuleCheckerTests
         }
 
         return new ReviewRuleChecker(_files, [new CSharpSourceOutliner(), new ProjectFileOutliner()], new NoIndex())
-            .CheckAsync(Root, [.. sources.Select(source => source.Path)], [rule], TestContext.Current.CancellationToken);
+            .CheckAsync(Root, [.. sources.Select(source => source.Path)], rules, TestContext.Current.CancellationToken);
     }
 
     private sealed class NoIndex : ISourceIndex

@@ -1,4 +1,5 @@
 using System.Globalization;
+using KyberWeave.Application.Review.Rules;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Review;
 using KyberWeave.Domain.Review.Skeptic;
@@ -59,11 +60,11 @@ public sealed class SkepticSteps(
             {
                 // Rules that were good the first time are not asked again, and then there is no second answer.
                 string answer = folder.Answer(work, SkepticReading.Again(job.Name)) is { Length: > 0 } second ? second : folder.Answer(work, job.Name);
-                (state, string? refused) = await rules.UseAsync(state, answer, cancellationToken).ConfigureAwait(false);
+                (state, string? refused) = await rules.UseAsync(state, job.Items, answer, cancellationToken).ConfigureAwait(false);
                 if (refused is not null && !job.IsRepeated)
                     again.Add((job, $"An earlier answer was refused: {refused} Write the whole answer again."));
                 else if (refused is not null)
-                    state = state with { Notes = [.. state.Notes, $"The review guidance changed, and the new rules were refused: {refused} This review used the rules it had."] };
+                    state = state with { Notes = [.. state.Notes, $"No rules were made from {FileNames.Short(job.Items)}, because the answer was refused: {refused} This review used the rules it had."] };
             }
             else if (!job.IsRepeated && reading.Unanswered(state.Root, listed, job, reading.Answer(work, job)) is { Count: > 0 } left)
             {
@@ -89,7 +90,7 @@ public sealed class SkepticSteps(
         if (left.Length > 0 && !job.IsRepeated)
             return AskAgain(work, state, [(job, $"Someone else settled the rest. Settle only these: {string.Join(", ", left)}.")]);
 
-        SettledReports settled = settler.Settle(state.Root, listed, state.Reports, answer, state.Settings.MinimumSeverity);
+        SettledReports settled = settler.Settle(state.Root, listed, state.Reports, answer, state.Settings);
         SkepticReviewState next = state with
         {
             Findings = ReportSettler.Sorted([.. state.Findings, .. settled.Findings]),

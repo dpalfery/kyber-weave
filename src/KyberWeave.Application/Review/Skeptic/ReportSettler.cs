@@ -23,8 +23,8 @@ public sealed partial class ReportSettler(IFileSystem files, ProofCheck proofs)
     /// <param name="listed">The repository's files.</param>
     /// <param name="reports">The reports, in the order of their numbers.</param>
     /// <param name="answer">The answer.</param>
-    /// <param name="least">The least severe finding the review reports.</param>
-    internal SettledReports Settle(string root, IReadOnlyList<string> listed, IReadOnlyList<SkepticFinding> reports, WorkerAnswer answer, ReviewFixLevel least)
+    /// <param name="settings">What the review reports, and where the project wrote its rules down.</param>
+    internal SettledReports Settle(string root, IReadOnlyList<string> listed, IReadOnlyList<SkepticFinding> reports, WorkerAnswer answer, ReviewSkeptic settings)
     {
         List<SkepticFinding> findings = [];
         List<SkepticFinding> opinions = [];
@@ -79,7 +79,7 @@ public sealed partial class ReportSettler(IFileSystem files, ProofCheck proofs)
         void Add(SkepticFinding[] joined, SkepticFinding result)
         {
             // One good proof is enough for what was joined, and it must be about the kind of finding it came with.
-            (SkepticFinding Finding, string? Problem)[] checkedOnes = [.. joined.Select(one => proofs.Check(root, listed, one))];
+            (SkepticFinding Finding, string? Problem)[] checkedOnes = [.. joined.Select(one => proofs.Check(root, listed, settings.RuleSources ?? [], one))];
             (SkepticFinding Finding, string? Problem) best = checkedOnes.FirstOrDefault(one => one.Problem is null, checkedOnes[0]);
             bool isRuleMissing = best is { Problem: not null, Finding.Kind: SkepticKind.Structure };
             SkepticFinding made = result with
@@ -94,7 +94,7 @@ public sealed partial class ReportSettler(IFileSystem files, ProofCheck proofs)
                     .. best.Problem is null ? [] : new[] { $"Not proven: {best.Problem}.{(best.Finding.Proof is { } said ? $" It said: {said}." : string.Empty)}" }
                 ]
             };
-            if (made.Severity > least)
+            if (made.Severity > settings.MinimumSeverity)
                 tooSmall++;
             else
                 (best.Problem is null ? findings : opinions).Add(made);

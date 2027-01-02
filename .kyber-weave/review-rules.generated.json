@@ -1,5 +1,7 @@
 {
-  "source": "93db621870727cf3fc12656a48d8395fd17f595b2bfbde01b0d058954d00882b",
+  "sources": {
+    "REVIEW.md": "93db621870727cf3fc12656a48d8395fd17f595b2bfbde01b0d058954d00882b"
+  },
   "rules": [
     {
       "id": "application-resource-access-through-seams",
@@ -54,7 +56,12 @@
         "Console.OpenStandardOutput",
         "new Mutex"
       ],
-      "quote": "- **Resource access outside an adapter or composition root** (`System.IO`, `Process`, `Environment`, `Console`, clock, `Guid.NewGuid`, `Random`, `Mutex`, network): name the seam ([register](docs/reference/seams.md)) and ask for its in-memory test."
+      "from": [
+        {
+          "quote": "- **Resource access outside an adapter or composition root** (`System.IO`, `Process`, `Environment`, `Console`, clock, `Guid.NewGuid`, `Random`, `Mutex`, network): name the seam ([register](docs/reference/seams.md)) and ask for its in-memory test.",
+          "file": "REVIEW.md"
+        }
+      ]
     },
     {
       "id": "unit-tests-use-fake-resources",
@@ -112,7 +119,12 @@
         "DateTimeOffset.Now",
         "DateTimeOffset.UtcNow"
       ],
-      "quote": "- **A unit-project test reaching a real disk, clock or program** (`test-adequacy`), even when it passes: it spends the 120-second budget and proves nothing the contract suite does not."
+      "from": [
+        {
+          "quote": "- **A unit-project test reaching a real disk, clock or program** (`test-adequacy`), even when it passes: it spends the 120-second budget and proves nothing the contract suite does not.",
+          "file": "REVIEW.md"
+        }
+      ]
     },
     {
       "id": "tests-do-not-set-environment-variables",
@@ -127,49 +139,64 @@
       "usesForbidden": [
         "Environment.SetEnvironmentVariable"
       ],
-      "quote": "Tests never set environment variables."
+      "from": [
+        {
+          "quote": "Tests never set environment variables.",
+          "file": "REVIEW.md"
+        }
+      ]
     }
   ],
   "judgment": [
     {
       "quote": "- **Logic in `KyberWeave.Domain`** (parsing, validating, rendering, deciding): Domain holds only records, DTOs, property bags, value objects, enums, options and constants, and logic belongs in `KyberWeave.Application`.",
-      "reason": "Allowed data types can contain computed properties; the checks cannot distinguish logic from data"
+      "reason": "Allowed data types can contain computed properties; the checks cannot distinguish logic from data",
+      "file": "REVIEW.md"
     },
     {
       "quote": "- **A file in the wrong project or folder** per `AGENTS.md` and the area's `architecture.md`: **major** (override SO-1: the `model-placement` lens on C# files).",
-      "reason": "Placement depends on the file's role and area architecture"
+      "reason": "Placement depends on the file's role and area architecture",
+      "file": "REVIEW.md"
     },
     {
       "quote": "- **Anything but an interface in `KyberWeave.Contracts`** (type, constant, method body) is a finding: data goes in `KyberWeave.Domain` (the standard's `Contracts.Models`), code in `Data` or `Application`.",
-      "reason": "Type kinds are already checked; the available checks cannot inspect interface members or bodies"
+      "reason": "Type kinds are already checked; the available checks cannot inspect interface members or bodies",
+      "file": "REVIEW.md"
     },
     {
       "quote": "- **An adapter or sealed framework type added without its register or exceptions entry** (`documentation-accuracy`).",
-      "reason": "Requires comparing code with a separate register"
+      "reason": "Requires comparing code with a separate register",
+      "file": "REVIEW.md"
     },
     {
       "quote": "- **R8** A normalisation function exists once: a second copy of a predicate (`normalizeHarnessName`, empty-vs-measured, token-total) is a finding; map keys built with it are looked up with it everywhere.",
-      "reason": "Duplicate implementations and consistent use require cross-file comparison"
+      "reason": "Duplicate implementations and consistent use require cross-file comparison",
+      "file": "REVIEW.md"
     },
     {
       "quote": "- The KyberDash product database is never migrated in place, and no database here takes an `ALTER TABLE` migration.",
-      "reason": "A quoted SQL string alone does not establish that it is an executed migration"
+      "reason": "A quoted SQL string alone does not establish that it is an executed migration",
+      "file": "REVIEW.md"
     },
     {
       "quote": "- **R12** *(low evidence)* Host handlers are not typed `never[]` or `any[]`.",
-      "reason": "The checks cannot inspect handler parameter types"
+      "reason": "The checks cannot inspect handler parameter types",
+      "file": "REVIEW.md"
     },
     {
       "quote": "- A cached or shared fixture used by parallel tests is immutable by construction (copy, frozen type, read-only view), not by comment.",
-      "reason": "Sharing, parallel use and immutability require behavioral analysis"
+      "reason": "Sharing, parallel use and immutability require behavioral analysis",
+      "file": "REVIEW.md"
     },
     {
       "quote": "- Effect and memo dependencies include every value read (including `text`/content identities); React Query `queryKey` includes every parameter that changes the payload (`full`, offset, limit), or a stale truncated result is served.",
-      "reason": "Requires comparing dependencies with values read"
+      "reason": "Requires comparing dependencies with values read",
+      "file": "REVIEW.md"
     },
     {
       "quote": "- Instances of one component don't share global registrations (highlight names, `id`s, listeners); one's cleanup never clears another's.",
-      "reason": "Requires understanding instance ownership and cleanup"
+      "reason": "Requires understanding instance ownership and cleanup",
+      "file": "REVIEW.md"
     }
   ]
 }

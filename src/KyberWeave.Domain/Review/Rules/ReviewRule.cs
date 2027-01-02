@@ -58,8 +58,16 @@ public sealed record ReviewRule
     /// <summary>Whether an injected service that is optional, and so falls back without a word, is a breach.</summary>
     public bool OptionalServicesForbidden { get; init; }
 
-    /// <summary>The sentence of <c>REVIEW.md</c> a generated rule was made from; null for a rule a person wrote.</summary>
-    public string? Quote { get; init; }
+    /// <summary>The sentences a generated rule was made from, one for each place that says it; empty for a rule a person wrote.</summary>
+    public IReadOnlyList<RuleOrigin> From { get; init; } = [];
+}
+
+/// <summary>A sentence that a rule was made from.</summary>
+/// <param name="Quote">The sentence, word for word.</param>
+public sealed record RuleOrigin(string Quote)
+{
+    /// <summary>The repository-relative file it is in.</summary>
+    public string File { get; init; } = string.Empty;
 }
 
 /// <summary>A breach the project accepts.</summary>

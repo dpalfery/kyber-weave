@@ -1,7 +1,7 @@
+using System.Globalization;
 using KyberWeave.Application.Review.Rules;
 using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Configuration;
-using KyberWeave.Core.FileSystem;
 using KyberWeave.Domain.Review.Rules;
 using KyberWeave.Domain.Review.Skeptic;
 
@@ -12,32 +12,45 @@ namespace KyberWeave.Application.Review.Skeptic;
 /// <param name="checker">Checks them.</param>
 public sealed class StructureFacts(IReviewRuleSource source, IReviewRuleChecker checker)
 {
-    private static readonly string[] JudgingFiles =
-        [ReviewRuleSet.WrittenFile, ReviewRuleSet.GeneratedFile, ReviewRuleSet.GuidanceFile, UserStatePaths.RepositoryConfigRelativePath];
-
     /// <summary>Checks the rules on disk, or for a pull request the ones its base branch has.</summary>
     /// <param name="root">The repository root.</param>
     /// <param name="files">The repository's files.</param>
     /// <param name="change">The change.</param>
     /// <param name="commit">The commit to read the rules from, or null for the files on disk.</param>
+    /// <param name="config">An explicit configuration file, or null.</param>
     /// <param name="cancellationToken">Cancels the run.</param>
     internal async Task<(ReviewRuleSet Rules, List<SkepticFinding> Findings, List<string> Notes)> FindAsync(
-        string root, IReadOnlyList<string> files, ReviewedChange change, string? commit, CancellationToken cancellationToken)
+        string root, IReadOnlyList<string> files, ReviewedChange change, string? commit, string? config, CancellationToken cancellationToken)
     {
-        ReviewRuleSet rules = await source.LoadAsync(root, commit, cancellationToken).ConfigureAwait(false);
+        ReviewRuleSet rules = await source.LoadAsync(root, commit, config, cancellationToken).ConfigureAwait(false);
         ReviewRuleResult result = await checker.CheckAsync(root, files, rules.Rules, cancellationToken).ConfigureAwait(false);
         ILookup<bool, ReviewRuleBreach> added = AddedBreaches.Of(result.Breaches, change).ToLookup(breach => rules.Unconfirmed.Contains(breach.Rule.Id));
 
         List<string> notes =
         [
             .. rules.Problems.Select(problem => $"No rule of `{problem.File}` was checked. {problem.Reason}"),
-            .. change.Files.Select(file => file.Path).Intersect(JudgingFiles, StringComparer.Ordinal).Select(file =>
+            .. change.Files.Select(file => file.Path).Where(rules.IsJudgedBy).Select(file =>
                 $"The change edits `{file}`, which decides how it is judged. This review used the {(commit is null ? "edited version" : "version on the base branch")}."),
+            .. rules.WithoutFiles.Select(place => $"The setting `review.skeptic.rule-sources` names `{place}`, and no file is there."),
             .. result.Remarks,
+            .. NewRules(rules, result.Breaches),
             .. added[true].Select(breach =>
                 $"`{breach.Path}:{breach.Line}`: `{breach.Subject}` breaks the new rule `{breach.Rule.Id}`. A new rule counts once `{ReviewRuleSet.GeneratedFile}` is committed.")
         ];
         return (rules, [.. added[false].GroupBy(breach => breach.Rule.Id, StringComparer.Ordinal).Select(Describe)], notes);
+    }
+
+    /// <summary>Each new rule with what it says about today's code. Many places can mean that the rule is wrong, and a person decides.</summary>
+    private static IEnumerable<string> NewRules(ReviewRuleSet rules, IReadOnlyList<ReviewRuleBreach> breaches)
+    {
+        foreach (ReviewRule rule in rules.Rules.Where(rule => rules.Unconfirmed.Contains(rule.Id)))
+        {
+            ReviewRuleBreach[] today = [.. breaches.Where(breach => breach.Rule.Id == rule.Id)];
+            string found = today.Length == 0
+                ? "Nothing in today's code breaks it"
+                : string.Create(CultureInfo.InvariantCulture, $"Places in today's code that break it: {today.Length}, such as `{today[0].Path}:{today[0].Line}`");
+            yield return $"New rule `{rule.Id}`: {rule.Why}. {found}. It comes from {FileNames.Short([.. rule.From.Select(origin => origin.File).Distinct(StringComparer.Ordinal)])}.";
+        }
     }
 
     private static SkepticFinding Describe(IEnumerable<ReviewRuleBreach> breaches)

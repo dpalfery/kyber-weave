@@ -1,3 +1,4 @@
+using KyberWeave.Application.Review.Rules;
 using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Diagnostics;
@@ -23,20 +24,28 @@ public sealed class SkepticSettingsSource(IConfigLoadService configs, IReviewCha
         {
             DiagnosticReport report = new();
             return configs.TryLoad(root, configPath, report, out KyberWeaveConfig config, out _)
-                ? (config.Review.Skeptic, null)
+                ? (WithPlaces(config.Review.Skeptic, config.Ontology), null)
                 : (null, string.Join(' ', report.Items.Select(one => one.Message)));
         }
 
         string? text = await changes.ReadAtAsync(root, commit, UserStatePaths.RepositoryConfigRelativePath, cancellationToken).ConfigureAwait(false);
         try
         {
-            return (text is null
-                ? new ReviewSkeptic()
-                : ReviewConfigParser.ParseSkeptic(KyberWeaveYamlParser.Parse(text).Review?.Skeptic, new ReviewSkeptic()), null);
+            if (text is null)
+                return (WithPlaces(new ReviewSkeptic(), OntologyConfig.ProductDefaults), null);
+
+            KyberWeaveYamlDocument read = KyberWeaveYamlParser.Parse(text);
+            return (
+                WithPlaces(ReviewConfigParser.ParseSkeptic(read.Review?.Skeptic, new ReviewSkeptic()), OntologyConfigLoader.Merge(OntologyConfig.ProductDefaults, read.Ontology)),
+                null);
         }
         catch (YamlException ex)
         {
             return (null, $"{UserStatePaths.RepositoryConfigRelativePath} on the base branch cannot be read: {ex.Message}");
         }
     }
+
+    private static ReviewSkeptic WithPlaces(ReviewSkeptic read, OntologyConfig ontology) => read.RuleSources is null
+        ? read with { RuleSources = RuleSourceList.Usual(ontology.DocsRoots), HasUsualRuleSources = true }
+        : read;
 }

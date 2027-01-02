@@ -15,7 +15,7 @@ public sealed class ReviewRulesCommand(IReviewRulesService service, IAnsiConsole
         ArgumentNullException.ThrowIfNull(settings);
 
         ReviewCommandResult result = await service
-            .RunAsync(new ReviewRulesRequest(settings.Path, settings.BaseRef, settings.All, settings.PullRequest), cancellationToken)
+            .RunAsync(new ReviewRulesRequest(settings.Path, settings.BaseRef, settings.All, settings.PullRequest, settings.Config), cancellationToken)
             .ConfigureAwait(false);
         return ReviewCommandOutput.Write(console, result, settings, "review rules", "Rule");
     }

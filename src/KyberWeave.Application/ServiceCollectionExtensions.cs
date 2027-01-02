@@ -349,6 +349,7 @@ internal static class ApplicationAdapterRegistration
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ISourceOutliner, ProjectFileOutliner>());
         services.TryAddSingleton<IReviewRuleChecker, ReviewRuleChecker>();
         services.TryAddSingleton<IReviewChangeReader, ReviewChangeReader>();
+        services.TryAddSingleton<RuleGuidance>();
         services.TryAddSingleton<IReviewRuleSource, ReviewRuleSource>();
         services.TryAddSingleton<IReviewRulesService, ReviewRulesService>();
         services.TryAddSingleton<IGuidanceRuleMaker, GuidanceRuleMaker>();

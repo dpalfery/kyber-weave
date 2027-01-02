@@ -164,11 +164,6 @@ internal sealed class InMemoryReviewServices : IDisposable
     /// <param name="untracked">The files git does not track yet.</param>
     public void ScriptPatch(string patch, params string[] untracked)
     {
-        string[] files =
-        [
-            .. Files.EnumerateFiles(Root, "*", recursive: true)
-                .Select(path => Path.GetRelativePath(Root, path).Replace('\\', '/'))
-        ];
         _ = Processes
             .Script("git", new ProcessRunResult(0, "base123\n", false), "merge-base", "origin/HEAD", "HEAD")
             .Script(
@@ -178,8 +173,11 @@ internal sealed class InMemoryReviewServices : IDisposable
                 "--src-prefix=a/", "--dst-prefix=b/", "--relative", "base123", "--", ".")
             .Script("git", new ProcessRunResult(0, string.Empty, false), "diff", "-z", "--name-only", "--relative", "base123", "--")
             .Script("git", new ProcessRunResult(0, NulSeparated(untracked), false), "ls-files", "-z", "--others", "--exclude-standard", "--")
-            .Script("git", new ProcessRunResult(0, NulSeparated(files), false), "ls-files", "-z", "--cached", "--others", "--exclude-standard")
+            .Script("git", _ => new ProcessRunResult(0, NulSeparated(Present()), false), "ls-files", "-z", "--cached", "--others", "--exclude-standard")
             .Script("git", AtCommit);
+
+        // Git lists what is there when it is asked, which can be more than when this was scripted.
+        string[] Present() => [.. Files.EnumerateFiles(Root, "*", recursive: true).Select(path => Path.GetRelativePath(Root, path).Replace('\\', '/'))];
 
         static string NulSeparated(string[] paths) => string.Concat(paths.Select(path => $"{path}\0"));
     }

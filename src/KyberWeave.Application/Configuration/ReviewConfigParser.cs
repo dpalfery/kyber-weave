@@ -39,7 +39,8 @@ public static class ReviewConfigParser
     /// <summary>Keys the typed reader maps on <c>review.skeptic</c>. Any other key is ignored and reported.</summary>
     private static readonly string[] SkepticKeys =
     [
-        "minimum-severity", "require-test-proof", "test-command", "coverage", "deliberate-mistakes", "mistake-test-projects", "max-cost-usd"
+        "minimum-severity", "require-test-proof", "test-command", "coverage", "deliberate-mistakes", "mistake-test-projects", "max-cost-usd",
+        "rule-sources"
     ];
 
     /// <summary>Merges the parsed <c>review:</c> section over the defaults.</summary>
@@ -917,6 +918,8 @@ public static class ReviewConfigParser
             throw new YamlException("review.skeptic.test-command must be a list without empty entries: [dotnet, test, -c, Release].");
         if (skeptic.MistakeTestProjects?.Exists(string.IsNullOrWhiteSpace) == true)
             throw new YamlException("review.skeptic.mistake-test-projects has an empty path pattern.");
+        if (skeptic.RuleSources?.Exists(static source => string.IsNullOrWhiteSpace(source.TrimStart('!'))) == true)
+            throw new YamlException("review.skeptic.rule-sources has an empty entry.");
 
         return new ReviewSkeptic
         {
@@ -928,7 +931,8 @@ public static class ReviewConfigParser
             Coverage = skeptic.Coverage ?? defaults.Coverage,
             DeliberateMistakes = skeptic.DeliberateMistakes ?? defaults.DeliberateMistakes,
             MistakeTestProjects = skeptic.MistakeTestProjects ?? defaults.MistakeTestProjects,
-            MaxCostUsd = skeptic.MaxCostUsd ?? defaults.MaxCostUsd
+            MaxCostUsd = skeptic.MaxCostUsd ?? defaults.MaxCostUsd,
+            RuleSources = skeptic.RuleSources ?? defaults.RuleSources
         };
     }
 

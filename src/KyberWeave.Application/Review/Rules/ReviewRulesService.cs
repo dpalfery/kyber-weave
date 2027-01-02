@@ -3,6 +3,7 @@ using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Diagnostics;
+using KyberWeave.Core.FileSystem;
 using KyberWeave.Core.Review;
 using KyberWeave.Domain.Review.Rules;
 
@@ -26,8 +27,6 @@ public sealed class ReviewRulesService(
     IProcessEnvironment environment) : IReviewRulesService
 {
     private const string Subject = "review rules";
-
-    private static readonly string[] JudgingFiles = [ReviewRuleSet.WrittenFile, ReviewRuleSet.GeneratedFile, ReviewRuleSet.GuidanceFile];
 
     /// <inheritdoc />
     public async Task<ReviewCommandResult> RunAsync(ReviewRulesRequest request, CancellationToken cancellationToken = default)
@@ -61,7 +60,7 @@ public sealed class ReviewRulesService(
         }
 
         ReviewRuleSet rules = await source
-            .LoadAsync(root, request.PullRequest ? change?.BaseCommit : null, cancellationToken)
+            .LoadAsync(root, request.PullRequest ? change?.BaseCommit : null, request.Config, cancellationToken)
             .ConfigureAwait(false);
         AddRuleFileState(report, rules);
         IReadOnlyList<string> listed = await lister.ListAsync(root, cancellationToken).ConfigureAwait(false);
@@ -73,7 +72,7 @@ public sealed class ReviewRulesService(
         foreach (string remark in result.Remarks)
             report.Add(new Diagnostic(ReviewRuleOutcome.Remark, Severity.Warning, remark, Subject));
 
-        AddRuleEdits(report, change, request.PullRequest);
+        AddRuleEdits(report, rules, change, request.PullRequest);
         report.AddMetric("rules", rules.Rules.Count);
         report.AddMetric("files", result.FilesRead);
         report.AddMetric("breaches", shown.Length);
@@ -104,21 +103,31 @@ public sealed class ReviewRulesService(
                 Subject));
         }
 
-        if (rules.IsOutOfDate)
+        foreach (string empty in rules.WithoutFiles)
+        {
+            report.Add(new Diagnostic(
+                ReviewRuleOutcome.Remark,
+                Severity.Warning,
+                $"review.skeptic.rule-sources names '{empty}', and no file is there.",
+                UserStatePaths.RepositoryConfigRelativePath,
+                UserStatePaths.RepositoryConfigRelativePath,
+                Hint: "Correct the path, or take it out."));
+        }
+
+        if (rules.Changed.Count > 0)
         {
             report.Add(new Diagnostic(
                 ReviewRuleOutcome.Remark,
                 Severity.Info,
-                $"{ReviewRuleSet.GuidanceFile} changed since rules were made from it, or none were made yet.",
-                ReviewRuleSet.GuidanceFile,
-                ReviewRuleSet.GuidanceFile,
+                $"No rules were made yet from the present text of {FileNames.Short(rules.Changed)}.",
+                Subject,
                 Hint: "The next skeptic review makes them. Until then the saved rules count."));
         }
     }
 
-    private static void AddRuleEdits(DiagnosticReport report, ReviewedChange? change, bool isPullRequest)
+    private static void AddRuleEdits(DiagnosticReport report, ReviewRuleSet rules, ReviewedChange? change, bool isPullRequest)
     {
-        foreach (string edited in change?.Files.Select(file => file.Path).Intersect(JudgingFiles, StringComparer.Ordinal) ?? [])
+        foreach (string edited in change?.Files.Select(file => file.Path).Where(rules.IsJudgedBy) ?? [])
         {
             report.Add(new Diagnostic(
                 ReviewRuleOutcome.RulesEdited,

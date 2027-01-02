@@ -149,7 +149,8 @@ public sealed class ReviewRulesCommandTests : IDisposable
     [InlineData(true, 1, "ERROR KW-REVIEW-066")]
     public void ANewRuleFromTheGuidanceIsANoteUntilItsFileIsCommitted(bool isCommitted, int exitCode, string shown)
     {
-        string generated = $$"""{ "source": "x", "judgment": [], {{OnlyInterfaces.TrimStart('{', ' ')}}""";
+        string generated = $$"""{ "sources": { "REVIEW.md": "x" }, "judgment": [], {{OnlyInterfaces.TrimStart('{', ' ').Replace("\"why\"", "\"from\": [{ \"quote\": \"q\", \"file\": \"REVIEW.md\" }], \"why\"", StringComparison.Ordinal)}}""";
+        _services.Write("REVIEW.md", "q");
         _services.Write(".kyber-weave/review-rules.generated.json", generated);
         _services.Write("src/Contracts/Rows.cs", "record Old;\nrecord New;");
         _services.ScriptPatch(OneLineAdded);
@@ -161,6 +162,19 @@ public sealed class ReviewRulesCommandTests : IDisposable
 
         Assert.Equal(exitCode, run.Result);
         Assert.Contains(shown, run.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AnotherConfigurationFileSaysWhereTheGuidanceIs()
+    {
+        _services.Write("team/style.md", "Be quiet.");
+        _services.Write("other.yml", "review:\n  skeptic:\n    rule-sources: [team, nowhere]\n");
+        _services.ScriptPatch(string.Empty);
+
+        CapturedConsoleExecution<int> run = Run("--config", Path.Combine(_services.Root, "other.yml"));
+
+        Assert.Equal(0, run.Result);
+        Assert.Contains("names 'nowhere', and no file is there", run.Output, StringComparison.Ordinal);
     }
 
     [Fact]

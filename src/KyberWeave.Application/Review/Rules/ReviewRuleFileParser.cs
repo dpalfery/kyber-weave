@@ -17,6 +17,10 @@ public static class ReviewRuleFileParser
     /// <summary>The severities a rule can have, the most serious first.</summary>
     public static readonly IReadOnlyList<string> Severities = ["critical", "major", "minor", "nitpick"];
 
+    /// <summary>How serious a rule is: 0 for the most serious.</summary>
+    /// <param name="rule">The rule.</param>
+    internal static int Rank(ReviewRule rule) => Severities.TakeWhile(severity => severity != rule.Severity).Count();
+
     /// <summary>The kinds of type a rule can allow, in any language that has a parser.</summary>
     public static readonly IReadOnlyList<string> TypeKinds =
         ["interface", "class", "record", "struct", "enum", "delegate", "protocol", "actor", "extension", "trait", "type"];
@@ -97,7 +101,9 @@ public static class ReviewRuleFileParser
             .FirstOrDefault(problem => problem is not null);
     }
 
-    private static bool ChecksSomething(ReviewRule rule) =>
+    /// <summary>Whether a rule forbids anything at all.</summary>
+    /// <param name="rule">The rule.</param>
+    internal static bool ChecksSomething(ReviewRule rule) =>
         rule.OptionalServicesForbidden
         || rule.TypesAllowed is not null
         || rule.ReferencesAllowed is not null

@@ -9,7 +9,7 @@ namespace KyberWeave.Application.Review.Skeptic;
 /// <param name="facts">Runs the checks that need no judgment.</param>
 /// <param name="briefing">Collects what the workers must know.</param>
 /// <param name="assignments">Writes the assignments.</param>
-/// <param name="guidance">Turns changed review guidance into rules.</param>
+/// <param name="rules">Has rules made from changed guidance.</param>
 /// <param name="excerpts">Shows the change.</param>
 /// <param name="folder">Keeps the files of the review.</param>
 /// <param name="steps">Goes on with a review that needs no worker.</param>
@@ -17,7 +17,7 @@ public sealed class SkepticStarter(
     ISkepticFactCollector facts,
     SkepticBriefing briefing,
     SkepticAssignments assignments,
-    IGuidanceRuleMaker guidance,
+    FreshRules rules,
     ChangeExcerpts excerpts,
     SkepticWorkFolder folder,
     SkepticSteps steps)
@@ -54,9 +54,8 @@ public sealed class SkepticStarter(
             folder.Write(work, "intent.md", intent);
 
         List<string> missing = [.. found.Rules.Problems.Select(problem => $"{ReviewSkepticOutcome.Unfinished}: the rules of {problem.File} were not checked")];
-        List<WrittenJob> jobs = [.. Affordable(assignments.Write(found, brief), found.Settings.MaxCostUsd, missing)];
-        if (found.Rules.IsOutOfDate && commit is null && await guidance.AssignmentAsync(root, cancellationToken).ConfigureAwait(false) is { } rules)
-            jobs.Insert(0, new WrittenJob(new SkepticJob("rules", SkepticPart.Rules, [], rules.Length), rules));
+        IReadOnlyList<WrittenJob> fromGuidance = commit is null ? await rules.AskAsync(root, request.Review.Config, cancellationToken).ConfigureAwait(false) : [];
+        IReadOnlyList<WrittenJob> jobs = Affordable([.. assignments.Write(found, brief), .. fromGuidance], found.Settings.MaxCostUsd, missing);
 
         SkepticReviewState state = new(root, request.Review, found.Code.Id, found.Settings, SkepticStage.Reading, [])
         {

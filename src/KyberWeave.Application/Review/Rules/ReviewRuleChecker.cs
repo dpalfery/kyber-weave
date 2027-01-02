@@ -47,11 +47,41 @@ public sealed class ReviewRuleChecker(IFileSystem files, IEnumerable<ISourceOutl
         return run.Result();
     }
 
+    /// <summary>
+    /// <c>File.*</c> covers each member of <c>File</c> and nothing below it, <c>*.unwrap</c> covers that member of anything,
+    /// and any other name covers itself.
+    /// </summary>
+    /// <param name="use">The use in the code.</param>
+    /// <param name="forbidden">The name in the rule.</param>
+    internal static bool IsUseOf(string use, string forbidden)
+    {
+        if (forbidden.EndsWith(".*", StringComparison.Ordinal))
+            return use.StartsWith(forbidden[..^1], StringComparison.Ordinal) && use.IndexOf('.', forbidden.Length - 1) < 0;
+
+        // What a chain such as a.b().c() starts with is not always known, so the bare name counts as well.
+        return forbidden.StartsWith("*.", StringComparison.Ordinal)
+            ? use.EndsWith(forbidden[1..], StringComparison.Ordinal) || string.Equals(use, forbidden[2..], StringComparison.Ordinal)
+            : string.Equals(use, forbidden, StringComparison.Ordinal);
+    }
+
+    /// <summary>Whether an import is a forbidden one, or something inside it.</summary>
+    /// <param name="import">The import.</param>
+    /// <param name="forbidden">The name in the rule.</param>
+    internal static bool IsAtOrBelow(string import, string forbidden) =>
+        string.Equals(import, forbidden, StringComparison.Ordinal)
+        || import.StartsWith($"{forbidden}.", StringComparison.Ordinal)
+        || import.StartsWith($"{forbidden}/", StringComparison.Ordinal)
+        || import.StartsWith($"{forbidden}::", StringComparison.Ordinal);
+
     /// <summary>Whether a rule covers a path.</summary>
     /// <param name="rule">The rule.</param>
     /// <param name="path">The repository-relative path.</param>
     internal static bool Covers(ReviewRule rule, string path) =>
         rule.In.Any(one => PathGlob.IsMatch(one, path)) && !rule.NotIn.Any(one => PathGlob.IsMatch(one, path));
+
+    /// <summary>Two rules can forbid one name in folders that only overlap. The rule that stands first then says it for both.</summary>
+    private static bool ForbidsName(ReviewRule rule, string name) =>
+        rule.UsesForbidden?.Any(one => IsUseOf(name, one)) == true || rule.ImportsForbidden?.Any(one => IsAtOrBelow(name, one)) == true;
 
     private void CheckFile(string root, string path, Run run)
     {
@@ -161,6 +191,7 @@ public sealed class ReviewRuleChecker(IFileSystem files, IEnumerable<ISourceOutl
                     .ThenBy(one => one.Breach.Subject, StringComparer.Ordinal)
                     .Select(one => one.Breach)
                     .Distinct()
+                    .DistinctBy(one => (one.Path, one.Line, one.Subject, ForbidsName(one.Rule, one.Subject) ? null : one.Rule.Id))
             ];
             return new ReviewRuleResult(breaches, [.. Remarks()], _filesRead);
         }
@@ -269,26 +300,5 @@ public sealed class ReviewRuleChecker(IFileSystem files, IEnumerable<ISourceOutl
                 || _typeNames?.IsMatch(type.Name) == true
                 || Rule.ModifiersForbidden?.Any(modifier => type.Modifiers.Contains(modifier, StringComparer.Ordinal)) == true;
         }
-
-        /// <summary>
-        /// <c>File.*</c> covers each member of <c>File</c> and nothing below it, <c>*.unwrap</c> covers that member of anything,
-        /// and any other name covers itself.
-        /// </summary>
-        private static bool IsUseOf(string use, string forbidden)
-        {
-            if (forbidden.EndsWith(".*", StringComparison.Ordinal))
-                return use.StartsWith(forbidden[..^1], StringComparison.Ordinal) && use.IndexOf('.', forbidden.Length - 1) < 0;
-
-            // What a chain such as a.b().c() starts with is not always known, so the bare name counts as well.
-            return forbidden.StartsWith("*.", StringComparison.Ordinal)
-                ? use.EndsWith(forbidden[1..], StringComparison.Ordinal) || string.Equals(use, forbidden[2..], StringComparison.Ordinal)
-                : string.Equals(use, forbidden, StringComparison.Ordinal);
-        }
-
-        private static bool IsAtOrBelow(string import, string forbidden) =>
-            string.Equals(import, forbidden, StringComparison.Ordinal)
-            || import.StartsWith($"{forbidden}.", StringComparison.Ordinal)
-            || import.StartsWith($"{forbidden}/", StringComparison.Ordinal)
-            || import.StartsWith($"{forbidden}::", StringComparison.Ordinal);
     }
 }

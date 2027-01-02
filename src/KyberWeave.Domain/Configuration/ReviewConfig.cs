@@ -170,6 +170,15 @@ public sealed record ReviewSkeptic
 
     /// <summary>The most one review may cost, in US dollars.</summary>
     public decimal MaxCostUsd { get; init; } = 6m;
+
+    /// <summary>
+    /// The files and folders in which the project wrote its rules down, the most important first. An entry that starts
+    /// with <c>!</c> leaves something out. Null takes the usual places.
+    /// </summary>
+    public IReadOnlyList<string>? RuleSources { get; init; }
+
+    /// <summary>Whether <see cref="RuleSources"/> was not set, so that a place without a file is nothing to report.</summary>
+    public bool HasUsualRuleSources { get; init; }
 }
 
 /// <summary>How hard the council and the verdict engine lean on a change.</summary>
