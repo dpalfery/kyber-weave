@@ -146,6 +146,31 @@ public sealed class DeliberateMistakeRunnerTests : IDisposable
         Assert.Empty(_services.Processes.Calls);
     }
 
+    /// <summary>The numbers say which mistake is which, also when one of them cannot be made.</summary>
+    [Fact]
+    public async Task OnlyTheNamedMistakesAreTriedAndTheResultSaysWhichWereNoticed()
+    {
+        _notices = mistake => mistake == 3;
+
+        MistakeResult result = await _services.Get<IDeliberateMistakeRunner>().RunAskedAsync(
+            _services.Root,
+            Files,
+            SkepticTestData.Adding(("src/Shop/Limits.cs", 3, 4)),
+            [
+                new AskedMistake("src/Shop/Limits.cs", 3, "a < 3", "a < 4"),
+                new AskedMistake("src/Shop/Limits.cs", 3, "not there", "nowhere"),
+                new AskedMistake("src/Shop/Limits.cs", 4, "a > 9", "a > 8"),
+                new AskedMistake("src/Shop/Gone.cs", 4, "a", "b")
+            ],
+            new ReviewSkeptic(),
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(2, result.Tried);
+        Assert.Equal([3], result.Noticed);
+        Assert.Equal((1, "`a < 3` became `a < 4`"), (Assert.Single(result.Unnoticed).Id, result.Unnoticed[0].What));
+        Assert.Equal(["0", "1,3", "1", "3"], _fullRuns);
+    }
+
     private Task<MistakeResult> RunAsync(ReviewSkeptic settings, LineRange? untested = null, string[]? files = null) =>
         RunOnAsync(SkepticTestData.Adding(("src/Shop/Limits.cs", 3, 4)), settings, untested is null ? [] : [untested], files ?? Files);
 

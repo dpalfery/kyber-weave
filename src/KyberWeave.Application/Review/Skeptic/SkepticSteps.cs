@@ -12,6 +12,8 @@ namespace KyberWeave.Application.Review.Skeptic;
 /// <param name="rules">Uses the rules that a worker made.</param>
 /// <param name="settler">Applies what was settled.</param>
 /// <param name="proving">Lets scripts decide.</param>
+/// <param name="mistakes">Lets the tests decide about a mistake that a worker named.</param>
+/// <param name="log">Counts what the workers used.</param>
 /// <param name="assignments">Writes the next assignments.</param>
 public sealed class SkepticSteps(
     SkepticWorkFolder folder,
@@ -19,6 +21,8 @@ public sealed class SkepticSteps(
     FreshRules rules,
     ReportSettler settler,
     SkepticProving proving,
+    AskedMistakes mistakes,
+    SkepticToolLog log,
     SkepticAssignments assignments)
 {
     /// <summary>Goes on after a round of workers.</summary>
@@ -99,7 +103,8 @@ public sealed class SkepticSteps(
             Notes = [.. state.Notes, .. settled.Notes],
             Missing = left.Length == 0 ? state.Missing : [.. state.Missing, string.Create(CultureInfo.InvariantCulture, $"{ReviewSkepticOutcome.Unfinished}: nobody tried to disprove {left.Length} of {state.Reports.Count} reports")]
         };
-        return await ProveAsync(work, next, cancellationToken).ConfigureAwait(false);
+        SkepticReviewState tried = await mistakes.TryAsync(work, next, listed, cancellationToken).ConfigureAwait(false);
+        return await ProveAsync(work, tried, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<ReviewCommandResult> ProveAsync(string work, SkepticReviewState state, CancellationToken cancellationToken)
@@ -151,10 +156,10 @@ public sealed class SkepticSteps(
             Dropped = state.Dropped,
             Similar = state.Similar,
             Wishes = state.Wishes,
-            Notes = [.. state.Notes, $"This report, the answers and the scripts stay in `{work}` for {SkepticWorkFolder.Kept.Days} days."]
+            Notes = [.. state.Notes, log.Describe(work), $"This report, the answers and the scripts stay in `{work}` for {SkepticWorkFolder.Kept.Days} days."]
         };
         IReadOnlyList<string> lines = SkepticReportWriter.Lines(report);
-        folder.Write(work, "report.md", string.Join('\n', lines) + "\n");
+        folder.Write(work, SkepticToolLog.ReportFile, string.Join('\n', lines) + "\n");
         folder.Save(work, state with { Stage = SkepticStage.Done, Jobs = [] });
         bool fails = state.Missing.Count > 0 || state.Findings.Any(finding => finding.Severity <= ReviewFixLevel.Major);
         return new ReviewCommandResult(fails ? 1 : 0, Epilogue: lines);

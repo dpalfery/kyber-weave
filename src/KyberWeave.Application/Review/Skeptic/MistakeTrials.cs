@@ -83,7 +83,10 @@ public sealed partial class MistakeTrials(IFileSystem disk, IProcessRunner progr
             trial.Noticed.Count + unnoticed.Length,
             planted.Count - trial.Noticed.Count - unnoticed.Length,
             [.. unnoticed.OrderBy(one => one.Path, StringComparer.Ordinal).ThenBy(one => one.Line).ThenBy(one => one.Id)],
-            notes);
+            notes)
+        {
+            Noticed = [.. trial.Noticed.Keys.Order()]
+        };
     }
 
     private async ValueTask TryLikelyAsync(

@@ -7,7 +7,7 @@ namespace KyberWeave.Application.Review.Skeptic;
 /// <summary>What a worker wrote, taken apart line by line.</summary>
 /// <param name="Text">The whole answer.</param>
 /// <param name="Findings">The problems it reports.</param>
-/// <param name="Numbered">The lines that start with a number, such as <c>P3</c> or <c>F002 F019</c>: the numbers and the other parts.</param>
+/// <param name="Numbered">The lines that start with a number, such as <c>P3</c>, <c>M2a</c> or <c>F002 F019</c>: the numbers and the other parts.</param>
 /// <param name="Unread">Lines that look like an answer and are in no agreed form.</param>
 /// <param name="Wish">The check the worker wished a tool had done, or null.</param>
 internal sealed partial record WorkerAnswer(
@@ -114,16 +114,16 @@ internal sealed partial record WorkerAnswer(
     [GeneratedRegex(@"^\W*none\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Nothing();
 
-    [GeneratedRegex(@"^\W*(?:critical|major|minor|nitpick|[PSF]\d+)\b\W*[|:—–(-]", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^\W*(?:critical|major|minor|nitpick|[PSF]\d+|M\d+[a-h])\b\W*[|:—–(-]", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex LooksLikeFinding();
 
-    [GeneratedRegex(@"^(?:[PSF]\d+[\s,*`]*)+$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^(?:(?:[PSF]\d+|M\d+[a-h])[\s,*`]*)+$", RegexOptions.CultureInvariant)]
     private static partial Regex Numbers();
 
-    [GeneratedRegex(@"[PSF]\d+", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"[PSF]\d+|M\d+[a-h]", RegexOptions.CultureInvariant)]
     private static partial Regex Number();
 
-    [GeneratedRegex(@"^\W*(?<mine>[PSF]\d+)\W+see\W+(?<other>[PSF]\d+)\W*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^\W*(?<mine>[PSF]\d+|M\d+[a-h])\W+see\W+(?<other>[PSF]\d+|M\d+[a-h])\W*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex SameAs();
 }
 

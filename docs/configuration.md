@@ -870,7 +870,7 @@ What a [Code Skeptic](code-review/code-skeptic.md) review needs before it starts
 | `require-test-proof` | `true` | A project with tests must prove that they passed on exactly the code under review (`review test-proof`), or the review stops before any model runs. A project without tests needs no proof |
 | `test-command` | `[]` | The command that `review test-proof` runs, as a list of arguments. It can also be given after `--` |
 | `coverage` | `false` | List the changed lines that no test ran. The test command must write a Cobertura report |
-| `deliberate-mistakes` | `false` | Make small mistakes in the changed C# lines of a copy of the project, and list the ones no test notices. It takes minutes |
+| `deliberate-mistakes` | `false` | Make small mistakes in the changed C# lines of a copy of the project, and list the ones no test notices. Also try each mistake that a worker names. It takes minutes |
 | `mistake-test-projects` | `[]` | The test projects that must notice a mistake, as globs. Empty takes every unit test project that reaches the changed code |
 | `max-cost-usd` | `6` | The most one review may cost, in US dollars, by an estimate. Work that does not fit is left out and named |
 | `rule-sources` | see below | Where the project wrote its rules down, to make [structure rules](code-review/code-skeptic.md#structure-rules) from |

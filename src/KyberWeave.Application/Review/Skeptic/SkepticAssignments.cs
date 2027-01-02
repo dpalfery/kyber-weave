@@ -94,10 +94,11 @@ public sealed class SkepticAssignments(ChangeExcerpts excerpts, IEmbeddedResourc
         return Reviewer("promises", SkepticPart.Promises, facts, brief, [.. brief.Promises.Select(promise => promise.Id)], [.. facts.Change.Files.Select(file => file.Path)], list);
     }
 
-    private IEnumerable<WrittenJob> Code(SkepticFacts facts, SkepticBrief brief, Item[] items)
+    private IEnumerable<WrittenJob> Code(SkepticFacts facts, SkepticBrief brief, Item[] changed)
     {
         int number = 0;
-        foreach (Item[] list in Lists(items.Where(item => item.Part == SkepticPart.Code)))
+        HashSet<string> asked = new(StringComparer.Ordinal);
+        foreach (Item[] list in Lists(changed.Where(item => item.Part == SkepticPart.Code)))
         {
             string[] files = PathsOf(list);
             (string Id, SimilarMethods Pair)[] pairs =
@@ -105,9 +106,24 @@ public sealed class SkepticAssignments(ChangeExcerpts excerpts, IEmbeddedResourc
                 .. facts.Similar.Select((pair, at) => (SkepticReading.PairId(at), pair)).Where(one => files.Contains(one.pair.Changed.Path, StringComparer.Ordinal))
             ];
             string alike = pairs.Length == 0 ? string.Empty : $"\n\n## Methods that look alike\n\n{string.Join('\n', pairs.Select(one => $"- {one.Id}: {SkepticReportWriter.Describe(one.Pair)}"))}";
-            yield return Reviewer(Name("code", ++number), SkepticPart.Code, facts, brief, [.. files, .. pairs.Select(one => one.Id)], files, Show(list) + alike);
+            (string Id, MethodQuestions About)[] questions =
+            [
+                .. facts.Questions.Select((one, at) => (Id: string.Create(CultureInfo.InvariantCulture, $"M{at + 1}"), About: one))
+                    .Where(one => list.Any(item => Shows(item, one.About)) && asked.Add(one.Id))
+            ];
+            string about = questions.Length == 0 ? string.Empty : $"\n\n{Read("questions")}\n\nYour methods:\n\n{string.Join('\n', questions.Select(one => Describe(one.Id, one.About)))}";
+            string[] items = [.. files, .. pairs.Select(one => one.Id), .. questions.SelectMany(one => one.About.Letters.Select(letter => $"{one.Id}{letter}"))];
+            yield return Reviewer(Name("code", ++number), SkepticPart.Code, facts, brief, items, files, Show(list) + alike + about);
         }
     }
+
+    /// <summary>Whether an excerpt shows a changed line of the method. A long file is cut, and only one reader gets the questions about a method.</summary>
+    private static bool Shows(Item item, MethodQuestions one) => item.Path == one.Path && item.Text.Split('\n').Any(line =>
+        line.StartsWith('+') && int.TryParse(line[1..].TrimStart().Split(' ')[0], CultureInfo.InvariantCulture, out int number) && number >= one.First && number <= one.Last);
+
+    private static string Describe(string id, MethodQuestions one) => string.Create(
+        CultureInfo.InvariantCulture,
+        $"- {id} {string.Join(' ', one.Letters.ToCharArray())}: `{one.Name}` at `{one.Path}:{one.First}-{one.Last}`{string.Concat(one.Hints.Select(hint => $"; {hint}"))}");
 
     private IEnumerable<WrittenJob> Tests(SkepticFacts facts, SkepticBrief brief, Item[] items)
     {

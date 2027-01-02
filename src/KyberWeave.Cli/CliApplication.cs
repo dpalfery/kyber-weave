@@ -403,6 +403,9 @@ internal static class CliApplication
                     skeptic.AddCommand<ReviewSkepticNextCommand>("next")
                         .WithDescription("Read what the workers wrote and print what comes next: more work for them, or the report.")
                         .WithExample("review", "skeptic", "next", ".kyber-weave/cache/skeptic/20270101-120000000");
+                    skeptic.AddCommand<ReviewSkepticToolsCommand>("tools")
+                        .WithDescription("Say which lookups the workers of all reviews on this machine used, and which ones nobody did.")
+                        .WithExample("review", "skeptic", "tools");
                 });
 
                 review.AddCommand<ReviewMigrateTaskGatesCommand>("migrate-task-gates")

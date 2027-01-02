@@ -1589,7 +1589,7 @@ undocumented, or it is discussed in prose that never claimed ownership of it.
 
 ### The narrow code tools
 
-Six tools answer one narrow question each over the same CodeGraph index. They exist because
+Nine tools answer one narrow question each over the same CodeGraph index. They exist because
 `codegraph_explore` returns a whole area's source — often tens of thousands of characters —
 so a caller with only "where is X" or "who calls X" paid for far more than it asked. Each
 starts with the shared provenance line and spends the rest of its `charBudget`, which
@@ -1605,6 +1605,9 @@ a source line.
 | `code_show_impact_of_changing_symbol(symbol, file = null, depth = 2, charBudget = 4000, projectPath = null)` | What breaks if this symbol changes? | `codegraph impact <symbol> -j -d <depth> [-f <file>]`, then `docs_find_documents_citing_code_symbol` and the same `git grep --untracked` |
 | `code_trace_call_path_between_symbols(symbols, charBudget = 4000, projectPath = null)` | How does A reach B? | `codegraph explore --max-files 3 <symbols>`, falling back to `codegraph query` per symbol when no path exists |
 | `code_find_writes_to_member(member, type = null, charBudget = 4000, projectPath = null)` | Where is this field or property assigned? | `codegraph query` and `codegraph callers` for the definition and caller files, plus `git grep -l -w -e <member> -- <globs>` on every call, then a text scan of the union |
+| `code_list_ways_out_of_method(symbol, file = null, charBudget = 4000, projectPath = null)` | How can this method end, and does it keep what its comment promises? | None for C# when `file` is given; else `codegraph query` for the place. C# is read with its parser, other languages by their layout |
+| `code_list_every_mention_of_name(name, charBudget = 4000, projectPath = null)` | Which lines hold this name, and which does the caller list leave out? | `codegraph callers <name>` and `git grep --untracked -n -w -F -e <name>` over every file |
+| `code_compare_json_fields_with_recordings(file, recordings = null, charBudget = 4000, projectPath = null)` | Does the real program send the JSON fields this file reads? | None: `git grep -l` finds recorded JSON under test and fixture folders, and the field names are compared |
 
 The limits are part of the contract:
 
@@ -1654,6 +1657,18 @@ The limits are part of the contract:
   declarations and the lines the index links to them are left out too. `callers` skips that run
   when it could not list every caller of the narrowed symbol. If the run fails and the search
   found lines to list, the last line says theirs can be among them.
+- **`ways_out` shows what the code can end with, not what it will.** It lists each return, throw and
+  last line with the conditions around it. What a called method throws is not listed. C# is read with its
+  parser; other languages by their layout, and the answer says so.
+- **`compare_json_fields` compares names, not places in the JSON.** Without `recordings` it takes the
+  folder whose best file holds at least 60% of the fields, and with fewer than three fields it compares
+  nothing. A recording is a `.json` or `.jsonl` file in a test, fixture or sample folder.
+- **`every_mention` is a text search over every file.** It sorts the lines: declared, linked by the
+  index, in code but not linked, only in a comment, in files of another kind. Any text on one line works,
+  such as a setting or a route.
+- **A call during a code review is counted.** While a [code skeptic review](../code-review/code-skeptic.md#what-the-workers-can-look-up)
+  is under way in the checkout, the server adds the time, the tool and whether it answered to a file under
+  `~/.kyber-weave/skeptic-reviews/`. It never writes what was asked. Without such a review it writes nothing.
 - **`trace` needs two to four symbols.** It returns the path with `file:line` per step and
   no source; when the index finds no path, it returns each symbol's location instead.
 - **`writes` is a text match, not an index.** CodeGraph records no write edge, so the tool

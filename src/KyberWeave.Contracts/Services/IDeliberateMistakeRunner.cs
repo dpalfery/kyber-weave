@@ -21,4 +21,19 @@ public interface IDeliberateMistakeRunner
         IReadOnlyList<LineRange> untested,
         ReviewSkeptic settings,
         CancellationToken cancellationToken = default);
+
+    /// <summary>Makes only the mistakes that someone named, and runs the unit tests against each.</summary>
+    /// <param name="root">The repository root. Nothing in it changes.</param>
+    /// <param name="files">The repository's files.</param>
+    /// <param name="change">The change.</param>
+    /// <param name="asked">The mistakes. The first one has the number 1 in the result.</param>
+    /// <param name="settings">Which test projects must notice.</param>
+    /// <param name="cancellationToken">Cancels the run.</param>
+    Task<MistakeResult> RunAskedAsync(
+        string root,
+        IReadOnlyList<string> files,
+        ReviewedChange change,
+        IReadOnlyList<AskedMistake> asked,
+        ReviewSkeptic settings,
+        CancellationToken cancellationToken = default);
 }

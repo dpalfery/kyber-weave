@@ -1,4 +1,6 @@
-Your part is the code. Look up who calls each changed method with `code_list_callers_of_symbol`, and check that each caller still gets what it expects. The lookup can miss a caller, and it does not see links made by text, such as settings, routes and environment variables: search for those names.
+Your part is the code. Look up who calls each changed method with `code_list_callers_of_symbol`, and check that each caller still gets what it expects. The lookup can miss a caller, and it does not see links made by text, such as settings, routes and environment variables. `code_list_every_mention_of_name` shows those lines.
+
+Where a comment promises something, or a caller must tell several answers apart, `code_list_ways_out_of_method` lists each way the method can end. For code that reads JSON from another program, `code_compare_json_fields_with_recordings` names the fields that this program never sent in any recorded answer.
 
 Behaviour can change while the signature stays the same. When the change alters one of these, go and look at the other side:
 

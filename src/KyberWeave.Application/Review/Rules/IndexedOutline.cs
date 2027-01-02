@@ -47,7 +47,7 @@ internal static partial class IndexedOutline
     /// </summary>
     private static IEnumerable<SourceName> ChainsIn(string text, bool isRust)
     {
-        string code = (isRust ? RustTextOrComment() : TextOrComment()).Replace(text, match => NotALineBreak().Replace(match.Value, " "));
+        string code = Blanked(text, isRust ? RustTextOrComment() : TextOrComment());
         int line = 1;
         int counted = 0;
         foreach (Match chain in Chain().Matches(code))
@@ -65,6 +65,18 @@ internal static partial class IndexedOutline
                 yield return new SourceName(chain.Value, line);
         }
     }
+
+    /// <summary>The text with its comments and its texts in quotes blanked, every line as long as it was.</summary>
+    /// <param name="path">The repository-relative path, which tells the language.</param>
+    /// <param name="text">The text of the file.</param>
+    internal static string CodeOnly(string path, string text) => Blanked(text, Path.GetExtension(path).ToUpperInvariant() switch
+    {
+        ".RS" => RustTextOrComment(),
+        ".PY" or ".RB" or ".SH" => TextOrHashComment(),
+        _ => TextOrComment()
+    });
+
+    private static string Blanked(string text, Regex blank) => blank.Replace(text, match => NotALineBreak().Replace(match.Value, " "));
 
     private static SourceType Spelled(SourceType type, string[] lines)
     {
@@ -116,6 +128,9 @@ internal static partial class IndexedOutline
 
     [GeneratedRegex(@"[^\n]")]
     private static partial Regex NotALineBreak();
+
+    [GeneratedRegex(""""#[^\n]*|"""[\s\S]*?"""|'''[\s\S]*?'''|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'"""", RegexOptions.CultureInvariant)]
+    private static partial Regex TextOrHashComment();
 
     // A comment is matched too, so that a quote inside it opens nothing. A quote that is not closed on its line is an apostrophe.
     [GeneratedRegex(

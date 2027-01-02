@@ -40,8 +40,9 @@ public sealed partial class SkepticReading(SkepticWorkFolder folder, ProofCheck 
             // Something that is kept is kept somewhere, and something broken is broken somehow.
             "KEPT" => proofs.IsPlace(root, listed, line.Part(1)),
             "BROKEN" => line.Part(2).Length > 0,
+            "HANDLED" or "CANNOT HAPPEN" => proofs.IsPlace(root, listed, line.Part(1)) && line.Part(2).Length > 0,
             "NO PROMISE" or "DIFFERENT" or "REPEATED" => line.Part(1).Length > 0,
-            _ => false
+            _ => WorkerAnswer.SeverityOf(line.Part(0)) is not null && line.Part(2).Length > 0
         };
     }
 
@@ -71,7 +72,10 @@ public sealed partial class SkepticReading(SkepticWorkFolder folder, ProofCheck 
             if (job.Part == SkepticPart.Promises)
                 AddPromises(state, listed, answer, reports, proven);
             if (job.Part == SkepticPart.Code)
+            {
                 AddPairs(state, answer, reports, judged);
+                reports.AddRange(answer.Numbered.Where(line => line.Numbers[0][0] == 'M').Select(ReadProblem).OfType<SkepticFinding>());
+            }
         }
 
         ILookup<bool, SkepticFinding> sized = reports.ToLookup(one => one.Severity <= state.Settings.MinimumSeverity);
@@ -141,6 +145,16 @@ public sealed partial class SkepticReading(SkepticWorkFolder folder, ProofCheck 
         });
     }
 
+    /// <summary>The problem that the answer to a question about a method names, or null.</summary>
+    private static SkepticFinding? ReadProblem(NumberedLine line)
+    {
+        if (WorkerAnswer.SeverityOf(line.Part(0)) is not { } severity || line.Part(2).Length == 0)
+            return null;
+
+        string proof = string.Join(" | ", line.Parts.Skip(3)).Trim().TrimEnd('.');
+        return new SkepticFinding(severity, SkepticKind.Bug, line.Part(1), line.Parts[2].TrimEnd('.')) { Proof = proof.Length == 0 ? null : proof };
+    }
+
     private static void AddPairs(SkepticReviewState state, WorkerAnswer answer, List<SkepticFinding> reports, HashSet<string> judged)
     {
         for (int at = 0; at < state.Similar.Count; at++)
@@ -198,7 +212,7 @@ public sealed partial class SkepticReading(SkepticWorkFolder folder, ProofCheck 
 
     private static bool Is(string text, string word) => string.Equals(text, word, StringComparison.OrdinalIgnoreCase);
 
-    [GeneratedRegex(@"^[PS]\d+$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^(?:[PS]\d+|M\d+[a-h])$", RegexOptions.CultureInvariant)]
     private static partial Regex IsNumber();
 
     [GeneratedRegex(@"[A-Za-z_]\w*(?=\W*$)", RegexOptions.CultureInvariant)]

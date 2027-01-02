@@ -14,6 +14,22 @@ public readonly record struct SourceLocation(string FilePath, int Line);
 /// <param name="Source">The line with its surrounding white space trimmed.</param>
 public sealed record SymbolMention(SourceLocation Location, string Source);
 
+/// <summary>What a line that names a symbol does with it.</summary>
+public enum MentionKind
+{
+    /// <summary>The code index links it to the symbol.</summary>
+    Linked,
+
+    /// <summary>It declares the symbol.</summary>
+    Definition,
+
+    /// <summary>It is code, and the index did not link it.</summary>
+    Code,
+
+    /// <summary>It is only a comment.</summary>
+    Comment
+}
+
 /// <summary>
 /// Finds the source lines that name a symbol and that the code index did not link to it.
 /// </summary>
@@ -181,18 +197,34 @@ public static class SymbolMentionScanner
         IReadOnlySet<SourceLocation> linked,
         IEnumerable<SourceLocation> definitions)
     {
+        return [.. Sort(name, mentions, linked, definitions).Where(one => one.Kind == MentionKind.Code).Select(one => one.Mention)];
+    }
+
+    /// <summary>Says of every mention what it is, so that a reader can see what <see cref="Unlinked"/> leaves out.</summary>
+    /// <param name="name">The symbol's name, as written in source.</param>
+    /// <param name="mentions">Every line that names the symbol.</param>
+    /// <param name="linked">The lines the index links to the symbol.</param>
+    /// <param name="definitions">Where the index says each definition starts, which can be an attribute above the name.</param>
+    /// <returns>All mentions, ordered by file and line.</returns>
+    public static IReadOnlyList<(SymbolMention Mention, MentionKind Kind)> Sort(
+        string name,
+        IEnumerable<SymbolMention> mentions,
+        IReadOnlySet<SourceLocation> linked,
+        IEnumerable<SourceLocation> definitions)
+    {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentNullException.ThrowIfNull(mentions);
         ArgumentNullException.ThrowIfNull(linked);
         ArgumentNullException.ThrowIfNull(definitions);
 
-        SymbolMention[] code =
+        (SymbolMention Mention, bool IsComment)[] all =
         [
             .. mentions
-                .Where(mention => !IsComment(mention))
                 .OrderBy(mention => mention.Location.FilePath, StringComparer.Ordinal)
                 .ThenBy(mention => mention.Location.Line)
+                .Select(mention => (mention, IsComment(mention)))
         ];
+        SymbolMention[] code = [.. all.Where(one => !one.IsComment).Select(one => one.Mention)];
         HashSet<SourceLocation> defining =
         [
             .. definitions
@@ -201,7 +233,13 @@ public static class SymbolMentionScanner
                 .Select(mention => mention.Location)
         ];
 
-        return [.. code.Where(mention => !linked.Contains(mention.Location) && !defining.Contains(mention.Location))];
+        return
+        [
+            .. all.Select(one => (one.Mention, one.IsComment ? MentionKind.Comment
+                : linked.Contains(one.Mention.Location) ? MentionKind.Linked
+                : defining.Contains(one.Mention.Location) ? MentionKind.Definition
+                : MentionKind.Code))
+        ];
     }
 
     /// <summary>The line that declares the symbol, or null when none near the indexed start can.</summary>

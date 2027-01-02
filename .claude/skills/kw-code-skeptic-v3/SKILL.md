@@ -50,7 +50,7 @@ Exactly what the last command printed, from `STATUS:` to the last line:
 - **DROPPED**: what was reported and then shown to be wrong, with the proof
 - **LOOKS ALIKE**: pairs of methods that nobody judged
 - **CHECKS A TOOL COULD DO**: what a worker had to do by hand. When the same one comes up in two reviews, it is worth building
-- **NOTES**: what limits this review
+- **NOTES**: what limits this review, and which lookups the workers used
 
 # What counts as proven
 
@@ -62,7 +62,7 @@ Exactly what the last command printed, from `STATUS:` to the last line:
 | structure | the written rule, word for word, and the line that breaks it |
 | repeated code | both places, and the job they share |
 | clarity | what was counted, and the next change it makes harder |
-| tests | the mistake in the code that no test notices |
+| tests | the mistake in the code that no test notices, tried on the tests when it can be made |
 | documents | both places that disagree |
 
 A best practice without a written rule of the project is Minor at most.

@@ -4,11 +4,12 @@ using System.Globalization;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Processes;
 using KyberWeave.Data.Processes;
+using KyberWeave.Domain.Review.Evidence;
 using KyberWeave.Domain.Review.Rules;
 
 namespace KyberWeave.Data.CodeGraph;
 
-/// <summary>Reads the types, imports and uses of every file that is not C# from a checkout's CodeGraph index.</summary>
+/// <summary>Reads the types, methods, imports and uses of every file that is not C# from a checkout's CodeGraph index.</summary>
 /// <param name="files">Tells whether an index exists.</param>
 /// <param name="processes">Runs <c>sqlite3</c> under a time limit.</param>
 /// <remarks>
@@ -27,6 +28,9 @@ public sealed class CodeGraphSourceIndex(IFileSystem files, IProcessRunner proce
         union all
         select 'T', file_path, start_line, name, kind || case when visibility = 'public' or is_exported = 1 then ' public' else '' end
           from nodes where language <> 'csharp' and kind in ('class', 'struct', 'enum', 'interface', 'trait', 'protocol', 'type_alias')
+        union all
+        select 'M', file_path, start_line, replace(name, char(10), ' '), cast(end_line as text)
+          from nodes where language <> 'csharp' and kind in ('function', 'method')
         union all
         select 'I', file_path, start_line, name, replace(coalesce(signature, ''), char(10), ' ')
           from nodes where language <> 'csharp' and kind = 'import'
@@ -109,7 +113,10 @@ public sealed class CodeGraphSourceIndex(IFileSystem files, IProcessRunner proce
                     Types = [.. parts["T"].Select(row => TypeOf(row[3], LineOf(row), row[4].Split(' ')))],
                     Imports = [.. parts["I"].SelectMany(row => ImportsOf(file.Key, row[3], row[4]).Select(name => new SourceName(name, LineOf(row)))).Distinct()],
                     Uses = [.. parts["U"].Select(row => new SourceName(row[4].Length == 0 ? row[3] : $"{row[4]} {row[3]}", LineOf(row))).Distinct()]
-                });
+                })
+            {
+                Methods = [.. parts["M"].Select(row => new SourceSpan(row[3], LineOf(row), int.Parse(row[4], CultureInfo.InvariantCulture)))]
+            };
         }
 
         return sources;

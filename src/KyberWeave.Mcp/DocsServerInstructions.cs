@@ -34,8 +34,12 @@ public static class DocsServerInstructions
         For code questions, use the code tools before codegraph_explore or text searches:
         code_find_symbol_definition (where is X), code_list_callers_of_symbol (who calls X),
         code_read_symbol_source (read X), code_show_impact_of_changing_symbol (what breaks if X
-        changes), code_trace_call_path_between_symbols (how does A reach B), and
-        code_find_writes_to_member (where is X assigned). Keep codegraph_explore for reading a
+        changes), code_trace_call_path_between_symbols (how does A reach B),
+        code_find_writes_to_member (where is X assigned), code_list_ways_out_of_method (how can X
+        end, and does it keep what its comment promises), code_list_every_mention_of_name (which
+        lines hold X, also the ones the caller list leaves out), and
+        code_compare_json_fields_with_recordings (does the real program send the JSON fields this
+        file reads). Keep codegraph_explore for reading a
         whole area's source at once.
 
         To read a KW skill named in a task prompt's KW skills list or a coding standard's, call load_skill

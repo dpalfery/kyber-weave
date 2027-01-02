@@ -18,6 +18,15 @@ public interface IMistakePlanter
     /// <param name="switchName">The name of the type that says which mistakes are on.</param>
     PlantedFile Plant(string path, string text, IReadOnlySet<int> lines, int firstId, IReadOnlySet<int> leaveOut, string switchName);
 
+    /// <summary>Plants the mistakes that someone named.</summary>
+    /// <param name="path">The repository-relative file, for the mistakes' places.</param>
+    /// <param name="text">Its text.</param>
+    /// <param name="asked">The mistakes, by number.</param>
+    /// <param name="leaveOut">Numbers of mistakes that do not compile.</param>
+    /// <param name="switchName">The name of the type that says which mistakes are on.</param>
+    /// <returns>The file with every mistake that could be made; one that could not is missing from the list.</returns>
+    PlantedFile PlantAsked(string path, string text, IReadOnlyDictionary<int, AskedMistake> asked, IReadOnlySet<int> leaveOut, string switchName);
+
     /// <summary>The source of the type that says which mistakes are on. It reads an environment variable.</summary>
     /// <param name="switchName">The name of the type.</param>
     /// <param name="variable">The environment variable that holds their numbers, with commas between them.</param>

@@ -79,6 +79,8 @@ what is still missing then makes the review `INCOMPLETE`. A change to the code w
 | Repeated code | `review skeptic check` | A new method that looks like one that exists, for a worker to judge |
 | Untested lines | `review skeptic check` | Changed lines that no test ran |
 | Deliberate mistakes | `review test-proof` | Small mistakes made in the changed lines, in a copy of the project, that no test notices |
+| Named mistakes | `review skeptic next` | Whether a test notices the mistake that a worker named |
+| Questions per method | `review skeptic start` | Nothing by itself: it chooses what a worker must answer about each changed method |
 
 `review skeptic check` runs all of them and prints the report without any model. It costs nothing.
 
@@ -90,10 +92,31 @@ What works in which language today:
 | Rules about types, imports, uses and texts | yes, with the C# parser | yes, through the code index (`codegraph init`, then `codegraph sync`) |
 | Rule about optional services | yes | no |
 | Proof that the tests passed | yes | yes: `swift test`, vitest, jest, Playwright and `cargo test` |
-| Repeated code, untested lines, deliberate mistakes | yes | no |
+| Repeated code, untested lines, deliberate and named mistakes | yes | no |
+| Questions per method | yes, with the C# parser | yes, through the code index, which finds the methods |
 
 A file the index has not seen as it is now is named in the report as not checked. It never looks like a pass.
 These rules are tried with CodeGraph 1.6.7. An index they cannot read is reported the same way.
+
+### Questions per method
+
+A reader who is asked for bugs stops after the first good ones. In the trials, most missed bugs were an unusual input to a
+method that a worker had read. So code looks at what each changed method uses, and the worker must answer the questions that fit:
+
+| Question | Asked when the method |
+|---|---|
+| **a** One part of the input is missing, null or of another type | reads JSON or takes a text apart |
+| **b** The input is empty, blank or not there | takes one of several items, or checks for nothing |
+| **c** More arrives than the limit allows | cuts a list or a text |
+| **d** A call throws something that nobody catches | touches files, programs or the network, throws, or catches |
+| **e** The same slow work is done twice, or once for each item | waits more than once, or inside a loop |
+| **f** Another letter case, a duplicate or another separator | compares or collects names |
+| **g** A JSON field that no recorded answer holds | reads such a field |
+| **h** One of the ways out breaks the promise in the comment | has a comment and three or more ways out |
+
+Each question needs an answer: what handles it, why it cannot happen, or what goes wrong. Code checks that the place exists
+and asks once more for what is missing. A change gets at most 100 questions, the methods with the most first, and the
+report says how many methods got none.
 
 ### Structure rules
 
@@ -125,6 +148,13 @@ comes last, so a very large change can leave it out. The report says so.
 files and the files git does not know. Any edit afterwards makes the receipt worthless. A run without a single test, or
 with one that failed, is no proof. Then the review stops before any model runs and shows the command.
 
+### Mistakes that a worker names
+
+A worker that finds a gap in the tests names a mistake that no test would notice, as `` `old code` => `new code` ``. Code makes
+that mistake in a copy and runs the unit tests. When a test fails, the report is dropped. When none does, the report is proven.
+Without `deliberate-mistakes`, with `--pull-request`, or for a mistake that cannot be made or does not compile, the report
+stays as the worker wrote it. At most 24 are tried in one review.
+
 ## What counts as proven
 
 Each finding has a kind, and each kind has its own proof. Code checks what it can about a proof: that the place exists, that
@@ -139,7 +169,7 @@ judges the rest when it is serious.
 | structure | The written rule, word for word, and the line that breaks it |
 | repeated | Both places, and the job they share |
 | clarity | What was counted, and the next change it makes harder |
-| tests | The mistake in the code that no test notices |
+| tests | The mistake in the code that no test notices, tried on the tests when it can be made |
 | documents | Both places that disagree |
 
 What nobody proved is not thrown away. It comes last, under **OPINIONS**, and never decides the result. What was shown to be
@@ -177,6 +207,26 @@ from the base branch, no test and no script runs, and a change to the rules is n
 is left out, the least important part first, and the report then starts with `INCOMPLETE` and names it. The estimate was
 measured once, with this repository's worker model, so another model costs something else. Every setting is in
 [configuration](../configuration.md#reviewskeptic).
+
+## What the workers can look up
+
+Workers have no shell. They read and search files, and ask the docs server nine narrow questions. Workers asked for the last
+three themselves:
+
+- `code_list_ways_out_of_method`: every way a method can end, next to what its comment promises
+- `code_compare_json_fields_with_recordings`: JSON fields that code reads and the real program never sent
+- `code_list_every_mention_of_name`: every line with a name, also the ones the caller list leaves out
+
+The docs server counts each call, and the report says which lookups were used and which ones nobody used. This prints the
+count over all reviews on this machine:
+
+```bash
+kyber-weave review skeptic tools
+```
+
+The counts are in `~/.kyber-weave/skeptic-reviews/`, one file for each review, and hold the time, the tool and whether it
+answered. They are deleted after 180 days. A lookup belongs to the newest review under way in that checkout, so a question that
+someone else asks there at the same time counts too.
 
 ## Checks a tool could do
 

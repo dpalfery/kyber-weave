@@ -10,11 +10,12 @@ namespace KyberWeave.Application.Review.Skeptic;
 /// <param name="files">Reads and writes them.</param>
 /// <param name="environment">Names the home folder.</param>
 /// <param name="clock">Names a new folder by its time.</param>
+/// <param name="log">Counts what the workers of a review use.</param>
 /// <remarks>
 /// The workers read text that a stranger may have written, and they can write into the work folder. So the state, which
 /// holds the settings and the findings, stays where they have no business, and only their answers are read back.
 /// </remarks>
-public sealed class SkepticWorkFolder(IWritableFileSystem files, IProcessEnvironment environment, TimeProvider clock)
+public sealed class SkepticWorkFolder(IWritableFileSystem files, IProcessEnvironment environment, TimeProvider clock, SkepticToolLog log)
 {
     private const string Stamp = "yyyyMMdd-HHmmssfff";
     private const string LastLine = "End of your assignment.";
@@ -29,19 +30,24 @@ public sealed class SkepticWorkFolder(IWritableFileSystem files, IProcessEnviron
         KeepCacheOutOfGit(files, root);
         string all = Path.Combine(root, UserStatePaths.SkepticReviewsRelativeDirectory);
         files.CreateDirectory(all);
-        string oldest = (clock.GetUtcNow() - Kept).ToString(Stamp, CultureInfo.InvariantCulture);
+        string oldest = NameOf(clock.GetUtcNow() - Kept);
         foreach (string old in files.EnumerateDirectories(all).Where(folder => string.CompareOrdinal(Path.GetFileName(folder), oldest) < 0).ToArray())
         {
             files.DeleteTreeNoFollow(old);
             files.DeleteFile(StateOf(old));
         }
 
-        string work = Path.Combine(all, clock.GetUtcNow().ToString(Stamp, CultureInfo.InvariantCulture));
+        string work = Path.Combine(all, NameOf(clock.GetUtcNow()));
 
         // A worker may be allowed to write files and not to make folders.
         files.CreateDirectory(Path.Combine(work, SkepticAssignments.ScriptFolder));
+        log.Open(work);
         return work;
     }
+
+    /// <summary>The name of a review that started at a time. A later review has a greater name.</summary>
+    /// <param name="started">The time.</param>
+    internal static string NameOf(DateTimeOffset started) => started.ToString(Stamp, CultureInfo.InvariantCulture);
 
     /// <summary>Lets git ignore the cache, also in a repository that never set Kyber-Weave up.</summary>
     /// <param name="files">Writes the file.</param>

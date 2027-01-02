@@ -62,7 +62,7 @@ public sealed class CliHelpRenderingTests
         string[] paths = [.. CommandPaths().Select(path => string.Join(' ', path))];
 
         Assert.Superset(
-            new HashSet<string>(["review rules", "review test-proof", "review skeptic check", "review skeptic start", "review skeptic next"]),
+            new HashSet<string>(["review rules", "review test-proof", "review skeptic check", "review skeptic start", "review skeptic next", "review skeptic tools"]),
             paths.ToHashSet());
     }
 

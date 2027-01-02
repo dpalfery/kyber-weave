@@ -1,3 +1,5 @@
+using KyberWeave.Contracts.Services;
+using KyberWeave.Domain.Review.Skeptic;
 using KyberWeave.Tests;
 using Xunit;
 
@@ -55,6 +57,23 @@ public sealed class ReviewSkepticStartCommandTests : IDisposable
         Assert.NotEqual(0, run.Result);
         Assert.Contains("kyber-weave review skeptic next: error: ", run.Output, StringComparison.Ordinal);
         Assert.Contains("nowhere' is not a directory", run.Output, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(false, "No review was counted on this machine yet.")]
+    [InlineData(true, "- `code_list_ways_out_of_method`: never used")]
+    public async Task ToolsSaysWhatTheWorkersOfTheReviewsUsed(bool hasReview, string says)
+    {
+        if (hasReview)
+        {
+            _ = await _services.Get<ISkepticReviewService>().StartAsync(
+                new SkepticStartRequest(new SkepticRequest(_services.Root, null, null, false), "Add a second row.", false), TestContext.Current.CancellationToken);
+        }
+
+        CapturedConsoleExecution<int> run = Run("tools");
+
+        Assert.Equal(0, run.Result);
+        Assert.Contains(says, run.Output, StringComparison.Ordinal);
     }
 
     private CapturedConsoleExecution<int> Run(params string[] arguments) =>

@@ -1,4 +1,5 @@
 using System.Globalization;
+using KyberWeave.Application.Review.Evidence;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Configuration;
@@ -17,6 +18,7 @@ namespace KyberWeave.Application.Review.Skeptic;
 /// <param name="structure">Checks the project's own rules.</param>
 /// <param name="tests">Finds what the tests would not notice.</param>
 /// <param name="similar">Finds methods that look alike.</param>
+/// <param name="questions">Chooses what to ask about each changed method.</param>
 public sealed class SkepticFactCollector(
     IReviewChangeReader changes,
     IRepositoryFileLister lister,
@@ -25,7 +27,8 @@ public sealed class SkepticFactCollector(
     ITestProofService proofs,
     StructureFacts structure,
     TestFacts tests,
-    ISimilarCodeFinder similar) : ISkepticFactCollector
+    ISimilarCodeFinder similar,
+    MethodQuestionFinder questions) : ISkepticFactCollector
 {
     /// <inheritdoc />
     public async Task<SkepticFactsResult> CollectAsync(
@@ -68,11 +71,16 @@ public sealed class SkepticFactCollector(
         if (mine.MinimumSeverity is ReviewFixLevel.Minor or ReviewFixLevel.Nitpick)
             findings.AddRange(tests.Find(root, change, state, mine, notes));
 
+        // Only a review with workers has someone to answer them.
+        IReadOnlyList<MethodQuestions> asked = needsTestProof
+            ? await questions.FindAsync(root, files, change, notes, cancellationToken).ConfigureAwait(false)
+            : [];
         return new SkepticFactsResult(
             new SkepticFacts(root, change, code, mine, rules, state)
             {
                 Findings = [.. findings.Where(finding => finding.Severity <= mine.MinimumSeverity)],
                 Similar = mine.MinimumSeverity == ReviewFixLevel.Critical ? [] : similar.Find(root, files, change, cancellationToken),
+                Questions = asked,
                 Notes = notes
             },
             null);

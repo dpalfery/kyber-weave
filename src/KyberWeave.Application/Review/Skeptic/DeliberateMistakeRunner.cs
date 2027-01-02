@@ -69,6 +69,39 @@ public sealed partial class DeliberateMistakeRunner(
                 targets.Add(new Target(file.Path, project, tests, [.. file.AddedLines.Where(line => !untested.Any(range => range.Path == file.Path && range.First <= line && line <= range.Last))]));
         }
 
+        return await TryAsync(root, files, change, targets, notes, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async Task<MistakeResult> RunAskedAsync(
+        string root,
+        IReadOnlyList<string> files,
+        ReviewedChange change,
+        IReadOnlyList<AskedMistake> asked,
+        ReviewSkeptic settings,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(root);
+        ArgumentNullException.ThrowIfNull(files);
+        ArgumentNullException.ThrowIfNull(change);
+        ArgumentNullException.ThrowIfNull(asked);
+        ArgumentNullException.ThrowIfNull(settings);
+
+        IReadOnlyDictionary<string, IReadOnlyList<string>> testsOf = projects.Reach(root, files, settings.MistakeTestProjects);
+        List<Target> targets = [];
+        foreach (IGrouping<string, (AskedMistake Mistake, int Id)> file in asked.Select((one, at) => (one, at + 1)).GroupBy(one => one.one.Path, StringComparer.Ordinal))
+        {
+            if (files.Contains(file.Key, StringComparer.Ordinal) && _planters.Any(one => one.Reads(file.Key))
+                && TestProjectMap.ProjectOf(file.Key, files) is { } project && testsOf.TryGetValue(project, out IReadOnlyList<string>? tests))
+                targets.Add(new Target(file.Key, project, tests, []) { Asked = file.ToDictionary(one => one.Id, one => one.Mistake) });
+        }
+
+        return await TryAsync(root, files, change, targets, [], cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<MistakeResult> TryAsync(
+        string root, IReadOnlyList<string> files, ReviewedChange change, List<Target> targets, List<string> notes, CancellationToken cancellationToken)
+    {
         if (targets.Count == 0)
             return new MistakeResult(0, 0, [], notes);
 
@@ -138,8 +171,11 @@ public sealed partial class DeliberateMistakeRunner(
             IMistakePlanter planter = _planters.First(one => one.Reads(target.Path));
             string switchName = string.Create(CultureInfo.InvariantCulture, $"DeliberateMistake{Array.IndexOf(owners, target.Project)}");
             string text = disk.ReadAllText(Path.Combine(root, target.Path));
-            PlantedFile result = planter.Plant(target.Path, text, target.Lines, firstId, leftOut, switchName);
-            firstId += planter.Plant(target.Path, text, target.Lines, firstId, new HashSet<int>(), switchName).Mistakes.Count;
+            PlantedFile result = target.Asked is { } asked
+                ? planter.PlantAsked(target.Path, text, asked, leftOut, switchName)
+                : planter.Plant(target.Path, text, target.Lines, firstId, leftOut, switchName);
+            if (target.Asked is null)
+                firstId += planter.Plant(target.Path, text, target.Lines, firstId, new HashSet<int>(), switchName).Mistakes.Count;
             if (result.Mistakes.Count == 0)
                 continue;
 
@@ -182,5 +218,9 @@ public sealed partial class DeliberateMistakeRunner(
     [GeneratedRegex(@"DeliberateMistake\d+\.On\((?<id>\d+)\)", RegexOptions.CultureInvariant)]
     private static partial Regex SwitchedOn();
 
-    private sealed record Target(string Path, string Project, IReadOnlyList<string> Tests, HashSet<int> Lines);
+    private sealed record Target(string Path, string Project, IReadOnlyList<string> Tests, HashSet<int> Lines)
+    {
+        /// <summary>The mistakes to make, by number, or null to make every one the planter knows.</summary>
+        internal IReadOnlyDictionary<int, AskedMistake>? Asked { get; init; }
+    }
 }

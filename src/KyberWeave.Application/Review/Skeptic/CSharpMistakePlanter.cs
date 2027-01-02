@@ -9,7 +9,7 @@ namespace KyberWeave.Application.Review.Skeptic;
 
 /// <summary>Plants mistakes in C#: a condition reversed or loosened, a <c>!</c> dropped, a call left out.</summary>
 /// <remarks>Every mistake goes into one build and is switched on alone by an environment variable, so the copy is compiled once.</remarks>
-public sealed class CSharpMistakePlanter : IMistakePlanter
+public sealed partial class CSharpMistakePlanter : IMistakePlanter
 {
     private const int CodeShown = 120;
 
@@ -96,7 +96,8 @@ public sealed class CSharpMistakePlanter : IMistakePlanter
     private static bool CanBeSwitched(SyntaxNode node) =>
         !node.DescendantNodesAndSelf().Any(inner => inner is SingleVariableDesignationSyntax or DeclarationExpressionSyntax)
         && !node.Ancestors().Any(outer => outer is AttributeSyntax or ParameterSyntax or QueryExpressionSyntax or EnumMemberDeclarationSyntax
-            || (outer is FieldDeclarationSyntax field && field.Modifiers.Any(SyntaxKind.ConstKeyword)));
+            || (outer is FieldDeclarationSyntax field && field.Modifiers.Any(SyntaxKind.ConstKeyword))
+            || outer is LocalDeclarationStatementSyntax { IsConst: true });
 
     private static int LineOf(SyntaxNode node) => node.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
 

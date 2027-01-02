@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using KyberWeave.Data.CodeGraph;
 using KyberWeave.Domain.Processes;
+using KyberWeave.Domain.Review.Evidence;
 using KyberWeave.Domain.Review.Rules;
 using KyberWeave.Tests.Fakes;
 using KyberWeave.Tests.FileSystem;
@@ -28,6 +29,7 @@ public sealed class CodeGraphSourceIndexTests
         SourceIndexReading reading = await ReadAsync(
             Row("F", "a.ts", "0", "hash-a", ""),
             Row("T", "a.ts", "3", "Store", "class public"),
+            Row("M", "a.ts", "4", "save", "9"),
             Row("I", "a.ts", "1", "react", "import React from \"react\";"),
             Row("U", "a.ts", "4", "Date", "new"),
             Row("U", "a.ts", "5", "fetch", ""),
@@ -40,6 +42,7 @@ public sealed class CodeGraphSourceIndexTests
         Assert.Equal("hash-a", source.ContentHash);
         SourceType type = Assert.Single(source.Outline.Types);
         Assert.Equal(("class", "Store", 3, "public"), (type.Kind, type.Name, type.Line, Assert.Single(type.Modifiers)));
+        Assert.Equal([new SourceSpan("save", 4, 9)], source.Methods);
         Assert.Equal([new SourceName("react", 1)], source.Outline.Imports);
         Assert.Equal([new SourceName("new Date", 4), new SourceName("fetch", 5)], source.Outline.Uses);
     }

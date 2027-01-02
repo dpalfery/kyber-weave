@@ -187,6 +187,7 @@ internal static class CommandAppFixture
                 skeptic.AddCommand<ReviewSkepticCheckCommand>("check");
                 skeptic.AddCommand<ReviewSkepticStartCommand>("start");
                 skeptic.AddCommand<ReviewSkepticNextCommand>("next");
+                skeptic.AddCommand<ReviewSkepticToolsCommand>("tools");
             });
         });
 

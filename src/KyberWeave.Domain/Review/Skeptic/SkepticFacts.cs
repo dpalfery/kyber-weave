@@ -26,6 +26,9 @@ public sealed record SkepticFacts(
     /// <summary>Pairs of methods that look alike, for someone to judge.</summary>
     public IReadOnlyList<SimilarMethods> Similar { get; init; } = [];
 
+    /// <summary>What someone must answer about single methods. The first one has the number <c>M1</c>.</summary>
+    public IReadOnlyList<MethodQuestions> Questions { get; init; } = [];
+
     /// <summary>What a reader must know about these checks.</summary>
     public IReadOnlyList<string> Notes { get; init; } = [];
 }

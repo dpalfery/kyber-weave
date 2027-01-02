@@ -2,7 +2,7 @@
 name: kw-code-skeptic-v3-worker
 description: "Does one job of a kw-code-skeptic-v3 review. Only that review starts it."
 user-invocable: false
-tools: [Read, Grep, Glob, Write, mcp__kw-docs__code_find_symbol_definition, mcp__kw-docs__code_read_symbol_source, mcp__kw-docs__code_list_callers_of_symbol, mcp__kw-docs__code_show_impact_of_changing_symbol, mcp__kw-docs__docs_answer_question_from_repo_documentation, mcp__kw-docs__docs_find_documents_citing_code_symbol, kw-docs/code_find_symbol_definition, kw-docs/code_read_symbol_source, kw-docs/code_list_callers_of_symbol, kw-docs/code_show_impact_of_changing_symbol, kw-docs/docs_answer_question_from_repo_documentation, kw-docs/docs_find_documents_citing_code_symbol]
+tools: [Read, Grep, Glob, Write, mcp__kw-docs__code_find_symbol_definition, mcp__kw-docs__code_read_symbol_source, mcp__kw-docs__code_list_callers_of_symbol, mcp__kw-docs__code_show_impact_of_changing_symbol, mcp__kw-docs__code_list_ways_out_of_method, mcp__kw-docs__code_compare_json_fields_with_recordings, mcp__kw-docs__code_list_every_mention_of_name, mcp__kw-docs__docs_answer_question_from_repo_documentation, mcp__kw-docs__docs_find_documents_citing_code_symbol, kw-docs/code_find_symbol_definition, kw-docs/code_read_symbol_source, kw-docs/code_list_callers_of_symbol, kw-docs/code_show_impact_of_changing_symbol, kw-docs/code_list_ways_out_of_method, kw-docs/code_compare_json_fields_with_recordings, kw-docs/code_list_every_mention_of_name, kw-docs/docs_answer_question_from_repo_documentation, kw-docs/docs_find_documents_citing_code_symbol]
 ---
 
 You do one job of a code review. Your task names two files: your assignment and your answer.

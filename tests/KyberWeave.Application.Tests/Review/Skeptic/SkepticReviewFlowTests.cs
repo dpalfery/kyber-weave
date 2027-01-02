@@ -470,9 +470,34 @@ public sealed class SkepticReviewFlowTests : IDisposable
         _services.Processes.Script("/usr/bin/sandbox-exec", new ProcessRunResult(71, "sandbox_apply: Operation not permitted", false));
     }
 
+    /// <summary>A question about a method is answered like any other item, and an answer with a severity is a report.</summary>
+    [Fact]
+    public async Task EachChangedMethodComesWithQuestionsThatMustBeAnswered()
+    {
+        _patch = Patch.Replace("+3,2 @@", "+3,4 @@", StringComparison.Ordinal).Replace("+    void Stop() { }", "+    {\n+        File.Delete(names[0]);\n+    }", StringComparison.Ordinal);
+        _services.Write("src/Upload.cs", "class Upload\n{\n    void Retry(int times)\n    {\n        File.Delete(names[0]);\n    }\n}\n");
+        await StartAsync(Intent);
+
+        Assert.Contains("- M1 b d: `Retry` at `src/Upload.cs:3-6`", Read("code1.md"), StringComparison.Ordinal);
+
+        Answer("promises", GoodPromises);
+        Answer("documents1", "No findings.");
+        Answer("code1", "## src/Upload.cs\nNo findings.\nM1b | Major | src/Upload.cs:5 | it fails without a name | names = [] throws\nM1d | handled | src/Gone.cs:1 | nothing");
+        Assert.Equal(["code1"], Names(await NextAsync(), "again"));
+        Assert.Contains("- M1d\n", Read("code1-again.md"), StringComparison.Ordinal);
+        Assert.DoesNotContain("- M1b\n", Read("code1-again.md"), StringComparison.Ordinal);
+
+        Answer("code1-again", "M1d | cannot happen | src/Upload.cs:5 | the caller owns the file");
+        Assert.Equal(["settle"], Names(await NextAsync(), "start"));
+        Assert.Contains("F001 | Major | bug | src/Upload.cs:5 | it fails without a name | names = [] throws", Read("settle.md"), StringComparison.Ordinal);
+        Assert.DoesNotContain("F002 | ", Read("settle.md"), StringComparison.Ordinal);
+    }
+
+    private string _patch = Patch;
+
     private async Task<string> StartAsync(string? intent, bool isNone = false, bool isPullRequest = false, params string[] untracked)
     {
-        _services.ScriptPatch(Patch, untracked);
+        _services.ScriptPatch(_patch, untracked);
         ReviewCommandResult result = await _services.Get<ISkepticReviewService>().StartAsync(
             new SkepticStartRequest(new SkepticRequest(_services.Root, null, null, isPullRequest), intent, isNone), TestContext.Current.CancellationToken);
         string output = string.Join('\n', result.Epilogue!);

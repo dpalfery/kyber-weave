@@ -11,8 +11,8 @@ using KyberWeave.Domain.Processes;
 namespace KyberWeave.Core.Docs.Code;
 
 /// <summary>
-/// Answers the three narrow code-location questions over the <c>codegraph</c> command line, in a
-/// form and size a model can act on: which symbol is where, who calls it, and its source.
+/// Answers narrow code questions over the <c>codegraph</c> command line, in a form and size a model
+/// can act on: which symbol is where, who calls it, and its source.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -26,7 +26,7 @@ namespace KyberWeave.Core.Docs.Code;
 /// and says how many it dropped, so nothing cut is mistaken for the end of the symbol.
 /// </para>
 /// </remarks>
-public sealed class CodeLookupService
+public sealed partial class CodeLookupService
 {
     /// <summary>The character budget a caller gets when it names none.</summary>
     public const int DefaultCharBudget = 4_000;

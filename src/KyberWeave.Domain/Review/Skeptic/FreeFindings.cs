@@ -38,4 +38,8 @@ public sealed record PlantedFile(string Text, IReadOnlyList<DeliberateMistake> M
 /// <param name="NotTried">How many were left when the time was up.</param>
 /// <param name="Unnoticed">The mistakes that no test noticed.</param>
 /// <param name="Notes">What limits this result, in words for the report.</param>
-public sealed record MistakeResult(int Tried, int NotTried, IReadOnlyList<DeliberateMistake> Unnoticed, IReadOnlyList<string> Notes);
+public sealed record MistakeResult(int Tried, int NotTried, IReadOnlyList<DeliberateMistake> Unnoticed, IReadOnlyList<string> Notes)
+{
+    /// <summary>The numbers of the mistakes that a test noticed.</summary>
+    public IReadOnlyList<int> Noticed { get; init; } = [];
+}
