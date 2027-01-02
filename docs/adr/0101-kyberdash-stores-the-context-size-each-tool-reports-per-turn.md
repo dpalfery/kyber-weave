@@ -25,16 +25,17 @@ replaces it with a labelled lookup that ranks below a reported size.
 
 ## Context
 
-ADR 0030 ranks a reported size first, but until now a size a tool wrote to its own files was read and then dropped.
-The store kept none, so a session whose tool did report its size still showed an unknown window. The size can also
-change inside one session: a session that moves from a 200K model to a 983K one has no single size, and one size for
-the whole session gives a percentage that no turn had.
+ADR 0030 ranks a reported size first, but until now no importer stored a size that a tool wrote to its own files:
+some read it and dropped it, others did not read it. A session whose tool did report its size still showed an unknown
+window. The size can also change inside one session: a session that moves from a 200K model to a 983K one has no
+single size, and one size for the whole session gives a percentage that no turn had.
 
 ## Decision
 
 1. **A size a tool reports is one row per turn.** The table `record_reported_context_window` holds the size and
-   `window_source`, the tool's own name for the field, as text. It is not the declared table, because a reported size
-   and a declared one rank differently under ADR 0030. Text lets a later source be added without altering a table.
+   `window_source`, the tool's own name for the field, as text. Copilot CLI's has its event in front
+   (`session.usage_record:maxPromptTokens`). It is not the declared table, because a reported size and a declared one
+   rank differently under ADR 0030. Text lets a later source be added without altering a table.
 2. **The table is added with `CREATE TABLE IF NOT EXISTS`, and the schema version stays the same.** This departs from
    the written rule that a catalog change raises `RelationalStoreVersions.SchemaVersion`
    ([SQLite rules](../standards/sqlite/sqlite.rules.md#schema-changes)). A raise deletes `canon.db`, and with it the
@@ -52,7 +53,9 @@ the whole session gives a percentage that no turn had.
    - A Copilot CLI reply takes the latest usage record of the same agent, and only when the model matches, because
      the ids of the two never match and a session-wide value would leak a subagent's size.
    - For VS Code files, the size chosen for the request wins over the maximum of the model. The maximum counts only
-     when the selected model is the request's own, and never for the automatic choice, which is a router.
+     when the selected model is the request's own, and never for the automatic choice, which is a router. The file
+     keeps only the last selection, so an earlier request of that model gets the maximum in force when the file was
+     read. Decision 3 would give it the same one.
 6. **Antigravity's status line size is stored as declared.** ADR 0030 decision 1 names it as declared.
 7. **The size travels when a file copy of a turn merges into its telemetry copy.** Otherwise a size read from a
    file is lost for the runs that arrive by telemetry. The merge happens only for a tool stored under one name from
@@ -70,7 +73,8 @@ the whole session gives a percentage that no turn had.
 ## Consequences
 
 - A tool that reports a size in its files gains fullness and the compaction warning for new runs.
-- A tool that reports none stays unknown: no number is invented for it.
+- A tool that reports none stays unknown in the report and gets no compaction warning. The charts answer still
+  carries figures worked out from the default, marked `default`.
 - A Copilot CLI session known only from its file has sizes but no fullness, because the importer does not read the
   prompt tokens of the same record. Importing its files gives a telemetry session no size: see the
   [known limit](../dash/architecture.md#sessions-seen-under-two-names).

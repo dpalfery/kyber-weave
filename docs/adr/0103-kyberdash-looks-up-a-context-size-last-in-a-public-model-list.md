@@ -41,8 +41,8 @@ The rule did not hold:
 
 1. **The order is reported, declared, looked up, unknown.** A size a tool reports for a turn comes first
    ([ADR 0101](0101-kyberdash-stores-the-context-size-each-tool-reports-per-turn.md)), then a declared one, then a
-   size looked up in the public list. With none of them, the size is unknown. The 200,000 default is never used for
-   fullness, as ADR 0030 decided and this record keeps.
+   size looked up in the public list. With none of them, the size is unknown. Neither the report nor the page shows a
+   fullness from the 200,000 default, as ADR 0030 decided and this record keeps.
 2. **The list is LiteLLM's public model list, from one fixed address, downloaded only on request.** The operator's
    "Refresh model windows" button, or its route, downloads it. There is no schedule and no automatic download. A
    trimmed copy ships with KyberDash, cut down to the service and the size, so sizes work before the first refresh and

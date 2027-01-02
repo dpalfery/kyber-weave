@@ -17,14 +17,10 @@ public class ReportedContextWindows
         foreach (CanonicalRecord record in records)
         {
             if (!string.Equals(record.Op, "llm.invoke", StringComparison.Ordinal)
-                || CanonPricing.ReportedLimitOf(record) is not { } named)
+                || CanonPricing.ReportedSizeOf(record) is not long size)
             {
                 continue;
             }
-
-            AnyNamed = true;
-            if (CanonPricing.UsableLimit(named) is not long size)
-                continue;
 
             if (CanonPricing.ModelIdentityOf([record]) is { } model)
                 sizeByModel[model] = sizeByModel.TryGetValue(model, out long? known) && known != size ? null : size;
@@ -38,10 +34,7 @@ public class ReportedContextWindows
         }
     }
 
-    /// <summary>Whether any turn named a size, usable or not.</summary>
-    public bool AnyNamed { get; }
-
-    /// <summary>Size in force on the turn that filled most of its own, or <see langword="null"/> when none is usable.</summary>
+    /// <summary>Size in force on the turn that filled most of its own, or <see langword="null"/> when no turn has one.</summary>
     public long? SizeOfFullestTurn { get; }
 
     /// <summary>
@@ -52,9 +45,7 @@ public class ReportedContextWindows
     public long? SizeOf(CanonicalRecord record)
     {
         ArgumentNullException.ThrowIfNull(record);
-        if (CanonPricing.ReportedLimitOf(record) is { } named && CanonPricing.UsableLimit(named) is long own)
-            return own;
-
-        return CanonPricing.ModelIdentityOf([record]) is { } model ? sizeByModel.GetValueOrDefault(model) : null;
+        return CanonPricing.ReportedSizeOf(record)
+            ?? (CanonPricing.ModelIdentityOf([record]) is { } model ? sizeByModel.GetValueOrDefault(model) : null);
     }
 }

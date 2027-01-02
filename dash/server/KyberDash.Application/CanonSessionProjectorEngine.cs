@@ -73,8 +73,8 @@ public partial class CanonSessionProjectorEngine
     internal static readonly string[] ParentSessionKeys = ["parent_session", "parent_session_id", "gen_ai.parent_session_id", "parentSession"];
 
     /// <summary>
-    /// The harness ids a Codex record can carry: the OTLP log path names Codex <c>codex</c>
-    /// (CanonAdapters' CodexAdapter), the OTLP span and rollout-file paths <c>codex-cli</c>
+    /// The harness ids a Codex record can carry: live telemetry, logs and spans alike, is stored as
+    /// <c>codex</c> (CanonAdapters' CodexAdapter), a rollout file as <c>codex-cli</c>
     /// (<c>TranscriptReaderRepository.CodexHarnessId</c>).
     /// </summary>
     internal static readonly HashSet<string> CodexHarnessIds = new(StringComparer.Ordinal)
@@ -2630,12 +2630,11 @@ internal static class TwinDeduplicator
     [
         CanonRecordHydration.CompactBoundaryRawKey,
         CanonSynth.SkillsListedKey,
-        CanonPricing.ReportedContextLimitKey,
         CanonPricing.DeclaredContextLimitKey,
     ];
 
     /// <summary>Raw attributes a kept twin must inherit from an absorbed twin.</summary>
-    internal static readonly string[] DonorKeys = [.. DonorFillKeys, CanonSynth.SkillsInvokedKey];
+    internal static readonly string[] DonorKeys = [.. DonorFillKeys, CanonPricing.ReportedContextLimitKey, CanonSynth.SkillsInvokedKey];
 
     /// <summary>
     /// Carries the skill listing and skill invocations of an absorbed twin onto the kept record: a
@@ -2662,6 +2661,11 @@ internal static class TwinDeduplicator
             {
                 Writable()[key] = value;
             }
+        }
+
+        if (CanonPricing.ReportedSizeOf(keeper) is null && CanonPricing.ReportedSizeOf(donor) is long size)
+        {
+            Writable()[CanonPricing.ReportedContextLimitKey] = JsonSerializer.SerializeToElement(size);
         }
 
         if (donor.Raw.TryGetValue(CanonSynth.SkillsInvokedKey, out JsonElement donorInvoked))

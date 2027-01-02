@@ -83,7 +83,7 @@ uses it is in the [architecture](architecture.md#context-size-per-turn); the sto
 | VS Code Copilot, session files | `modelConfiguration.contextSize` of the request, else `maxInputTokens` of the selected model when it is the request's own model and not the automatic choice | reported |
 | Copilot CLI, session files | `data.usage.maxPromptTokens` of the latest `session.usage_record` of the same agent, when its model matches the reply's | reported |
 | Codex, rollout files | `model_context_window` in `token_count` and `task_started` | reported |
-| Cursor | `contextWindow` of a bubble; the last one of the turn | reported |
+| Cursor | `contextWindow` of an answer bubble from the turn's own model; the last one of the turn. Not seen in a real store: see below | reported |
 | Antigravity CLI, status line | `context_window.context_window_size` | declared |
 | OpenCode, telemetry | `opencode.model.context_limit`, stored if it arrives; the plugin does not send it today | reported |
 | OpenCode on LM Studio, telemetry | The size the model is loaded with, read from the LM Studio server at ingest for a turn under five minutes old; it replaces `opencode.model.context_limit` | reported |
@@ -107,6 +107,9 @@ Tools with no size:
 - **Claude Code and Droid** report none in transcripts or telemetry.
 - **Pi** keeps its size in a separate settings file, which the importer does not read.
 - **Copilot CLI** reports its size only in the session file, not in its telemetry.
+- **Cursor** has given no size in practice: in the real store checked on 2027-01-01, no message has `contextWindow`.
+  The conversation record has `contextTokenLimit`, one value for the whole conversation, which the importer does not
+  read.
 
 A size that exists only in a tool's files reaches a run only when those files are imported. The merge that hands a
 file copy's size to a telemetry copy does not apply to Copilot CLI, VS Code Copilot, Codex or Antigravity

@@ -74,6 +74,27 @@ public class ReportedContextWindowProjectionTests
         Assert.Equal([0.1, 0.15, 0.6], context.Turns.Select(static turn => turn.Pressure));
     }
 
+    /// <summary>A model that reported two sizes gives none to its silent turn, which then uses the session's.</summary>
+    [Fact]
+    public void TurnWithoutASize_OfAModelThatReportedTwo_UsesTheSessionsSize()
+    {
+        InMemoryRelationalStore store = new();
+        WriteSession(
+            store,
+            SessionKey,
+            [
+                SizedTurn("turn-1", 0, 100_000, LargeModel, LargeWindow),
+                SizedTurn("turn-2", 1, 150_000, LargeModel, window: null),
+                SizedTurn("turn-3", 2, 100_000, LargeModel, 500_000),
+                SizedTurn("turn-4", 3, 160_000, SmallModel, SmallWindow),
+            ]);
+
+        StoredSessionContext context = Project(store);
+
+        Assert.Equal(SmallWindow, context.ContextLimit);
+        Assert.Equal([0.1, 0.75, 0.2, 0.8], context.Turns.Select(static turn => turn.Pressure));
+    }
+
     /// <summary>The latest-turn report pairs the turn's fullness with the size that turn was measured against.</summary>
     [Fact]
     public void LatestTurnReport_ShowsTheSizeOfThatTurn()
@@ -102,23 +123,58 @@ public class ReportedContextWindowProjectionTests
     [Fact]
     public void FileCopyOfATelemetryTurn_GivesItItsSize()
     {
-        InMemoryRelationalStore store = new();
-        WriteSession(
-            store,
-            SessionKey,
-            [SizedTurn("otlp-1", 0, 100_000, LargeModel, window: null) with { ResponseId = "msg_1", RequestId = "req_1" }]);
-        store.WriteBatch(new CollectedBatch(
-            Source: new CollectedSource("claude-code", SourceKind.File, "/transcript.jsonl"),
-            Sessions: [new CollectedSession(SessionKey, "claude-code", SessionKey, Workspace: null, Title: null, ReportedUsage: [])],
-            Records: [SizedTurn("synth:file-1", 0, 100_000, LargeModel, LargeWindow) with { ResponseId = "msg_1", RequestId = "req_1" }],
-            Problems: []));
+        StoredSessionContext context = ProjectTwins(
+            SizedTurn("otlp-1", 0, 100_000, LargeModel, window: null),
+            SizedTurn("synth:file-1", 0, 100_000, LargeModel, LargeWindow));
 
-        StoredSessionContext context = Project(store);
-
-        StoredSessionContextTurn turn = Assert.Single(context.Turns);
-        Assert.Equal(0.1, turn.Pressure);
+        Assert.Equal(0.1, Assert.Single(context.Turns).Pressure);
         Assert.Equal(LargeWindow, context.ContextLimit);
         Assert.Equal("reported", context.ContextLimitSource);
+    }
+
+    /// <summary>A telemetry turn that has a size of its own keeps it when its file copy names another.</summary>
+    [Fact]
+    public void FileCopyWithAnotherSize_LeavesTheTelemetryTurnsOwn()
+    {
+        StoredSessionContext context = ProjectTwins(
+            SizedTurn("otlp-1", 0, 100_000, LargeModel, SmallWindow),
+            SizedTurn("synth:file-1", 0, 100_000, LargeModel, LargeWindow));
+
+        Assert.Equal(0.5, Assert.Single(context.Turns).Pressure);
+        Assert.Equal(SmallWindow, context.ContextLimit);
+    }
+
+    /// <summary>A declared size held only by the file copy reaches the turn that remains.</summary>
+    [Fact]
+    public void FileCopyOfATelemetryTurn_GivesItItsDeclaredSize()
+    {
+        CollectedRecord file = SizedTurn("synth:file-1", 0, 100_000, LargeModel, window: null);
+
+        StoredSessionContext context = ProjectTwins(
+            SizedTurn("otlp-1", 0, 100_000, LargeModel, window: null),
+            file with { Signals = file.Signals with { DeclaredContextWindow = LargeWindow } });
+
+        Assert.Equal(LargeWindow, context.ContextLimit);
+        Assert.Equal("declared", context.ContextLimitSource);
+    }
+
+    /// <summary>
+    /// The kept turn's own usable size wins whatever attribute holds it, and an unusable one does not block
+    /// its copy's.
+    /// </summary>
+    /// <param name="keptKey">Attribute the kept turn holds.</param>
+    /// <param name="keptSize">Size under that attribute.</param>
+    /// <param name="expected">Size the kept turn ends with.</param>
+    [Theory]
+    [InlineData("gen_ai.request.max_context_tokens", 200_000, 200_000)]
+    [InlineData(CanonPricing.ReportedContextLimitKey, 0, 1_000_000)]
+    public void WithDonorSkills_FillsOnlyAMissingSize(string keptKey, long keptSize, long expected)
+    {
+        CanonicalRecord keeper = CanonRecordHydration.Hydrate(SizedTurn("otlp-1", 0, 100_000, LargeModel, window: null));
+        keeper = keeper with { Raw = new Dictionary<string, JsonElement>(StringComparer.Ordinal) { [keptKey] = JsonSerializer.SerializeToElement(keptSize) } };
+        CanonicalRecord donor = CanonRecordHydration.Hydrate(SizedTurn("synth:file-1", 0, 100_000, LargeModel, LargeWindow));
+
+        Assert.Equal(expected, CanonPricing.ReportedSizeOf(TwinDeduplicator.WithDonorSkills(keeper, donor)));
     }
 
     /// <summary>
@@ -240,6 +296,18 @@ public class ReportedContextWindowProjectionTests
             model: model,
             parts: [TextPart(0, ContentBucket.ConversationHistory, "Refactor the login flow")]);
         return turn with { Signals = turn.Signals with { ReportedContextWindow = CollectedContextWindow.From(window, "contextWindow") } };
+    }
+
+    private static StoredSessionContext ProjectTwins(CollectedRecord telemetry, CollectedRecord file)
+    {
+        InMemoryRelationalStore store = new();
+        WriteSession(store, SessionKey, [telemetry with { ResponseId = "msg_1", RequestId = "req_1" }]);
+        store.WriteBatch(new CollectedBatch(
+            Source: new CollectedSource("claude-code", SourceKind.File, "/transcript.jsonl"),
+            Sessions: [new CollectedSession(SessionKey, "claude-code", SessionKey, Workspace: null, Title: null, ReportedUsage: [])],
+            Records: [file with { ResponseId = "msg_1", RequestId = "req_1" }],
+            Problems: []));
+        return Project(store);
     }
 
     private static StoredSessionContext Project(InMemoryRelationalStore store)

@@ -223,7 +223,7 @@ internal static partial class OtlpSpanMapperCore
             CorrectionRule: SafeOptionalText(native.CorrectionRule),
             DeclaredContextWindow: native.DeclaredContextWindow)
         {
-            ReportedContextWindow = native.ReportedContextWindow,
+            ReportedContextWindow = op == RecordOp.LlmInvoke ? native.ReportedContextWindow : null,
         };
 
         return new CollectedRecord(

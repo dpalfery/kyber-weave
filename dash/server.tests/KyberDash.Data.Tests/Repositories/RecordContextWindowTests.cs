@@ -42,10 +42,11 @@ public sealed class RecordContextWindowTests : IDisposable
         TestStore store = Create(NewPath());
         Write(store, window: null);
 
-        Assert.Null(store.RecordContentFree(SpanId)!.Signals.ReportedContextWindow);
+        Assert.All(ReadRecordEveryWay(store), static signals => Assert.Null(signals.ReportedContextWindow));
+        Assert.Empty(store.RecordSignals(SpanId));
     }
 
-    /// <summary>A store written before the table existed gains it on reopening and keeps every record.</summary>
+    /// <summary>A store written before the table existed gains it on reopening, keeps every record and stores a size.</summary>
     [Fact]
     public void ReopeningAStoreWithoutTheTable_AddsItAndKeepsRecords()
     {
@@ -58,6 +59,10 @@ public sealed class RecordContextWindowTests : IDisposable
 
         Assert.Equal(1, upgraded.CountRecords("copilot-cli"));
         Assert.Null(upgraded.RecordContentFree(SpanId)!.Signals.ReportedContextWindow);
+
+        CollectedContextWindow window = new(272_000, "model_context_window");
+        Write(upgraded, window);
+        Assert.All(ReadEveryWay(upgraded), signals => Assert.Equal(window, signals.ReportedContextWindow));
     }
 
     /// <summary>Only a positive size is a size.</summary>
@@ -70,12 +75,15 @@ public sealed class RecordContextWindowTests : IDisposable
         Assert.Null(CollectedContextWindow.From(tokens, "contextWindow"));
 
     private static List<CollectedRecordSignals> ReadEveryWay(TestStore store) =>
+        [.. ReadRecordEveryWay(store), Assert.Single(store.RecordSignals(SpanId)).Signals];
+
+    private static List<CollectedRecordSignals> ReadRecordEveryWay(TestStore store) =>
     [
         store.RecordContentFree(SpanId)!.Signals,
         Assert.Single(store.SessionRecordsForRebuild(SessionKey)).Signals,
         Assert.Single(store.AllSessionRecordsForMaintenance()).Signals,
         Assert.Single(store.SessionRecordsContentFree(SessionKey)).Signals,
-        Assert.Single(store.RecordSignals(SpanId)).Signals,
+        Assert.Single(store.SessionTimelineRecords(SessionKey)).Signals,
     ];
 
     private static void Write(TestStore store, CollectedContextWindow? window) =>
