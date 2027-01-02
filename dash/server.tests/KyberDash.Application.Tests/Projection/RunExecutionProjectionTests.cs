@@ -267,10 +267,14 @@ public class RunExecutionProjectionTests
             ]);
 
         Assert.Equal(2, engine.ProjectIncremental().Built);
+        StoredExecution? parent = projections.GetExecution($"exec:{ParentKey}");
+        Assert.NotNull(parent);
+        Assert.Equal("2026-11-19T12:02:00.000Z", parent!.EndedAtUtc);
         StoredExecution? child = projections.GetExecution($"exec:{ChildKey}");
         Assert.NotNull(child);
         Assert.False(child!.IsRoot);
         Assert.Equal($"exec:{ParentKey}", child.ParentExecutionId);
+        Assert.Equal("2026-11-19T12:03:00.000Z", child.EndedAtUtc);
         Assert.Equal(1, store.CountRows("execution_parent"));
     }
 

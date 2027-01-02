@@ -334,6 +334,9 @@ public sealed class ProjectionQueryBudgetTests : IDisposable
 
         Assert.Single(store.Database.ExecutedSql, static sql => sql.Contains("DELETE FROM execution WHERE execution_id", StringComparison.Ordinal));
         Assert.DoesNotContain(store.Database.ExecutedSql, static sql => sql.Contains("DELETE FROM execution WHERE run_id", StringComparison.Ordinal));
+        Assert.Equal(
+            Enumerable.Range(0, 5).Select(static index => $"exec:{Key(index)}"),
+            store.Store.ListExecutions().Select(static execution => execution.ExecutionId).OrderBy(static id => id, StringComparer.Ordinal));
     }
 
     [Fact]
@@ -362,6 +365,37 @@ public sealed class ProjectionQueryBudgetTests : IDisposable
         foreach (IProjectionStore store in (IProjectionStore[])[Seeded(1).Store, memory])
         {
             Assert.ThrowsAny<ArgumentException>(() => store.DeleteExecutionsForRuns([RunOf(Key(0)), blank!]));
+            Assert.Single(store.ListExecutions());
+        }
+    }
+
+    [Fact]
+    public void DeletingMoreExecutionsThanOneStatementMayBind_DeletesThemAll()
+    {
+        Harnessed store = Seeded(3);
+
+        store.Store.DeleteExecutions(
+            [$"exec:{Key(0)}", .. Enumerable.Range(0, 500).Select(static index => $"exec-missing-{index}"), $"exec:{Key(2)}"]);
+
+        Assert.Equal([$"exec:{Key(1)}"], store.Store.ListExecutions().Select(static execution => execution.ExecutionId));
+        store.Store.DeleteExecutions([]);
+        Assert.Single(store.Store.ListExecutions());
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(" ")]
+    public void DeletingABlankOrNullExecution_IsRefusedAndDeletesNothing(string? blank)
+    {
+        InMemoryRelationalStore memory = new();
+        WriteSession(memory, Key(0), [Turn(Key(0), 0)]);
+        memory.ReplaceRuns([new StoredRun(RunOf(Key(0)), Harness, "derived", "session_fallback", 1)]);
+        memory.ReplaceExecutions([new StoredExecution("exec", RunOf(Key(0)), Harness, IsRoot: true)]);
+
+        foreach (IProjectionStore store in (IProjectionStore[])[Seeded(1).Store, memory])
+        {
+            Assert.Throws<ArgumentNullException>(() => store.DeleteExecutions(null!));
+            Assert.ThrowsAny<ArgumentException>(() => store.DeleteExecutions(["exec", blank!]));
             Assert.Single(store.ListExecutions());
         }
     }
