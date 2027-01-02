@@ -697,6 +697,7 @@ public interface IRelationalStoreReader :
     IStoredFieldsReader,
     ISessionSectionReader,
     ISessionToolReader,
-    ISessionFigureReader
+    ISessionFigureReader,
+    IModelUsageReader
 {
 }

@@ -359,10 +359,11 @@ public class StoreInterfaceShapeTests
     }
 
     [Fact]
-    public void WideReader_IsExactlyTheSixRoleReaders()
+    public void WideReader_IsExactlyTheSevenRoleReaders()
     {
         Type[] roles =
         [
+            typeof(IModelUsageReader),
             typeof(IRecordDetailReader),
             typeof(ISessionFigureReader),
             typeof(ISessionRecordReader),

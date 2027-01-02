@@ -599,6 +599,7 @@ export interface KyberContextTurn extends KyberTokenizerFigure {
 export type KyberSessionContext = ({
   measurable: true
   contextLimit: number
+  contextLimitSource?: string | null
   turns: KyberContextTurn[]
   residualTotal: number
   derivedCounts: boolean
@@ -1159,6 +1160,8 @@ export interface KyberHarnessSummary {
   sessionCount?: number
   contextPressureMedian?: number | null
   contextPressureP95?: number | null
+  /** Sessions in the two figures above whose context size was looked up, not reported by the tool. */
+  lookedUpWindowSessions?: number
   cacheHitRate?: number | null
   toolYield?: number | null
   delegationOverhead?: number | null
@@ -1597,16 +1600,29 @@ export async function requestContextReview(
   return res.json() as Promise<KyberReviewResult>
 }
 
-/**
- * Bounded catalog refresh. Vendor names and counts only — `error` strings
- * from the server are dropped here so a remote body cannot reach the page.
- */
-export interface ModelCatalogRefreshResult {
-  rowCount: number
+/** A model the tool gave no context size for and the public list does not know. */
+export interface UnknownModelWindow {
+  harness: string
+  model: string
+}
+
+/** The public model list in use. */
+export interface ModelWindowStatus {
+  /** Null when the server did not report a count: unknown must not read as an empty list. */
+  rowCount: number | null
+  /** When the list in use was downloaded; null when it is the copy that came with KyberDash. */
   lastRefreshAt: string | null
+  unknownModels: UnknownModelWindow[]
+}
+
+/** What a refresh did. A failure carries a fixed reason code, never text from the remote side. */
+export interface ModelCatalogRefreshResult extends ModelWindowStatus {
   vendorsUpdated: string[]
-  vendorsFailed: { vendor: string }[]
-  derivedRebuildCount: number
+  vendorsFailed: { vendor: string; reason: string | null }[]
+  /** Null when the server did not report a count. */
+  derivedRebuildCount: number | null
+  /** Sessions that still show the old size; null when the server did not report a count. */
+  notRebuiltCount: number | null
 }
 
 function stringList(value: unknown): string[] {
@@ -1614,23 +1630,42 @@ function stringList(value: unknown): string[] {
   return value.filter((entry): entry is string => typeof entry === 'string' && entry.length > 0)
 }
 
+function recordList(value: unknown): Record<string, unknown>[] {
+  if (!Array.isArray(value)) return []
+  return value.filter((entry): entry is Record<string, unknown> => entry !== null && typeof entry === 'object')
+}
+
+function readModelWindowStatus(body: Record<string, unknown>): ModelWindowStatus {
+  return {
+    rowCount: servedCount(body.rowCount),
+    lastRefreshAt: typeof body.lastRefreshAt === 'string' ? body.lastRefreshAt : null,
+    unknownModels: recordList(body.unknownModels).flatMap(({ harness, model }) =>
+      typeof harness === 'string' && typeof model === 'string' ? [{ harness, model }] : [],
+    ),
+  }
+}
+
+export async function fetchModelWindowStatus(): Promise<ModelWindowStatus> {
+  return readModelWindowStatus(await fetchJson<Record<string, unknown>>('/api/kyber/model-catalog'))
+}
+
 export async function refreshModelWindows(): Promise<ModelCatalogRefreshResult> {
   const path = '/api/kyber/model-catalog/refresh'
   const res = await fetch(path, { method: 'POST' })
+  if (res.status === 409) throw new KyberApiError(409, path, undefined, await readJobRefusal(res))
   if (!res.ok) throw new KyberApiError(res.status, path)
   const json: unknown = await res.json()
   const body = json !== null && typeof json === 'object' ? (json as Record<string, unknown>) : {}
-  const failed = Array.isArray(body.vendorsFailed) ? body.vendorsFailed : []
   return {
-    rowCount: typeof body.rowCount === 'number' ? body.rowCount : 0,
-    lastRefreshAt: typeof body.lastRefreshAt === 'string' ? body.lastRefreshAt : null,
+    ...readModelWindowStatus(body),
     vendorsUpdated: stringList(body.vendorsUpdated),
-    vendorsFailed: failed.flatMap((entry) => {
-      if (entry === null || typeof entry !== 'object') return []
-      const vendor = (entry as { vendor?: unknown }).vendor
-      return typeof vendor === 'string' && vendor.length > 0 ? [{ vendor }] : []
-    }),
-    derivedRebuildCount: typeof body.derivedRebuildCount === 'number' ? body.derivedRebuildCount : 0,
+    vendorsFailed: recordList(body.vendorsFailed).flatMap(({ vendor, reason }) =>
+      typeof vendor === 'string' && vendor.length > 0
+        ? [{ vendor, reason: typeof reason === 'string' ? reason : null }]
+        : [],
+    ),
+    derivedRebuildCount: servedCount(body.derivedRebuildCount),
+    notRebuiltCount: servedCount(body.notRebuiltCount),
   }
 }
 

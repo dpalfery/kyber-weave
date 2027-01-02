@@ -109,7 +109,16 @@ public record CopilotCliJournalEvent(
     string? Title,
     CopilotCliContextInfo? Context,
     IReadOnlyList<CopilotCliToolRequest> ToolRequests,
-    IReadOnlyList<CopilotCliModelUsage> ModelMetrics);
+    IReadOnlyList<CopilotCliModelUsage> ModelMetrics)
+{
+    /// <summary>Model and prompt size from a <c>session.usage_record</c> event (<c>data.usage</c>).</summary>
+    public CopilotCliPromptSize? PromptSize { get; init; }
+}
+
+/// <summary>Largest prompt Copilot CLI allowed for one model call.</summary>
+/// <param name="Model">Model the call used (<c>data.usage.model</c>).</param>
+/// <param name="MaxPromptTokens">Size in tokens (<c>data.usage.maxPromptTokens</c>).</param>
+public record CopilotCliPromptSize(string Model, long MaxPromptTokens);
 
 /// <summary>
 /// Parsed Copilot CLI session journal produced by <see cref="CopilotCliJournalReader"/>.
@@ -145,6 +154,9 @@ public record CopilotCliJournalDocument(
 public class CopilotCliMapper : IHarnessMapper
 {
     private const string RootAgentKey = "";
+
+    /// <summary>Event that reports one model call's usage and prompt size.</summary>
+    internal const string UsageRecordEventType = "session.usage_record";
 
     /// <inheritdoc />
     public string HarnessId => CopilotCliJournalReader.CopilotCliHarnessId;
@@ -243,6 +255,11 @@ public class CopilotCliMapper : IHarnessMapper
                 state.SessionDeclaredContextWindow = evt.DeclaredContextWindow.Value;
             }
 
+            if (evt.PromptSize is not null)
+            {
+                state.PromptSizes[agentKey] = evt.PromptSize;
+            }
+
             if (ApplyNonAssistantEvent(evt, state, agentKey))
             {
                 continue;
@@ -256,6 +273,13 @@ public class CopilotCliMapper : IHarnessMapper
             AddAssistantMessage(evt, state, agentKey, toolTelemetry);
         }
     }
+
+    // A reply carries no id of its usage record, but the latest one of the same agent is its own. The model
+    // check keeps a size from crossing to a reply of another model.
+    private static CollectedContextWindow? PromptSizeOf(CopilotCliMappingState state, string agentKey, string? model) =>
+        state.PromptSizes.TryGetValue(agentKey, out CopilotCliPromptSize? size) && string.Equals(size.Model, model, StringComparison.Ordinal)
+            ? new CollectedContextWindow(size.MaxPromptTokens, UsageRecordEventType + ":maxPromptTokens")
+            : null;
 
     private static bool ApplyNonAssistantEvent(
         CopilotCliJournalEvent evt,
@@ -451,7 +475,10 @@ public class CopilotCliMapper : IHarnessMapper
                 ErrorMessage: null,
                 EditFailures: null,
                 CorrectionRule: correctionRule,
-                DeclaredContextWindow: recordContextWindow),
+                DeclaredContextWindow: recordContextWindow)
+            {
+                ReportedContextWindow = PromptSizeOf(state, agentKey, activeModel),
+            },
             ReportedInputTokens: null,
             ReportedOutputTokens: null);
 
@@ -2239,6 +2266,8 @@ public class CopilotCliMapper : IHarnessMapper
         internal string? Branch { get; set; }
 
         internal long? SessionDeclaredContextWindow { get; set; }
+
+        internal Dictionary<string, CopilotCliPromptSize> PromptSizes { get; } = new(StringComparer.Ordinal);
 
         internal Dictionary<string, string> AgentModels { get; } = new(StringComparer.Ordinal);
 

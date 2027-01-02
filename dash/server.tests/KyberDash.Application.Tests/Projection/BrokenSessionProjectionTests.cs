@@ -31,6 +31,19 @@ public class BrokenSessionProjectionTests
         Assert.Equal(["a-first", "c-last"], StoredSessions());
     }
 
+    /// <summary>A session without a model turn is not stored, so it does not count as rebuilt.</summary>
+    [Fact]
+    public void ASessionWithoutAModelTurn_IsNotCountedAsRebuilt()
+    {
+        WriteThreeSessions();
+        WriteSession(store, "d-tool-only", [Turn("tool-1", "d-tool-only", 0, inputTokens: 1) with { Op = RecordOp.ToolInvoke }]);
+
+        ProjectionPassReport report = Engine().ProjectIncremental();
+
+        Assert.Equal(["a-first", Broken, "c-last"], report.RebuiltKeys);
+        Assert.Equal(["a-first", Broken, "c-last"], StoredSessions());
+    }
+
     [Fact]
     public void ABrokenSession_IsListedUnderProblems()
     {

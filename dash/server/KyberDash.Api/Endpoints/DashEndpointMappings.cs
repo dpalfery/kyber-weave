@@ -21,7 +21,7 @@ namespace KyberDash.Api.Endpoints;
 public static class DashEndpointMappings
 {
     private const int DefaultSessionContentBudget = 32_768;
-    private const string MutationForbiddenMessage =
+    internal const string MutationForbiddenMessage =
         "Mutating routes accept same-machine loopback requests without browser Origin headers only";
     private const string PagingInvalidMessage =
         "limit and page must be positive whole numbers and offset a non-negative whole number";
@@ -93,8 +93,7 @@ public static class DashEndpointMappings
         kyber.MapGet("/review/status", ReviewStatus);
         kyber.MapPost("/review", Review);
 
-        kyber.MapGet("/model-catalog", ModelCatalog);
-        kyber.MapPost("/model-catalog/refresh", ModelCatalogRefresh);
+        kyber.MapModelWindowEndpoints();
 
         kyber.MapGet("/capture", CaptureStatus);
         kyber.MapPost("/capture", CaptureConfigureAsync);
@@ -764,25 +763,6 @@ public static class DashEndpointMappings
         return DashHttp.NoStoreJson(StatusCodes.Status200OK, new { state = "idle", ok = true });
     }
 
-    private static IResult ModelCatalog(IDashboardQueryService query, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(query);
-        cancellationToken.ThrowIfCancellationRequested();
-        return DashHttp.NoStoreJson(StatusCodes.Status200OK, query.GetModelCatalog());
-    }
-
-    private static IResult ModelCatalogRefresh(
-        HttpRequest request,
-        IDashboardQueryService query,
-        CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-        if (!DashHttp.IsAllowedMutation(request))
-            return DashHttp.Error(StatusCodes.Status403Forbidden, MutationForbiddenMessage);
-
-        return ModelCatalog(query, cancellationToken);
-    }
-
     private static IResult CaptureStatus(ICaptureService capture, DashRuntimeSettings runtime)
     {
         ArgumentNullException.ThrowIfNull(capture);
@@ -965,7 +945,7 @@ public static class DashEndpointMappings
         return true;
     }
 
-    private static IResult JobOutcomeResult(JobOutcome outcome)
+    internal static IResult JobOutcomeResult(JobOutcome outcome)
     {
         ArgumentNullException.ThrowIfNull(outcome);
         int statusCode = outcome.Outcome switch

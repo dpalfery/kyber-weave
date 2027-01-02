@@ -37,6 +37,7 @@ public class CollectedTypesTests
         typeof(CollectedWithheldText),
         typeof(CollectedToolDefinition),
         typeof(CollectedRecordSignals),
+        typeof(CollectedContextWindow),
         typeof(CollectedModelUsage),
         typeof(CollectedWorkspace),
         typeof(CollectedCost),
@@ -448,6 +449,9 @@ public class CollectedTypesTests
         map[(typeof(CollectedRecordSignals), nameof(CollectedRecordSignals.EditFailures))] = Col("record_edit_failure", "failure_count");
         map[(typeof(CollectedRecordSignals), nameof(CollectedRecordSignals.CorrectionRule))] = Col("record_correction_rule", "correction_rule");
         map[(typeof(CollectedRecordSignals), nameof(CollectedRecordSignals.DeclaredContextWindow))] = Col("record_declared_context_window", "declared_context_window");
+        map[(typeof(CollectedRecordSignals), nameof(CollectedRecordSignals.ReportedContextWindow))] = Nested(typeof(CollectedContextWindow));
+        map[(typeof(CollectedContextWindow), nameof(CollectedContextWindow.Tokens))] = Col("record_reported_context_window", "context_window");
+        map[(typeof(CollectedContextWindow), nameof(CollectedContextWindow.Source))] = Col("record_reported_context_window", "window_source");
 
         map[(typeof(CollectedRecord), nameof(CollectedRecord.RecordId))] = Col("record", "span_id");
         map[(typeof(CollectedRecord), nameof(CollectedRecord.HarnessId))] = Col("record", "harness_id");

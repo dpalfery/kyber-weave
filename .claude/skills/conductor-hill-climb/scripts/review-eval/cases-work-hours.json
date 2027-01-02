@@ -1,0 +1,14 @@
+{
+ "cases": [
+  {
+   "id": "wh-1",
+   "repo": "work-hours",
+   "base": "0a9df01df7ed482419da3ef63fd2421e9b31aa1e",
+   "head": "eea1e6de35a7495536202e6cc5ddadbdc8eff0b4",
+   "request": "commits",
+   "bugs": {},
+   "notBugs": {},
+   "serious": []
+  }
+ ]
+}

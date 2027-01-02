@@ -5,7 +5,7 @@ doc-type: reference
 status: current
 component: KyberDash
 owner: dpalfery
-last-reviewed: 2026-12-31
+last-reviewed: 2027-01-01
 decided-by:
   - adr/0048-opencode-capture-is-a-v2-only-plugin-pipeline
   - adr/0055-factory-capture-is-a-hooks-plugin-pipeline
@@ -69,6 +69,52 @@ A token figure on the dashboard is one of three things, and the web never blurs 
 shows a not-measurable state (`turn-spend-not-measurable`) in place of empty bars, for every harness. The tool-schema section
 shows the same not-measurable state when the session recorded no tool definitions, rather than an empty ranking. Cost is shown
 as "calculated from published rates" (`costIsCalculated`) when a published rate priced it, and never as an estimate.
+
+## Where each tool gets its context size
+
+A size a tool reports is stored per turn with the name of its field, and a size from a status line is stored as
+declared ([ADR 0101](../adr/0101-kyberdash-stores-the-context-size-each-tool-reports-per-turn.md)). How the analysis
+uses it is in the [architecture](architecture.md#context-size-per-turn); the stored columns are in the
+[field register](field-register.md).
+
+| Tool | Where the size is | Stored as |
+|---|---|---|
+| VS Code Copilot, telemetry | `copilot_chat.request.max_prompt_tokens` on the chat span | reported |
+| VS Code Copilot, session files | `modelConfiguration.contextSize` of the request, else `maxInputTokens` of the selected model when it is the request's own model and not the automatic choice | reported |
+| Copilot CLI, session files | `data.usage.maxPromptTokens` of the latest `session.usage_record` of the same agent, when its model matches the reply's | reported |
+| Codex, rollout files | `model_context_window` in `token_count` and `task_started` | reported |
+| Cursor | `contextWindow` of an answer bubble from the turn's own model; the last one of the turn. Not seen in a real store: see below | reported |
+| Antigravity CLI, status line | `context_window.context_window_size` | declared |
+| OpenCode, telemetry | `opencode.model.context_limit`, stored if it arrives; the plugin does not send it today | reported |
+| OpenCode on LM Studio, telemetry | The size the model is loaded with, read from the LM Studio server at ingest for a turn dated at most five minutes from now; it replaces `opencode.model.context_limit` | reported |
+
+**LM Studio read.** It applies only to a model call whose `opencode.model.provider` is `lmstudio` or `lm-studio`, in any
+letter case ([ADR 0102](../adr/0102-kyberdash-reads-the-loaded-context-size-from-lm-studio-at-ingest.md)). The server is asked at
+`/api/v1/models`, and at `/api/v0/models` only when the first answers 404. The turn's model must equal a loaded
+instance id, or a model key whose loaded instances all have one size.
+
+| Endpoint | Fields read | Stored source |
+|---|---|---|
+| `/api/v1/models` | `models[].key`, `models[].loaded_instances[].id`, `.config.context_length` | `lm-studio:loaded_instances.config.context_length` |
+| `/api/v0/models` | `data[].id`, `.state`, `.loaded_context_length` | `lm-studio:loaded_context_length` |
+
+A model that is not loaded, two sizes, no match, or any failure of the call gives no size, and the turn keeps what the
+tool sent. The address is set in the [runbook](runbook.md#lm-studio-address). How the read fits ingest is in the
+[architecture](architecture.md#context-size-per-turn).
+
+Tools with no size:
+
+- **Claude Code and Droid** report none in transcripts or telemetry.
+- **Pi** keeps its size in a separate settings file, which the importer does not read.
+- **Copilot CLI** reports its size only in the session file, not in its telemetry.
+- **Cursor** has given no size in practice: in the real store checked on 2027-01-01, no message has `contextWindow`.
+  The conversation record has `contextTokenLimit`, one value for the whole conversation, which the importer does not
+  read.
+
+A size that exists only in a tool's files reaches a run only when those files are imported. The merge that hands a
+file copy's size to a telemetry copy does not apply to Copilot CLI, VS Code Copilot, Codex or Antigravity
+([why](architecture.md#sessions-seen-under-two-names)). The importer does not search VS Code Insiders session
+files; its telemetry is unaffected.
 
 ## Verified harness outcomes
 

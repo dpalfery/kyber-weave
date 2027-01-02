@@ -36,6 +36,7 @@ public class TranscriptIngestionService : ITranscriptIngestionService
     private readonly string homeDirectory;
     private readonly string stateDirectory;
     private readonly TimeProvider time;
+    private readonly ILoadedModelSizes? loadedModels;
 
 
     /// <summary>
@@ -56,6 +57,7 @@ public class TranscriptIngestionService : ITranscriptIngestionService
     /// <see cref="ServerStateRepository.ResolveStateDirectory"/>, so the <c>KYBERDASH_STATE_DIR</c>
     /// override applies; when omitted, <paramref name="options"/>' state directory, then
     /// <c>.kyberdash</c> under <paramref name="homeDirectory"/>, apply.</param>
+    /// <param name="loadedModels">Sizes a local model server has its models loaded with; when omitted, live turns are stored without them.</param>
     public TranscriptIngestionService(
         IRelationalStoreWriter writer,
         IOperationalStore operationalStore,
@@ -66,7 +68,8 @@ public class TranscriptIngestionService : ITranscriptIngestionService
         TimeProvider timeProvider,
         IReadOnlyList<IHarnessMapper>? mappers = null,
         DashOptions? options = null,
-        string? stateDirectory = null)
+        string? stateDirectory = null,
+        ILoadedModelSizes? loadedModels = null)
     {
         ArgumentNullException.ThrowIfNull(writer);
         ArgumentNullException.ThrowIfNull(operationalStore);
@@ -83,6 +86,7 @@ public class TranscriptIngestionService : ITranscriptIngestionService
         mappersByHarness = HarnessMapperLookup.Build(mappers);
         this.fileSystem = fileSystem;
         this.time = timeProvider;
+        this.loadedModels = loadedModels;
         this.homeDirectory = Path.GetFullPath(homeDirectory);
 
         this.stateDirectory = !string.IsNullOrWhiteSpace(stateDirectory)
@@ -101,7 +105,7 @@ public class TranscriptIngestionService : ITranscriptIngestionService
             return new IngestOutcome(0, 0, 0);
         }
 
-        return CanonIngestPipeline.IngestBatch(spans, writer, operationalStore);
+        return CanonIngestPipeline.NormalizeBatch(spans).WriteTo(writer, operationalStore, loadedModels);
     }
 
     /// <inheritdoc />

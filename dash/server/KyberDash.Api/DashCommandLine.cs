@@ -153,7 +153,10 @@ internal static class DashCommandLine
             + "  --open            Open the dashboard in the browser once listening (default)\n"
             + "  --no-open         Do not open a browser\n"
             + "  --version         Print the version and exit\n"
-            + "  --help, -h        Print this help and exit");
+            + "  --help, -h        Print this help and exit\n\n"
+            + "Environment:\n"
+            + $"  {DashRuntimeSettings.LmStudioAddressVariable}  LM Studio server asked for the context size a model is loaded\n"
+            + "                    with (default: http://localhost:1234)");
     }
 
     private static string ReadValue(IReadOnlyList<string> args, ref int index, string option)
@@ -185,8 +188,8 @@ internal static class DashCommandLine
     }
 
     /// <summary>
-    /// Applies the <c>KYBER_DASH_PORT</c> and <c>KYBER_OTLP_PORT</c> fallbacks. The dashboard
-    /// setting is applied later, once the container can read it.
+    /// Applies the <c>KYBER_DASH_PORT</c> and <c>KYBER_OTLP_PORT</c> fallbacks and the LM Studio address, which has no
+    /// option. The dashboard setting is applied later, once the container can read it.
     /// </summary>
     private static void ApplyEnvironmentFallbacks(DashRuntimeSettings settings)
     {
@@ -203,6 +206,9 @@ internal static class DashCommandLine
             settings.OtlpPort = otlpPort;
             settings.OtlpPortExplicit = true;
         }
+
+        settings.LmStudioAddress = DashRuntimeSettings.ParseLmStudioAddress(
+            Environment.GetEnvironmentVariable(DashRuntimeSettings.LmStudioAddressVariable));
     }
 
     private static bool TryReadPortEnvironment(string name, out int port)

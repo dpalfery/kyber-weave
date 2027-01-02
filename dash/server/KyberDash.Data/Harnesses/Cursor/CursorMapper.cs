@@ -861,7 +861,8 @@ public partial class CursorMapper : IHarnessMapper
                 turn.InputTokens > 0 ? turn.InputTokens : null,
                 turn.OutputTokens > 0 ? turn.OutputTokens : null,
                 parts,
-                correctionRule));
+                correctionRule,
+                turn.ContextWindow));
         }
 
         List<CollectedSession> sessions = [];
@@ -933,12 +934,20 @@ public partial class CursorMapper : IHarnessMapper
 
             turn.InputTokens += nativeInput;
             turn.OutputTokens += nativeOutput;
-            if (!isUser
-                && turn.Model is null
-                && !string.IsNullOrWhiteSpace(row.Model)
-                && !string.Equals(row.Model, "default", StringComparison.Ordinal))
+            if (isUser)
             {
-                turn.Model = row.Model;
+                continue;
+            }
+
+            string? model = string.IsNullOrWhiteSpace(row.Model) || string.Equals(row.Model, "default", StringComparison.Ordinal)
+                ? null
+                : row.Model;
+            turn.Model ??= model;
+
+            // The turn is stored under one model, so a bubble of another model has no say in its size.
+            if (model is null || string.Equals(model, turn.Model, StringComparison.Ordinal))
+            {
+                turn.ContextWindow = CollectedContextWindow.From(row.ContextWindow, "contextWindow") ?? turn.ContextWindow;
             }
         }
 
@@ -1136,6 +1145,8 @@ public partial class CursorMapper : IHarnessMapper
         public long InputTokens { get; set; }
 
         public long OutputTokens { get; set; }
+
+        public CollectedContextWindow? ContextWindow { get; set; }
     }
 
     private CollectedRecord BuildRecord(
@@ -1150,7 +1161,8 @@ public partial class CursorMapper : IHarnessMapper
         long? reportedInputTokens,
         long? reportedOutputTokens,
         List<CollectedContentPart> parts,
-        string? correctionRule)
+        string? correctionRule,
+        CollectedContextWindow? contextWindow = null)
     {
         List<CollectedTokenCount> tokens = [];
         if (inputTokens > 0)
@@ -1191,7 +1203,10 @@ public partial class CursorMapper : IHarnessMapper
                 ErrorMessage: null,
                 EditFailures: null,
                 CorrectionRule: correctionRule,
-                DeclaredContextWindow: null),
+                DeclaredContextWindow: null)
+            {
+                ReportedContextWindow = contextWindow,
+            },
             ReportedInputTokens: reportedInputTokens,
             ReportedOutputTokens: reportedOutputTokens);
     }

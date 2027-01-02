@@ -172,9 +172,6 @@ public class DashboardQueryService : IDashboardQueryService
     public JsonElement GetCalibration() => bridge.GetCalibration();
 
     /// <inheritdoc />
-    public JsonElement GetModelCatalog() => bridge.GetModelCatalog();
-
-    /// <inheritdoc />
     public JsonElement? GetStoredFieldsInventory(string sessionKey) => bridge.GetStoredFieldsInventory(sessionKey);
 
     /// <inheritdoc />

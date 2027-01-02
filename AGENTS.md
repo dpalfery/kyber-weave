@@ -4,6 +4,16 @@ Kyber-Weave governs the artifacts that shape agent behaviour. **What** it does a
 lives in [`docs/`](docs/README.md) — this file is only operational rules for working in the
 code without breaking the repository.
 
+JEV = [TypeSafe](https://typesafe.ai)'s decision model, the Arbiter's judge; see
+[`docs/kyber-arbiter/jev-decision-model.md`](docs/kyber-arbiter/jev-decision-model.md).
+
+## Finish what you are asked to do
+
+Never report a partial slice as done and never stop at a first checkpoint: say what fraction of the
+whole is complete, then keep executing until the request is finished or only a decision the owner
+must make is blocking it. Do not spend effort optimizing code or tests that the current task is
+about to move or rewrite.
+
 ## Writing style: applies to everything you write
 
 This covers every message to the user, every doc, commit message, PR description and code
@@ -297,11 +307,16 @@ nearest-match suggestion is computable.
 
 ## Protecting hand-authored instruction files
 
-`AGENTS.md` and `CLAUDE.md` here are **hand-authored**, with one exception: the Config Reg
+The `AGENTS.md` files here are **hand-authored**, with one exception: the Config Reg
 block below is generated. `docs init` rewrites everything between its two markers from
 [`.kyber-weave/kyber-weave.yml`](.kyber-weave/kyber-weave.yml) on every run, and touches
 nothing outside them. Edit the configuration, not the block. `docs validate` reports a stale
 one as `KW-CONFIG-REG-002`.
+
+**Do not add a `CLAUDE.md`, `.claude/CLAUDE.md` or `CLAUDE.local.md` to this repository.**
+Claude Code 2.1.281 or later reads `AGENTS.md` by itself, and stops when one of those files is in
+or above the working folder; one in a subfolder hides that folder's `AGENTS.md`. Your personal
+`~/.claude/CLAUDE.md` does not count.
 
 [`apm.yml`](apm.yml) deliberately pins `targets: [agent-skills]`. **Do not remove that pin or
 add `.apm/instructions/`**: an unscoped compile can overwrite the hand-authored instruction
