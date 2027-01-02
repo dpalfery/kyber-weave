@@ -443,7 +443,7 @@ public sealed class SkepticReviewFlowTests : IDisposable
     [Fact]
     public async Task WhatTheLimitDoesNotPayForIsNamed()
     {
-        _services.Write(".kyber-weave/kyber-weave.yml", "review:\n  skeptic:\n    max-tokens: 190000\n");
+        _services.Write(".kyber-weave/kyber-weave.yml", "review:\n  skeptic:\n    max-tokens: 240000\n");
 
         string output = await StartAsync(Intent);
         Assert.Equal(["promises"], Names(output, "start"));
@@ -452,7 +452,7 @@ public sealed class SkepticReviewFlowTests : IDisposable
         string report = await NextAsync();
 
         Assert.StartsWith("STATUS: INCOMPLETE", report, StringComparison.Ordinal);
-        Assert.Contains("`code1` was left out, because a review may use 190,000 tokens at most (src/Upload.cs, M1m, M2m)", report, StringComparison.Ordinal);
+        Assert.Contains("`code1` was left out, because a review may use 240,000 tokens at most (src/Upload.cs, M1m, M2m)", report, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -658,6 +658,42 @@ public sealed class SkepticReviewFlowTests : IDisposable
         string[] asked = [.. $"{Read("code1.md")}\n{Read("code2.md")}".Split('\n').Where(line => line.Contains(" m: `Go` at ", StringComparison.Ordinal))];
         Assert.Equal(60, asked.Length);
         Assert.Equal(60, asked.Distinct(StringComparer.Ordinal).Count());
+    }
+
+    [Fact]
+    public async Task OneQuestionCanFindSeveralProblems()
+    {
+        await StartAsync(null, isNone: true);
+        Answer("code1", "## src/Upload.cs\nM1m | Major | src/Upload.cs:3 | it sends once too often | Retry(3) sends 4 times\n"
+            + "M1m | Minor | src/Upload.cs:5 | nothing tells the reader that sending failed | Send() fails and returns\nM2m | handled | src/Upload.cs:4 | nothing calls it yet");
+        Answer("documents1", "No findings.");
+
+        Assert.Equal(["settle"], Names(await NextAsync(), "start"));
+
+        string reports = Read("settle.md");
+        Assert.Contains("| src/Upload.cs:3 | it sends once too often |", reports, StringComparison.Ordinal);
+        Assert.Contains("| src/Upload.cs:5 | nothing tells the reader that sending failed |", reports, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ALotOfDataIsNamedAndNotRead()
+    {
+        string many = string.Concat(Enumerable.Repeat("  \"price of a model\": 12345,\n", 3_000));
+        _services.Write("src/prices.json", many);
+        _services.Write("src/few.json", "{ \"price of one\": 1 }\n");
+        _services.Write("src/Long.cs", string.Concat(Enumerable.Repeat("// a long line of source code\n", 3_000)));
+
+        string output = await StartAsync(null, isNone: true, isPullRequest: false, "src/prices.json", "src/few.json", "src/Long.cs");
+
+        string[] work = [.. Names(output, "start").Select(name => Read($"{name}.md"))];
+        Assert.DoesNotContain(work.Append(Read("change.md")), text => text.Contains("price of a model", StringComparison.Ordinal));
+        Assert.Contains(work, text => text.Contains("price of one", StringComparison.Ordinal));
+        Assert.Contains(work, text => text.Contains("a long line of source code", StringComparison.Ordinal));
+        Assert.Contains("## src/prices.json\n\nThis is a lot of data", Read("change.md"), StringComparison.Ordinal);
+        foreach (string name in Names(output, "start"))
+            Answer(name, name.StartsWith("code", StringComparison.Ordinal) ? $"{NoCodeFindings}\n## src/few.json\nNo findings.\n## src/Long.cs\nNo findings." : "No findings.");
+
+        Assert.Contains("`src/prices.json` was not read, because so much of its data changed", await NextAsync(), StringComparison.Ordinal);
     }
 
     [Theory]

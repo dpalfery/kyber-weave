@@ -115,7 +115,8 @@ These rules are tried with CodeGraph 1.6.7. An index they cannot read is reporte
 ### Questions per method
 
 A reader who is asked for bugs stops after the first good ones. In the trials, most missed bugs were an unusual input to a
-method that a worker had read. So code looks at what each changed method uses, and the worker must answer the questions that fit:
+method that a worker had read. So code looks at what each changed method uses, and the worker must answer the questions that fit.
+One question can have several answers, one for each problem:
 
 | Question | Asked when the method |
 |---|---|
@@ -130,7 +131,7 @@ method that a worker had read. So code looks at what each changed method uses, a
 | **i** An error is dropped, and nobody learns of it | catches an error and does nothing with it, and no comment says why |
 | **j** A reported value never changes | fills in `0` or `null`, and nothing in the file ever gives it another value |
 | **k** The same thing is read twice, and the answers can differ | makes the same call to read something twice within five lines |
-| **m** The code that uses the result next still counts on the old way | fits none of the questions above |
+| **m** A place that uses the result still counts on the old way | fits none of the questions above |
 
 Questions **i**, **j** and **k** name the lines that code found. Without workers, the report lists them under **LOOKS WRONG**.
 
@@ -169,7 +170,7 @@ folder names lists its own.
    accept. Until then a breach of a new rule is a note and never fails anything.
 
 A rule goes when its last source is gone. A sentence that needs judgment stays with the workers. With `--pull-request` the
-sources and the rules are those of the base branch, and no rules are made. Rule-making counts towards the cost limit and
+sources and the rules are those of the base branch, and no rules are made. Rule-making counts towards the token limit and
 comes last, so a very large change can leave it out. The report says so.
 
 ### Proof that the tests passed
@@ -239,9 +240,14 @@ from the base branch, no test, script or analysis tool runs, and a change to the
 ## What it costs
 
 `max-tokens` is held before the first worker starts. The command does not run the model itself, so it cannot count tokens while
-they are spent. It estimates them from the size of the assignments: 25 tokens for each character, measured in two whole reviews.
-About 99% of that is input, because a worker sends everything it has read again with every step, and most providers charge less
-for that repeated part. So one number covers input and output. In those two reviews a million tokens cost about $0.20.
+they are spent. It estimates them from the size of the assignments: 30 tokens for each character, the average of three whole
+reviews. Single reviews used 24 to 39, so a review can end up 30% above the limit. One number covers input and output.
+
+Most of these tokens are cheap, because a worker sends everything it has read again with every step. Of the 19.5 million tokens
+in those three reviews, 92% were such repeated input, 7% were new input and 1% was output. With GPT-6.1 Terra a million tokens
+cost about $0.19 on average, so a review that uses the whole default limit costs about $1.50.
+
+A changed data file, such as JSON, YAML or CSV, is not read when more than 50,000 characters of it changed. The report names it.
 
 What does not fit is left out, the least important part first, and the report then starts with `INCOMPLETE` and names it. When
 not even the first assignment fits, no worker starts, and the report holds what code found. Every setting is in

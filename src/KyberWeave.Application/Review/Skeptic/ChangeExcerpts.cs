@@ -17,13 +17,19 @@ public sealed partial class ChangeExcerpts(IFileSystem files)
     private const int AroundCode = 60;
     private const int AroundText = 10;
 
+    // More than a worker's whole list. Nobody finds a mistake by reading that much data, and it costs as much as the rest of a large review.
+    private const int LargeData = 50_000;
+
     // The mark, the line number, a space and the line end.
     private const int NumberWidth = 8;
 
-    /// <summary>Changed files that hold nothing to read: binary, empty, only moved, a link, or made by a tool.</summary>
+    /// <summary>Changed files that hold nothing to read: binary, empty, only moved, a link, made by a tool, or a lot of data.</summary>
     /// <param name="change">The change.</param>
-    internal static IEnumerable<string> Unreadable(ReviewedChange change) =>
-        change.Files.Where(file => file.Hunks.Count == 0 || MadeByATool().IsMatch(file.Path)).Select(file => file.Path);
+    internal static IEnumerable<string> Unreadable(ReviewedChange change) => change.Files.Where(file => !IsRead(file)).Select(file => file.Path);
+
+    /// <summary>Changed data files that are too large for a worker to read. They are named instead.</summary>
+    /// <param name="change">The change.</param>
+    internal static IEnumerable<string> TooMuchData(ReviewedChange change) => change.Files.Where(IsTooMuchData).Select(file => file.Path);
 
     /// <summary>One or more excerpts for each file, none longer than asked unless a short file or a single hunk is.</summary>
     /// <param name="root">The repository root.</param>
@@ -32,7 +38,7 @@ public sealed partial class ChangeExcerpts(IFileSystem files)
     /// <param name="isDivided">Whether a long hunk of a file is cut too. A new file is one hunk, however long it is, and a file with data is not worth a reader for every part.</param>
     internal IEnumerable<(string Title, ReviewChangedFile File, string Text)> Of(string root, ReviewedChange change, int longest, Predicate<string>? isDivided = null)
     {
-        foreach (ReviewChangedFile file in change.Files.Where(file => file.Hunks.Count > 0 && !MadeByATool().IsMatch(file.Path)))
+        foreach (ReviewChangedFile file in change.Files.Where(IsRead))
         {
             if ((file.Kind == ReviewChangeKind.Deleted ? [] : Read(Path.Combine(root, file.Path))) is not { } source)
             {
@@ -56,6 +62,11 @@ public sealed partial class ChangeExcerpts(IFileSystem files)
     /// <summary>Whether a file is written for people.</summary>
     /// <param name="path">The file.</param>
     internal static bool IsText(string path) => path.EndsWith(".md", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsRead(ReviewChangedFile file) => file.Hunks.Count > 0 && !MadeByATool().IsMatch(file.Path) && !IsTooMuchData(file);
+
+    private static bool IsTooMuchData(ReviewChangedFile file) =>
+        Data().IsMatch(file.Path) && !MadeByATool().IsMatch(file.Path) && file.Hunks.Sum(hunk => hunk.Removed.Concat(hunk.Added).Sum(line => (long)line.Length + NumberWidth)) > LargeData;
 
     /// <summary>Divides the hunks, so that what is shown for each part, the lines around the hunks included, stays within the limit.</summary>
     private static List<List<ReviewChangeHunk>> Cut(string[] source, IReadOnlyList<ReviewChangeHunk> hunks, int longest, int around)
@@ -161,4 +172,7 @@ public sealed partial class ChangeExcerpts(IFileSystem files)
 
     [GeneratedRegex(@"\.lock$|(?:^|/)(?:package-lock|packages\.lock)\.json$|\.min\.(?:js|css)$|\.generated\.", RegexOptions.CultureInvariant)]
     private static partial Regex MadeByATool();
+
+    [GeneratedRegex(@"\.(?:jsonl?|csv|tsv|xml|svg|ya?ml|txt)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Data();
 }

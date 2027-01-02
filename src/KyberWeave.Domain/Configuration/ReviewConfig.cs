@@ -169,7 +169,7 @@ public sealed record ReviewSkeptic
     public IReadOnlyList<string> MistakeTestProjects { get; init; } = [];
 
     /// <summary>The most tokens one review may use, input and output together, by an estimate.</summary>
-    public long MaxTokens { get; init; } = 30_000_000;
+    public long MaxTokens { get; init; } = 8_000_000;
 
     /// <summary>
     /// The files and folders in which the project wrote its rules down, the most important first. An entry that starts

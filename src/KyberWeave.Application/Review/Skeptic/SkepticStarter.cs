@@ -22,9 +22,9 @@ public sealed class SkepticStarter(
     SkepticWorkFolder folder,
     SkepticSteps steps)
 {
-    // Measured in two whole reviews: 12.9 million tokens for 521,000 characters of first assignments. A worker sends all it
+    // Measured in three whole reviews: 19.5 million tokens for 656,000 characters of first assignments. A worker sends all it
     // has read again with every step, so 99% is input. Settling, and what the workers read on their own, is in it.
-    private const long TokensPerCharacter = 25;
+    private const long TokensPerCharacter = 30;
 
     /// <summary>Starts a review.</summary>
     /// <param name="root">The repository root.</param>
@@ -64,7 +64,12 @@ public sealed class SkepticStarter(
     {
         string? commit = request.Review.PullRequest ? found.Change.BaseCommit : null;
         SkepticBrief brief = await briefing.CollectAsync(found, work, intent, commit, cancellationToken).ConfigureAwait(false);
-        folder.Write(work, "change.md", string.Join("\n\n", excerpts.Of(root, found.Change, int.MaxValue).Select(one => $"## {one.Title}\n\n{one.Text}")));
+        string[] data = [.. ChangeExcerpts.TooMuchData(found.Change)];
+        folder.Write(work, "change.md", string.Join("\n\n",
+        [
+            .. excerpts.Of(root, found.Change, int.MaxValue).Select(one => $"## {one.Title}\n\n{one.Text}"),
+            .. data.Select(path => $"## {path}\n\nThis is a lot of data, so it is not shown here. Search the file for what you need.")
+        ]));
         if (intent is not null)
             folder.Write(work, "intent.md", intent);
 
@@ -81,7 +86,12 @@ public sealed class SkepticStarter(
             Similar = found.Similar,
             Findings = found.Findings,
             Missing = missing,
-            Notes = [.. found.Notes, .. intent is null ? new[] { "Nobody wrote down what was asked, so no one checked whether the change does it." } : []]
+            Notes =
+            [
+                .. found.Notes,
+                .. data.Select(path => $"`{path}` was not read, because so much of its data changed. Check where it comes from."),
+                .. intent is null ? new[] { "Nobody wrote down what was asked, so no one checked whether the change does it." } : []
+            ]
         };
         return steps.Ask(work, state, jobs);
     }
