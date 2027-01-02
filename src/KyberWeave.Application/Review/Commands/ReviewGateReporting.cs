@@ -56,6 +56,9 @@ public static class ReviewGateReporting
     /// <summary>A build that fails only because sibling tasks' tests name symbols nobody created.</summary>
     public const string SiblingTestsMissingSymbols = "KW-REVIEW-053";
 
+    /// <summary><c>--paths</c> named files, but every gate was skipped so none ran.</summary>
+    public const string ExplicitPathsExecuteNoGates = ReviewDiagnosticCodes.ExplicitPathsExecuteNoGates;
+
     /// <summary>The ref the council's changed set is measured from when none is named.</summary>
     public const string CouncilDefaultBase = "origin/HEAD";
 
@@ -203,6 +206,32 @@ public static class ReviewGateReporting
                 Severity.Info,
                 $"{skip.Id}: skipped, {skip.Reason}.",
                 skip.Id));
+    }
+
+    /// <summary>
+    ///     When the caller named files with <c>--paths</c>, a run that executes no gate is refused: zero gates must not
+    ///     read as a clean pass.
+    /// </summary>
+    /// <returns><see langword="true" /> when the diagnostic was added.</returns>
+    public static bool TryAddExplicitPathsExecuteNoGates(
+        IReadOnlyList<string> explicitPaths,
+        int gatesToRun,
+        DiagnosticReport report)
+    {
+        ArgumentNullException.ThrowIfNull(explicitPaths);
+        ArgumentNullException.ThrowIfNull(report);
+        if (explicitPaths.Count == 0 || gatesToRun > 0)
+            return false;
+
+        report.Add(new Diagnostic(
+            ExplicitPathsExecuteNoGates,
+            Severity.Error,
+            "No gate ran for the files named with --paths: every gate was skipped because none of those files " +
+            "matched its include, or no gate applies.",
+            "review gates",
+            Hint: "Name files a gate's include covers, repeat --paths for several files, or omit --paths so git lists " +
+                  "the change."));
+        return true;
     }
 
     /// <summary>Reports every refusal as an error that ends the run before any gate process has started.</summary>

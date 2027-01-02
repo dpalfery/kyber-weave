@@ -672,6 +672,9 @@ public sealed class ReviewGatesService(
                 if (request.All && fullSuite.Refused.Count > 0)
                     return (null, owner.RefuseWithEmptyReport(request, report));
 
+                if (ReviewGateReporting.TryAddExplicitPathsExecuteNoGates(request.Paths, fullSuite.Admitted.Count, report))
+                    return (null, owner.RefuseWithEmptyReport(request, report));
+
                 // A council or --all run is the whole review: a gate that cannot start for a missing path leaves a report the
                 // caller would have to read as incomplete, after paying for the index sync and every other gate. The runner
                 // itself says which required paths are missing (same applies-when, same path resolution), so the refusal
@@ -968,6 +971,9 @@ public sealed class ReviewGatesService(
             AgentPlan? plan = PlanGates(prepared.Setup, changed, request, report, out failure);
             if (plan is null)
                 return failure ?? ReviewCommandResultFactory.Reported(1, report);
+
+            if (ReviewGateReporting.TryAddExplicitPathsExecuteNoGates(request.Paths, plan.Plan.Gates.Count, report))
+                return ReviewCommandResultFactory.Reported(1, report);
 
             return await ExecuteAsync(prepared.Setup, plan, changed, request, output, report, cancellationToken).ConfigureAwait(false);
         }

@@ -73,6 +73,7 @@ its `tasks.yml` is caught rather than carried as dead weight.
 
 | Plan | Status | Component | Goal |
 | --- | --- | --- | --- |
+| [2027-01-02-review-gates-path-lists.md](2027-01-02-review-gates-path-lists.md) | In progress | ReviewCouncil | Fix comma-separated `--paths` and refuse explicit `--paths` runs that execute no gate |
 
 ## Archived Plans
 

@@ -26,4 +26,7 @@ public static class ReviewDiagnosticCodes
 
     /// <summary>A gate whose earlier passing result this cycle carries.</summary>
     public const string GateCarried = "KW-REVIEW-048";
+
+    /// <summary>Explicit <c>--paths</c> named files, but no gate ran for them.</summary>
+    public const string ExplicitPathsExecuteNoGates = "KW-REVIEW-066";
 }
