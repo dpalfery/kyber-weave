@@ -192,6 +192,8 @@ public sealed class ClosedBox(IWritableFileSystem disk, IProcessRunner programs,
     private string[] LinuxArguments(string box, string folder, string[] readable) =>
     [
         .. LinuxSystem.SelectMany(path => new[] { "--ro-bind-try", path, path }),
+        // Without a list of users a .NET build waits forever. An empty one is enough, and it names nobody.
+        "--symlink", "/dev/null", "/etc/passwd",
         "--tmpfs", environment.HomeDirectory,
         .. readable.Where(disk.DirectoryExists).SelectMany(path => new[] { "--ro-bind", path, path }),
         "--bind", box, box,

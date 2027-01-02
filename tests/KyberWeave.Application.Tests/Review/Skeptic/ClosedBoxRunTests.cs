@@ -35,6 +35,7 @@ public sealed class ClosedBoxRunTests : IDisposable
         Assert.DoesNotContain("/", shown);
         Assert.DoesNotContain("/etc", shown);
         Assert.DoesNotContain("/home", shown);
+        Assert.Equal(["--symlink", "/dev/null", "/etc/passwd"], arguments.SkipWhile(argument => argument != "--symlink").Take(3));
         Assert.Contains("--unshare-net", arguments);
         Assert.Contains("--unshare-pid", arguments);
         Assert.Contains("--die-with-parent", arguments);
@@ -50,12 +51,23 @@ public sealed class ClosedBoxRunTests : IDisposable
         ClosedBox box = new(_services.Files, runner, _services.Environment);
 
         Task<IReadOnlyList<ScriptRun>> run = box.RunAsync(_services.Root, ["src/a.txt"], [("F001.py", "code")], TestContext.Current.CancellationToken);
-        Thread starter = await started.Task;
+        bool isPooled;
+        bool hasEnded;
+        try
+        {
+            Thread starter = await started.Task.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+            isPooled = starter.IsThreadPoolThread;
+            hasEnded = starter.Join(TimeSpan.FromMilliseconds(200));
+        }
+        finally
+        {
+            // Lets the starter thread go, whatever happened above.
+            ended.SetResult(new ProcessRunResult(0, "SHOWN: it", TimedOut: false));
+        }
 
-        Assert.False(starter.IsThreadPoolThread);
-        Assert.False(starter.Join(TimeSpan.FromMilliseconds(200)));
-        ended.SetResult(new ProcessRunResult(0, "SHOWN: it", TimedOut: false));
         Assert.Equal("SHOWN: it", Assert.Single(await run).Output);
+        Assert.False(isPooled);
+        Assert.False(hasEnded);
     }
 
     [Fact]
