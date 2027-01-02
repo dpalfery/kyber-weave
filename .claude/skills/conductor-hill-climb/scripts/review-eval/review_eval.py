@@ -5,7 +5,7 @@ Usage: review_eval.py prepare [case-id ...]
        review_eval.py run <v2|plain|strong|listed|replay|remerge|joined|single|loop|skeptic|code|tests|docs|walk|flow|team|settle|second|verify> <case-id> [run-number]
        review_eval.py report
 
-Set KW_REVIEW_EVAL to the work folder. Repositories come from HC_KW_REPO and HC_DEMO_REPO, saved
+Set KW_REVIEW_EVAL to the work folder. Repositories come from HC_KW_REPO, HC_DEMO_REPO and HC_WORK_HOURS_REPO, saved
 demo prompts from HC_COMPARE_RUNS, another set of cases from KW_REVIEW_CASES. The free checks of a
 case are read from scans/<case-id>.json, written by front.py. All reviewers get the same tools and starting commit, and none
 has a shell, so later commits stay out of reach. "strong" is the plain prompt on STRONG_MODEL;
@@ -31,7 +31,8 @@ from skeptic import SEVERITIES, in_place, listed_findings, lists_of, padded, par
 HERE = pathlib.Path(__file__).resolve().parent
 WORK = pathlib.Path(os.environ["KW_REVIEW_EVAL"]).resolve()
 REPOS = {"kw": pathlib.Path(os.environ.get("HC_KW_REPO", HERE.parents[4])),
-         "demo": pathlib.Path(os.environ.get("HC_DEMO_REPO", pathlib.Path.home() / "git/personal/factory/hotshot-logistics-demo"))}
+         "demo": pathlib.Path(os.environ.get("HC_DEMO_REPO", pathlib.Path.home() / "git/personal/factory/hotshot-logistics-demo")),
+         "work-hours": pathlib.Path(os.environ.get("HC_WORK_HOURS_REPO", pathlib.Path.home() / "git/personal/work-hours"))}
 PROMPTS = pathlib.Path(os.environ.get("HC_COMPARE_RUNS", pathlib.Path.home() / "git/personal/claude/hill-climb-compare/runs"))
 MODEL = os.environ.get("HC_TEST_MODEL", "gpt-6.1-terra")
 STRONG_MODEL = os.environ.get("KW_REVIEW_STRONG_MODEL", "claude-sonnet-5.6")
@@ -534,7 +535,7 @@ def walking(out, tree, pack):
     base = (HERE / "walk.md").read_text().format(PACK=pack, TREE=tree)
     items, jobs = walk_items(diff, tree), []
     for part in PASSES:
-        mine = [(title, text) for kind, title, text in items if kind == part]
+        mine = [(title, text) for kind, title, text, _ in items if kind == part]
         for n, some in enumerate(halves(mine) if part == "code" and len(mine) > SPLIT_CODE else [mine] if mine else [], 1):
             jobs.append((f"{part}{n}", base + (HERE / f"walk-{part}.md").read_text() + rules, some, [] if part == "docs" else STANDARDS))
     with concurrent.futures.ThreadPoolExecutor(len(jobs) or 1) as pool:
@@ -559,7 +560,7 @@ def in_tracks(out, tree, pack, intro, tracks, hint=""):
         sys.exit(f"{out.name}: the documentation check did not run ({error}), so nothing was started")
 
     def ask(job):
-        name, part, text = job
+        name, part, text, _ = job
         with WALKERS:
             return launch(out, name, text, tree, pack, agent=False, docs=TRACK_TOOLS[part])
 

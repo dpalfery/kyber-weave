@@ -468,7 +468,7 @@ class Walk(Case):
         return pack.parent, sent
 
     def test_each_file_goes_to_its_own_questions_and_lock_files_to_none(self):
-        parts = [(part, title) for part, title, _ in review_eval.walk_items(self.change(), self.work)]
+        parts = [(part, title) for part, title, *_ in review_eval.walk_items(self.change(), self.work)]
         self.assertEqual(parts, [("code", "src/A.cs"), ("code", "src/B.cs"), ("tests", "tests/ATests.cs"), ("docs", "docs/a.md")])
         for name, part in (("src/latest.cs", "code"), ("src/Contest.cs", "code"), ("dash/Store.Tests/Fake.cs", "tests"), ("ui/a.spec.ts", "tests"), ("scripts/eval-test.py", "tests")):
             self.assertEqual(review_eval.part_of(name), part, name)
@@ -477,7 +477,7 @@ class Walk(Case):
         diff = patch_for("src/A.cs", ["x" * 60]) + "@@ -9 +9 @@\n+" + "y" * 60 + "\n"
         self.assertEqual(len(review_eval.walk_items(diff, self.work)), 1)
         with mock.patch.object(skeptic, "ITEM_TOKENS", 20):
-            self.assertEqual([title for _, title, _ in review_eval.walk_items(diff, self.work)], ["src/A.cs, part 1 of 2", "src/A.cs, part 2 of 2"])
+            self.assertEqual([title for _, title, *_ in review_eval.walk_items(diff, self.work)], ["src/A.cs, part 1 of 2", "src/A.cs, part 2 of 2"])
 
     def test_a_change_is_handed_over_inside_its_file(self):
         self.put("src/A.cs", "\n".join(f"line {n}" for n in range(1, 1001)))
