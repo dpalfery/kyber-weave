@@ -1555,11 +1555,12 @@ an `/api/kyber/*` call; the panel holds no scheduler of its own
   pause of the jobs does not stop it. The panel also lists
   the models that ran without any known size.
 
-  **A browser page is refused.** The route answers 403 to any request that carries an `Origin`
-  header, and a browser adds one to every `POST`, the dashboard's own page included. The button
-  then shows "KyberDash refused the refresh: it refuses a request that comes from another machine or
-  has an Origin header, and a browser page always sends that header", and nothing changes. The route
-  works from a local program that sends no such header (port 4747, unless `--port`, `KYBER_DASH_PORT` or the dashboard port setting changes it):
+  **Open the page at `127.0.0.1` or `localhost`.** This button, and every other one that changes
+  something, works only on this machine, with the page open at one of these addresses. Through any
+  other name, or from another website, the answer is 403 and nothing changes
+  ([the rule](architecture.md#who-may-change-something)). The button then shows "KyberDash refused the
+  refresh: it accepts a change only from this machine. Open this page at 127.0.0.1 or localhost and try again."
+  A local program can ask too (port 4747, unless `--port`, `KYBER_DASH_PORT` or the dashboard port setting changes it):
 
   ```bash
   curl -X POST http://127.0.0.1:4747/api/kyber/model-catalog/refresh

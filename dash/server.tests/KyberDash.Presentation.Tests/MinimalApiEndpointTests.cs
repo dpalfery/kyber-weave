@@ -769,23 +769,6 @@ public class MinimalApiEndpointTests
     }
 
     [Fact]
-    public async Task SettingsPutRejectsABrowserOrigin()
-    {
-        await using StartedTestHost host = await StartedTestHost.StartAsync();
-
-        using HttpRequestMessage request = new(HttpMethod.Put, "/api/kyber/settings")
-        {
-            Content = new StringContent("{\"refreshCadenceMinutes\":15}", Encoding.UTF8, "application/json"),
-        };
-        request.Headers.Add("Origin", "http://127.0.0.1:4747");
-
-        HttpResponseMessage response = await host.Client.SendAsync(request, TestContext.Current.CancellationToken);
-
-        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
-        host.Builder.Settings.Verify(s => s.UpdateSettings(It.IsAny<JsonElement>()), Times.Never);
-    }
-
-    [Fact]
     public async Task SettingsPutMapsValidationFailureToBadRequest()
     {
         await using StartedTestHost host = await StartedTestHost.StartAsync(b =>

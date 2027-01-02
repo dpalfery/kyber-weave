@@ -29,7 +29,7 @@ internal static class ModelWindowEndpoints
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(modelWindows);
         if (!DashHttp.IsAllowedMutation(request))
-            return DashHttp.Error(StatusCodes.Status403Forbidden, DashEndpointMappings.MutationForbiddenMessage);
+            return DashHttp.Error(StatusCodes.Status403Forbidden, DashHttp.MutationForbiddenMessage);
 
         (ModelWindowRefreshReport? report, JobOutcome job) = await modelWindows.RefreshAsync(cancellationToken).ConfigureAwait(false);
         return report is null
