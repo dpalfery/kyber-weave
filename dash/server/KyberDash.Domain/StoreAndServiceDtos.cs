@@ -362,6 +362,7 @@ public record ProjectionWatermark(long RecordsMarker, int? DetectorVersion);
 public record ProjectionPassScope(ProjectionWatermark? Since, ProjectionWatermark Through, IReadOnlyCollection<string> ChangedKeys);
 
 /// <summary>Summary returned by an incremental projection pass.</summary>
+/// <param name="RebuiltKeys">Session keys rebuilt for every tool that wrote records under them.</param>
 /// <param name="DeferredKeys">Session keys a read-path pass deferred under its record-count budget; they stay dirty and <see langword="null"/> on every other pass.</param>
 /// <param name="Scope">What the pass covered, or <see langword="null"/> when it did not run because another pass was in flight.</param>
 /// <param name="FailedKeys">Session keys that could not be projected. The pass went on without them, they stay dirty, and each has a stored problem.</param>

@@ -137,6 +137,26 @@ public class ModelWindowServiceTests
         Assert.Equal(("catalog", 400_000L), world.WindowOf("broken"));
     }
 
+    /// <summary>The second tool has a session row of its own, so only its part of the session can be stored.</summary>
+    [Fact]
+    public async Task Refresh_CountsASessionRebuiltForOneOfItsTwoTools_AsNotRebuilt()
+    {
+        World world = new([Entry(KnownModel, 100_000)]);
+        world.Write("shared", "claude-code", KnownModel);
+        _ = world.Projection.ProjectAll();
+        world.WriteSessionRow("codex:shared", "codex");
+        world.Write("shared", "codex", "gpt-not-listed-1");
+        _ = world.Projection.ProjectAll();
+        world.Answer(new ModelWindowDownload([Entry(KnownModel, 400_000)]));
+
+        (ModelWindowRefreshReport? report, _) = await world.Service.RefreshAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal("default", world.WindowOf("codex:shared").Source);
+        Assert.Equal(("catalog", 100_000L), world.WindowOf("shared"));
+        Assert.Equal(0, report?.DerivedRebuildCount);
+        Assert.Equal(1, report?.NotRebuiltCount);
+    }
+
     [Theory]
     [InlineData(ModelWindowFetchFailure.Unreachable, "unreachable")]
     [InlineData(ModelWindowFetchFailure.TimedOut, "timed_out")]
@@ -286,10 +306,16 @@ public class ModelWindowServiceTests
         }
 
         public void Write(string sessionKey, string harness, string model, long? reported = null, bool hasClasses = true) =>
+            WriteBatch(sessionKey, harness, [Turn(sessionKey, harness, model, reported, hasClasses)]);
+
+        /// <summary>Stores a session that has no records.</summary>
+        public void WriteSessionRow(string sessionKey, string harness) => WriteBatch(sessionKey, harness, []);
+
+        private void WriteBatch(string sessionKey, string harness, IReadOnlyList<CollectedRecord> records) =>
             store.WriteBatch(new CollectedBatch(
                 Source: new CollectedSource(harness, SourceKind.File, $"/{sessionKey}.jsonl"),
                 Sessions: [new CollectedSession(sessionKey, harness, sessionKey, Workspace: null, Title: null, ReportedUsage: [])],
-                Records: [Turn(sessionKey, harness, model, reported, hasClasses)],
+                Records: records,
                 Problems: []));
 
         private static CollectedRecord Turn(string sessionKey, string harness, string model, long? reported, bool hasClasses) => new(

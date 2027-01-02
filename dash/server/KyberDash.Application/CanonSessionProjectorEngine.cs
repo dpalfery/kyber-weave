@@ -903,7 +903,7 @@ public partial class CanonSessionProjectorEngine
         tally.Built += projected.Count;
         tally.Skipped += grouped.Count - projected.Count;
         tally.Findings += projected.Sum(static session => session.Findings.Count);
-        if (projected.Count > 0)
+        if (projected.Count == grouped.Count)
         {
             tally.RebuiltKeys.Add(key);
         }
