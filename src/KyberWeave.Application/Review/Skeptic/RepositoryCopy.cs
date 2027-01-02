@@ -5,6 +5,14 @@ namespace KyberWeave.Application.Review.Skeptic;
 /// <summary>Copies a repository without its history and without what git ignores, for work that must not touch the original.</summary>
 internal static class RepositoryCopy
 {
+    /// <summary>What every program that runs in a copy is told.</summary>
+    internal static readonly IReadOnlyDictionary<string, string> Variables = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        // A build that installs git hooks or prompts for input does neither on a build server.
+        ["CI"] = "true",
+        ["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1"
+    };
+
     /// <summary>Copies the listed files.</summary>
     /// <param name="disk">Reads and writes them.</param>
     /// <param name="root">The repository root.</param>

@@ -390,7 +390,7 @@ public static class ReviewConfigParser
     }
 
     /// <summary>Validates a gate's <c>include</c> globs. Council and task gates share this rule.</summary>
-    private static IReadOnlyList<string> ParseInclude(List<string>? include, string gateWhere)
+    internal static IReadOnlyList<string> ParseInclude(List<string>? include, string gateWhere)
     {
         if (include is null)
             return [];
@@ -932,7 +932,8 @@ public static class ReviewConfigParser
             DeliberateMistakes = skeptic.DeliberateMistakes ?? defaults.DeliberateMistakes,
             MistakeTestProjects = skeptic.MistakeTestProjects ?? defaults.MistakeTestProjects,
             MaxCostUsd = skeptic.MaxCostUsd ?? defaults.MaxCostUsd,
-            RuleSources = skeptic.RuleSources ?? defaults.RuleSources
+            RuleSources = skeptic.RuleSources ?? defaults.RuleSources,
+            Tools = skeptic.Tools is null ? defaults.Tools : ReviewToolParser.Parse(skeptic.Tools)
         };
     }
 

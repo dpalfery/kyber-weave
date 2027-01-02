@@ -73,6 +73,18 @@ public sealed class ScriptedProcessRunner : IProcessRunner
             new ProcessRunResult(-1, string.Empty, TimedOut: true) { StandardOutput = string.Empty, StandardError = string.Empty },
             arguments);
 
+    /// <summary>Makes a program do its work and then stay open until the caller cancels the run.</summary>
+    /// <param name="program">The program name the script matches.</param>
+    /// <param name="work">What the program does before it stays open.</param>
+    /// <returns>This runner, for chaining.</returns>
+    public ScriptedProcessRunner ScriptOpenEnd(string program, Action<ProcessRunRequest> work)
+    {
+        ArgumentNullException.ThrowIfNull(program);
+        ArgumentNullException.ThrowIfNull(work);
+        _scripts.Add(new Answer(program, Arguments: null, Result: null, Exception: null, Respond: null) { Work = work });
+        return this;
+    }
+
     /// <summary>Makes one program and argument list fail with an exception.</summary>
     /// <param name="program">The program name the script matches.</param>
     /// <param name="exception">The exception the run throws.</param>
@@ -158,6 +170,12 @@ public sealed class ScriptedProcessRunner : IProcessRunner
             throw exception;
         }
 
+        if (script.Work is { } work)
+        {
+            work(request);
+            return new TaskCompletionSource<ProcessRunResult>().Task.WaitAsync(cancellationToken);
+        }
+
         ProcessRunResult result = script.Respond is { } respond ? respond(request) : script.Result!;
         if (request.MaxOutputBytes is { } maxOutputBytes &&
             (Encoding.UTF8.GetByteCount(result.StandardOutput) > maxOutputBytes ||
@@ -192,6 +210,8 @@ public sealed class ScriptedProcessRunner : IProcessRunner
         Exception? Exception,
         Func<ProcessRunRequest, ProcessRunResult>? Respond)
     {
+        public Action<ProcessRunRequest>? Work { get; init; }
+
         public bool Matches(ProcessRunRequest request) =>
             string.Equals(Program, request.Program, StringComparison.Ordinal) &&
             (Arguments is null || Arguments.SequenceEqual(request.Arguments, StringComparer.Ordinal));

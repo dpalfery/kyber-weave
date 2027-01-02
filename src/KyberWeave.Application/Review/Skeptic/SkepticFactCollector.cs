@@ -1,4 +1,5 @@
 using System.Globalization;
+using KyberWeave.Application.Review.Tools;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Configuration;
@@ -16,6 +17,7 @@ namespace KyberWeave.Application.Review.Skeptic;
 /// <param name="proofs">Knows whether the tests passed.</param>
 /// <param name="structure">Checks the project's own rules.</param>
 /// <param name="code">Runs the checks that read the changed code itself.</param>
+/// <param name="tools">Runs the project's analysis tools.</param>
 public sealed class SkepticFactCollector(
     IReviewChangeReader changes,
     IRepositoryFileLister lister,
@@ -23,7 +25,8 @@ public sealed class SkepticFactCollector(
     SkepticSettingsSource settings,
     ITestProofService proofs,
     StructureFacts structure,
-    CodeFacts code) : ISkepticFactCollector
+    CodeFacts code,
+    ToolFacts tools) : ISkepticFactCollector
 {
     /// <inheritdoc />
     public async Task<SkepticFactsResult> CollectAsync(
@@ -63,10 +66,16 @@ public sealed class SkepticFactCollector(
         (ReviewRuleSet rules, List<SkepticFinding> findings, List<string> notes) =
             await structure.FindAsync(root, files, change, from, request.Config, cancellationToken).ConfigureAwait(false);
         AddTestState(notes, state, mine);
-        SkepticFacts known = new(root, change, exact, mine, rules, state) { Findings = findings, Notes = notes };
+        SkepticFacts known = new(root, change, exact, mine, rules, state)
+        {
+            Findings = findings,
+            Notes = notes,
+            Missing = [.. rules.Problems.Select(problem => $"{ReviewSkepticOutcome.Unfinished}: the rules of {problem.File} were not checked")]
+        };
 
         // Only a review with workers needs the proof, and only its workers can answer questions.
         SkepticFacts all = await code.AddAsync(known, files, hasWorkers: needsTestProof, cancellationToken).ConfigureAwait(false);
+        all = await tools.AddAsync(all, files, isTrusted: !request.PullRequest, cancellationToken).ConfigureAwait(false);
         return new SkepticFactsResult(all with { Findings = [.. all.Findings.Where(finding => finding.Severity <= mine.MinimumSeverity)] }, null);
     }
 

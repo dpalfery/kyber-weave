@@ -179,6 +179,33 @@ public sealed record ReviewSkeptic
 
     /// <summary>Whether <see cref="RuleSources"/> was not set, so that a place without a file is nothing to report.</summary>
     public bool HasUsualRuleSources { get; init; }
+
+    /// <summary>The analysis tools the review runs on the code before and after the change.</summary>
+    public IReadOnlyList<ReviewTool> Tools { get; init; } = [];
+}
+
+/// <summary>An analysis tool that writes its results in SARIF 2.1.0, the common format for them.</summary>
+/// <param name="Id">The name it has in the report.</param>
+/// <param name="Run">The command, one element per argument. It says with a placeholder where the tool writes its report.</param>
+public sealed record ReviewTool(string Id, IReadOnlyList<string> Run)
+{
+    /// <summary>What a command writes in place of the file for the report.</summary>
+    public const string ReportFile = "{report}";
+
+    /// <summary>What a command writes in place of a folder, for a tool that writes several reports. Their names must end in <c>.sarif</c>.</summary>
+    public const string ReportFolder = "{report-folder}";
+
+    /// <summary>The changed files that make the review run the tool, as globs; empty takes any.</summary>
+    public IReadOnlyList<string> Include { get; init; } = [];
+
+    /// <summary>How long one run may take. A review takes two runs, and one when it knows the earlier results.</summary>
+    public int TimeoutSeconds { get; init; } = 900;
+
+    /// <summary>The exit codes of a run that worked. Some tools end with another code than 0 when they find something.</summary>
+    public IReadOnlyList<int> ExitCodes { get; init; } = [0];
+
+    /// <summary>The rules of the tool whose results are findings. Results of its other rules are only counted.</summary>
+    public IReadOnlyList<string> Findings { get; init; } = [];
 }
 
 /// <summary>How hard the council and the verdict engine lean on a change.</summary>

@@ -32,7 +32,7 @@ Use it as the second tier. `kw-code-skeptic` is the cheap first one: let it find
 3. Run the command on the `then:` line, exactly as printed.
 4. It prints more `start:` or `again:` lines, which you handle the same way, or the report, which starts with `STATUS:`. Go on until you have the report.
 
-Each command can take some minutes, because it may run tests or scripts. Wait until it ends, and never start it a second time while it runs. Start each worker once for each line. When one fails or writes nothing, go on with step 3: the command sees what is missing and asks for it once more.
+Each command can take some minutes, because it may run tests, scripts or the project's own analysis tools. Wait until it ends, and never start it a second time while it runs. Start each worker once for each line. When one fails or writes nothing, go on with step 3: the command sees what is missing and asks for it once more.
 
 `STATUS: BLOCKED` is an answer too. Nothing was reviewed, and the line says what is missing. Most often that is the proof that the tests pass on exactly this code: return the line with the command it names, and stop.
 

@@ -115,6 +115,25 @@ public sealed class ReviewSkepticCheckCommandTests : IDisposable
         Assert.StartsWith("STATUS: INCOMPLETE — KW-REVIEW-073", run.Output, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(false, 1, "STATUS: INCOMPLETE — KW-REVIEW-073: not checked with `lint`, because the program 'lint' was not found")]
+    [InlineData(true, 0, "- Not checked with `lint`, because an analysis tool can run the code of the change")]
+    public void AnAnalysisToolThatDidNotRunIsNeverAPass(bool isPullRequest, int exitCode, string says)
+    {
+        const string Settings = "review:\n  skeptic:\n    tools:\n      - id: lint\n        run: [lint, \"{report}\"]\n";
+        _services.Write(".kyber-weave/review-rules.json", """{ "rules": [] }""");
+        _services.Write(".kyber-weave/kyber-weave.yml", Settings);
+        _services.ScriptPatch(OneLineAdded);
+        _services.WriteAt("base123", ".kyber-weave/kyber-weave.yml", Settings);
+        _services.Processes.WithMissingProgram("lint");
+
+        CapturedConsoleExecution<int> run = Run(isPullRequest ? ["--pull-request"] : []);
+
+        Assert.Equal(exitCode, run.Result);
+        Assert.Contains(says, run.Output, StringComparison.Ordinal);
+        Assert.Equal(isPullRequest, !_services.Processes.Calls.Any(call => call.Program == "lint"));
+    }
+
     [Fact]
     public void WithoutAChangeNothingIsReviewed()
     {

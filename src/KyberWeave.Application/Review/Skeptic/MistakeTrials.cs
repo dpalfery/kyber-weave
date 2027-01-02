@@ -175,7 +175,7 @@ public sealed partial class MistakeTrials(IFileSystem disk, IProcessRunner progr
                     Program = "dotnet",
                     Arguments = arguments,
                     WorkingDirectory = folder,
-                    AddedEnvironment = new Dictionary<string, string>(DeliberateMistakeRunner.InCopy, StringComparer.Ordinal)
+                    AddedEnvironment = new Dictionary<string, string>(RepositoryCopy.Variables, StringComparer.Ordinal)
                     {
                         [Variable] = string.Join(',', mistakes.Select(id => id.ToString(CultureInfo.InvariantCulture)))
                     },

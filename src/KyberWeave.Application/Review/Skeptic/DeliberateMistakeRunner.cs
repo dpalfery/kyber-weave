@@ -29,14 +29,6 @@ public sealed partial class DeliberateMistakeRunner(
 
     private static readonly TimeSpan BuildLimit = TimeSpan.FromMinutes(10);
 
-    /// <summary>What every program that runs in the copy is told.</summary>
-    internal static readonly IReadOnlyDictionary<string, string> InCopy = new Dictionary<string, string>(StringComparer.Ordinal)
-    {
-        // A build that installs git hooks or prompts for input does neither on a build server.
-        ["CI"] = "true",
-        ["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1"
-    };
-
     private readonly IMistakePlanter[] _planters = [.. planters];
 
     /// <inheritdoc />
@@ -140,7 +132,7 @@ public sealed partial class DeliberateMistakeRunner(
                         Program = "dotnet",
                         Arguments = ["build", project, "-c", "Release", "-v", "q", "--nologo", "-p:TreatWarningsAsErrors=false"],
                         WorkingDirectory = copy,
-                        AddedEnvironment = InCopy,
+                        AddedEnvironment = RepositoryCopy.Variables,
                         Timeout = BuildLimit
                     },
                     cancellationToken).ConfigureAwait(false);

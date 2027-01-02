@@ -34,6 +34,9 @@ public static class UserStatePaths
     /// <summary>The assignments and answers of the skeptic reviews, relative to a repository root.</summary>
     public const string SkepticReviewsRelativeDirectory = AnalysisCacheRelativeDirectory + "/skeptic";
 
+    /// <summary>What each analysis tool reported about the commit a change starts from, relative to a repository root.</summary>
+    public const string AnalysisToolsRelativeDirectory = AnalysisCacheRelativeDirectory + "/analysis-tools";
+
     /// <summary>The gitignore that keeps the analysis cache out of the index, relative to a repository root.</summary>
     public const string AnalysisCacheIgnoreRelativePath = DirectoryName + "/.gitignore";
 

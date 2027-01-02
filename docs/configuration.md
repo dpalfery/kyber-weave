@@ -874,6 +874,7 @@ What a [Code Skeptic](code-review/code-skeptic.md) review needs before it starts
 | `mistake-test-projects` | `[]` | The test projects that must notice a mistake, as globs. Empty takes every unit test project that reaches the changed code |
 | `max-cost-usd` | `6` | The most one review may cost, in US dollars, by an estimate. Work that does not fit is left out and named |
 | `rule-sources` | see below | Where the project wrote its rules down, to make [structure rules](code-review/code-skeptic.md#structure-rules) from |
+| `tools` | `[]` | Linters and analyzers of the project that the review runs, described [below](#analysis-tools). None runs unless it is listed |
 
 A `rule-sources` entry is a file, a folder (all Markdown files below it) or a glob. An entry that starts with `!` leaves files
 out and needs quotes. When two files disagree, the place that is named first decides. An entry that matches no file is
@@ -889,6 +890,69 @@ review:
     coverage: true
     deliberate-mistakes: true
 ```
+
+#### Analysis tools
+
+A Code Skeptic review can run any tool that writes a report in SARIF 2.1.0, a common format for linters. It runs the tool on a
+copy of the code before the change and on a copy after it, and only what is new counts. The project installs the tool itself.
+
+| Key | Default | Effect |
+|---|---|---|
+| `id` | required | A short name, which the report uses |
+| `run` | required | The command, as a list of arguments. It runs in the root of the copy. Write `{report}` where the tool takes the file for its report, or `{report-folder}` when it writes several |
+| `include` | every change | Globs. The tool runs only when a changed file matches one |
+| `findings` | `[]` | The rules whose new results are findings, each Minor. New results of other rules are only counted, in one line of the report |
+| `exit-codes` | `[0]` | How the tool ends when it worked. Many linters end with another code when they find something, so list that one too |
+| `timeout-seconds` | `900` | How long one run may take |
+
+```yaml
+review:
+  skeptic:
+    tools:
+      - id: compiler
+        run: [dotnet, build, My.slnx, --no-incremental, -p:TreatWarningsAsErrors=false,
+              "-p:ErrorLog={report-folder}/$(MSBuildProjectName).sarif%2Cversion=2.1"]
+        include: ["**/*.cs"]
+        findings: [CS0219, CA2000]
+      - id: resharper
+        run: [bash, -c, "dotnet build My.slnx && jb inspectcode My.slnx --no-build --no-updates --format=Sarif \"--output=$0\"", "{report}"]
+        include: ["**/*.cs"]
+        findings: [UnusedMember.Global, InvalidXmlDocComment]
+      - id: eslint
+        run: [bash, -c, "npm ci --ignore-scripts && npx eslint . -f @microsoft/eslint-formatter-sarif -o \"$0\"", "{report}"]
+        include: ["**/*.ts", "**/*.tsx"]
+        exit-codes: [0, 1]
+        findings: [no-unused-vars]
+      - id: clippy
+        run: [bash, -c, "set -o pipefail; cargo clippy --message-format=json | clippy-sarif > \"$0\"", "{report}"]
+        include: ["**/*.rs"]
+        findings: ["clippy::unwrap_used"]
+      - id: swiftlint
+        run: [swiftlint, lint, --quiet, --reporter, sarif, --output, "{report}"]
+        include: ["**/*.swift"]
+        exit-codes: [0, 2]
+        findings: [force_cast]
+```
+
+What to know before adding one:
+
+- **The copy holds only files that git knows or would add.** There is no `node_modules`, no build output and no `.git`, so the
+  command must restore what it needs. A script loses its permission to run, so call it as `bash scripts/lint.sh`.
+- **A tool that did not do its work is never a pass.** When it is missing, ends with another exit code, takes too long or writes no
+  complete report, the review is `INCOMPLETE` and says why.
+- **No tool runs with `--pull-request`.** Most of them build the project, and a build can run any code in it. The report says so.
+- **The result before the change is kept** in `.kyber-weave/cache/analysis-tools/`. The next review from the same commit runs
+  the tool once, as long as the command and the version of the tool stay the same.
+- **A tool may stay open.** ReSharper's `inspectcode` 2026.2.4 writes its report and then never ends, also on a project of three
+  lines. A tool with `{report}` is stopped when its report is complete and has not changed for ten seconds.
+- **Build before ReSharper, and pass `--no-build`.** When that version has to build the project itself, it hangs before it writes
+  a report, and the review says it was not done in time. To check only some folders, add `--include`; its paths count from the
+  folder of the solution.
+- **A program that is not found may need its full path.** On macOS, `~/.dotnet/tools` is often not where programs are looked for.
+
+Only the `compiler` and `resharper` forms were run with this command. The other three follow the documentation of each tool. ESLint needs the
+package `@microsoft/eslint-formatter-sarif` and Clippy the program `clippy-sarif`, both free. ReSharper's command line is free
+to use but not open source.
 
 ## Harness profiles
 

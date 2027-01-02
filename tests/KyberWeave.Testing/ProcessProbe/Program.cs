@@ -39,6 +39,13 @@ switch (args[0])
         await Task.Delay(int.Parse(args[1], CultureInfo.InvariantCulture)).ConfigureAwait(false);
         return 0;
 
+    case "stay":
+        await File.WriteAllTextAsync($"{args[1]}.pid", Environment.ProcessId.ToString(CultureInfo.InvariantCulture)).ConfigureAwait(false);
+        await File.WriteAllTextAsync(args[1], args[2]).ConfigureAwait(false);
+        // slopwatch-ignore: SW004 the probe stays open after its work so tests exercise a program that never ends by itself
+        await Task.Delay(Timeout.Infinite).ConfigureAwait(false);
+        return 0;
+
     default:
         return 2;
 }

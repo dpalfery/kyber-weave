@@ -381,6 +381,25 @@ public class ReviewConfigTests
         Assert.True(read.RequireTestProof);
         Assert.False(read.Coverage);
         Assert.False(read.DeliberateMistakes);
+        Assert.Empty(read.Tools);
+    }
+
+    [Fact]
+    public void AnAnalysisToolIsReadWithItsDefaults()
+    {
+        IReadOnlyList<ReviewTool> read = KyberWeaveConfigAssembler.FromYaml(
+            "review:\n  skeptic:\n    tools:\n      - id: lint\n        run: [lint, \"--out={report}\"]\n" +
+            "      - id: more\n        run: [more, \"{report-folder}\"]\n        include: [\"**/*.cs\"]\n        timeout-seconds: 5\n" +
+            "        exit-codes: [0, 1]\n        findings: [A1, B2]\n").Review.Skeptic.Tools;
+
+        Assert.Equal(("lint", 900), (read[0].Id, read[0].TimeoutSeconds));
+        Assert.Equal(["lint", "--out={report}"], read[0].Run);
+        Assert.Equal([0], read[0].ExitCodes);
+        Assert.Empty(read[0].Findings);
+        Assert.Equal(5, read[1].TimeoutSeconds);
+        Assert.Equal(["**/*.cs"], read[1].Include);
+        Assert.Equal([0, 1], read[1].ExitCodes);
+        Assert.Equal(["A1", "B2"], read[1].Findings);
     }
 
     [Theory]
@@ -390,6 +409,16 @@ public class ReviewConfigTests
     [InlineData("mistake-test-projects: [\"\"]", "mistake-test-projects")]
     [InlineData("minimum-severity: huge", "review.skeptic.minimum-severity")]
     [InlineData("rule-sources: [docs/a, \"!\"]", "review.skeptic.rule-sources")]
+    [InlineData("tools: [{ run: [a, \"{report}\"] }]", "review.skeptic.tools id ''")]
+    [InlineData("tools: [{ id: ../a, run: [a, \"{report}\"] }]", "review.skeptic.tools id '../a'")]
+    [InlineData("tools: [{ id: a, run: [a, \"{report}\"] }, { id: a, run: [b, \"{report}\"] }]", "'a' more than once")]
+    [InlineData("tools: [{ id: a }]", "review.skeptic.tools 'a' needs a run command")]
+    [InlineData("tools: [{ id: a, run: [a, \"\", \"{report}\"] }]", "review.skeptic.tools 'a' needs a run command")]
+    [InlineData("tools: [{ id: a, run: [a, b] }]", "where its report goes")]
+    [InlineData("tools: [{ id: a, run: [a, \"{report}\"], timeout-seconds: 0 }]", "timeout-seconds")]
+    [InlineData("tools: [{ id: a, run: [a, \"{report}\"], exit-codes: [] }]", "exit-codes")]
+    [InlineData("tools: [{ id: a, run: [a, \"{report}\"], findings: [\"\"] }]", "findings")]
+    [InlineData("tools: [{ id: a, run: [a, \"{report}\"], include: [\"\"] }]", "include")]
     public void AWrongSkepticSettingIsRefusedByName(string line, string named)
     {
         YamlException refused = Assert.Throws<YamlException>(() => KyberWeaveConfigAssembler.FromYaml($"review:\n  skeptic:\n    {line}\n"));
