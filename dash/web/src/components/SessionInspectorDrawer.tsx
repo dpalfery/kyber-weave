@@ -1896,16 +1896,12 @@ function TurnInspector({
   const measuredRows = rows.filter((row): row is { label: string; value: number; color: string } => row.value !== null)
   const disjointRows = measuredRows.filter(row => row.label !== 'Reasoning output')
   const segs = disjointRows.filter(s => s.value > 0)
-  const reportedTotal = firstMeasuredToken(
+  // Only a total the route sent is a total: a sum made here would look just as measured.
+  const totalTokens = firstMeasuredToken(
     turn.total,
     tokenBag?.total,
     typeof turn.tokens === 'number' ? turn.tokens : null,
   )
-  const completeDisjoint = cacheRead !== null && cacheCreation !== null && fresh !== null && output !== null
-  const completeSum = completeDisjoint
-    ? (cacheRead ?? 0) + (cacheCreation ?? 0) + (fresh ?? 0) + (output ?? 0)
-    : null
-  const totalTokens = reportedTotal ?? completeSum
 
   const content: KyberTurnContentShadow = (
     typeof turn.content === 'object' && turn.content !== null ? turn.content : {}
@@ -2086,6 +2082,22 @@ function TurnInspector({
   )
 }
 
+/** What the span-scoped read answered, and for which span. */
+interface SpanAnswer {
+  spanId: string
+  failed: boolean
+  attributes: Record<string, unknown> | null
+  tokens: KyberSpanTokenFigures | null
+}
+
+const SPAN_TOKEN_ROWS: ReadonlyArray<{ key: keyof KyberSpanTokenFigures; label: string }> = [
+  { key: 'freshInput', label: 'Fresh input:' },
+  { key: 'cacheRead', label: 'Cache-read input:' },
+  { key: 'cacheCreation', label: 'Cache-creation input:' },
+  { key: 'output', label: 'Output:' },
+  { key: 'reasoning', label: 'Reasoning output:' },
+]
+
 /**
  * Timeline Span / Node Inspector rendering attributes and metadata.
  */
@@ -2099,34 +2111,29 @@ function SpanInspector({ node }: { node: SessionTimelineNode }) {
   // has a span id, and keeps the inline map on screen until the fetch answers.
   const inlineAttrs = (node.attributes ?? {}) as Record<string, unknown>
   const spanId: string | undefined = typeof node.spanId === 'string' ? node.spanId : undefined
-  const [loadedAttrs, setLoadedAttrs] = useState<Record<string, unknown> | null>(null)
-  const [loadedTokens, setLoadedTokens] = useState<KyberSpanTokenFigures | null | undefined>(undefined)
+  const [answer, setAnswer] = useState<SpanAnswer | null>(null)
 
   useEffect(() => {
-    setLoadedAttrs(null)
-    setLoadedTokens(undefined)
     if (spanId === undefined) return
     let cancelled = false
     fetchSpanAttributes(spanId)
       .then((result) => {
-        if (cancelled) return
-        setLoadedAttrs(result.attributes)
-        setLoadedTokens(result.tokens ?? null)
+        if (!cancelled) setAnswer({ spanId, failed: false, attributes: result.attributes, tokens: result.tokens ?? null })
       })
       .catch(() => {
-        // The inspector renders "no attributes" rather than an error here; the
-        // span's own metadata above is still the useful part of this pane.
-        if (!cancelled) {
-          setLoadedAttrs(null)
-          setLoadedTokens(undefined)
-        }
+        // The attribute list keeps its inline map; the token rows say the read failed, since
+        // leaving them out would look like a read that is still running.
+        if (!cancelled) setAnswer({ spanId, failed: true, attributes: null, tokens: null })
       })
     return () => {
       cancelled = true
     }
   }, [spanId])
 
-  const attrs = loadedAttrs ?? inlineAttrs
+  // An answer belongs to the span it was read for, so the previous span's figures never show under
+  // the next span's name.
+  const current = answer !== null && answer.spanId === spanId ? answer : null
+  const attrs = current?.attributes ?? inlineAttrs
   const [filter, setFilter] = useState('')
 
   const filteredAttrs = useMemo(() => {
@@ -2188,28 +2195,19 @@ function SpanInspector({ node }: { node: SessionTimelineNode }) {
               <span className="text-foreground">{formatDuration(node.durationMs)}</span>
             </div>
           )}
-          {loadedTokens !== undefined && (
+          {current?.failed === true && (
+            <p className="pt-1 text-tertiary-foreground italic" data-testid="span-tokens-error">
+              Token figures could not be loaded.
+            </p>
+          )}
+          {current?.failed === false && (
             <div className="space-y-1 pt-1" data-testid="span-tokens">
-              <div className="flex justify-between py-0.5">
-                <span className="text-muted-foreground">Fresh input:</span>
-                <span className="text-foreground">{fmtMeasuredTokens(spanTokenValue(loadedTokens ?? null, 'freshInput'))}</span>
-              </div>
-              <div className="flex justify-between py-0.5">
-                <span className="text-muted-foreground">Cache-read input:</span>
-                <span className="text-foreground">{fmtMeasuredTokens(spanTokenValue(loadedTokens ?? null, 'cacheRead'))}</span>
-              </div>
-              <div className="flex justify-between py-0.5">
-                <span className="text-muted-foreground">Cache-creation input:</span>
-                <span className="text-foreground">{fmtMeasuredTokens(spanTokenValue(loadedTokens ?? null, 'cacheCreation'))}</span>
-              </div>
-              <div className="flex justify-between py-0.5">
-                <span className="text-muted-foreground">Output:</span>
-                <span className="text-foreground">{fmtMeasuredTokens(spanTokenValue(loadedTokens ?? null, 'output'))}</span>
-              </div>
-              <div className="flex justify-between py-0.5">
-                <span className="text-muted-foreground">Reasoning output:</span>
-                <span className="text-foreground">{fmtMeasuredTokens(spanTokenValue(loadedTokens ?? null, 'reasoning'))}</span>
-              </div>
+              {SPAN_TOKEN_ROWS.map(({ key, label }) => (
+                <div key={key} className="flex justify-between py-0.5" data-testid={`span-token-${key}`}>
+                  <span className="text-muted-foreground">{label}</span>
+                  <span className="text-foreground">{fmtMeasuredTokens(spanTokenValue(current.tokens, key))}</span>
+                </div>
+              ))}
             </div>
           )}
           {node.status && (
@@ -2564,10 +2562,6 @@ export interface TurnFullContentTurn {
     total?: number | null
   }
   model?: string | null
-}
-
-function readMeasuredFigure(value: unknown): number | undefined {
-  return typeof value === 'number' && Number.isFinite(value) ? value : undefined
 }
 
 /** First finite token figure, or null when every candidate is absent. Measured zero stays 0. */
@@ -3035,16 +3029,13 @@ export function TurnFullContentPanel({
   const isTurnError = turnQuery.isError
 
   const tokenBag = measuredTurn?.tokens !== null && typeof measuredTurn?.tokens === 'object' ? measuredTurn.tokens : undefined
-  const fresh = readMeasuredFigure(measuredTurn?.fresh ?? measuredTurn?.fresh_input ?? tokenBag?.fresh ?? tokenBag?.fresh_input)
-  const cacheRead = readMeasuredFigure(measuredTurn?.cache_read ?? tokenBag?.cache_read)
-  const cacheCreation = readMeasuredFigure(measuredTurn?.cache_creation ?? tokenBag?.cache_creation)
-  const output = readMeasuredFigure(measuredTurn?.output ?? tokenBag?.output)
-  const reasoning = readMeasuredFigure(measuredTurn?.reasoning ?? tokenBag?.reasoning)
-  const reportedTotal = readMeasuredFigure(
-    typeof measuredTurn?.tokens === 'number' ? measuredTurn.tokens : tokenBag?.total,
-  )
-  const hasTotals = fresh !== undefined || cacheRead !== undefined || cacheCreation !== undefined
-    || output !== undefined || reasoning !== undefined || reportedTotal !== undefined
+  const fresh = firstMeasuredToken(measuredTurn?.fresh, measuredTurn?.fresh_input, tokenBag?.fresh, tokenBag?.fresh_input)
+  const cacheRead = firstMeasuredToken(measuredTurn?.cache_read, tokenBag?.cache_read)
+  const cacheCreation = firstMeasuredToken(measuredTurn?.cache_creation, tokenBag?.cache_creation)
+  const output = firstMeasuredToken(measuredTurn?.output, tokenBag?.output)
+  const reasoning = firstMeasuredToken(measuredTurn?.reasoning, tokenBag?.reasoning)
+  const reportedTotal = firstMeasuredToken(measuredTurn?.tokens, tokenBag?.total)
+  const hasTotals = [fresh, cacheRead, cacheCreation, output, reasoning, reportedTotal].some((figure) => figure !== null)
 
   const orphanParts: KyberTurnContentPart[] = useMemo(() => {
     if (!data) return []
@@ -3090,10 +3081,10 @@ export function TurnFullContentPanel({
     )
   }
 
-  const renderFigure = (label: string, value: number | undefined, testId: string) => (
+  const renderFigure = (label: string, value: number | null, testId: string) => (
     <div className="flex justify-between py-0.5" data-testid={testId}>
       <span className="text-muted-foreground">{label}</span>
-      {value !== undefined ? (
+      {value !== null ? (
         <span className="font-mono font-semibold text-foreground">{fmtTokens(value)}</span>
       ) : (
         <span className="font-mono text-tertiary-foreground italic">not recorded</span>
@@ -3108,7 +3099,7 @@ export function TurnFullContentPanel({
           <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
             Measured turn totals
           </h4>
-          {reportedTotal !== undefined && renderFigure('Total', reportedTotal, 'turn-total-reported')}
+          {renderFigure('Total', reportedTotal, 'turn-total-reported')}
           {renderFigure('Fresh input', fresh, 'turn-total-fresh')}
           {renderFigure('Cache read', cacheRead, 'turn-total-cache-read')}
           {renderFigure('Cache creation', cacheCreation, 'turn-total-cache-creation')}

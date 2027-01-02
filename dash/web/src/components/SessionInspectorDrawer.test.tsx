@@ -926,6 +926,23 @@ describe('SessionInspectorDrawer: InspectorContent', () => {
     expect(html).toContain('5')
   })
 
+  it('does not add the classes up when the route sent no total', () => {
+    const html = renderHtml(React.createElement(InspectorContent, {
+      data: {
+        index: 6,
+        fresh: 100,
+        cache_read: 0,
+        cache_creation: 0,
+        output: 20,
+        reasoning: null,
+        tokens: null,
+      },
+    }))
+
+    expect(html).toContain('not measured')
+    expect(html).not.toContain('120')
+  })
+
   it('does not present an output-only subtotal as the turn total', () => {
     const html = renderHtml(React.createElement(InspectorContent, {
       data: {

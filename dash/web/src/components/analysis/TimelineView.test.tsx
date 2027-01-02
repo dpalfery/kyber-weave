@@ -198,6 +198,20 @@ describe('DurationView: duration bars', () => {
     expect(barB.style.width).toBe('20%')
   })
 
+  it('draws no bar for a duration that is not a finite number', () => {
+    render(
+      <DurationView
+        nodes={[
+          node({ spanId: 'endless', durationMs: Number.POSITIVE_INFINITY }),
+          node({ spanId: 'absent', durationMs: null }),
+        ]}
+        bounds={{ startMs: 0, endMs: 500 }}
+      />,
+    )
+    expect(screen.getByTestId('timeline-bar-endless').style.width).toBe('0%')
+    expect(screen.getByTestId('timeline-bar-absent').style.width).toBe('0%')
+  })
+
   it('lists the nodes loaded so far, one row each', () => {
     render(
       <DurationView
