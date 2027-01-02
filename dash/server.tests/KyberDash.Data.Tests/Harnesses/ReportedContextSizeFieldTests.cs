@@ -137,6 +137,29 @@ public class ReportedContextSizeFieldTests
             ModelTurnSizes(batch));
     }
 
+    /// <summary>A turn written before the file names a model does not keep the size from the model named next.</summary>
+    [Fact]
+    public void Codex_ATurnWithoutAModelDoesNotClaimTheSize()
+    {
+        const string Count = """{"timestamp":"2026-12-30T10:00:09.000Z","type":"event_msg","payload":{"type":"token_count","info":{"last_token_usage":{"input_tokens":50,"output_tokens":10}}}}""";
+        string[] lines =
+        [
+            """{"timestamp":"2026-12-30T10:00:00.000Z","type":"session_meta","payload":{"id":"codex-1"}}""",
+            """{"timestamp":"2026-12-30T10:00:01.000Z","type":"event_msg","payload":{"type":"task_started","model_context_window":475000}}""",
+            Count,
+            """{"timestamp":"2026-12-30T10:00:02.000Z","type":"turn_context","payload":{"model":"gpt-5.6-luna"}}""",
+            Count,
+            """{"timestamp":"2026-12-30T10:00:03.000Z","type":"turn_context","payload":{"model":"gpt-5.6-sol"}}""",
+            Count,
+        ];
+
+        CollectedBatch batch = new CodexRolloutMapper().Map(CodexSourceUnits.CreateUnit("rollout-unnamed.jsonl", string.Join('\n', lines)), ImportedAtUtc);
+
+        Assert.Equal(
+            [Size(475_000, "model_context_window"), Size(475_000, "model_context_window"), null],
+            ModelTurnSizes(batch));
+    }
+
     /// <summary>A Cursor turn takes <c>contextWindow</c>, exported as <c>context_window</c>, from its bubbles.</summary>
     [Fact]
     public void Cursor_ReadsContextWindow()

@@ -1257,8 +1257,12 @@ public class CodexRolloutMapper : IHarnessMapper
             string model = usage?.Model ?? _currentModel;
 
             // The start of a task names the size before the file names the task's model, so a size belongs to
-            // the model of the first turn after it, and to no other.
-            _modelContextWindowModel ??= model;
+            // the first model named after it, and to no other. The placeholder model does not claim it.
+            if (!string.Equals(model, DefaultModel, StringComparison.Ordinal))
+            {
+                _modelContextWindowModel ??= model;
+            }
+
             CodexRolloutTurn turn = new(
                 TurnIndex: _turnIndex,
                 Timestamp: _turnTimestamp ?? fallbackTimestamp,
@@ -1270,7 +1274,9 @@ public class CodexRolloutMapper : IHarnessMapper
                 ToolCalls: [.. _pendingCalls],
                 ToolResults: [.. _pendingResults])
             {
-                ModelContextWindow = string.Equals(_modelContextWindowModel, model, StringComparison.Ordinal) ? _modelContextWindow : null,
+                ModelContextWindow = _modelContextWindowModel is null || string.Equals(_modelContextWindowModel, model, StringComparison.Ordinal)
+                    ? _modelContextWindow
+                    : null,
             };
 
             _pendingMessages.Clear();
