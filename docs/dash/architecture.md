@@ -95,6 +95,7 @@ code-refs:
   - CachedTokenCounter
   - FactoryHookMapper
   - FactoryKeys
+  - FactoryPluginInstaller
   - McpStdioHost
   - MenubarService
   - ProcessRunner
@@ -742,7 +743,7 @@ KyberDash captures Factory through one hooks-plugin pipeline
 ```mermaid
 flowchart LR
     Host["Factory (Droid)<br/>hook events"] --> Plugin["kyberdash-factory<br/>the harness's cached plugin"]
-    Plugin -->|"OTLP/HTTP JSON, contract 1"| Receiver["Loopback receiver<br/>127.0.0.1:4318"]
+    Plugin -->|"OTLP/HTTP JSON, contract 1"| Receiver["Loopback receiver<br/>127.0.0.1 KYBER_OTLP_PORT<br/>default 4318"]
     Receiver --> Adapter["droid adapter<br/>CanonAdapters (C#)"]
     Adapter --> Store["canon.db records<br/>RecordWriter (C#)"]
     Store --> Projection["Shared projection<br/>CanonSessionProjectorEngine (C#)"]
@@ -783,16 +784,28 @@ only through undocumented tolerance.
 
 The receipt is `~/.kyberdash/factory-plugin-receipt.json` — one digest per owned file, because
 the owned unit is a tree and not a single file, and the tree KyberDash owns is not the harness's
-cache copy. Removal requires every recorded digest to match, so an edited file is left in place.
+cache copy. Ownership requires that receipt: it must name marketplace `kyberdash` and plugin
+`kyberdash-factory@kyberdash`, and every recorded digest must still match. A tree with no receipt
+is **foreign**, even when its bytes match the current bundle. Removal requires every recorded
+digest to match, so an edited file is left in place.
+
+Before a tree write, the installer writes a staging receipt
+`~/.kyberdash/factory-plugin-receipt.writing.json` with state `writing`, the prior hashes of
+managed files that already existed, and the expected hashes of the current bundle. A ready
+receipt outranks leftover staging: if the ready receipt still proves ownership, leftover staging
+is deleted and the tree is classified from the ready receipt. Incomplete recovery runs only when
+there is no ready receipt and a Kyber staging receipt is present. Recovery replaces a managed
+file only when that file is absent or its hash matches the staging receipt's prior or expected
+hash. A managed file whose bytes match neither hash is edited or foreign data and stays
+protected: strict install refuses it, and `--preserve` keeps it. After the ready receipt is
+written, the staging file is deleted. A failed write leaves the staging receipt so the next
+install can recover; it is not reported as foreign.
 
 **The upgrade path.** A tree the receipt proves KyberDash wrote, whose bytes still match that
-receipt, and whose content is **not** the current bundle is an **upgrade** — the sixth kind
-beside `absent`, `unreadable`, `foreign`, `edited` and `same`. A tree whose bytes drifted stays
-`edited` (the owner's edit is the owner's). A tree no receipt proves whose content is an
-**older** bundle stays `foreign`, because matching an older bundle's bytes never establishes
-ownership; a tree no receipt proves whose content is **exactly the current bundle** is not
-foreign — the install writes the receipt that proves KyberDash wrote it, so the next upgrade is
-provable. On an upgrade the
+receipt, and whose content is **not** the current bundle is an **upgrade**. A tree whose bytes
+drifted stays `edited` (the owner's edit is the owner's). A tree no receipt proves stays
+`foreign`, whether its bytes match an older bundle or the current one: matching bytes never
+establish ownership. On an upgrade the
 Kyber-owned tree and its receipt are rewritten with the current bundle, and the harness's
 **cached copy** is then refreshed through the harness's own command, chosen from the harness's
 own registry rather than guessed: the plugin **installed** → `droid plugin update
@@ -826,7 +839,7 @@ registration would cost a process per subagent stop for no span. `FactoryHookMap
 pure: an attribute the payload does not carry is absent, never zero and never an empty string,
 and the prompt text is capped at 64 KiB and marked when it is cut.
 
-**Cutover and consent contract.** The legacy TypeScript plugin bundler and hook transport leaves under `dash/src/capture/` were retired in the C# cutover ([ADR 0084](../adr/0084-kyberdash-csharp-engine.md)). The CLI retains `kyberdash kyber capture plugin install --harness factory` (directory probe for `$FACTORY_DIR/plugins/kyberdash` or `~/.factory/plugins/kyberdash`) and `kyberdash kyber capture plugin consent --harness factory --on|--off` (`Program.CaptureAsync` in `dash/server/KyberDash.Cli/Program.cs`), which writes `~/.kyberdash/factory-plugin.json` (`{ "contentCapture": <boolean>, "updatedAt": <time> }`). `FactoryHookMapper.MapHookEvent` omits `factory.turn.prompt.text` unless `FactoryMapOptions.ContentAllowed` is true.
+**Install and consent contract.** `kyberdash kyber capture plugin install --harness factory` publishes the Kyber-owned marketplace tree under the KyberDash state directory (`--state-dir`, else the default state directory) and asks Droid to install `kyberdash-factory@kyberdash` at user scope (`FactoryPluginInstaller` in `dash/server/KyberDash.Application/Capture/Factory/FactoryPluginInstaller.cs`). It does not write `~/.factory/plugins/`. Disk writes and `droid` commands go through capture seams, so unit tests stay in memory. `kyberdash kyber capture plugin consent --harness factory --on|--off` writes `~/.kyberdash/factory-plugin.json` (`{ "contentCapture": <boolean>, "updatedAt": <time> }`). The shipped hook runner is `hooks/kyberdash-factory.mjs`, invoked as `node "${DROID_PLUGIN_ROOT}/hooks/kyberdash-factory.mjs"`. It maps the six registered events with the same contract-1 rules as `FactoryHookMapper`, posts `factory.session`, `factory.turn` and `factory.tool` to `http://127.0.0.1:<port>/v1/traces`, omits a field the harness did not report, leaves token counts `not_measurable`, and always exits 0. A missing or empty `KYBER_OTLP_PORT` uses loopback port 4318. A present value is used only when it is an integer from 1 to 65535. An invalid value does not fall back to 4318: the runner makes no network route, spools the span, and still exits 0. A failed or timed-out delivery also spools. Prompt text travels only under consent. Install never creates or rewrites `factory-plugin.json`. A payload with no `session_id` gets an anonymous identity `anon-` plus 16 hex digits of a payload digest, used only to derive trace and span ids; `factory.session.id` stays absent. The shipped runner digests `JSON.stringify(payload)`. `FactoryHookMapper` digests `JsonSerializer.Serialize(payload)`. Those serializers are not claimed to produce identical anonymous ids. `FactoryHookMapper.MapHookEvent` omits `factory.turn.prompt.text` unless `FactoryMapOptions.ContentAllowed` is true. Application unit tests pin the installer through in-memory seams and pin that the embedded runner is the shipped source; they do not start Node or open a socket. The shipped JavaScript is executed by the separate `dash-factory-hook-test` gate (`node --test dash/server.tests/factory-hook/kyberdash-factory.hook.test.mjs`): six cases, injected fetch, no sockets.
 
 **What the consent governs, and what it does not.** Consent governs `factory.turn.prompt.text` and Factory's native OpenTelemetry content attributes at emission and ingest. It does **not** govern the Factory **file source**, which reads the owner's first user-message fragment out of the owner's own transcript. On ingest, `CanonIngestPipeline.IngestBatch` (`dash/server/KyberDash.Application/CanonIngestPipeline.cs`) validates the `droid` envelope (`CanonAdapters.IsSupportedDroidEnvelope`) and quarantines unsupported or missing contract versions under `unknown droid contract version`, while `FactoryWireSpan` tool attributes carry byte counts (`factory.tool.input.bytes`, `factory.tool.result.bytes`) rather than raw content.
 
@@ -845,24 +858,20 @@ derived tables from the stored records and their stored parts
 payloads again, so such a turn keeps no `conversation_history` part
 ([runbook §3](runbook.md#3-repairing-stored-records)).
 
-> **Not in the current program (2026-12-31).** The install modes and status words below describe the
-> design. The C# engine installs no capture plugin and has no `capture enable` or `capture status`
-> ([issue 697](https://github.com/dpalfery/kyber-weave/issues/697)).
+**Current install, and what is not restored.** The C# engine installs and upgrades the Factory plugin through `capture plugin install`. `capture enable`, `capture disable` and `capture status` are still absent as CLI verbs, the Settings switch does not install or remove the plugin, and uninstall is not restored. The uninstall procedure, the Settings-switch consent, and the fuller status vocabulary below remain the design those missing verbs restore.
 
-**Install modes.** The OpenCode installer's semantics, extended from one file to a tree:
+**Install modes.** `capture plugin install --harness factory` without `--preserve` is strict:
 
-- **Strict** (`capture enable`): refuses a foreign tree (one holding a file KyberDash did not
-  write) or an owner-edited tree (one whose bytes no longer match the receipt) with exit 1, and
-  writes nothing at all. An unreadable tree is refused in both modes.
-- **Preserve** (`--preserve`, used by Squad and `kyber-weave update`): keeps such a tree with a
-  warning and exits 0.
-- **`--if-installed`** decides from the **harness's own registry**, not from the tree on disk.
-  When the registry reports the plugin installed, the install runs — and it refreshes the
-  harness's cached copy even when KyberDash's own tree is absent and has to be written for the
-  first time, because the harness's copy is then the stale one. When the registry does not report
-  it installed, nothing is written and no harness command runs.
+- **Strict** refuses a foreign tree (no ready receipt proves KyberDash wrote it), an owner-edited tree (bytes no longer match the receipt), or an unreadable tree or receipt with exit 1, and writes nothing.
+- **Preserve** (`--preserve`, used by Squad and `kyber-weave update`): keeps such a tree, prints `factory plugin: kept-foreign`, `kept-edited` or `kept-unreadable`, and exits 0.
+- A ready receipt outranks leftover staging. Incomplete recovery runs only with no ready receipt and a Kyber staging receipt, and only replaces a managed file that is absent or matches the staging receipt's prior or expected hash. Independently replaced content is refused as edited unless `--preserve` is set.
+- **`--if-installed`** decides from the **harness's own registry**, not from the tree on disk and not from the presence of `~/.factory`. When the registry does not report the plugin installed, the verb prints `factory plugin: skipped-not-installed` and writes nothing.
+- A missing `droid` binary, a failed marketplace or plugin command, a `droid` timeout, or a failed tree write exits 1 and names the failure. The verb never prints `unchanged` when the install did not happen.
+- A second run against a current owned tree, a registered marketplace and an installed harness copy prints `factory plugin: unchanged <dir>` and writes nothing.
 
-**The status surface's fixed words.** `capture status` and the Settings row report the **tree's**
+**The status surface's fixed words (design).** The current Settings payload reports only
+`plugin: installed` or `plugin: not installed` from the harness registry. The design `capture status`
+and Settings row report the **tree's**
 state, in fixed words: `plugin: installed`, `plugin: not installed`, `plugin: unreadable` (not a
 regular directory, or a file in it is not a regular file), `plugin: modified since install or
 not written by KyberDash`, and — for a tree KyberDash wrote that holds the **previous** bundle —
@@ -874,35 +883,28 @@ install rewrites the tree with the current bundle and then refreshes the harness
 the same refresh the `--if-installed` clause above promises — so the row reads
 `plugin: installed` again once the install has run.
 
-**The install's own verdict names the tree.** The disposition and the printed line say what
-happened to the **tree**, not to the harness's copy of it: a tree written fresh is `installed` and
-prints `factory plugin: installed <dir>`, and a superseded tree is `upgraded` and prints
-`factory plugin: upgraded <dir>`. The harness's **cached copy** is refreshed whenever the tree's
-content changed — and also when the tree was written fresh while the harness already held the
-plugin, because the copy the harness runs is then the stale one. The refresh rides along with
-either verdict, so a fresh tree the harness already had installed still ends with the harness
-running the current bundle.
+**The install's own verdict names the tree.** The printed line says what happened to the **tree**: a tree written fresh prints `factory plugin: wrote <dir>`, a current tree with an installed harness copy prints `factory plugin: unchanged <dir>`, and a superseded tree prints `factory plugin: upgraded <dir>`. The harness's **cached copy** is refreshed with `droid plugin update` whenever the plugin is already installed and either the tree content changed or the marketplace registration had to be restored.
 
-**The install lifecycle's vocabulary.** External Factory installations classify the harness-side state into
+**The install lifecycle's vocabulary (design).** External Factory installations classify the harness-side state into
 `marketplace-tree-written` (the Kyber-owned tree landed; the harness does not have it yet),
 `marketplace-registered` (the harness registered the marketplace; the plugin is not installed),
 `plugin-installed` (the plugin is installed and enabled), `conflict` (the harness holds a
 marketplace name or a plugin identity KyberDash does not own), and `unknown` (the harness's own
 state could not be read).
 
-In the C# CLI, `kyberdash kyber capture plugin install --harness factory` probes `$FACTORY_DIR/plugins/kyberdash` (or `~/.factory/plugins/kyberdash`) without spawning external marketplace commands during status reads.
+The Settings capture payload reports Factory plugin install from the harness registry (`plugin: installed` or `plugin: not installed`) and the receipt as present or absent. Presence of `~/.factory` still marks the Factory harness as detected; it is not plugin-install evidence.
 
 Every partial state is named, and every one of them is resumable by re-running the install. An
 interrupted harness-side step is never repaired by hand: the harness's cache copy and its own
 plugin record are the harness's files, and the repair is to re-run the harness's own command. A
 missing `droid` CLI reads as `unknown` with the named cause, never as an install that succeeded.
 
-**The refusal vocabulary.** A refusal names its cause: `conflict` (a name the harness holds that
+**The refusal vocabulary (design).** The current strict install refuses a foreign or edited tree with `factory plugin: refused foreign tree` or `refused edited tree`. The design refusal names its cause: `conflict` (a name the harness holds that
 KyberDash does not own), `drift` (the tree the owner edited) and `unreadable` (the tree, or the
 harness's own state, could not be read). Strict mode refuses with exit 1 and writes nothing;
 preserve mode keeps the state with a warning and exits 0.
 
-**The tree or the receipt proves the plugin identity.** What makes a plugin identity KyberDash's
+**The tree or the receipt proves the plugin identity (design).** The current installer treats a tree with no ready receipt as foreign, unless a Kyber staging receipt marks an incomplete write. The design rule below is the older OR: what makes a plugin identity KyberDash's
 own is **either** the tree KyberDash wrote **or** the receipt that proves it — an OR, not a
 fallback order. The tree's presence proves the identity ours when KyberDash wrote that tree; the
 receipt proves it when the tree is gone but the receipt survives, and a receipt proves an identity

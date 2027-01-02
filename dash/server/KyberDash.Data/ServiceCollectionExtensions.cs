@@ -1,6 +1,7 @@
 using KyberDash.Contracts.Repositories;
 using KyberDash.Contracts.Services;
 using KyberDash.Core.Resilience;
+using KyberDash.Data.Capture;
 using KyberDash.Data.Collector.Sources;
 using KyberDash.Data.Harnesses.Antigravity;
 using KyberDash.Data.Harnesses.Claude;
@@ -56,6 +57,8 @@ public static class ServiceCollectionExtensions
         RegisterStoreReaders(services);
 
         services.TryAddSingleton<IHarnessFileSystem>(_ => PhysicalHarnessFileSystem.Instance);
+        services.TryAddSingleton<ICaptureFileSystem>(_ => PhysicalCaptureFileSystem.Instance);
+        services.TryAddSingleton<IDroidPluginCli>(_ => ProcessDroidPluginCli.Instance);
         services.TryAddSingleton<IHarnessSqliteSource>(provider => HarnessSourceRegistry.CreateSqliteSource(
             ServerStateRepository.ResolveStateDirectory(provider.GetService<DashOptions>()?.StateDirectory)));
         services.TryAddSingleton<IHarnessSourceRegistry>(provider => new HarnessSourceRegistry(

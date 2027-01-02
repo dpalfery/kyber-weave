@@ -5,7 +5,7 @@ doc-type: runbook
 status: current
 component: Distribution
 owner: dpalfery
-last-reviewed: 2026-12-31
+last-reviewed: 2027-01-02
 ---
 
 # Installing Kyber-Weave
@@ -522,23 +522,22 @@ run, with no second command:
   --if-running`. A live engine of another version is replaced by the new one, and the replacement
   must report the expected version or the step fails. When no engine is running, nothing starts.
   A `kyberdash` that predates the new verbs gets this path too, with `menubar --update` when due.
-- **Capture plugins.** **As of 2026-12-31 this step installs and upgrades nothing**: the verb it runs only
-  reports the plugin's path ([issue 696](https://github.com/dpalfery/kyber-weave/issues/696), [issue 697](https://github.com/dpalfery/kyber-weave/issues/697)). The next two items describe the design.
+- **Capture plugins.** The OpenCode step still installs and upgrades nothing: the verb it runs only
+  reports the plugin's path ([issue 696](https://github.com/dpalfery/kyber-weave/issues/696)). The Factory step
+  installs or upgrades the Factory plugin.
 - **OpenCode capture plugin.** It runs `kyberdash kyber capture plugin install --harness opencode
-  --preserve --if-installed`. An installed plugin is upgraded. A plugin you never installed is not
-  added. An edited plugin file is kept with a warning.
+  --preserve --if-installed`. In the design, an installed plugin is upgraded, a plugin you never
+  installed is not added, and an edited plugin file is kept with a warning. Today that verb writes
+  nothing.
 - **Factory capture plugin.** It runs `kyberdash kyber capture plugin install --harness factory
   --preserve --if-installed`. An installed plugin tree is upgraded; one you never installed
-  is not added. An edited plugin tree is kept with a warning. The step relays KyberDash's
-  own Factory lines, including the consent reminder: `factory: the prompt text is captured only
-  after the content consent is turned on: kyberdash kyber capture plugin consent --harness factory --on`.
-  The update never turns the Factory content consent on — the prompt text stays uncaptured until
-  you run that verb yourself or edit `~/.kyberdash/factory-plugin.json`.
+  is not added. An edited plugin tree is kept with a warning. The update never turns the Factory
+  content consent on — the prompt text stays uncaptured until you write the consent file yourself.
 
 `--no-restart` skips the engine and tray steps. The plugin step still runs when the plugin is
 installed. `--no-kyberdash` skips all three. A failed step is reported by name and does not roll back
-the binaries. In the design, when the plugin file changed, the output says: `OpenCode 2.x picks up the capture plugin for new
-sessions; if KyberDash shows no new OpenCode sessions, restart OpenCode.` Today the plugin step changes no file and never
+the binaries. In the design, when the OpenCode plugin file changed, the output says: `OpenCode 2.x picks up the capture plugin for new
+sessions; if KyberDash shows no new OpenCode sessions, restart OpenCode.` Today the OpenCode plugin step changes no file and never
 prints that line. KyberDash cannot restart OpenCode itself.
 
 Update the tray directly with:

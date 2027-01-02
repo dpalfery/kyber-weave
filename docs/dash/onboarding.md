@@ -5,7 +5,7 @@ doc-type: onboarding
 component: KyberDash
 source-root: dash
 owner: dpalfery
-last-reviewed: 2026-12-31
+last-reviewed: 2027-01-02
 status: current
 ---
 
@@ -79,20 +79,24 @@ file and the live gate.
 
 ### Factory capture plugin
 
-> **Not in the current program (2026-12-31).** Nothing installs or removes this plugin today, and the
-> Settings switch does not turn it on ([issue 697](https://github.com/dpalfery/kyber-weave/issues/697)). The consent verb below only
-> writes the consent file: a plugin the retired engine installed does not read what it writes.
-> The text below describes the design.
+> **Install is current; uninstall and the Settings switch are not.**
+> `kyberdash kyber capture plugin install --harness factory` publishes the marketplace tree and
+> asks Droid to install it. Nothing removes this plugin today, and the Settings switch does not
+> turn it on. The consent verb writes the consent file: a plugin that reads `"version": 1` with
+> `"content": true` does not read what that verb writes.
 
 KyberDash captures Factory (Droid) through a Kyber-owned **hooks plugin**, published as a
 marketplace tree that Factory installs from, so the plugin that runs is the harness's cached copy
 of it. It declares no Factory config key: your `~/.factory/settings.json` and
 `~/.factory/hooks.json` are never written by KyberDash — Factory's own commands add the
 marketplace and enabled-plugin entries to the settings file during an install KyberDash requests —
-and the plugin is removed again when the capture is turned off.
+and uninstall is not restored: remove an installed plugin with the two `droid plugin` commands in the [runbook](runbook.md#1c-factory-droid-capture-enable-and-verify).
 
 **What it collects.** The plugin turns Factory's hook events into session, turn and tool spans:
-the turn boundary, the tool names and their sizes, the timing and the model. Factory's own hook
+the turn boundary, the tool names and their sizes, the timing and the model. It posts those spans
+to the loopback receiver. A missing or empty `KYBER_OTLP_PORT` uses port 4318. A present value
+is used only when it is an integer from 1 to 65535. An invalid value does not fall back: the
+runner makes no network route and spools the span. Factory's own hook
 payload carries no token counter, so the plugin reports none — the counters come from the Factory
 session file's companion settings, joined to the plugin's rows on the session id.
 
@@ -151,8 +155,10 @@ One command updates KyberDash. Run `kyber-weave update`, and no other command is
   and this also runs when the release is unchanged. Nothing starts if no engine is running.
 - It relaunches the tray when a tray is installed. The tray is quit, replaced, and relaunched, and
   the previous app is restored if a step fails.
-- It does not upgrade the OpenCode or Factory capture plugin today: the command it runs only reports
-  the plugin's path ([issue 696](https://github.com/dpalfery/kyber-weave/issues/696), [issue 697](https://github.com/dpalfery/kyber-weave/issues/697)).
+- It upgrades an already installed Factory capture plugin with
+  `kyberdash kyber capture plugin install --harness factory --preserve --if-installed`. The OpenCode
+  step still only reports the plugin's path
+  ([issue 696](https://github.com/dpalfery/kyber-weave/issues/696)).
 
 In the design, when the plugin file changed, the output says to restart OpenCode if new sessions do not appear. KyberDash
 cannot restart your OpenCode process. The engine then re-projects the store on its own start, so you do not run

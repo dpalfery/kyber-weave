@@ -32,7 +32,7 @@ public class CaptureHarnessProbeTests
     }
 
     [Fact]
-    public void CopilotOnSurvivesWhitespaceAndIgnoresACommentedTrue()
+    public async Task CopilotOnSurvivesWhitespaceAndIgnoresACommentedTrue()
     {
         string home = "/tmp/kw-capture-copilot";
         string path = CaptureService.CopilotSettingsFile(home);
@@ -46,13 +46,13 @@ public class CaptureHarnessProbeTests
         CaptureService capture = Create(files, home);
         capture.ConfigureCapture(Json(new { receiverHosted = true }), "/tmp/kw-capture-state");
 
-        JsonElement copilot = Harness(capture.GetCaptureStatus("/tmp/kw-capture-state", 4319), "copilot");
+        JsonElement copilot = Harness(await capture.GetCaptureStatusAsync("/tmp/kw-capture-state", 4319), "copilot");
 
         Assert.Equal("on", copilot.GetProperty("state").GetString());
     }
 
     [Fact]
-    public void CopilotOffWhenTheBooleanIsFalseDespiteANearbyMention()
+    public async Task CopilotOffWhenTheBooleanIsFalseDespiteANearbyMention()
     {
         string home = "/tmp/kw-capture-copilot-off";
         string path = CaptureService.CopilotSettingsFile(home);
@@ -60,13 +60,13 @@ public class CaptureHarnessProbeTests
         files.Add(path, """{ "note": "github.copilot.chat.otel.enabled: true", "github.copilot.chat.otel.enabled": false }""");
         CaptureService capture = Create(files, home);
 
-        JsonElement copilot = Harness(capture.GetCaptureStatus("/tmp/kw-capture-state"), "copilot");
+        JsonElement copilot = Harness(await capture.GetCaptureStatusAsync("/tmp/kw-capture-state"), "copilot");
 
         Assert.Equal("off", copilot.GetProperty("state").GetString());
     }
 
     [Fact]
-    public void UnreadableCopilotSettingsAreUnknownRatherThanDisabled()
+    public async Task UnreadableCopilotSettingsAreUnknownRatherThanDisabled()
     {
         string home = "/tmp/kw-capture-copilot-locked";
         string path = CaptureService.CopilotSettingsFile(home);
@@ -74,7 +74,7 @@ public class CaptureHarnessProbeTests
         files.Unreadable(path);
         CaptureService capture = Create(files, home);
 
-        JsonElement status = capture.GetCaptureStatus("/tmp/kw-capture-state");
+        JsonElement status = await capture.GetCaptureStatusAsync("/tmp/kw-capture-state");
         JsonElement copilot = Harness(status, "copilot");
 
         Assert.Equal("unknown", copilot.GetProperty("state").GetString());
@@ -84,7 +84,7 @@ public class CaptureHarnessProbeTests
     }
 
     [Fact]
-    public void MalformedCopilotSettingsAreUnknownRatherThanDisabled()
+    public async Task MalformedCopilotSettingsAreUnknownRatherThanDisabled()
     {
         string home = "/tmp/kw-capture-copilot-bad-json";
         string path = CaptureService.CopilotSettingsFile(home);
@@ -92,14 +92,14 @@ public class CaptureHarnessProbeTests
         files.Add(path, """{ "github.copilot.chat.otel.enabled": true""");
         CaptureService capture = Create(files, home);
 
-        JsonElement copilot = Harness(capture.GetCaptureStatus("/tmp/kw-capture-state"), "copilot");
+        JsonElement copilot = Harness(await capture.GetCaptureStatusAsync("/tmp/kw-capture-state"), "copilot");
 
         Assert.Equal("unknown", copilot.GetProperty("state").GetString());
         Assert.Equal("attention", copilot.GetProperty("health").GetString());
     }
 
     [Fact]
-    public void ClaudeRequiresALoopbackEndpoint()
+    public async Task ClaudeRequiresALoopbackEndpoint()
     {
         string home = "/tmp/kw-capture-claude";
         string path = Path.Combine(home, ".claude", "settings.json");
@@ -114,31 +114,31 @@ public class CaptureHarnessProbeTests
             """);
         CaptureService capture = Create(files, home);
 
-        Assert.Equal("off", Harness(capture.GetCaptureStatus("/tmp/kw-capture-state"), "claude-code").GetProperty("state").GetString());
+        Assert.Equal("off", Harness(await capture.GetCaptureStatusAsync("/tmp/kw-capture-state"), "claude-code").GetProperty("state").GetString());
 
         files.Add(path, """{ "env": { "OTEL_EXPORTER_OTLP_ENDPOINT": "http://127.0.0.1:4319" } }""");
-        Assert.Equal("on", Harness(capture.GetCaptureStatus("/tmp/kw-capture-state"), "claude-code").GetProperty("state").GetString());
+        Assert.Equal("on", Harness(await capture.GetCaptureStatusAsync("/tmp/kw-capture-state"), "claude-code").GetProperty("state").GetString());
 
         files.Add(path, """{ "env": { "OTEL_EXPORTER_OTLP_ENDPOINT": "https://example.com" } }""");
-        Assert.Equal("off", Harness(capture.GetCaptureStatus("/tmp/kw-capture-state"), "claude-code").GetProperty("state").GetString());
+        Assert.Equal("off", Harness(await capture.GetCaptureStatusAsync("/tmp/kw-capture-state"), "claude-code").GetProperty("state").GetString());
     }
 
     [Fact]
-    public void UnreadableClaudeSettingsAreUnknownRatherThanDisabled()
+    public async Task UnreadableClaudeSettingsAreUnknownRatherThanDisabled()
     {
         string home = "/tmp/kw-capture-claude-locked";
         MemoryFiles files = new();
         files.Unreadable(Path.Combine(home, ".claude", "settings.json"));
         CaptureService capture = Create(files, home);
 
-        JsonElement claude = Harness(capture.GetCaptureStatus("/tmp/kw-capture-state"), "claude-code");
+        JsonElement claude = Harness(await capture.GetCaptureStatusAsync("/tmp/kw-capture-state"), "claude-code");
 
         Assert.Equal("unknown", claude.GetProperty("state").GetString());
         Assert.Equal("attention", claude.GetProperty("health").GetString());
     }
 
     [Fact]
-    public void OpenCodeEvidenceNamesThePluginWhenTheConfigFileIsAbsent()
+    public async Task OpenCodeEvidenceNamesThePluginWhenTheConfigFileIsAbsent()
     {
         string home = "/tmp/kw-capture-opencode";
         string plugin = Path.Combine(home, ".config", "opencode", "plugins", "kyberdash.ts");
@@ -146,7 +146,7 @@ public class CaptureHarnessProbeTests
         files.Add(plugin, "export default {}");
         CaptureService capture = Create(files, home);
 
-        JsonElement opencode = Harness(capture.GetCaptureStatus("/tmp/kw-capture-state"), "opencode");
+        JsonElement opencode = Harness(await capture.GetCaptureStatusAsync("/tmp/kw-capture-state"), "opencode");
         string evidence = opencode.GetProperty("installEvidence")[0].GetString() ?? string.Empty;
 
         Assert.Equal("on", opencode.GetProperty("state").GetString());
@@ -155,7 +155,7 @@ public class CaptureHarnessProbeTests
     }
 
     [Fact]
-    public void CodexPiAndFactoryUseTheHarnessFileSeam()
+    public async Task CodexPiAndFactoryUseTheHarnessFileSeam()
     {
         string home = "/tmp/kw-capture-seam";
         MemoryFiles files = new();
@@ -163,7 +163,7 @@ public class CaptureHarnessProbeTests
         files.Add(Path.Combine(home, ".pi", "agent", "settings.json"), "{}");
         files.AddDirectory(Path.Combine(home, ".factory"));
         CaptureService capture = Create(files, home);
-        JsonElement status = capture.GetCaptureStatus("/tmp/kw-capture-state");
+        JsonElement status = await capture.GetCaptureStatusAsync("/tmp/kw-capture-state");
 
         Assert.Equal("detected", Harness(status, "codex").GetProperty("installed").GetString());
         Assert.Equal("detected", Harness(status, "pi").GetProperty("installed").GetString());
@@ -171,16 +171,16 @@ public class CaptureHarnessProbeTests
     }
 
     [Fact]
-    public void ReceiverLivenessStaysUnknownAndTheDetailUsesTheGivenPort()
+    public async Task ReceiverLivenessStaysUnknownAndTheDetailUsesTheGivenPort()
     {
         CaptureService capture = Create(new MemoryFiles(), "/tmp/kw-capture-none");
         capture.ConfigureCapture(Json(new { receiverHosted = true }), "/tmp/kw-capture-state");
 
-        JsonElement status = capture.GetCaptureStatus("/tmp/kw-capture-state", 4319);
+        JsonElement status = await capture.GetCaptureStatusAsync("/tmp/kw-capture-state", 4319);
 
         Assert.Equal("unknown", status.GetProperty("receiver").GetProperty("liveness").GetString());
         Assert.Equal("http://127.0.0.1:4319", status.GetProperty("otlpEndpoint").GetString());
-        string unconfigured = capture.GetCaptureStatus("/tmp/kw-capture-state").GetProperty("otlpEndpoint").GetString() ?? string.Empty;
+        string unconfigured = (await capture.GetCaptureStatusAsync("/tmp/kw-capture-state")).GetProperty("otlpEndpoint").GetString() ?? string.Empty;
         Assert.DoesNotContain("4318", unconfigured, StringComparison.Ordinal);
         Assert.Contains("127.0.0.1:4319", status.GetProperty("receiver").GetProperty("detail").GetString(), StringComparison.Ordinal);
         Assert.DoesNotContain("4318", status.GetProperty("receiver").GetProperty("detail").GetString(), StringComparison.Ordinal);
@@ -188,7 +188,7 @@ public class CaptureHarnessProbeTests
     }
 
     [Fact]
-    public void HealthIsNotOkWhenAHarnessIsOnButTheReceiverIsNotHosted()
+    public async Task HealthIsNotOkWhenAHarnessIsOnButTheReceiverIsNotHosted()
     {
         string home = "/tmp/kw-capture-health";
         string path = CaptureService.CopilotSettingsFile(home);
@@ -196,7 +196,7 @@ public class CaptureHarnessProbeTests
         files.Add(path, """{ "github.copilot.chat.otel.enabled": true }""");
         CaptureService capture = Create(files, home);
 
-        JsonElement check = capture.GetCaptureStatus("/tmp/kw-capture-state").GetProperty("check");
+        JsonElement check = (await capture.GetCaptureStatusAsync("/tmp/kw-capture-state")).GetProperty("check");
 
         Assert.NotEqual("ok", check.GetProperty("health").GetString());
     }

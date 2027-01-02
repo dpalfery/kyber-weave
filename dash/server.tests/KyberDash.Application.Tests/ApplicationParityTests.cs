@@ -357,14 +357,14 @@ public class ApplicationParityTests
     }
 
     [Fact]
-    public void CaptureStatusReportsReceiverStateConsentAndPluginLocations()
+    public async Task CaptureStatusReportsReceiverStateConsentAndPluginLocations()
     {
         FakeSettingsRepository settings = new();
         FakeServerStateRepository serverState = new();
         CaptureService capture = new(settings, new InMemoryRelationalStore(), serverState, new FakeHarnessFileSystem(), () => Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "kyberdash-di-test-home"), new ManualTimeProvider(new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero)));
         string stateDir = serverState.DefaultStateDirectory;
 
-        JsonElement initial = capture.GetCaptureStatus(stateDir);
+        JsonElement initial = await capture.GetCaptureStatusAsync(stateDir);
         Assert.False(initial.GetProperty("receiverHosted").GetBoolean());
         Assert.False(initial.GetProperty("contentCapture").GetBoolean());
         Assert.Equal("the configured collector port", initial.GetProperty("otlpEndpoint").GetString());
@@ -391,20 +391,20 @@ public class ApplicationParityTests
     }
 
     [Fact]
-    public void CapturePluginInstallRefusesUnknownHarnessesAndWrongRoots()
+    public async Task CapturePluginInstallRefusesUnknownHarnessesAndWrongRoots()
     {
         CaptureService capture = new(new FakeSettingsRepository(), new InMemoryRelationalStore(), new FakeServerStateRepository(), new FakeHarnessFileSystem(), () => Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "kyberdash-di-test-home"), new ManualTimeProvider(new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero)));
 
-        (int unknownExitCode, string unknownOutput) = capture.InstallPlugin("nope", ifInstalled: false, configDir: null);
+        (int unknownExitCode, string unknownOutput) = await capture.InstallPluginAsync("nope", ifInstalled: false, configDir: null);
         Assert.Equal(2, unknownExitCode);
         Assert.Contains("Expected one of: opencode, factory", unknownOutput, StringComparison.Ordinal);
 
-        (int factoryExitCode, string factoryOutput) = capture.InstallPlugin(CaptureService.FactoryHarness, ifInstalled: false, configDir: "/tmp/x");
+        (int factoryExitCode, string factoryOutput) = await capture.InstallPluginAsync(CaptureService.FactoryHarness, ifInstalled: false, configDir: "/tmp/x");
         Assert.Equal(2, factoryExitCode);
         Assert.Contains("--config-dir selects the OpenCode config root", factoryOutput, StringComparison.Ordinal);
 
         using TempDirectory directory = new();
-        (int opencodeExitCode, string opencodeOutput) = capture.InstallPlugin(
+        (int opencodeExitCode, string opencodeOutput) = await capture.InstallPluginAsync(
             CaptureService.OpencodeHarness,
             ifInstalled: true,
             configDir: directory.Path);

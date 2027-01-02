@@ -677,7 +677,20 @@ public class CliDispatchTests
 
         Assert.Equal(0, run.ExitCode);
         run.Builder.Capture.Verify(
-            c => c.InstallPlugin("opencode", true, null, It.IsAny<string?>()),
+            c => c.InstallPluginAsync("opencode", true, null, It.IsAny<string?>(), false, It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    [Fact]
+    public async Task CapturePluginInstallPassesFactoryPreserveIfInstalledAndStateDir()
+    {
+        string stateDir = Path.Combine(Path.GetPathRoot(Environment.CurrentDirectory) ?? "/", "kw-factory-cli-state");
+        CliRun run = await CliRun.ExecuteAsync(
+            ["kyber", "capture", "plugin", "install", "--harness", "factory", "--if-installed", "--preserve", "--state-dir", stateDir]);
+
+        Assert.Equal(0, run.ExitCode);
+        run.Builder.Capture.Verify(
+            c => c.InstallPluginAsync("factory", true, null, stateDir, true, It.IsAny<CancellationToken>()),
             Times.Once);
     }
 

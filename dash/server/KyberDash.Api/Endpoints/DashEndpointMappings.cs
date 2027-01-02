@@ -93,7 +93,7 @@ public static class DashEndpointMappings
 
         kyber.MapModelWindowEndpoints();
 
-        kyber.MapGet("/capture", CaptureStatus);
+        kyber.MapGet("/capture", CaptureStatusAsync);
         kyber.MapPost("/capture", CaptureConfigureAsync);
 
         kyber.MapGet("/settings", Settings);
@@ -761,13 +761,18 @@ public static class DashEndpointMappings
         return DashHttp.NoStoreJson(StatusCodes.Status200OK, new { state = "idle", ok = true });
     }
 
-    private static IResult CaptureStatus(ICaptureService capture, DashRuntimeSettings runtime)
+    private static async Task<IResult> CaptureStatusAsync(
+        ICaptureService capture,
+        DashRuntimeSettings runtime,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(capture);
         ArgumentNullException.ThrowIfNull(runtime);
 
         int? otlpPort = runtime.CaptureStatusOtlpPort();
-        return DashHttp.NoStoreJson(StatusCodes.Status200OK, capture.GetCaptureStatus(runtime.StateDirectory, otlpPort));
+        JsonElement status = await capture.GetCaptureStatusAsync(runtime.StateDirectory, otlpPort, cancellationToken)
+            .ConfigureAwait(false);
+        return DashHttp.NoStoreJson(StatusCodes.Status200OK, status);
     }
 
     private static async Task<IResult> CaptureConfigureAsync(

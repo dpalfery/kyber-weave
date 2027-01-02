@@ -139,8 +139,11 @@ public class PresentationBuilder
         Jobs.Setup(j => j.TriggerImportHistory(It.IsAny<int>(), It.IsAny<IReadOnlyCollection<string>?>())).Returns(new JobOutcome("succeeded"));
 
         Capture
-            .Setup(c => c.InstallPlugin(It.IsAny<string>(), It.IsAny<bool>(), It.IsAny<string?>(), It.IsAny<string?>()))
-            .Returns((0, "plugin: unchanged"));
+            .Setup(c => c.GetCaptureStatusAsync(It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(JsonSerializer.SerializeToElement(new { ok = true }));
+        Capture
+            .Setup(c => c.InstallPluginAsync(It.IsAny<string>(), It.IsAny<bool>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((0, "plugin: unchanged"));
         Capture
             .Setup(c => c.SetFactoryConsent(It.IsAny<bool>(), It.IsAny<string?>()))
             .Returns((0, "factory consent: updated"));

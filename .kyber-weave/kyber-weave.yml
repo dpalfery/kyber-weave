@@ -327,6 +327,13 @@ review:
       include: *dash-server-paths
       run: [dotnet, test, dash/server/KyberDash.sln, -c, Release, --no-build]
       blocking: true
+    # Executes the shipped Factory hook runner with injected fetch and a scratch state
+    # directory. No sockets and no owner HOME. Application unit tests do not start Node.
+    - id: dash-factory-hook-test
+      include: ["dash/server/KyberDash.Application/Capture/Factory/**", "dash/server.tests/factory-hook/**"]
+      run: [node, --test, dash/server.tests/factory-hook/kyberdash-factory.hook.test.mjs]
+      timeout-seconds: 60
+      blocking: true
 
     # TypeScript gates for KyberDash under dash/. They are the counterpart to
     # the dotnet gates above — checks that run the same command a local
@@ -591,6 +598,11 @@ review:
         include: *dash-server-paths
         run: [dotnet, test, dash/server.tests/KyberDash.Domain.Tests/KyberDash.Domain.Tests.csproj, -c, Release, --no-build, --artifacts-path, ".agent_scratchpad/{task}/artifacts"]
         timeout: 600
+      - &dash-factory-hook-test
+        id: dash-factory-hook-test
+        include: ["dash/server/KyberDash.Application/Capture/Factory/**", "dash/server.tests/factory-hook/**"]
+        run: [node, --test, dash/server.tests/factory-hook/kyberdash-factory.hook.test.mjs]
+        timeout: 60
 
     # The three file kinds no language gate selects. A task that edits only a workflow, a shell
     # script, or this file used to select zero gates and report NONE_APPLICABLE — a valid result
@@ -703,6 +715,7 @@ review:
       - *dash-build
       - *dash-unit-application
       - *dash-unit-domain
+      - *dash-factory-hook-test
       - *dash-typecheck
       - *dash-lint
       - *slop-scan
@@ -734,6 +747,7 @@ review:
       - *dash-build
       - *dash-unit-application
       - *dash-unit-domain
+      - *dash-factory-hook-test
       - *dash-typecheck
       - *dash-lint
       - *slop-scan
@@ -765,6 +779,7 @@ review:
       - *dash-build
       - *dash-unit-application
       - *dash-unit-domain
+      - *dash-factory-hook-test
       - *dash-typecheck
       - *dash-lint
       - *slop-scan
@@ -821,6 +836,7 @@ review:
       - *dash-build
       - *dash-unit-application
       - *dash-unit-domain
+      - *dash-factory-hook-test
       - *dash-typecheck
       - *dash-lint
       - *slop-scan

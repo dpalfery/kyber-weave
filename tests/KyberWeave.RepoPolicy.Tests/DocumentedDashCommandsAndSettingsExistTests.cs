@@ -34,7 +34,6 @@ public sealed partial class DocumentedDashCommandsAndSettingsExistTests
     private static readonly Dictionary<string, string> AllowedSettings = new(StringComparer.Ordinal)
     {
         ["KYBERDASH_OPENCODE_CONTEXT"] = "read by the OpenCode capture plugin, which the documents say is not in the current program",
-        ["KYBERDASH_FACTORY_CONTEXT"] = "read by the Factory capture plugin, which the documents say is not in the current program",
         ["KYBERDASH_VERSION"] = "named only to say that it is gone",
     };
 

@@ -4,7 +4,7 @@ title: Factory (Droid) Capture Is a Hooks-Plugin Pipeline
 doc-type: adr
 status: current
 owner: dpalfery
-last-reviewed: 2026-12-31
+last-reviewed: 2027-01-02
 code-refs:
   - CanonAdapters
   - IsSupportedDroidEnvelope
@@ -81,6 +81,20 @@ content still wins every bucket it holds.
 
 Note, 2026-12-31: that repair ran in the retired TypeScript engine. The C# engine
 ([ADR 0084](0084-kyberdash-csharp-engine.md)) has no renormalization command.
+
+Note, 2027-01-02: the C# engine again publishes the Kyber-owned marketplace tree and asks
+Droid to install `kyberdash-factory@kyberdash` through
+`kyberdash kyber capture plugin install --harness factory`. The marketplace route, the six
+registered hook events, the contract-1 `factory.*` envelope, and the rule that KyberDash
+never writes the owner's Factory settings or hooks files are unchanged. `capture enable`,
+`capture disable`, uninstall, and the Settings switch are not restored by that install.
+The consent-key mismatch between the current consent verb and a plugin that reads
+`"version": 1` with `"content": true` is unchanged. Install never creates `factory-plugin.json`.
+A missing or empty `KYBER_OTLP_PORT` uses loopback port 4318. An invalid value does not fall
+back: the runner spools the span and makes no network route. Ownership of the marketplace tree
+requires the ready receipt; matching bytes without that receipt do not. A ready receipt outranks
+leftover staging. Incomplete recovery replaces a managed file only when it is absent or matches
+the staging receipt's prior or expected hash.
 
 Amended 2026-11-09 (measured evidence): Factory's documented hook payloads carry no
 `tool_call_id` (https://docs.factory.com/reference/hooks-reference, retrieved 2026-11-09).

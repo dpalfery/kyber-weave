@@ -14,10 +14,9 @@ namespace KyberDash.Application;
 /// Antigravity status-line cache (<c>kyberdash</c> capture commands).
 /// </summary>
 /// <remarks>
-/// Installing a harness plugin only reports where the harness expects its plugin: the plugin files
-/// themselves ship with the release, and rewriting an operator's editor configuration is the
-/// harness's job. Consent is the one thing this service writes on the operator's behalf, and it is
-/// fail-closed: an unreadable consent record means capture stays off.
+/// Factory install publishes the Kyber-owned marketplace tree and asks Droid to install it.
+/// OpenCode install still reports the plugin path. Consent is fail-closed: an unreadable consent
+/// record means capture stays off.
 /// </remarks>
 public class CaptureService : ICaptureService
 {
@@ -41,6 +40,9 @@ public class CaptureService : ICaptureService
     private readonly IHarnessFileSystem files;
     private readonly Func<string> homeDirectory;
     private readonly TimeProvider time;
+    private readonly ICaptureFileSystem? captureFiles;
+    private readonly IDroidPluginCli? droidCli;
+    private readonly Func<string> factoryDirectory;
 
     /// <summary>
     /// Initializes a new <see cref="CaptureService"/>.
@@ -51,13 +53,18 @@ public class CaptureService : ICaptureService
     /// <param name="files">Filesystem seam for harness config probes.</param>
     /// <param name="homeDirectory">Home directory the probes are rooted at.</param>
     /// <param name="time">Wall-clock time provider stamping the capture status check.</param>
+    /// <param name="captureFiles">Writable file-system seam for the Factory marketplace tree. Required to install Factory.</param>
+    /// <param name="droidCli">Droid plugin CLI seam. Required to install Factory.</param>
     public CaptureService(
         ISettingsRepository settings,
         IOperationalStore store,
         IServerStateRepository serverState,
         IHarnessFileSystem files,
         Func<string> homeDirectory,
-        TimeProvider time)
+        TimeProvider time,
+        ICaptureFileSystem? captureFiles = null,
+        IDroidPluginCli? droidCli = null,
+        Func<string>? factoryDirectory = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(store);
@@ -72,10 +79,16 @@ public class CaptureService : ICaptureService
         this.files = files;
         this.homeDirectory = homeDirectory;
         this.time = time;
+        this.captureFiles = captureFiles;
+        this.droidCli = droidCli;
+        this.factoryDirectory = factoryDirectory ?? (() => Path.Combine(homeDirectory(), ".factory"));
     }
 
     /// <inheritdoc />
-    public JsonElement GetCaptureStatus(string stateDir, int? otlpPort = null)
+    public async Task<JsonElement> GetCaptureStatusAsync(
+        string stateDir,
+        int? otlpPort = null,
+        CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(stateDir);
 
@@ -95,7 +108,8 @@ public class CaptureService : ICaptureService
                 : "this KyberDash server does not host the OTLP receiver; liveness was not probed",
         };
 
-        List<HarnessStatusView> harnessesList = BuildHarnessStatuses(factoryConsent);
+        List<HarnessStatusView> harnessesList = await BuildHarnessStatusesAsync(factoryConsent, cancellationToken)
+            .ConfigureAwait(false);
         int enabledCount = harnessesList.Count(static h => h.State == "on");
         int attention = harnessesList.Count(static h => h.State == "unknown" || h.Health == "attention");
         int issueCount = harnessesList.Sum(static h => h.Issues.Count);
@@ -155,7 +169,9 @@ public class CaptureService : ICaptureService
                 : Path.Combine(home, ".config", "Code", "User", "settings.json");
     }
 
-    private List<HarnessStatusView> BuildHarnessStatuses(bool factoryConsent)
+    private async Task<List<HarnessStatusView>> BuildHarnessStatusesAsync(
+        bool factoryConsent,
+        CancellationToken cancellationToken)
     {
         string home = homeDirectory();
         List<HarnessStatusView> list = [];
@@ -245,28 +261,46 @@ public class CaptureService : ICaptureService
             Issues: []
         ));
 
-        // 6. Factory
-        string factoryDir = Environment.GetEnvironmentVariable("FACTORY_DIR") is { Length: > 0 } fDir
-            ? fDir
-            : Path.Combine(home, ".factory");
+        list.Add(await DescribeFactoryStatusAsync(factoryConsent, cancellationToken).ConfigureAwait(false));
+
+        return list;
+    }
+
+    private async Task<HarnessStatusView> DescribeFactoryStatusAsync(
+        bool factoryConsent,
+        CancellationToken cancellationToken)
+    {
+        string factoryDir = factoryDirectory();
         bool factoryExists = files.DirectoryExists(factoryDir);
-        list.Add(new HarnessStatusView(
+        bool pluginInstalled = droidCli is not null
+            && captureFiles is not null
+            && await new Capture.Factory.FactoryPluginInstaller(captureFiles, droidCli)
+                .IsPluginInstalledAsync(cancellationToken)
+                .ConfigureAwait(false);
+        string factoryReceiptPath = Path.Combine(
+            serverState.DefaultStateDirectory,
+            Capture.Factory.FactoryPluginBundle.ReceiptFileName);
+        bool receiptPresent = captureFiles?.FileExists(factoryReceiptPath) == true;
+        return new HarnessStatusView(
             Id: "factory",
             DisplayName: "Factory",
             Mode: "managed",
-            Installed: factoryExists ? "detected" : "not-detected",
-            InstallEvidence: factoryExists ? [$"directory found at {factoryDir}"] : [$"directory not found at {factoryDir}"],
-            State: factoryConsent ? "on" : "off",
-            Receipt: "absent",
+            Installed: factoryExists || pluginInstalled ? "detected" : "not-detected",
+            InstallEvidence: pluginInstalled
+                ? [$"plugin {Capture.Factory.FactoryPluginBundle.PluginIdentity} installed"]
+                : factoryExists ? [$"directory found at {factoryDir}"] : [$"directory not found at {factoryDir}"],
+            State: pluginInstalled ? "on" : "off",
+            Receipt: receiptPresent ? "present" : "absent",
             Files: [],
             Warnings: [],
             ManualSteps: [],
-            StatusLines: factoryConsent ? ["content consent: on"] : ["content consent: off"],
-            Health: factoryConsent ? "ok" : "off",
-            Issues: []
-        ));
-
-        return list;
+            StatusLines:
+            [
+                pluginInstalled ? "plugin: installed" : "plugin: not installed",
+                factoryConsent ? "content consent: on" : "content consent: off",
+            ],
+            Health: pluginInstalled ? "ok" : "off",
+            Issues: []);
     }
 
     private HarnessStatusView DescribeManagedFile(
@@ -532,10 +566,14 @@ public class CaptureService : ICaptureService
     }
 
     /// <inheritdoc />
-    public (int ExitCode, string Output) InstallPlugin(string harness, bool ifInstalled, string? configDir, string? stateDir = null)
+    public async Task<(int ExitCode, string Output)> InstallPluginAsync(
+        string harness,
+        bool ifInstalled,
+        string? configDir,
+        string? stateDir = null,
+        bool preserve = false,
+        CancellationToken cancellationToken = default)
     {
-        // Plugin installation reports where the harness reads its plugin from; it never needs the state directory.
-        _ = stateDir;
         if (configDir is not null && string.Equals(harness, FactoryHarness, StringComparison.Ordinal))
         {
             return (2, "--config-dir selects the OpenCode config root; the Factory harness resolves its own root ($FACTORY_DIR, else ~/.factory). Pass --harness opencode to use it.");
@@ -548,10 +586,21 @@ public class CaptureService : ICaptureService
             return (2, $"--harness {given}. Expected one of: opencode, factory.");
         }
 
+        if (string.Equals(harness, FactoryHarness, StringComparison.Ordinal))
+        {
+            if (captureFiles is null || droidCli is null)
+            {
+                return (1, "factory plugin: install seams are not configured.");
+            }
+
+            string resolvedState = ResolveStateDirectory(stateDir);
+            return await new Capture.Factory.FactoryPluginInstaller(captureFiles, droidCli)
+                .InstallAsync(resolvedState, ifInstalled, preserve, cancellationToken)
+                .ConfigureAwait(false);
+        }
+
         string pluginPath = ResolvePluginFile(harness, configDir);
-        bool installed = string.Equals(harness, FactoryHarness, StringComparison.Ordinal)
-            ? Directory.Exists(pluginPath)
-            : File.Exists(pluginPath);
+        bool installed = files.FileExists(pluginPath);
 
         if (ifInstalled && !installed)
         {

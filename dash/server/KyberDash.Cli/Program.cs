@@ -877,7 +877,9 @@ public static partial class Program
         {
             string? harness = null;
             bool ifInstalled = false;
+            bool preserve = false;
             string? configDir = null;
+            string? stateDir = null;
             for (int index = 2; index < args.Length; index++)
             {
                 switch (args[index])
@@ -889,9 +891,13 @@ public static partial class Program
                         ifInstalled = true;
                         break;
                     case "--preserve":
+                        preserve = true;
                         break;
                     case "--config-dir" when index + 1 < args.Length:
                         configDir = args[++index];
+                        break;
+                    case "--state-dir" when index + 1 < args.Length:
+                        stateDir = args[++index];
                         break;
                 }
             }
@@ -902,7 +908,13 @@ public static partial class Program
                 return 2;
             }
 
-            (int exitCode, string message) = capture.InstallPlugin(harness, ifInstalled, configDir);
+            (int exitCode, string message) = await capture.InstallPluginAsync(
+                harness,
+                ifInstalled,
+                configDir,
+                stateDir,
+                preserve,
+                cancellationToken).ConfigureAwait(false);
             TextWriter destination = exitCode == 0 ? output : error;
             await destination.WriteLineAsync(message).ConfigureAwait(false);
             return exitCode;

@@ -6,7 +6,7 @@ status: current
 component: KyberDash
 source-root: dash
 owner: dpalfery
-last-reviewed: 2027-01-01
+last-reviewed: 2027-01-02
 decided-by:
   - adr/0084-kyberdash-csharp-engine
   - adr/0031-kyberdash-capture-command-owns-harness-telemetry-keys
@@ -26,6 +26,7 @@ code-refs:
   - SettingsService
   - McpStdioHost
   - FactoryHookMapper
+  - FactoryPluginInstaller
 ---
 
 # KyberDash runbook — Local development, execution, and testing
@@ -297,23 +298,25 @@ Factory is captured by a Kyber-owned **hooks plugin** that Factory installs from
 KyberDash publishes, and it declares no Factory config key
 ([ADR 0055](../adr/0055-factory-capture-is-a-hooks-plugin-pipeline.md)).
 
-> **Not in the current program (2026-12-31).** Nothing publishes, installs, upgrades or removes this
-> plugin today, and `capture enable`, `disable` and `status` do not exist ([issue 697](https://github.com/dpalfery/kyber-weave/issues/697)). The
-> consent verb below only writes the consent file. See [Harness OpenTelemetry capture](#harness-opentelemetry-capture). The text below about these commands, the install
-> modes, the upgrade, the uninstall and the Settings switch describes the design. To remove an
-> installed plugin, run the two `droid plugin` removal commands named below yourself.
-
-`enable` publishes the Kyber-owned marketplace tree, asks Factory to install the plugin from
-it (`droid plugin marketplace add <the tree>`, then `droid plugin install
-kyberdash-factory@kyberdash --scope user`), and records its receipt
+`kyberdash kyber capture plugin install --harness factory` publishes the Kyber-owned marketplace
+tree, asks Factory to install the plugin from it (`droid plugin marketplace add <the tree>`, then
+`droid plugin install kyberdash-factory@kyberdash --scope user`), and records its receipt
 `~/.kyberdash/factory-plugin-receipt.json`. It writes no key into `~/.factory/settings.json`,
 never touches `~/.factory/hooks.json`, and never creates either file — Factory's own commands
 add the marketplace and enabled-plugin entries to the settings file during that install, not
-KyberDash. `disable` asks Factory to uninstall the plugin (`droid plugin uninstall
+KyberDash.
+
+> **Still not restored.** `capture enable`, `disable` and `status` do not exist as CLI verbs, the
+> Settings switch does not install or remove this plugin, and uninstall is not restored. To remove
+> an installed plugin, run the two `droid plugin` removal commands named below yourself. The
+> consent verb writes the consent file. See [Harness OpenTelemetry capture](#harness-opentelemetry-capture).
+
+The design `enable` is the same marketplace install, and also turns the content consent on.
+The design `disable` asks Factory to uninstall the plugin (`droid plugin uninstall
 kyberdash-factory@kyberdash --scope user`, then `droid plugin marketplace remove kyberdash`),
-removes the tree KyberDash published, and turns the content consent off. `status` reports the
-plugin state, the receipt state and the content consent. The Settings switch
-"Factory (Droid) Enabled" runs the same `enable` and `disable`.
+removes the tree KyberDash published, and turns the content consent off. The design `status`
+reports the plugin state, the receipt state and the content consent. The Settings switch
+"Factory (Droid) Enabled" is the design path for that `enable` and `disable`.
 
 **Content consent — the Settings switch is the consent.** The consent file is
 `~/.kyberdash/factory-plugin.json`. The current program reads and writes `contentCapture`
@@ -325,8 +328,9 @@ holds `"version": 1` and `"content": true`. The verb replaces the whole file, so
 - Turning the capture on in Settings turns the prompt text on with it, and the confirm states
   what the switch does to your text before it is applied — including that it was off, when it
   was. Turning the capture off turns the prompt text off with it.
-- The install creates that file with `contentCapture: false` only when it is absent. An `enable` then
-  sets it to `contentCapture: true`, because the confirmed switch is the consent.
+- The current install does not create or rewrite the consent file. In the design, an install creates
+  that file with `contentCapture: false` only when it is absent, and an `enable` then sets it to
+  `contentCapture: true`, because the confirmed switch is the consent.
 - **Off, while the capture stays on:** run the consent verb, or edit the file yourself:
 
   ```bash
@@ -360,16 +364,23 @@ fire a hook**. The first two are visible: the harness's command fails, and the r
 reported with the harness's own stderr quoted, never as a success. The third is silent, so an
 installed plugin is not proof that the capture is running.
 
-**The install modes.** Strict (`capture enable`, and `capture plugin install` without flags)
-refuses a foreign or owner-edited owned tree with exit 1 and writes nothing at all. Preserve
-(`--preserve`, used by Squad and `kyber-weave update`) keeps such a tree with a warning and exits
-0. `--if-installed` acts only when the plugin is already present — for OpenCode, the plugin file;
-   for Factory, the **harness's own registry** reporting the plugin installed — and otherwise prints
-   `skipped-not-installed` and writes nothing. The one-shot verb, for callers outside the Settings
-   drawer:
+**The install modes.** Strict (`capture plugin install --harness factory` without `--preserve`)
+refuses a foreign, owner-edited or unreadable tree with exit 1 and writes nothing at all. A tree
+with no ready receipt is foreign, even when its bytes match the current bundle. Preserve
+(`--preserve`, used by Squad and `kyber-weave update`) keeps such a tree, prints
+`factory plugin: kept-foreign`, `kept-edited` or `kept-unreadable`, and exits 0. `--if-installed` acts only when the
+**harness's own registry** reports the plugin installed, and otherwise prints
+`factory plugin: skipped-not-installed` and writes nothing. A missing `droid` binary, a failed
+`droid` command, a `droid` timeout, or a failed tree write exits 1 and names the failure. Install
+never creates `~/.kyberdash/factory-plugin.json`. `--state-dir` selects the state directory that
+holds the marketplace tree and receipts; without it the default state directory is used. A ready
+receipt outranks leftover `factory-plugin-receipt.writing.json`. Incomplete recovery replaces a
+managed file only when it is absent or matches the staging receipt's prior or expected hash.
+Independently replaced content stays protected. The one-shot verb, for callers outside the
+Settings drawer:
 
 ```bash
-kyberdash kyber capture plugin install --harness factory --preserve
+kyberdash kyber capture plugin install --harness factory --preserve --state-dir <dir>
 ```
 
 **The upgrade.** Re-running that verb after a KyberDash release **upgrades** the plugin rather
@@ -407,19 +418,30 @@ path is unaffected either way. See
 [the architecture](architecture.md#factorys-native-opentelemetry-path-authorized-complementary).
 
 **The live check (the proof of live capture).** A live Droid turn calls a model, so it is an
-owner-run check and never part of the test suite:
+owner-run check and never part of the test suite. Use `kyberdash otel` (or `kyberdash kyber otel`)
+against a scratch state directory and database. Do not start `kyberdash web` just to test. Point
+`HOME` and the Factory roots at a scratch directory. Do not copy credentials into the workspace or
+the scratch HOME. If Droid cannot authenticate from the existing OS credential store, stop and
+report that blocker. A missing or empty `KYBER_OTLP_PORT` posts to loopback `/v1/traces` on port 4318. A present
+value is used only when it is an integer from 1 to 65535. An invalid value does not fall back:
+the runner makes no network route and spools the span. Set `KYBER_OTLP_PORT` to the scratch
+receiver's port so the hook does not reach another receiver on 4318.
 
-1. Use a machine where the plugin is already installed (nothing installs it today, see the note
-   above), and make sure the KyberDash receiver is running (`kyberdash web`).
+1. Install the plugin with `kyberdash kyber capture plugin install --harness factory` in that
+   scratch HOME, start `kyberdash otel --otlp-port <n>` against the scratch state directory and
+   database, and export `KYBER_OTLP_PORT=<n>` for the Droid process.
 2. Run one scripted Droid turn — a prompt, one tool call, then let the turn finish.
-3. Open the dashboard's **Sessions** rail and find the Factory (`droid`) session. It must show
-   the model and the tool invocation.
+3. Read the scratch store for the Factory (`droid`) session. It must show the model and the tool
+   invocation. A live authenticated Droid turn was **not** proved on 2027-01-02: the scratch HOME
+   was not signed in. A synthetic `SessionStart` through the shipped runner did reach a standalone
+   scratch receiver on port 55109 and wrote one `droid` `factory.session` record, with no
+   quarantine or problem rows. That is not a live Droid turn and not CI proof.
 4. Read the token state. A plugin row reports no counter, so its token classes read
    `not_measurable` with a reason that names the file source and the session-id pairing as where
    the number comes from. It is never a zero and never a number borrowed from another session.
 5. With consent off, the prompt text is nowhere in the session. To see it, put
-   `{ "version": 1, "content": true }` in `~/.kyberdash/factory-plugin.json` yourself and repeat; the
-   consent verb does not turn it on for a plugin the retired engine installed.
+   `{ "version": 1, "content": true }` in the scratch `factory-plugin.json` yourself and repeat; the
+   consent verb does not turn it on for a plugin that reads that retired key.
 
 A failure is reported as a failure, never worked around. Record which of these held: that the
 hook's `session_id` matches the transcript's session id, the exact field names the hook payload
@@ -437,7 +459,7 @@ config:
 npx --prefix dash playwright test --config dash/playwright.isolated.config.ts dash/e2e/harness-collection.spec.ts
 ```
 
-**Uninstall.** `kyberdash kyber capture disable --harness factory` turns the consent off, asks
+**Uninstall.** Uninstall is not restored. Run `droid plugin uninstall kyberdash-factory@kyberdash --scope user`, then `droid plugin marketplace remove kyberdash`, yourself. The design `kyberdash kyber capture disable --harness factory` turns the consent off, asks
 Factory to uninstall the plugin, and removes the tree KyberDash published, provided every
 recorded digest still matches. An edited tree is left in
 place and reported, with exit 1 — delete the tree KyberDash published yourself if that
@@ -1841,15 +1863,17 @@ dotnet test dash/server/KyberDash.sln -c Release --no-build --filter "FullyQuali
 >
 > - `kyberdash kyber capture` prints where the receiver runs and exits `0`. It does the same with
 >   `status`, `enable` or `disable` after it, and changes nothing.
-> - `kyberdash kyber capture plugin install` only reports the plugin's path and writes nothing. It ignores
->   `--dry-run`, and any other option it does not know, and still exits `0`.
+> - `kyberdash kyber capture plugin install --harness factory` writes the Kyber-owned marketplace
+>   tree and asks Droid to install it. `--harness opencode` still only reports the plugin's path and
+>   writes nothing ([issue 696](https://github.com/dpalfery/kyber-weave/issues/696)). The verb ignores
+>   `--dry-run`, and any other option it does not know.
 > - The Settings drawer's harness switches do not switch a harness: the engine's capture route accepts
 >   only the receiver switch and the Factory content consent.
 > - `kyberdash kyber capture plugin consent --harness factory` writes the Factory consent file, under a
 >   key that an already installed plugin does not read ([§1c](#1c-factory-droid-capture-enable-and-verify)).
 >
 > The missing parts are tracked in [issue 690](https://github.com/dpalfery/kyber-weave/issues/690) (status), [issue 694](https://github.com/dpalfery/kyber-weave/issues/694) (Claude Code and Copilot),
-> [issue 696](https://github.com/dpalfery/kyber-weave/issues/696) (OpenCode), [issue 697](https://github.com/dpalfery/kyber-weave/issues/697) (Factory), [issue 700](https://github.com/dpalfery/kyber-weave/issues/700) (Kilo Code),
+> [issue 696](https://github.com/dpalfery/kyber-weave/issues/696) (OpenCode), [issue 700](https://github.com/dpalfery/kyber-weave/issues/700) (Kilo Code),
 > [issue 703](https://github.com/dpalfery/kyber-weave/issues/703) (Antigravity) and [issue 707](https://github.com/dpalfery/kyber-weave/issues/707) (Codex). The rest of this section describes the design they restore.
 
 `kyberdash kyber capture` points a harness's OTLP exporter at the KyberDash receiver by
@@ -1932,8 +1956,10 @@ plugin payload — `.factory-plugin/plugin.json`, `hooks/hooks.json` and
 receipt is `~/.kyberdash/factory-plugin-receipt.json` and records the SHA-256 digest of every
 file KyberDash wrote, so removal requires every digest to match. The plugin posts contract-1
 session, turn and
-tool spans to the loopback receiver, and it never fails Factory: every error is
-swallowed and the hook exits 0. It writes no key into `~/.factory/settings.json` and never
+tool spans to the loopback receiver. A missing or empty `KYBER_OTLP_PORT` uses port 4318. A
+valid value is an integer from 1 to 65535. An invalid value does not fall back: the hook makes
+no network route and spools the span. It never fails Factory: every error is swallowed and the
+hook exits 0. A failed or timed-out post also spools. It writes no key into `~/.factory/settings.json` and never
 touches `~/.factory/hooks.json` — Factory's own commands change the settings file during an
 install KyberDash requested, and KyberDash never edits it. Like the OpenCode plugin, the Factory
 switch that installs the capture **is** the content consent — it turns the prompt text on with
