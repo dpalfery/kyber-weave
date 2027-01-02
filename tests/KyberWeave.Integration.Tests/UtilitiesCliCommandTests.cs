@@ -273,7 +273,7 @@ public sealed class UtilitiesCliCommandTests : IDisposable
     public async Task DeployMarksTheCommandVariantsExecutableForTheirHarness()
     {
         if (OperatingSystem.IsWindows())
-            Assert.Skip("Kyber Utilities status-line artifacts are macOS and Linux only (D4).");
+            Assert.Skip("Windows has no POSIX executable bit.");
 
         AssertExitCode(0, await Run("utilities", "statusline", "deploy"));
 
@@ -449,7 +449,7 @@ public sealed class UtilitiesCliCommandTests : IDisposable
     public async Task DoctorExitsOneWhenAnOwnedCommandScriptLostItsExecutableBit()
     {
         if (OperatingSystem.IsWindows())
-            Assert.Skip("Kyber Utilities status-line artifacts are macOS and Linux only (D4).");
+            Assert.Skip("Windows has no POSIX executable bit.");
 
         AssertExitCode(0, await Run("utilities", "statusline", "deploy"));
         ClearExecutableBit(DeployedPath("claude"));
@@ -516,7 +516,7 @@ public sealed class UtilitiesCliCommandTests : IDisposable
         await File.WriteAllTextAsync(probe, "probe\n");
 
         if (!TryRemoveDeletePermission(stagingRoot, out UnixFileMode originalMode))
-            Assert.Skip("Kyber Utilities status-line artifacts are macOS and Linux only (D4).");
+            Assert.Skip("Windows has no POSIX directory-mode delete restriction.");
 
         try
         {
@@ -558,8 +558,8 @@ public sealed class UtilitiesCliCommandTests : IDisposable
             if (token == "claude")
             {
                 // Seed both POSIX and Windows variants beside each other, matching products/kyber-utilities/statusline/claude/.
-                File.WriteAllText(Path.Combine(directory, "statusline.sh"), ArtifactContent("claude"));
-                File.WriteAllText(Path.Combine(directory, "statusline.ps1"), "#Requires -Version 7.0\nWrite-Output 'synthetic-claude-statusline'\n");
+                File.WriteAllText(Path.Combine(directory, "statusline.sh"), ArtifactContent("claude", isWindows: false));
+                File.WriteAllText(Path.Combine(directory, "statusline.ps1"), ArtifactContent("claude", isWindows: true));
             }
         }
     }
@@ -751,11 +751,13 @@ public sealed class UtilitiesCliCommandTests : IDisposable
         };
     }
 
-    private static string ArtifactContent(string token)
+    private static string ArtifactContent(string token, bool? isWindows = null)
     {
         return token switch
         {
-            "claude" => "#!/bin/sh\necho synthetic-claude-statusline\n",
+            "claude" => (isWindows ?? OperatingSystem.IsWindows())
+                ? "#Requires -Version 7.0\nWrite-Output 'synthetic-claude-statusline'\n"
+                : "#!/bin/sh\necho synthetic-claude-statusline\n",
             "agy" => "#!/usr/bin/env python3\nprint(\"synthetic-agy-statusline\")\n",
             "pi" => "export default function activate() { /* synthetic pi status bar */ }\n",
             "commandcode" => "export default function (cmd) { /* synthetic commandcode status bar */ }\n",

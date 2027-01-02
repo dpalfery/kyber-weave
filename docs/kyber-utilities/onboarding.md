@@ -146,7 +146,8 @@ host exposes no cost API, and `/statusline off` hides the whole row.
 `doctor` checks:
 
 - receipt checksum health (existence, readability, and SHA-256 verification) for each owned file,
-  plus the executable bit on macOS/Linux (Windows skips the POSIX executable-bit check);
+  plus the executable bit on macOS/Linux (Windows skips the POSIX executable-bit check and relies
+  on `pwsh` on `PATH` plus a readable `.ps1` without invoking `pwsh -File` during `doctor`);
 - runtime prerequisites where the import inventory declares them:
   - macOS/Linux: `bash`, `jq`, `git`, and `awk` for Claude Code; `python3` and `git` for `agy`;
     `node` for Pi; `node` and `git` for Command Code;
@@ -238,7 +239,7 @@ On Windows, `kyber-weave utilities statusline`:
   Code and `python "<path>"` for `agy`;
 - checks `pwsh` (and its version) plus `git` for Claude Code, and `python` plus `git` for `agy`;
 - resolves the `agy` Windows root to `%USERPROFILE%\.gemini\antigravity-cli` with
-  `KYBER_AGY_CONFIG_DIR` as the override (matching the repository's `antigravity-cli` convention;
+  `AGY_CONFIG_DIR` as the override (matching the repository's `antigravity-cli` convention;
   issue #163 noted an unverified `%APPDATA%\antigravity-cli` hypothesis that is not used).
 
 ---

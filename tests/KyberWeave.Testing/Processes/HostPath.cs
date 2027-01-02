@@ -15,12 +15,36 @@ internal static class HostPath
     /// <returns>Its full path, or null.</returns>
     internal static string? Find(string program, string path)
     {
+        bool isWindows = OperatingSystem.IsWindows();
+        string[] windowsExtensions = isWindows && !Path.HasExtension(program)
+            ? ResolveWindowsPathExtensions()
+            : [];
+
         foreach (string directory in path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
         {
             string candidate = Path.Combine(directory, program);
             if (File.Exists(candidate)) return candidate;
+
+            foreach (string extension in windowsExtensions)
+            {
+                string withExtension = candidate + extension;
+                if (File.Exists(withExtension)) return withExtension;
+            }
         }
 
         return null;
+    }
+
+    private static string[] ResolveWindowsPathExtensions()
+    {
+        string? raw = Environment.GetEnvironmentVariable("PATHEXT");
+        if (string.IsNullOrWhiteSpace(raw))
+            return [".COM", ".EXE", ".BAT", ".CMD"];
+
+        return
+        [
+            .. raw.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Select(ext => ext.StartsWith('.') ? ext : "." + ext)
+        ];
     }
 }

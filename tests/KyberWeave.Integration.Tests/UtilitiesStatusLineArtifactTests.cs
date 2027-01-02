@@ -347,6 +347,21 @@ public sealed class UtilitiesStatusLineArtifactTests : IDisposable
         Assert.NotEqual(zero, missing);
     }
 
+    [Fact]
+    public async Task ClaudePowerShellVariantIgnoresBooleanUsedPercentageAndFallsBack()
+    {
+        string artifact = RequireArtifact(ClaudePowerShellArtifactRelativePath);
+        string pwsh = RequireRuntime("pwsh");
+        Sandbox sandbox = new(_temp);
+        string booleanCtxPayload = FixtureText(ClaudeFixture)
+            .Replace("\"used_percentage\": 42", "\"used_percentage\": true", StringComparison.Ordinal);
+
+        ProcessResult result = await RunVariant(sandbox, pwsh, artifact, booleanCtxPayload, false);
+
+        AssertSucceeded(result, "Claude PowerShell");
+        AssertRendersValue(result.StandardOutput, "ctx:N/A", "boolean used_percentage fallback");
+    }
+
     [Theory]
     [InlineData("{\"model\": ")]
     [InlineData("not json at all")]
@@ -655,6 +670,37 @@ public sealed class UtilitiesStatusLineArtifactTests : IDisposable
         AssertRendersValue(result.StandardOutput, SyntheticBranch, "git branch");
     }
 
+    [Fact]
+    public async Task AgyVariantResolvesConfigDirFromUserProfileWhenHomeIsUnset()
+    {
+        string artifact = RequireArtifact(AgyArtifactRelativePath);
+        string python = RequireRuntime("python3");
+        Sandbox sandbox = new(_temp);
+        string script = $"import sys; sys.path.insert(0, r'{Path.GetDirectoryName(artifact)}'); import statusline; print(statusline.resolve_config_dir())";
+        ProcessStartInfo startInfo = new(python)
+        {
+            WorkingDirectory = sandbox.WorkDirectory,
+            UseShellExecute = false,
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true
+        };
+        startInfo.ArgumentList.Add("-c");
+        startInfo.ArgumentList.Add(script);
+        sandbox.ConfigureEnvironment(startInfo, false);
+        _ = startInfo.Environment.Remove("HOME");
+        _ = startInfo.Environment.Remove("AGY_CONFIG_DIR");
+        startInfo.Environment["USERPROFILE"] = sandbox.HomeDirectory;
+
+        ProcessResult result = await ProcessRunner.RunAsync(startInfo, string.Empty, TimeSpan.FromSeconds(30));
+
+        AssertSucceeded(result, "Agy USERPROFILE fallback");
+        Assert.Equal(
+            Path.Combine(sandbox.HomeDirectory, ".gemini", "antigravity-cli"),
+            result.StandardOutput.Trim());
+    }
+
     // -----------------------------------------------------------------------------------------
     // Pi: the extracted extension, run through a node --test harness with a stub context.
     // -----------------------------------------------------------------------------------------
@@ -693,6 +739,27 @@ public sealed class UtilitiesStatusLineArtifactTests : IDisposable
         AssertRendersValue(rendered, "⏳", "turn count");
         AssertRendersValue(rendered, "7", "turn count");
         AssertRendersValue(rendered, "│", "compact footer separators");
+    }
+
+    [Fact]
+    public async Task PiExtensionExtractsRepoNameFromWindowsBackslashCwd()
+    {
+        string artifact = RequireArtifact(PiArtifactRelativePath);
+        string node = RequireRuntime("node");
+        Sandbox sandbox = new(_temp);
+        string reportPath = Path.Combine(sandbox.RecordDirectory, "pi-report-win.json");
+        string winFixturePath = Path.Combine(sandbox.RecordDirectory, "pi-fixture-win.json");
+        await File.WriteAllTextAsync(
+            winFixturePath,
+            FixtureText(PiFixture).Replace("/synthetic/kyber-pi-workspace", @"C:\\Users\\alice\\repos\\kyber-pi-workspace", StringComparison.Ordinal));
+
+        ProcessResult result = await RunPiHarness(sandbox, node, artifact, reportPath, "tui", $"PI_FIXTURE={winFixturePath}");
+
+        AssertSucceeded(result, "Pi Windows cwd");
+        string report = await File.ReadAllTextAsync(reportPath);
+        string rendered = string.Join("\n", ReportStrings(report, "footer"));
+        AssertRendersValue(rendered, PiWorkspaceName, "Windows repository name");
+        AssertOmits(rendered, @"C:\Users\alice", "Windows parent directory must not leak into repo label");
     }
 
     [Fact]
@@ -886,6 +953,27 @@ public sealed class UtilitiesStatusLineArtifactTests : IDisposable
         AssertRendersValue(rendered, "⏳", "turn count");
         AssertRendersValue(rendered, "3", "turn count");
         AssertRendersValue(rendered, "│", "compact footer separators");
+    }
+
+    [Fact]
+    public async Task CommandCodeModExtractsRepoNameFromWindowsBackslashCwd()
+    {
+        string artifact = RequireArtifact(CommandCodeArtifactRelativePath);
+        string node = RequireRuntime("node");
+        Sandbox sandbox = new(_temp);
+        string reportPath = Path.Combine(sandbox.RecordDirectory, "cc-report-win.json");
+        string winFixturePath = Path.Combine(sandbox.RecordDirectory, "cc-fixture-win.json");
+        await File.WriteAllTextAsync(
+            winFixturePath,
+            FixtureText(CommandCodeFixture).Replace("/synthetic/kyber-commandcode-workspace", @"C:\\Users\\alice\\repos\\kyber-commandcode-workspace", StringComparison.Ordinal));
+
+        ProcessResult result = await RunCommandCodeHarness(sandbox, node, artifact, reportPath, "tui", $"CC_FIXTURE={winFixturePath}");
+
+        AssertSucceeded(result, "CommandCode Windows cwd");
+        string report = await File.ReadAllTextAsync(reportPath);
+        string rendered = string.Join("\n", ReportStrings(report, "setStatus"));
+        AssertRendersValue(rendered, CommandCodeWorkspaceName, "Windows repository name");
+        AssertOmits(rendered, @"C:\Users\alice", "Windows parent directory must not leak into repo label");
     }
 
     [Fact]

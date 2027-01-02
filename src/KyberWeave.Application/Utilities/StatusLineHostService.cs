@@ -47,10 +47,11 @@ public sealed class StatusLineHostService(
         if (string.IsNullOrEmpty(path)) return false;
 
         bool isWindows = environment.OperatingSystem == OperatingSystemKind.Windows;
+        char pathSeparator = isWindows ? ';' : ':';
         string[] windowsExtensions = isWindows ? ResolveWindowsPathExtensions() : [];
         bool hasExtension = isWindows && Path.HasExtension(executable);
 
-        foreach (string directory in path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+        foreach (string directory in path.Split(pathSeparator, StringSplitOptions.RemoveEmptyEntries))
         {
             string candidate = Path.Combine(directory, executable);
             if (!isWindows)

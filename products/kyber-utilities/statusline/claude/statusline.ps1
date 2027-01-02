@@ -41,10 +41,10 @@ if (-not [string]::IsNullOrWhiteSpace($rawInput)) {
             if ($null -ne $cw) {
                 if ($null -ne $cw.used_percentage) {
                     $p = $cw.used_percentage
-                    if ($p -is [ValueType] -or $p -is [double] -or $p -is [int] -or $p -is [long] -or $p -is [decimal]) {
+                    if (-not ($p -is [bool]) -and ($p -is [ValueType] -or $p -is [double] -or $p -is [int] -or $p -is [long] -or $p -is [decimal])) {
                         $ctxPct = '{0}%' -f [int][Math]::Floor([double]$p)
                     }
-                    else {
+                    elseif (-not ($p -is [bool])) {
                         $ctxPct = '{0}%' -f [string]$p
                     }
                 }

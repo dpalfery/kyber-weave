@@ -3,6 +3,7 @@ using KyberWeave.Contracts.Repositories;
 using KyberWeave.Domain.Host;
 using KyberWeave.Domain.StatusLine;
 using KyberWeave.Tests.Fakes;
+using KyberWeave.Tests.FileSystem;
 using Xunit;
 
 namespace KyberWeave.Application.Tests.Utilities;
@@ -94,10 +95,7 @@ public sealed class StatusLineHostServiceTests
         PathFiles files = new(
             dangling: string.Empty,
             executable: Path.Combine(Real, "pwsh.exe"));
-        StatusLineHostService noDots = Service(Real, OperatingSystemKind.Windows, "EXE;CMD");
-        StatusLineHostService emptySegments = Service(Real, OperatingSystemKind.Windows, ";;;");
-
-        Assert.True(new StatusLineHostService(
+        StatusLineHostService noDots = new(
             files,
             new FakeProcessEnvironment(
                 operatingSystem: OperatingSystemKind.Windows,
@@ -109,9 +107,8 @@ public sealed class StatusLineHostServiceTests
                 }),
             null!,
             null!,
-            null!).IsOnPath("pwsh"));
-        Assert.False(emptySegments.IsOnPath("missing"));
-        Assert.True(new StatusLineHostService(
+            null!);
+        StatusLineHostService emptySegments = new(
             files,
             new FakeProcessEnvironment(
                 operatingSystem: OperatingSystemKind.Windows,
@@ -123,8 +120,42 @@ public sealed class StatusLineHostServiceTests
                 }),
             null!,
             null!,
-            null!).IsOnPath("pwsh"));
-        _ = noDots;
+            null!);
+
+        Assert.True(noDots.IsOnPath("pwsh"));
+        Assert.True(emptySegments.IsOnPath("pwsh"));
+        Assert.False(emptySegments.IsOnPath("missing"));
+    }
+
+    [Fact]
+    public void OnLinuxHasExecutableBitQueriesFilesAndApplyExecutableBitMarksCommandScripts()
+    {
+        InMemoryFileSystem disk = new();
+        string stagingRoot = Path.Combine(disk.Root, "staging");
+        string shPath = Path.Combine(stagingRoot, "statusline.sh");
+        string tsPath = Path.Combine(stagingRoot, "statusbar.ts");
+        disk.CreateDirectory(stagingRoot);
+        disk.WriteAllBytes(shPath, "echo"u8.ToArray());
+        disk.WriteAllBytes(tsPath, "export {}"u8.ToArray());
+        ExecutableTrackingFiles files = new(disk);
+        StatusLineHostService service = new(
+            files,
+            new FakeProcessEnvironment(operatingSystem: OperatingSystemKind.Linux),
+            null!,
+            new KyberWeave.Core.Squad.Deployment.SquadFileSystemPathSemantics(new FakePathResolver(disk)),
+            null!);
+
+        Assert.False(service.HasExecutableBit(shPath));
+
+        service.ApplyExecutableBit(
+            stagingRoot,
+            [
+                new StatusLineDeploymentFile("statusline.sh", "echo"u8.ToArray()),
+                new StatusLineDeploymentFile("statusbar.ts", "export {}"u8.ToArray())
+            ]);
+
+        Assert.True(service.HasExecutableBit(shPath));
+        Assert.False(service.HasExecutableBit(tsPath));
     }
 
     [Fact]
@@ -176,6 +207,39 @@ public sealed class StatusLineHostServiceTests
         public bool IsLinkOrReparsePoint(string path) => throw new NotSupportedException();
 
         public void MarkExecutable(string path) => throw new NotSupportedException();
+
+        public IEnumerable<string> EnumerateRegularFiles(string directory) => throw new NotSupportedException();
+    }
+
+    private sealed class ExecutableTrackingFiles(InMemoryFileSystem disk) : IStatusLineFiles
+    {
+        private readonly HashSet<string> _executable = new(StringComparer.Ordinal);
+
+        public bool FileExists(string path) => disk.FileExists(path);
+
+        public bool HasUserExecuteBit(string path) => _executable.Contains(path);
+
+        public void MarkExecutable(string path) => _ = _executable.Add(path);
+
+        public bool DirectoryExists(string path) => disk.DirectoryExists(path);
+
+        public byte[] ReadAllBytes(string path) => disk.ReadAllBytes(path);
+
+        public string? ReadTextOrNull(string path) => throw new NotSupportedException();
+
+        public void CreateDirectory(string path) => disk.CreateDirectory(path);
+
+        public void WriteAllBytes(string path, ReadOnlySpan<byte> content) => disk.WriteAllBytes(path, content.ToArray());
+
+        public void WriteTextAtomically(string path, string text) => throw new NotSupportedException();
+
+        public void DeleteFile(string path) => throw new NotSupportedException();
+
+        public bool IsDirectoryEmpty(string path) => throw new NotSupportedException();
+
+        public void DeleteDirectory(string path) => throw new NotSupportedException();
+
+        public bool IsLinkOrReparsePoint(string path) => false;
 
         public IEnumerable<string> EnumerateRegularFiles(string directory) => throw new NotSupportedException();
     }

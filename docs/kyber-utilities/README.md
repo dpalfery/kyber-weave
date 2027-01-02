@@ -88,7 +88,7 @@ Gemini CLI is out of scope; the Gemini-family target is `agy`.
 
 **OpenCode: not supported in this slice; see [issue #165](https://github.com/dpalfery/kyber-weave/issues/165).**
 
-**Windows:** supported per-user across all four harnesses (`claude` via `statusline.ps1` and `pwsh -File`, `agy` via `statusline.py` and `python`, `pi` via JSON-escaped absolute paths, and `commandcode` via a PowerShell `Copy-Item` command). On Windows, `agy` defaults to `%USERPROFILE%\.gemini\antigravity-cli` with `KYBER_AGY_CONFIG_DIR` as the override (issue #163 noted an unverified `%APPDATA%\antigravity-cli` hypothesis, not used here so all harness roots match the repository's `antigravity-cli` convention).
+**Windows:** supported per-user across all four harnesses (`claude` via `statusline.ps1` and `pwsh -File`, `agy` via `statusline.py` and `python`, `pi` via JSON-escaped absolute paths, and `commandcode` via a PowerShell `Copy-Item` command). On Windows, `agy` defaults to `%USERPROFILE%\.gemini\antigravity-cli` with `AGY_CONFIG_DIR` as the override (issue #163 noted an unverified `%APPDATA%\antigravity-cli` hypothesis, not used here so all harness roots match the repository's `antigravity-cli` convention).
 
 ---
 
