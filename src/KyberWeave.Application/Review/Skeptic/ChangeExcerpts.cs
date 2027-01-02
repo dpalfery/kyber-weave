@@ -20,7 +20,7 @@ public sealed partial class ChangeExcerpts(IFileSystem files)
     // The mark, the line number, a space and the line end.
     private const int NumberWidth = 8;
 
-    /// <summary>Changed files that hold nothing to read: binary, empty, only moved, or made by a tool.</summary>
+    /// <summary>Changed files that hold nothing to read: binary, empty, only moved, a link, or made by a tool.</summary>
     /// <param name="change">The change.</param>
     internal static IEnumerable<string> Unreadable(ReviewedChange change) =>
         change.Files.Where(file => file.Hunks.Count == 0 || MadeByATool().IsMatch(file.Path)).Select(file => file.Path);

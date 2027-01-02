@@ -36,7 +36,7 @@ public sealed partial class MethodQuestionFinder(IFileSystem files, ISourceIndex
     {
         ReviewChangedFile[] code =
         [
-            .. change.Files.Where(file => file.Kind != ReviewChangeKind.Deleted && !TestFiles.Holds(file.Path) && !ChangeExcerpts.IsText(file.Path))
+            .. change.Files.Where(file => file.Kind != ReviewChangeKind.Deleted && file.AddedLines.Any() && !TestFiles.Holds(file.Path) && !ChangeExcerpts.IsText(file.Path))
         ];
         IReadOnlyDictionary<string, IndexedSource> indexed = code.All(file => MethodReader.Parses(file.Path))
             ? new Dictionary<string, IndexedSource>(StringComparer.Ordinal)

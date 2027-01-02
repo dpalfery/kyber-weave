@@ -30,7 +30,12 @@ public sealed class ReviewChangeReader(IGitChangeReader changes, IProcessRunner 
 
         string patch = await changes.DiffMatchingSinceMergeBaseAsync(root, baseRef, ".", cancellationToken).ConfigureAwait(false);
         IReadOnlyList<string> all = changes.ResolveSince(root, commit);
-        List<ReviewChangedFile> changed = [.. UnifiedDiffParser.Parse(patch)];
+
+        // A link can lead out of the repository, and what it leads to is no part of the change.
+        List<ReviewChangedFile> changed =
+        [
+            .. UnifiedDiffParser.Parse(patch).Select(file => files.GetLinkTarget(Path.Combine(root, file.Path)) is null ? file : file with { Hunks = [] })
+        ];
 
         // The old path of a moved file is gone. When a file stands there again, it is a new one.
         HashSet<string> known =
