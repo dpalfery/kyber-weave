@@ -546,6 +546,13 @@ public static class ProcessRunner
             StandardErrorEncoding = startInfo.StandardErrorEncoding
         };
 
+        // A repository's own configuration can name a program that git starts to learn what changed. No git command from here obeys it.
+        if (string.Equals(Path.GetFileNameWithoutExtension(startInfo.FileName), "git", StringComparison.OrdinalIgnoreCase))
+        {
+            safe.ArgumentList.Add("-c");
+            safe.ArgumentList.Add("core.fsmonitor=false");
+        }
+
         foreach (string argument in startInfo.ArgumentList)
             safe.ArgumentList.Add(argument);
 

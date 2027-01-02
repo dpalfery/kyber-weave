@@ -15,8 +15,8 @@ namespace KyberDash.Api.Endpoints;
 /// collector's own port serves no page, so a browser gets through only when the dashboard shares that port, and that
 /// page may already wipe the store.
 /// <para/>
-/// The signal paths do not ask it, on purpose: an exporter in a container names this machine
-/// <c>host.docker.internal</c>, and a refusal would lose its records.
+/// The signal paths follow <see cref="DashHttp.IsAllowedTelemetry"/>: no browser page may send records, and an exporter
+/// may name this machine as it likes.
 /// <para/>
 /// The receiver accepts Protobuf and JSON alike. Decoding is the collector's job, so a malformed
 /// payload surfaces as <see cref="OtlpDecodeException"/> here and becomes a 400, and an oversize
@@ -85,6 +85,9 @@ public static class OtlpEndpointMappings
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(collector);
         ArgumentNullException.ThrowIfNull(runtime);
+
+        if (!DashHttp.IsAllowedTelemetry(context.Request))
+            return DashHttp.Error(StatusCodes.Status403Forbidden, DashHttp.TelemetryForbiddenMessage);
 
         if (collector.IsPaused)
         {
