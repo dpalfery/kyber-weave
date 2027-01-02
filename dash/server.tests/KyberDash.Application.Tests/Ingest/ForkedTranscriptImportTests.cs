@@ -104,6 +104,57 @@ public class ForkedTranscriptImportTests
     }
 
     /// <summary>
+    /// Refreshing one known transcript file replaces only that source and rebuilds only its session,
+    /// leaving other already-projected sessions untouched.
+    /// </summary>
+    [Fact]
+    public void Refresh_UpdatingOneTranscript_RebuildsOnlyItsSession()
+    {
+        InMemoryRelationalStore store = new();
+        InMemoryHarnessFileSystem fs = new();
+        string otherPath = Combine(HomeRoot, ".claude/projects/-repo/other-session.jsonl");
+        string otherTranscript = AssistantLine("other-session", "msg_other_1", "toolu_other_1", "2026-11-25T10:10:00.000Z") + "\n";
+        fs.AddFile(ParentPath, ParentTranscript(), BaselineUtc.AddMinutes(-20));
+        fs.AddFile(otherPath, otherTranscript, BaselineUtc.AddMinutes(-15));
+
+        ManualTimeProvider time = new(BaselineUtc);
+        TranscriptIngestionService service = new(
+            store,
+            store,
+            store,
+            new HarnessSourceRegistry(new InMemoryHarnessSqliteSource()),
+            fs,
+            HomeRoot,
+            time,
+            mappers: [new ClaudeTranscriptMapper(LocalTextTokenizer.Shared)],
+            options: new DashOptions { StateDirectory = StateRoot });
+
+        _ = service.RefreshHarnessSources(CanonRefreshEngine.DefaultHistoryWeeks);
+        CanonSessionProjectorEngine projector = new(
+            store,
+            store,
+            store,
+            new FakePricingRepository(),
+            LocalTextTokenizer.Shared,
+            store);
+        Assert.Equal(2, projector.ProjectIncremental().Built);
+
+        string updatedParentTranscript = ParentTranscript() + AssistantLine(ParentSessionId, "msg_parent_2", "toolu_parent_2", "2026-11-25T11:56:05.000Z") + "\n";
+        fs.AddFile(ParentPath, updatedParentTranscript, BaselineUtc.AddMinutes(-5));
+
+        RefreshReport second = service.RefreshHarnessSources(CanonRefreshEngine.DefaultHistoryWeeks);
+        Assert.Single(second.Rows, static r => r.Status == "committed" && r.SourceKey == ParentPath);
+        Assert.Equal("skipped", Assert.Single(second.Rows, r => r.SourceKey == otherPath).Status);
+        DirtyProjectionState? dirtyAfterRefresh = store.GetProjectionDirtyState();
+        Assert.NotNull(dirtyAfterRefresh);
+        Assert.False(dirtyAfterRefresh.IsWildcard);
+        Assert.Equal([ParentSessionId], dirtyAfterRefresh.Keys);
+
+        ProjectionPassReport incremental = projector.ProjectIncremental();
+        Assert.Equal([ParentSessionId], incremental.RebuiltKeys);
+    }
+
+    /// <summary>
     /// A fork that owns a span shared with its parent, re-imported after it changed, whose new write the
     /// store refuses, leaves the shared span in place: the parent's checkpoint is unchanged, so nothing
     /// else would write it back.
