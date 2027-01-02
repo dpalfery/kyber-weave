@@ -1,0 +1,98 @@
+using System.Text.RegularExpressions;
+using KyberWeave.Application.Review.Rules;
+using KyberWeave.Contracts.Repositories;
+using KyberWeave.Core.Configuration;
+using KyberWeave.Domain.Review.Rules;
+using KyberWeave.Domain.Review.Skeptic;
+
+namespace KyberWeave.Application.Review.Skeptic;
+
+/// <summary>Checks what code can check about a proof: that the place is there, that a quoted rule is written, and that nothing is missing.</summary>
+/// <param name="files">Reads the files.</param>
+public sealed partial class ProofCheck(IFileSystem files)
+{
+    // Shorter than this, a quote or a proof fits almost anything.
+    private const int ShortestQuote = 15;
+    private const int ShortestProof = 15;
+
+    /// <summary>A finding with its proof checked.</summary>
+    /// <param name="root">The repository root.</param>
+    /// <param name="listed">The repository's files.</param>
+    /// <param name="ruleSources">Where the project wrote its rules down, as the setting says it.</param>
+    /// <param name="finding">The finding.</param>
+    /// <returns>The finding and why it is not proven, or null when it is.</returns>
+    internal (SkepticFinding Finding, string? Problem) Check(
+        string root, IReadOnlyList<string> listed, IReadOnlyList<string> ruleSources, SkepticFinding finding)
+    {
+        if (!IsPlace(root, listed, finding.Place))
+            return (finding, $"`{finding.Place}` is not a place in this project");
+
+        string proof = finding.Proof ?? string.Empty;
+        if (finding.Kind == SkepticKind.Structure && !IsWritten(root, listed, ruleSources, proof))
+        {
+            // Without a written rule a team has decided nothing that the change could break.
+            return (finding.Severity < ReviewFixLevel.Minor ? finding with { Severity = ReviewFixLevel.Minor } : finding, "no rule of this project says so in these words");
+        }
+
+        if (proof.Length < ShortestProof)
+            return (finding, "no proof was given");
+        if (finding.Kind is SkepticKind.Repeated or SkepticKind.Documents && !PlacesIn(proof).Any(place => place != finding.Place && IsPlace(root, listed, place)))
+            return (finding, "the other place was not named");
+        return (finding, null);
+    }
+
+    /// <summary>Whether a text names a file of the project, and a line that the file has.</summary>
+    /// <param name="root">The repository root.</param>
+    /// <param name="listed">The repository's files.</param>
+    /// <param name="place">The place, such as <c>src/A.cs:12</c>.</param>
+    internal bool IsPlace(string root, IReadOnlyList<string> listed, string place)
+    {
+        Match found = Place().Match(place);
+        string path = found.Groups["path"].Value;
+        if (!found.Success || !listed.Contains(path, StringComparer.Ordinal))
+            return false;
+
+        return !found.Groups["line"].Success
+            || (int.TryParse(found.Groups["line"].Value, out int line) && line >= 1 && line <= Lines(Path.Combine(root, path)));
+    }
+
+    /// <summary>Whether a file holds a quoted line, apart from the spaces in it.</summary>
+    /// <param name="root">The repository root.</param>
+    /// <param name="listed">The repository's files.</param>
+    /// <param name="place">The place the quote is from.</param>
+    /// <param name="quote">The quote.</param>
+    internal bool IsQuoteFrom(string root, IReadOnlyList<string> listed, string place, string quote)
+    {
+        string path = Place().Match(place).Groups["path"].Value;
+        string wanted = Plain(quote);
+        return wanted.Length >= ShortestQuote && listed.Contains(path, StringComparer.Ordinal)
+            && Plain(files.ReadAllText(Path.Combine(root, path))).Contains(wanted, StringComparison.Ordinal);
+    }
+
+    /// <summary>Whether one of the project's rule files holds a quote from the proof.</summary>
+    private bool IsWritten(string root, IReadOnlyList<string> listed, IReadOnlyList<string> ruleSources, string proof)
+    {
+        string[] quotes = [.. Quotes().Matches(proof).Select(quote => Plain(quote.Groups["text"].Value)).Where(quote => quote.Length >= ShortestQuote)];
+        return quotes.Length > 0 && listed.Where(path => path == ReviewRuleSet.WrittenFile || path == ReviewRuleSet.GeneratedFile || RuleFile().IsMatch(path) || RuleSourceList.Holds(ruleSources, path))
+            .Any(path => Plain(files.ReadAllText(Path.Combine(root, path))) is var text && quotes.Any(quote => text.Contains(quote, StringComparison.OrdinalIgnoreCase)));
+    }
+
+    private static IEnumerable<string> PlacesIn(string text) => Place().Matches(text).Select(place => place.Value);
+
+    private int Lines(string path) => files.ReadAllText(path).AsSpan().Count('\n') + 1;
+
+    // Markdown and quoting marks differ between a file and a quote from it.
+    private static string Plain(string text) => Ignored().Replace(text, " ").Trim();
+
+    [GeneratedRegex(@"(?<path>[\w.@+-]+(?:/[\w.@+-]+)*\.\w+)(?::(?<line>\d+))?", RegexOptions.CultureInvariant)]
+    private static partial Regex Place();
+
+    [GeneratedRegex("""["“`](?<text>[^"”`]+)["”`]""", RegexOptions.CultureInvariant)]
+    private static partial Regex Quotes();
+
+    [GeneratedRegex(@"[\s`*_""“”]+", RegexOptions.CultureInvariant)]
+    private static partial Regex Ignored();
+
+    [GeneratedRegex(@"(?:^|/)(?:AGENTS|REVIEW|CONTRIBUTING)\.md$|(?:^|/)(?:standards|adr|architecture)/.+\.md$|architecture[^/]*\.md$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex RuleFile();
+}

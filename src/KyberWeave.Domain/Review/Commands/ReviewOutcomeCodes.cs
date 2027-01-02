@@ -41,3 +41,35 @@ public static class ReviewSuppressionOutcome
     /// <summary>An untracked file was too large or could not be opened, so its lines were not scanned.</summary>
     public const string UntrackedNotScanned = "KW-REVIEW-065";
 }
+
+/// <summary>Rule identifiers for the project's own structure rules.</summary>
+public static class ReviewRuleOutcome
+{
+    /// <summary>A place that breaks one of the project's rules.</summary>
+    public const string Breach = "KW-REVIEW-074";
+
+    /// <summary>A rule file that could not be used, so none of its rules was checked.</summary>
+    public const string RuleFileRefused = "KW-REVIEW-075";
+
+    /// <summary>Something the person who keeps the rules should know: an unused exception, a rule without files, a file that was not checked.</summary>
+    public const string Remark = "KW-REVIEW-068";
+
+    /// <summary>The change edits the rules or the review guidance it is judged by.</summary>
+    public const string RulesEdited = "KW-REVIEW-069";
+
+    /// <summary>The change could not be read, so nothing was checked.</summary>
+    public const string ChangeUnreadable = "KW-REVIEW-070";
+}
+
+/// <summary>Rule identifiers for the skeptic review.</summary>
+public static class ReviewSkepticOutcome
+{
+    /// <summary>The project has tests, and nothing proves that they passed on exactly this code.</summary>
+    public const string NoTestProof = "KW-REVIEW-071";
+
+    /// <summary>The review could not start: nothing changed, or something it was given cannot be read.</summary>
+    public const string CannotStart = "KW-REVIEW-072";
+
+    /// <summary>A part of the review did not finish, so the report says which.</summary>
+    public const string Unfinished = "KW-REVIEW-073";
+}

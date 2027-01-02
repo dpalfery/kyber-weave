@@ -23,3 +23,4 @@ Kyber-Weave depends on the following packages, each under its own licence:
   Spectre.Console.Cli      — MIT
   ModelContextProtocol     — MIT
   Microsoft.Extensions.*   — MIT
+  Microsoft.CodeAnalysis.* — MIT

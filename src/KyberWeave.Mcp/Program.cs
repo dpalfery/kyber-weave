@@ -151,6 +151,7 @@ internal static class McpHostStartup
         builder.Services
             .AddMcpServer(options => DocsServerInstructions.Configure(options, anyRepo))
             .WithStdioServerTransport()
+            .WithRequestFilters(filters => filters.AddCallToolFilter(ReviewToolUse.Count))
             .WithToolsFromAssembly();
 
         // The SDK registers its single-session hosting only through its transport extensions, and

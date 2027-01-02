@@ -4,7 +4,6 @@ using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Arbiter;
 using KyberWeave.Core.Docs.Code;
 using KyberWeave.Data.CodeGraph;
-using KyberWeave.Domain.Processes;
 using Xunit;
 
 namespace KyberWeave.Integration.Tests;
@@ -23,8 +22,6 @@ namespace KyberWeave.Integration.Tests;
 /// </remarks>
 public sealed class CodeLookupServiceRealCodeGraphTests
 {
-    private const string RequiredVariable = "KW_REQUIRE_CODEGRAPH";
-
     /// <summary>The definition of <c>SetStatus</c> in the fixture.</summary>
     private const string SetStatusDefinition = "src/JobService.cs:3";
 
@@ -69,7 +66,7 @@ public sealed class CodeLookupServiceRealCodeGraphTests
     public async Task AllSixCodeToolsAnswerFromAFreshlyIndexedFixture()
     {
         using TempDirectory temp = new();
-        await RequireCodeGraphAsync(temp.Path);
+        await RealCodeGraph.RequireAsync(temp.Path);
         string repositoryRoot = await CreateIndexedFixtureAsync(temp.Path);
 
         CodeLookupService service = new(
@@ -131,14 +128,14 @@ public sealed class CodeLookupServiceRealCodeGraphTests
     public async Task ReadGivesTheWholeSourceOfATypeAndOfALongMethod()
     {
         using TempDirectory temp = new();
-        await RequireCodeGraphAsync(temp.Path);
+        await RealCodeGraph.RequireAsync(temp.Path);
         string repositoryRoot = await CreateIndexedFixtureAsync(temp.Path);
         string generated = "public class Generated\n{\n    public void Fill()\n    {\n"
             + string.Concat(Enumerable.Range(1, 380).Select(index =>
                 string.Create(CultureInfo.InvariantCulture, $"        System.Console.WriteLine({index:D5});\n")))
             + "    }\n}\n";
         await File.WriteAllTextAsync(Path.Combine(repositoryRoot, "src", "Generated.cs"), generated);
-        await RunAsync(repositoryRoot, "codegraph", "sync", "-q", repositoryRoot);
+        await RealCodeGraph.RunAsync(repositoryRoot, "codegraph", "sync", "-q", repositoryRoot);
 
         CodeLookupService service = new(
             repositoryRoot,
@@ -188,7 +185,7 @@ public sealed class CodeLookupServiceRealCodeGraphTests
     public async Task CallersOfAnAmbiguousNameCanBeNarrowedToEachDefinitionByItsQualifiedName()
     {
         using TempDirectory temp = new();
-        await RequireCodeGraphAsync(temp.Path);
+        await RealCodeGraph.RequireAsync(temp.Path);
         string repositoryRoot = await CreateIndexedFixtureAsync(temp.Path);
         await File.WriteAllTextAsync(
             Path.Combine(repositoryRoot, "src", "Gates.cs"),
@@ -196,7 +193,7 @@ public sealed class CodeLookupServiceRealCodeGraphTests
             + "    public void UseFirstGate()\n    {\n        Open();\n    }\n}\n"
             + "public class SecondGate\n{\n    public void Open() { }\n"
             + "    public void UseSecondGate()\n    {\n        Open();\n    }\n}\n");
-        await RunAsync(repositoryRoot, "codegraph", "sync", "-q", repositoryRoot);
+        await RealCodeGraph.RunAsync(repositoryRoot, "codegraph", "sync", "-q", repositoryRoot);
 
         CodeLookupService service = new(
             repositoryRoot,
@@ -228,7 +225,7 @@ public sealed class CodeLookupServiceRealCodeGraphTests
     public async Task CallersAndImpactCanBeNarrowedToAFileAtTheRepositoryRoot()
     {
         using TempDirectory temp = new();
-        await RequireCodeGraphAsync(temp.Path);
+        await RealCodeGraph.RequireAsync(temp.Path);
         string repositoryRoot = await CreateIndexedFixtureAsync(temp.Path);
         foreach ((string file, string type) in new[] { ("Gate.cs", "RootGate"), ("src/Gate.cs", "NestedGate"), ("src/BigGate.cs", "BigGate") })
         {
@@ -237,7 +234,7 @@ public sealed class CodeLookupServiceRealCodeGraphTests
                 $"public class {type}\n{{\n    public void Open() {{ }}\n    public void Use{type}()\n    {{\n        Open();\n    }}\n}}\n");
         }
 
-        await RunAsync(repositoryRoot, "codegraph", "sync", "-q", repositoryRoot);
+        await RealCodeGraph.RunAsync(repositoryRoot, "codegraph", "sync", "-q", repositoryRoot);
 
         CodeLookupService service = new(
             repositoryRoot,
@@ -282,43 +279,6 @@ public sealed class CodeLookupServiceRealCodeGraphTests
     }
 
     /// <summary>
-    /// Skips when the CLI is absent, unless the run requires it: then a missing CLI is a failure, so
-    /// CI cannot report a green test that ran no real command.
-    /// </summary>
-    private static async Task RequireCodeGraphAsync(string workingDirectory)
-    {
-        bool runs;
-        try
-        {
-            ProcessRunResult result = await DocsPorts.Process.RunAsync(
-                new ProcessRunRequest
-                {
-                    Program = "codegraph",
-                    Arguments = ["--version"],
-                    WorkingDirectory = workingDirectory,
-                    Timeout = TimeSpan.FromSeconds(30)
-                });
-            runs = result.ExitCode == 0;
-        }
-        catch (Exception exception) when (exception is not OperationCanceledException)
-        {
-            runs = false;
-        }
-
-        if (runs) return;
-
-        if (string.Equals(
-                Environment.GetEnvironmentVariable(RequiredVariable), "1", StringComparison.Ordinal))
-        {
-            Assert.Fail(
-                $"The codegraph CLI is not on PATH, but {RequiredVariable}=1 requires this test to run " +
-                "the real command line. Install it with: npm install --global @colbymchenry/codegraph@1.6.7");
-        }
-
-        Assert.Skip("The codegraph CLI is not on PATH, so the real command line cannot be exercised.");
-    }
-
-    /// <summary>
     /// Builds a tiny C# checkout and indexes it: two files that declare <c>Job</c> (an ambiguous
     /// name), an interface, and a service whose method writes <c>Job.Status</c> and calls a private
     /// method, with a second method calling it.
@@ -340,27 +300,11 @@ public sealed class CodeLookupServiceRealCodeGraphTests
             + "}\n");
         await File.WriteAllTextAsync(Path.Combine(repositoryRoot, "other", "Job.cs"), SecondJobSource);
 
-        await RunAsync(repositoryRoot, "git", "init", "-q", "-b", "main");
+        await RealCodeGraph.RunAsync(repositoryRoot, "git", "init", "-q", "-b", "main");
         // Staged files are tracked, so the writes tool's git grep fallback can see them.
-        await RunAsync(repositoryRoot, "git", "add", "-A");
-        await RunAsync(repositoryRoot, "codegraph", "init", ".");
+        await RealCodeGraph.RunAsync(repositoryRoot, "git", "add", "-A");
+        await RealCodeGraph.RunAsync(repositoryRoot, "codegraph", "init", ".");
         return repositoryRoot;
-    }
-
-    private static async Task RunAsync(string workingDirectory, string program, params string[] arguments)
-    {
-        ProcessRunResult result = await DocsPorts.Process.RunAsync(
-            new ProcessRunRequest
-            {
-                Program = program,
-                Arguments = arguments,
-                WorkingDirectory = workingDirectory,
-                Timeout = TimeSpan.FromSeconds(120)
-            });
-        Assert.True(
-            result.ExitCode == 0,
-            $"{program} {string.Join(' ', arguments)} exited with code {result.ExitCode}: " +
-            $"{result.StandardError}{result.StandardOutput}");
     }
 
     /// <summary>

@@ -379,6 +379,35 @@ internal static class CliApplication
                     .WithExample("review", "suppressions", ".")
                     .WithExample("review", "suppressions", ".", "--base", "origin/main");
 
+                review.AddCommand<ReviewRulesCommand>("rules")
+                    .WithDescription("Check a change against the project's own structure rules in .kyber-weave/review-rules.json, without a model.")
+                    .WithExample("review", "rules", ".")
+                    .WithExample("review", "rules", ".", "--base", "origin/main")
+                    .WithExample("review", "rules", ".", "--all");
+
+                review.AddCommand<ReviewTestProofCommand>("test-proof")
+                    .WithDescription("Run the tests and keep the proof that they passed on exactly this code. The test command follows '--'.")
+                    .WithExample("review", "test-proof", ".", "--", "dotnet", "test", "-c", "Release");
+
+                review.AddBranch("skeptic", skeptic =>
+                {
+                    skeptic.SetDescription("Review a change, with code for what code can check and workers for what needs judgment.");
+                    skeptic.AddCommand<ReviewSkepticCheckCommand>("check")
+                        .WithDescription("Report what code alone can find in a change: broken project rules, untested lines and methods that look alike.")
+                        .WithExample("review", "skeptic", "check", ".")
+                        .WithExample("review", "skeptic", "check", ".", "--base", "origin/main");
+                    skeptic.AddCommand<ReviewSkepticStartCommand>("start")
+                        .WithDescription("Start a review: run the checks that need no judgment and write an assignment for each worker.")
+                        .WithExample("review", "skeptic", "start", ".", "--intent", "issue.md")
+                        .WithExample("review", "skeptic", "start", ".", "--intent", "\"Retry a failed upload three times.\"", "--base", "origin/main");
+                    skeptic.AddCommand<ReviewSkepticNextCommand>("next")
+                        .WithDescription("Read what the workers wrote and print what comes next: more work for them, or the report.")
+                        .WithExample("review", "skeptic", "next", ".kyber-weave/cache/skeptic/20270101-120000000");
+                    skeptic.AddCommand<ReviewSkepticToolsCommand>("tools")
+                        .WithDescription("Say which lookups the workers of all reviews on this machine used, and which ones nobody did.")
+                        .WithExample("review", "skeptic", "tools");
+                });
+
                 review.AddCommand<ReviewMigrateTaskGatesCommand>("migrate-task-gates")
                     .WithDescription("Rewrite the host's agent-keyed task gates as technology-keyed gates, showing the " +
                                      "change before writing it.")

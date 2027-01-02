@@ -4,6 +4,9 @@ using KyberWeave.Application.Configuration;
 using KyberWeave.Application.Doctor;
 using KyberWeave.Application.Hooks;
 using KyberWeave.Application.Review;
+using KyberWeave.Application.Review.Evidence;
+using KyberWeave.Application.Review.Rules;
+using KyberWeave.Application.Review.Skeptic;
 using KyberWeave.Application.RunIntegrate;
 using KyberWeave.Application.RunStart;
 using KyberWeave.Application.Skills;
@@ -343,6 +346,47 @@ internal static class ApplicationAdapterRegistration
             sp.GetRequiredService<IWritableFileSystem>(),
             sp.GetRequiredService<IPathResolver>(),
             sp.GetRequiredService<IProcessEnvironment>()));
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<ISourceOutliner, CSharpSourceOutliner>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<ISourceOutliner, ProjectFileOutliner>());
+        services.TryAddSingleton<IReviewRuleChecker, ReviewRuleChecker>();
+        services.TryAddSingleton<IReviewChangeReader, ReviewChangeReader>();
+        services.TryAddSingleton<RuleGuidance>();
+        services.TryAddSingleton<IReviewRuleSource, ReviewRuleSource>();
+        services.TryAddSingleton<IReviewRulesService, ReviewRulesService>();
+        services.TryAddSingleton<IGuidanceRuleMaker, GuidanceRuleMaker>();
+        services.TryAddSingleton<ICodeFingerprinter, CodeFingerprinter>();
+        services.TryAddSingleton<ITestProofService, TestProofService>();
+        services.TryAddSingleton<IUntestedLineFinder, UntestedLineFinder>();
+        services.TryAddSingleton<ISimilarCodeFinder, SimilarCodeFinder>();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IMistakePlanter, CSharpMistakePlanter>());
+        services.TryAddSingleton<TestProjectMap>();
+        services.TryAddSingleton<LikelyTestFinder>();
+        services.TryAddSingleton<MistakeTrials>();
+        services.TryAddSingleton<IDeliberateMistakeRunner, DeliberateMistakeRunner>();
+        services.TryAddSingleton<MistakeProofs>();
+        services.TryAddSingleton<SkepticSettingsSource>();
+        services.TryAddSingleton<StructureFacts>();
+        services.TryAddSingleton<TestFacts>();
+        services.TryAddSingleton<RecordedFieldCheck>();
+        services.TryAddSingleton<MethodQuestionFinder>();
+        services.TryAddSingleton<ISkepticFactCollector, SkepticFactCollector>();
+        services.TryAddSingleton<ISkepticCheckService, SkepticCheckService>();
+        services.TryAddSingleton<ChangeExcerpts>();
+        services.TryAddSingleton<SkepticAssignments>();
+        services.TryAddSingleton<SkepticToolLog>();
+        services.TryAddSingleton<ISkepticToolReportService, SkepticToolReportService>();
+        services.TryAddSingleton<SkepticWorkFolder>();
+        services.TryAddSingleton<SkepticBriefing>();
+        services.TryAddSingleton<ProofCheck>();
+        services.TryAddSingleton<SkepticReading>();
+        services.TryAddSingleton<ReportSettler>();
+        services.TryAddSingleton<ClosedBox>();
+        services.TryAddSingleton<SkepticProving>();
+        services.TryAddSingleton<AskedMistakes>();
+        services.TryAddSingleton<FreshRules>();
+        services.TryAddSingleton<SkepticSteps>();
+        services.TryAddSingleton<SkepticStarter>();
+        services.TryAddSingleton<ISkepticReviewService, SkepticReviewService>();
         services.TryAddSingleton<IReviewSuppressionsService>(sp => new ReviewSuppressionsService(
             sp.GetRequiredService<ISuppressionScanService>(),
             sp.GetRequiredService<IFileSystem>(),

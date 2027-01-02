@@ -3,6 +3,7 @@ using KyberWeave.Contracts.Repositories;
 using KyberWeave.Data.Hooks;
 using KyberWeave.Domain.Processes;
 using KyberWeave.Tests.Processes;
+using Xunit;
 
 namespace KyberWeave.Integration.Tests.Contracts;
 
@@ -59,6 +60,23 @@ public sealed class KernelProcessRunnerContractTests : ProcessRunnerContractTest
         }
 
         base.Dispose(disposing);
+    }
+
+    /// <summary>An added variable joins the inherited environment; it does not replace it.</summary>
+    [Theory]
+    [InlineData("KW_ADDED_VARIABLE", "added")]
+    [InlineData("PATH", null)]
+    public async Task AddsVariablesToTheInheritedEnvironment(string variable, string? expected)
+    {
+        ProcessRunRequest request = Probe([ProcessProbeProgram.Environment, variable]) with
+        {
+            Environment = null,
+            AddedEnvironment = new Dictionary<string, string> { ["KW_ADDED_VARIABLE"] = "added" }
+        };
+
+        ProcessRunResult result = await CreateRunner().RunAsync(request, TestContext.Current.CancellationToken);
+
+        Assert.Equal(expected ?? Environment.GetEnvironmentVariable(variable), result.StandardOutput);
     }
 
     /// <summary>The host's environment plus the marker the contract checks.</summary>

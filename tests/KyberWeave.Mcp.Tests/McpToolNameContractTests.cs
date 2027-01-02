@@ -75,9 +75,12 @@ public sealed class McpToolNameContractTests
         (DocsServer, "code_show_impact_of_changing_symbol"),
         (DocsServer, "code_trace_call_path_between_symbols"),
         (DocsServer, "code_find_writes_to_member"),
+        (DocsServer, "code_list_ways_out_of_method"),
+        (DocsServer, "code_compare_json_fields_with_recordings"),
+        (DocsServer, "code_list_every_mention_of_name"),
     ];
 
-    /// <summary>The docs server exposes exactly its eight renamed and twelve added tools, and the arbiter server its three renamed and two added.</summary>
+    /// <summary>The docs server exposes exactly its eight renamed and fifteen added tools, and the arbiter server its three renamed and two added.</summary>
     [Fact]
     public void TheDocsAndArbiterToolsDeclareExactlyTheRenamedNames()
     {

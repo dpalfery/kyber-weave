@@ -166,6 +166,24 @@ public static partial class RedLanguages
             Pattern(@"\bgo\b.*\btest\b"),
             (exit, output) => output.Contains("no test files", StringComparison.Ordinal) || output.Contains("[no tests to run]", StringComparison.Ordinal),
             []),
+        new RedLanguage(
+            "Swift",
+            SwiftDiagnostic(),
+            new Dictionary<string, Regex>(StringComparer.Ordinal)
+            {
+                // cannot find 'x' in scope, cannot find type 'X' in scope
+                ["cannot find"] = QuotedName(),
+                // value of type 'T' has no member 'x', type 'T' has no member 'x'
+                ["has no member"] = SwiftMember(),
+                // no such module 'M'
+                ["no such module"] = QuotedName(),
+            },
+            ReadSwiftTests,
+            SwiftFailedTests,
+            SwiftAssertion,
+            Pattern(@"\bswift\b.*\btest\b|\bxcodebuild\b.*\btest\b"),
+            (exit, output) => ReadSwiftTests(output) is { Total: 0 },
+            []),
     ];
 
     private static Regex Pattern(string pattern) =>
@@ -221,6 +239,25 @@ public static partial class RedLanguages
 
     [GeneratedRegex(@"^\s*(?<line>[\w./-]+_test\.go:\d+: .+)$", RegexOptions.Multiline | RegexOptions.CultureInvariant)]
     private static partial Regex GoAssertionLine();
+
+    // The compiler colours its errors also when nobody looks. An error that names no missing symbol has no code here.
+    [GeneratedRegex(@"^(?<file>[^\s:][^:\n]*\.swift):\d+:\d+: (?:\x1b\[[\d;]*m)*error: (?:\x1b\[[\d;]*m)*(?<message>(?:[^\n]*?(?<code>cannot find|has no member|no such module))?[^\n\x1b]*)", RegexOptions.Multiline | RegexOptions.CultureInvariant)]
+    private static partial Regex SwiftDiagnostic();
+
+    [GeneratedRegex(@"type '(?<owner>[^']+)' has no member '(?<symbol>[^']+)'", RegexOptions.CultureInvariant)]
+    private static partial Regex SwiftMember();
+
+    [GeneratedRegex(@"^\s*Executed (?<total>\d+) tests?, with (?:\d+ tests? skipped and )?(?<failed>\d+) failures?", RegexOptions.Multiline | RegexOptions.CultureInvariant)]
+    private static partial Regex XCTestTotal();
+
+    [GeneratedRegex(@"^\S+ Test run with (?<total>\d+) tests?\b", RegexOptions.Multiline | RegexOptions.CultureInvariant)]
+    private static partial Regex SwiftTestingTotal();
+
+    [GeneratedRegex(@"^Test Case '(?:-\[)?(?<name>[^'\]]+)\]?' failed |^\S+ Test (?!run with |case )(?<name>.+?) failed after ", RegexOptions.Multiline | RegexOptions.CultureInvariant)]
+    private static partial Regex SwiftFailedLine();
+
+    [GeneratedRegex(@"^(?:\S+ Test .+? recorded an issue at [^:\n]+:\d+:\d+: |\S+\.swift:\d+: error: [^\n]*? : )(?<line>[^\n]+)$", RegexOptions.Multiline | RegexOptions.CultureInvariant)]
+    private static partial Regex SwiftAssertionLine();
 
     [GeneratedRegex(@"^\s*(?<file>.+?)\(\d+,\d+(?:,\d+,\d+)?\): error (?<code>(?:CS|IDE)\d+): (?<message>.*?)(?: \[[^\]]+\])?\s*$", RegexOptions.Multiline | RegexOptions.CultureInvariant)]
     private static partial Regex CSharpDiagnostic();
@@ -391,6 +428,27 @@ public static partial class RedLanguages
 
     private static string? GoAssertion(string output) =>
         GoAssertionLine().Match(output) is { Success: true } match ? match.Groups["line"].Value.Trim() : null;
+
+    /// <summary>A Swift project can have tests of two kinds, and <c>swift test</c> reports them apart.</summary>
+    private static TestRunSummary? ReadSwiftTests(string output)
+    {
+        // XCTest repeats the total for every suite around the tests, so the largest is the whole run.
+        MatchCollection old = XCTestTotal().Matches(output);
+        MatchCollection runs = SwiftTestingTotal().Matches(output);
+        if (old.Count + runs.Count == 0)
+        {
+            return null;
+        }
+
+        int total = SaturatingSum([old.Select(match => Number(match.Groups["total"])).DefaultIfEmpty(0).Max(), .. runs.Select(match => Number(match.Groups["total"]))]);
+        return new TestRunSummary(total, SwiftFailedTests(output).Count);
+    }
+
+    private static List<string> SwiftFailedTests(string output) =>
+        [.. SwiftFailedLine().Matches(output).Select(match => match.Groups["name"].Value).Distinct(StringComparer.Ordinal)];
+
+    private static string? SwiftAssertion(string output) =>
+        SwiftAssertionLine().Match(output) is { Success: true } match ? match.Groups["line"].Value.Trim() : null;
 
     /// <summary>A count read from a test runner's output; one too large for an int reads as the largest int, not as an error.</summary>
     private static int Number(Group group) =>

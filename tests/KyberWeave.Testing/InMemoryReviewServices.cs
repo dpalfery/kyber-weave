@@ -9,6 +9,7 @@ using KyberWeave.Core.Arbiter.Providers;
 using KyberWeave.Core.Arbiter.Rules;
 using KyberWeave.Core.Doctor;
 using KyberWeave.Data.Review;
+using KyberWeave.Domain.Host;
 using KyberWeave.Domain.Processes;
 using KyberWeave.Kernel.FileSystem;
 using KyberWeave.Tests.Arbiter;
@@ -32,11 +33,13 @@ namespace KyberWeave.Tests;
 internal sealed class InMemoryReviewServices : IDisposable
 {
     private readonly ServiceProvider _provider;
+    private readonly Dictionary<string, string> _atCommit = new(StringComparer.Ordinal);
 
     /// <summary>Creates the services over a fresh in-memory tree.</summary>
     /// <param name="files">The file system; a new empty one when null.</param>
     /// <param name="caseSensitive">True for Linux name rules when the file system is created here.</param>
-    public InMemoryReviewServices(InMemoryFileSystem? files = null, bool caseSensitive = false)
+    /// <param name="system">The system the environment says it is.</param>
+    public InMemoryReviewServices(InMemoryFileSystem? files = null, bool caseSensitive = false, OperatingSystemKind system = OperatingSystemKind.Unknown)
     {
         Time = new FakeTimeProvider(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
         Files = files ?? new InMemoryFileSystem(Time, caseSensitive);
@@ -46,7 +49,8 @@ internal sealed class InMemoryReviewServices : IDisposable
         Environment = new FakeProcessEnvironment(
             currentDirectory: Root,
             homeDirectory: Path.Combine(Files.Root, "home"),
-            tempDirectory: Path.Combine(Files.Root, "temp"));
+            tempDirectory: Path.Combine(Files.Root, "temp"),
+            operatingSystem: system);
         Ids = new FakeIdGenerator();
         Processes = new ScriptedProcessRunner();
         Log = new FakeArbiterLogStore();
@@ -153,6 +157,51 @@ internal sealed class InMemoryReviewServices : IDisposable
             .Script("git", new ProcessRunResult(0, "base123\n", false), "merge-base", "origin/HEAD", "HEAD")
             .Script("git", new ProcessRunResult(0, status, false), "diff", "-z", "--name-status", "-M", "--relative", "base123", "--")
             .Script("git", new ProcessRunResult(0, string.Empty, false), "ls-files", "-z", "--others", "--exclude-standard", "--");
+    }
+
+    /// <summary>Scripts everything a review reads from git: the patch since <c>base123</c>, the untracked files and the list of files.</summary>
+    /// <param name="patch">The patch, without context lines.</param>
+    /// <param name="untracked">The files git does not track yet.</param>
+    public void ScriptPatch(string patch, params string[] untracked)
+    {
+        _ = Processes
+            .Script("git", new ProcessRunResult(0, "base123\n", false), "merge-base", "origin/HEAD", "HEAD")
+            .Script(
+                "git",
+                new ProcessRunResult(0, patch.ReplaceLineEndings("\n"), false),
+                "-c", "core.quotePath=false", "diff", "-M", "--no-color", "--no-ext-diff", "--unified=0", "--inter-hunk-context=0",
+                "--src-prefix=a/", "--dst-prefix=b/", "--relative", "base123", "--", ".")
+            .Script("git", new ProcessRunResult(0, string.Empty, false), "diff", "-z", "--name-only", "--relative", "base123", "--")
+            .Script("git", new ProcessRunResult(0, NulSeparated(untracked), false), "ls-files", "-z", "--others", "--exclude-standard", "--")
+            .Script("git", _ => new ProcessRunResult(0, NulSeparated(Present()), false), "ls-files", "-z", "--cached", "--others", "--exclude-standard")
+            .Script("git", AtCommit);
+
+        // Git lists what is there when it is asked, which can be more than when this was scripted.
+        string[] Present() => [.. Files.EnumerateFiles(Root, "*", recursive: true).Select(path => Path.GetRelativePath(Root, path).Replace('\\', '/'))];
+
+        static string NulSeparated(string[] paths) => string.Concat(paths.Select(path => $"{path}\0"));
+    }
+
+    /// <summary>Gives git a file as it was at a commit. After <see cref="ScriptPatch"/>, any other file did not exist there.</summary>
+    /// <param name="commit">The commit, such as <c>base123</c> or <c>HEAD</c>.</param>
+    /// <param name="path">The repository-relative path.</param>
+    /// <param name="text">The file's text at that commit.</param>
+    public void WriteAt(string commit, string path, string text) => _atCommit[$"{commit}:./{path}"] = text;
+
+    private ProcessRunResult AtCommit(ProcessRunRequest request) => request.Arguments is not ["show", { } file]
+        ? throw new UnscriptedProcessCallException($"No process result is scripted for git with arguments [{string.Join(", ", request.Arguments)}].")
+        : _atCommit.TryGetValue(file, out string? text)
+            ? new ProcessRunResult(0, text, false)
+            : new ProcessRunResult(128, "fatal: path does not exist", false);
+
+    /// <summary>Writes a file under <see cref="Root"/>, with its folder.</summary>
+    /// <param name="path">The repository-relative path.</param>
+    /// <param name="text">The file's text.</param>
+    public void Write(string path, string text)
+    {
+        string full = Path.Combine(Root, path);
+        Files.CreateDirectory(Path.GetDirectoryName(full)!);
+        Files.WriteAllText(full, text);
     }
 
     /// <summary>Gets the cited-line checker.</summary>

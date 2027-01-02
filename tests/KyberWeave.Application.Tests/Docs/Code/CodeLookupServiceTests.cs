@@ -21,7 +21,7 @@ namespace KyberWeave.Application.Tests.Docs.Code;
 /// Every case runs over recorded CodeGraph 1.6.2 output through a fake <see cref="ICodeGraphCli"/>,
 /// so no test starts a process or reads a real index.
 /// </remarks>
-public sealed class CodeLookupServiceTests
+public sealed partial class CodeLookupServiceTests
 {
     private const string Provenance = "provenance: root=/repo branch=main rev=abc1234 dirty=no documents=12";
 

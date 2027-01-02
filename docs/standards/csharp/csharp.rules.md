@@ -5,7 +5,7 @@ doc-type: rule
 status: current
 technology: csharp
 owner: dpalfery
-last-reviewed: 2026-12-27
+last-reviewed: 2027-01-01
 ---
 
 # csharp rules
@@ -89,8 +89,8 @@ An id in brackets names the analyzer that enforces the rule. Until the codebase 
   materializing it when it is read twice. Break a dense LINQ chain into named variables.
 - **KW-STD-CS-015 Closed vocabularies.** A fixed set of words (status, tier, role) is an `enum` or one
   constants class, parsed fail-closed (KW-STD-INPUT-001).
-- **KW-STD-CS-016 Deliberate lifetimes.** Every registration's lifetime is a choice. A singleton never
-  captures a scoped or transient service. No `GetService` outside a composition root.
+- **KW-STD-CS-016 Deliberate lifetimes.** Choose every lifetime. A singleton never captures a scoped
+  or transient service. No `GetService` outside a composition root. No default for an injected service.
 - **KW-STD-CS-017 Typed configuration.** No URL, timeout or path hard-coded in logic. Settings are read
   once through the configuration seam into a typed, validated, immutable record; `IOptions<T>` is
   not required.

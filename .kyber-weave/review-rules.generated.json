@@ -1,0 +1,644 @@
+{
+  "sources": {
+    "REVIEW.md": "93db621870727cf3fc12656a48d8395fd17f595b2bfbde01b0d058954d00882b",
+    "docs/rules/composite-efficiency-ban.md": "0d827454152473b80fbbac62cce1637316a921dbfae69fb5f260f0792453ce39",
+    "docs/rules/feature-runbooks.md": "ae21ee0080140a24d9edfdf97da239c16ec4875a97a42bef7d82ac7094340feb",
+    "docs/rules/global-scope-by-default.md": "b5bfa65438b5b2f450ca7cae29e721da9b0917f968725cfe9a928193f68a0286",
+    "docs/rules/honest-unobservability.md": "5031da51ad3127a86b7d32328fa0f7bc2115740d51c0f28ac7c026402a97657c",
+    "docs/rules/kyberdash-display-layer.md": "e445f631029e201910992260d1fd720ef48926d84e4f431a464c460f2078003f",
+    "docs/rules/kyberdash-harness-collection.md": "5f8548b0a7d795a8a66a241a54a6dafd81889be653fd38115f3a48c6db2f6405",
+    "docs/rules/relocation-over-deletion.md": "17c0908e0f5e602eba0811b872237295de8ffd0e5bd18a81f9c71aca5c07bf3e",
+    "docs/rules/secondary-cost-display.md": "9f0ab5ccf51988cbf9d9c80d922c1ff1530146fec4bfa6b5b465a9a5e7404ba7",
+    "docs/standards/csharp/csharp.rules.md": "6dc577e1b928c22691fb9277bbc2e0cac1bd95dd402ec0c1ccf06cc78ddd2fa0",
+    "docs/standards/csharp/csharp.standards.md": "c1e54cbe757fa53cce2891dbcf165e48ea749c12deb54c8a85beca204d2a6742",
+    "docs/standards/github-actions/github-actions.rules.md": "c1fd53833cc3aa5ccf83dd245ebfcde72afa48aeb165a416548795c87e78e46e",
+    "docs/standards/github-actions/github-actions.standards.md": "39c1192d2432aa8fdff0a59ee3f9ae90f099fe919d99d3cc2ecafc4b5f5ae841",
+    "docs/standards/react/react.rules.md": "8b693b8e89b76752dcc9d10efffee51e5e7acb989b0cc7392018ea19dbc1f88b",
+    "docs/standards/react/react.standards.md": "456db7ea95989e0198f7d3f17a9e48819074cbc9f40d8a9fb10de2667da533cf",
+    "docs/standards/rust/rust.rules.md": "c13aa96259980482ca001819f8bd1c50df1fb4eb1a52ff730e68750f8d56d4bb",
+    "docs/standards/rust/rust.standards.md": "9e9c18b1df7643d1b8c1b4cbf5b4bbb85c279128829c39113bfcb7bb44c604f9",
+    "docs/standards/shared-rules.md": "95d424954b17cc897b99223753d7fa419062f856f1b91591cf2fcb929a9735ed",
+    "docs/standards/sqlite/sqlite.rules.md": "ba2a78812109057f052644ebb04622de14db7aa0712c1f0e0a646bd9e937a39a",
+    "docs/standards/sqlite/sqlite.standards.md": "e297556dd345c6f046bdc73ab76a7cb0ec0b63cd8334b42c9a42e5806f97fc10",
+    "docs/standards/tauri/tauri.rules.md": "599df4a3695d52eb59b3f18bc922c1526c7291abf1c2906b0d019e95de2cf013",
+    "docs/standards/tauri/tauri.standards.md": "b6d12193dccc3949e49ea6ef9fbd8af566823165a011afdeee9351a4612b6fcb",
+    "docs/standards/test/test.rules.md": "4b926a682d560f1bc158d8d9254b3166eb0d56b4b2cf622a689dffa3cca324c3",
+    "docs/standards/test/test.standards.md": "11ad7678b8ecba6ac080c1d0596b11881f43841887eab87fa5451f0e19dee077",
+    "docs/standards/typescript/typescript.rules.md": "a3801aa0fc39b619f4d4bf902ec920119b8ad246e24a46dda28e9129d9b4e967",
+    "docs/standards/typescript/typescript.standards.md": "412e17501f9aa192cdbc182068afe712bd151cc97ce1d71ecb08f24eb2ab7cfd"
+  },
+  "rules": [
+    {
+      "id": "application-resource-access-through-seams",
+      "why": "Only adapters and composition roots access resources directly",
+      "in": [
+        "src/KyberWeave.Application/**"
+      ],
+      "notIn": [
+        "src/KyberWeave.Application/**/*ServiceCollectionExtensions.cs",
+        "src/KyberWeave.Application/**/Adapters/**",
+        "src/KyberWeave.Application/**/*Adapter.cs"
+      ],
+      "severity": "major",
+      "usesForbidden": [
+        "File.Exists",
+        "File.ReadAllText",
+        "File.ReadAllTextAsync",
+        "File.ReadAllBytes",
+        "File.ReadAllBytesAsync",
+        "File.ReadAllLines",
+        "File.ReadAllLinesAsync",
+        "File.WriteAllText",
+        "File.WriteAllTextAsync",
+        "File.WriteAllBytes",
+        "File.WriteAllBytesAsync",
+        "File.WriteAllLines",
+        "File.WriteAllLinesAsync",
+        "File.Open",
+        "File.OpenRead",
+        "File.OpenWrite",
+        "File.Create",
+        "File.Delete",
+        "File.Copy",
+        "File.Move",
+        "Directory.Exists",
+        "Directory.CreateDirectory",
+        "Directory.Delete",
+        "Directory.Move",
+        "Directory.GetFiles",
+        "Directory.GetDirectories",
+        "Directory.EnumerateFiles",
+        "Directory.EnumerateDirectories",
+        "Process.Start",
+        "Environment.GetEnvironmentVariable",
+        "Environment.GetEnvironmentVariables",
+        "Environment.GetFolderPath",
+        "Console.Write",
+        "Console.WriteLine",
+        "Console.Read",
+        "Console.ReadLine",
+        "Console.OpenStandardInput",
+        "Console.OpenStandardOutput",
+        "new Mutex"
+      ],
+      "from": [
+        {
+          "quote": "- **Resource access outside an adapter or composition root** (`System.IO`, `Process`, `Environment`, `Console`, clock, `Guid.NewGuid`, `Random`, `Mutex`, network): name the seam ([register](docs/reference/seams.md)) and ask for its in-memory test.",
+          "file": "REVIEW.md"
+        },
+        {
+          "quote": "- Every outside resource — the disk, a child process, the environment, the console, the clock, identifiers (`Guid.NewGuid`, `Random`), a cross-process lease, an embedded resource, configuration, the network, the credential store and shipped content — is reached only through its seam, as the register lists it: one interface, its adapters where the resource lives, and its fake in the shared test support project. Only an adapter, or a composition root wiring one at startup, touches the resource.",
+          "file": "docs/standards/csharp/csharp.rules.md"
+        }
+      ]
+    },
+    {
+      "id": "unit-tests-use-fake-resources",
+      "why": "Unit tests use fakes rather than real disk clocks or programs",
+      "in": [
+        "tests/KyberWeave.Application.Tests/**/*Tests.cs",
+        "tests/KyberWeave.Application.Tests/**/*Test.cs",
+        "tests/KyberWeave.Hooks.Tests/**/*Tests.cs",
+        "tests/KyberWeave.Hooks.Tests/**/*Test.cs",
+        "tests/KyberWeave.Kernel.Tests/**/*Tests.cs",
+        "tests/KyberWeave.Kernel.Tests/**/*Test.cs",
+        "tests/KyberWeave.Mcp.Tests/**/*Tests.cs",
+        "tests/KyberWeave.Mcp.Tests/**/*Test.cs",
+        "tests/KyberWeave.Arbiter.Tests/**/*Tests.cs",
+        "tests/KyberWeave.Arbiter.Tests/**/*Test.cs",
+        "tests/KyberWeave.Cli.Tests/**/*Tests.cs",
+        "tests/KyberWeave.Cli.Tests/**/*Test.cs",
+        "tests/KyberWeave.Data.Tests/**/*Tests.cs",
+        "tests/KyberWeave.Data.Tests/**/*Test.cs"
+      ],
+      "severity": "major",
+      "usesForbidden": [
+        "File.Exists",
+        "File.ReadAllText",
+        "File.ReadAllTextAsync",
+        "File.ReadAllBytes",
+        "File.ReadAllBytesAsync",
+        "File.ReadAllLines",
+        "File.ReadAllLinesAsync",
+        "File.WriteAllText",
+        "File.WriteAllTextAsync",
+        "File.WriteAllBytes",
+        "File.WriteAllBytesAsync",
+        "File.WriteAllLines",
+        "File.WriteAllLinesAsync",
+        "File.Open",
+        "File.OpenRead",
+        "File.OpenWrite",
+        "File.Create",
+        "File.Delete",
+        "File.Copy",
+        "File.Move",
+        "Directory.Exists",
+        "Directory.CreateDirectory",
+        "Directory.Delete",
+        "Directory.Move",
+        "Directory.GetFiles",
+        "Directory.GetDirectories",
+        "Directory.EnumerateFiles",
+        "Directory.EnumerateDirectories",
+        "Process.Start",
+        "DateTime.Now",
+        "DateTime.UtcNow",
+        "DateTime.Today",
+        "DateTimeOffset.Now",
+        "DateTimeOffset.UtcNow"
+      ],
+      "from": [
+        {
+          "quote": "- **A unit-project test reaching a real disk, clock or program** (`test-adequacy`), even when it passes: it spends the 120-second budget and proves nothing the contract suite does not.",
+          "file": "REVIEW.md"
+        },
+        {
+          "quote": "A unit test runs in memory.",
+          "file": "docs/standards/csharp/csharp.rules.md"
+        },
+        {
+          "quote": "| **Unit** | `<Project>.Tests` for the code under test | Runs in memory over the shared fakes; touches no disk, starts no program, reads no environment variable, reads no real clock and opens no socket | Locally, and in every developer, task-gate and council run |",
+          "file": "docs/standards/test/test.standards.md"
+        }
+      ]
+    },
+    {
+      "id": "tests-do-not-set-environment-variables",
+      "why": "Tests must not change process-wide environment variables",
+      "in": [
+        "tests/KyberWeave.*.Tests/**/*Tests.cs",
+        "tests/KyberWeave.*.Tests/**/*Test.cs",
+        "dash/server.tests/**/*Tests.cs",
+        "dash/server.tests/**/*Test.cs"
+      ],
+      "severity": "major",
+      "usesForbidden": [
+        "Environment.SetEnvironmentVariable"
+      ],
+      "from": [
+        {
+          "quote": "Tests never set environment variables.",
+          "file": "REVIEW.md"
+        },
+        {
+          "quote": "- **No process-wide environment variable mutation**: Never call `Environment.SetEnvironmentVariable` in test code.",
+          "file": "docs/standards/test/test.standards.md"
+        }
+      ]
+    },
+    {
+      "id": "cli-output-not-console-writeline",
+      "why": "CLI output goes through AnsiConsole",
+      "in": [
+        "src/KyberWeave.Cli/**"
+      ],
+      "severity": "major",
+      "usesForbidden": [
+        "Console.WriteLine"
+      ],
+      "from": [
+        {
+          "quote": "CLI output goes through `AnsiConsole`, never `Console.WriteLine`.",
+          "file": "docs/standards/csharp/csharp.standards.md"
+        }
+      ]
+    },
+    {
+      "id": "react-views-do-not-call-network-apis",
+      "why": "Views reach server data through the shared client",
+      "in": [
+        "dash/web/src/App.tsx",
+        "dash/web/src/components/**",
+        "dash/web/src/pages/**",
+        "dash/tray/ui/src/App.tsx",
+        "dash/tray/ui/src/components/**"
+      ],
+      "notIn": [
+        "**/*.test.ts",
+        "**/*.test.tsx",
+        "**/*.spec.ts",
+        "**/*.spec.tsx",
+        "**/*Client.ts",
+        "**/*Client.tsx",
+        "**/*client.ts",
+        "**/*client.tsx",
+        "**/*Api.ts",
+        "**/*Api.tsx"
+      ],
+      "severity": "major",
+      "usesForbidden": [
+        "fetch",
+        "window.fetch",
+        "globalThis.fetch",
+        "navigator.sendBeacon",
+        "new XMLHttpRequest",
+        "new WebSocket",
+        "new EventSource",
+        "new WebTransport"
+      ],
+      "from": [
+        {
+          "quote": "- Server data comes through TanStack Query over the shared API client. All network access goes through that client (or the client module wrapping a live channel). No other code calls a network API. Named clients are examples of that ban, not the whole of it: `fetch`, `axios`, `ky`, `XMLHttpRequest`, `sendBeacon`, `WebSocket`, `EventSource` and `WebTransport`.",
+          "file": "docs/standards/react/react.rules.md"
+        },
+        {
+          "quote": "- Server data comes through TanStack Query (`useQuery`/`useMutation`) over the shared API client. All network access goes through that client. No other code — not a component, hook, effect, utility or event handler — calls a network API. Named clients are examples of that ban, not the whole of it: `fetch`, `axios`, `ky`, `XMLHttpRequest`, `sendBeacon`, `WebSocket`, `EventSource` and `WebTransport`. A live channel (SignalR, WebSocket) is wrapped by a client module the same way.",
+          "file": "docs/standards/react/react.standards.md"
+        }
+      ]
+    },
+    {
+      "id": "react-console-only-errors",
+      "why": "React code does not write non-error messages to the console",
+      "in": [
+        "dash/web/src/**",
+        "dash/tray/ui/src/**"
+      ],
+      "severity": "major",
+      "usesForbidden": [
+        "console.assert",
+        "console.clear",
+        "console.count",
+        "console.countReset",
+        "console.debug",
+        "console.dir",
+        "console.dirxml",
+        "console.group",
+        "console.groupCollapsed",
+        "console.groupEnd",
+        "console.info",
+        "console.log",
+        "console.table",
+        "console.time",
+        "console.timeEnd",
+        "console.timeLog",
+        "console.trace",
+        "console.warn"
+      ],
+      "from": [
+        {
+          "quote": "- No `dangerouslySetInnerHTML`. No `console` calls except `console.error` for an error the user also sees. No looking up DOM nodes React renders; a ref only moves focus, measures or observes.",
+          "file": "docs/standards/react/react.rules.md"
+        },
+        {
+          "quote": "No commented-out blocks, and no `console` calls in merged code except `console.error` for an error that is also shown to the user.",
+          "file": "docs/standards/react/react.standards.md"
+        }
+      ]
+    },
+    {
+      "id": "sqlite-no-bundled-native-package",
+      "why": "The SQLite provider uses the operating system library",
+      "in": [
+        "src/**/*.csproj",
+        "dash/server/**/*.csproj"
+      ],
+      "severity": "major",
+      "referencesForbidden": [
+        "SQLitePCLRaw.lib.e_sqlite3"
+      ],
+      "from": [
+        {
+          "quote": "- SQL in this repository is SQLite. KyberDash's own store reaches it through `Microsoft.Data.Sqlite.Core` over the system SQLite, and the harness SQLite readers use the same client in read-only mode. Register `SQLitePCLRaw.provider.winsqlite3` on Windows and `SQLitePCLRaw.provider.sqlite3` elsewhere: Windows has no `sqlite3` library, and asking for one loads whatever is on the path. The engine needs SQLite 3.25 or newer (window functions) with the JSON functions, and refuses to start on anything else. Do not spawn the `sqlite3` CLI per query, and do not add the bundled `SQLitePCLRaw.lib.e_sqlite3` native package.",
+          "file": "docs/standards/sqlite/sqlite.rules.md"
+        }
+      ]
+    },
+    {
+      "id": "canon-statements-no-handwritten-table-ddl",
+      "why": "The canon catalog and generator are the only table definition writers",
+      "in": [
+        "dash/server/KyberDash.Data/Repositories/Statements/**"
+      ],
+      "notIn": [
+        "dash/server/KyberDash.Data/Repositories/Statements/CreateTablesStatement.cs",
+        "dash/server/KyberDash.Data/Repositories/Statements/StoredTableStatement.cs"
+      ],
+      "severity": "major",
+      "textForbidden": "(?i)^\\s*(CREATE\\s+TABLE|ALTER\\s+TABLE)\\b",
+      "from": [
+        {
+          "quote": "A hand-written `CREATE TABLE` or `ALTER TABLE` for `canon.db` is a finding: the catalog and the generator are the only writers.",
+          "file": "docs/standards/sqlite/sqlite.standards.md"
+        },
+        {
+          "quote": "- An older `canon.db` is deleted unread, including its `-wal` and `-shm` files, and history is re-ingested. There is no `ALTER TABLE` migration and no backup copy.",
+          "file": "docs/standards/sqlite/sqlite.rules.md"
+        }
+      ]
+    },
+    {
+      "id": "dash-ui-does-not-exit-process",
+      "why": "Only command-line entry points exit the process",
+      "in": [
+        "dash/web/src/**",
+        "dash/tray/ui/src/**"
+      ],
+      "severity": "major",
+      "usesForbidden": [
+        "process.exit"
+      ],
+      "from": [
+        {
+          "quote": "`process.exit` appears only in a CLI entry point.",
+          "file": "docs/standards/typescript/typescript.standards.md"
+        }
+      ]
+    },
+    {
+      "id": "no-alternative-test-assertion-packages",
+      "why": "The repository uses xUnit assertions without these libraries",
+      "in": [
+        "**/*.csproj"
+      ],
+      "severity": "major",
+      "referencesForbidden": [
+        "NSubstitute",
+        "FluentAssertions"
+      ],
+      "from": [
+        {
+          "quote": "This repository does not take NSubstitute or FluentAssertions.",
+          "file": "docs/standards/test/test.standards.md"
+        }
+      ]
+    },
+    {
+      "id": "unit-tests-do-not-read-environment",
+      "why": "Unit tests use injected environment values",
+      "in": [
+        "tests/KyberWeave.Application.Tests/**",
+        "tests/KyberWeave.Hooks.Tests/**",
+        "tests/KyberWeave.Kernel.Tests/**",
+        "tests/KyberWeave.Mcp.Tests/**",
+        "tests/KyberWeave.Arbiter.Tests/**",
+        "tests/KyberWeave.Cli.Tests/**",
+        "tests/KyberWeave.Data.Tests/**"
+      ],
+      "severity": "major",
+      "usesForbidden": [
+        "Environment.GetEnvironmentVariable",
+        "Environment.GetEnvironmentVariables"
+      ],
+      "from": [
+        {
+          "quote": "| **Unit** | `<Project>.Tests` for the code under test | Runs in memory over the shared fakes; touches no disk, starts no program, reads no environment variable, reads no real clock and opens no socket | Locally, and in every developer, task-gate and council run |",
+          "file": "docs/standards/test/test.standards.md"
+        }
+      ]
+    }
+  ],
+  "judgment": [
+    {
+      "quote": "- **Logic in `KyberWeave.Domain`** (parsing, validating, rendering, deciding): Domain holds only records, DTOs, property bags, value objects, enums, options and constants, and logic belongs in `KyberWeave.Application`.",
+      "reason": "Allowed data types can contain computed properties; the checks cannot distinguish logic from data",
+      "file": "REVIEW.md"
+    },
+    {
+      "quote": "- **A file in the wrong project or folder** per `AGENTS.md` and the area's `architecture.md`: **major** (override SO-1: the `model-placement` lens on C# files).",
+      "reason": "Placement depends on the file's role and area architecture",
+      "file": "REVIEW.md"
+    },
+    {
+      "quote": "- **Anything but an interface in `KyberWeave.Contracts`** (type, constant, method body) is a finding: data goes in `KyberWeave.Domain` (the standard's `Contracts.Models`), code in `Data` or `Application`.",
+      "reason": "Type kinds are already checked; the available checks cannot inspect interface members or bodies",
+      "file": "REVIEW.md"
+    },
+    {
+      "quote": "- **An adapter or sealed framework type added without its register or exceptions entry** (`documentation-accuracy`).",
+      "reason": "Requires comparing code with a separate register",
+      "file": "REVIEW.md"
+    },
+    {
+      "quote": "- **R8** A normalisation function exists once: a second copy of a predicate (`normalizeHarnessName`, empty-vs-measured, token-total) is a finding; map keys built with it are looked up with it everywhere.",
+      "reason": "Duplicate implementations and consistent use require cross-file comparison",
+      "file": "REVIEW.md"
+    },
+    {
+      "quote": "- The KyberDash product database is never migrated in place, and no database here takes an `ALTER TABLE` migration.",
+      "reason": "A quoted SQL string alone does not establish that it is an executed migration",
+      "file": "REVIEW.md"
+    },
+    {
+      "quote": "- **R12** *(low evidence)* Host handlers are not typed `never[]` or `any[]`.",
+      "reason": "The checks cannot inspect handler parameter types",
+      "file": "REVIEW.md"
+    },
+    {
+      "quote": "- A cached or shared fixture used by parallel tests is immutable by construction (copy, frozen type, read-only view), not by comment.",
+      "reason": "Sharing, parallel use and immutability require behavioral analysis",
+      "file": "REVIEW.md"
+    },
+    {
+      "quote": "- Effect and memo dependencies include every value read (including `text`/content identities); React Query `queryKey` includes every parameter that changes the payload (`full`, offset, limit), or a stale truncated result is served.",
+      "reason": "Requires comparing dependencies with values read",
+      "file": "REVIEW.md"
+    },
+    {
+      "quote": "- Instances of one component don't share global registrations (highlight names, `id`s, listeners); one's cleanup never clears another's.",
+      "reason": "Requires understanding instance ownership and cleanup",
+      "file": "REVIEW.md"
+    },
+    {
+      "quote": "- Write the interface before the class. A class that does work depends on interfaces, not on a concrete service that touches an outside resource; the sealed framework types the register lists as exceptions may be used directly.",
+      "reason": "The collaborator's role and registered exceptions require more than one file",
+      "file": "docs/standards/csharp/csharp.rules.md"
+    },
+    {
+      "quote": "- The Domain project holds data only. Logic goes in Application.",
+      "reason": "The checks cannot distinguish logic from permitted data members",
+      "file": "docs/standards/csharp/csharp.rules.md"
+    },
+    {
+      "quote": "- **KW-STD-CS-001 One source per literal fact.** A path, file name, status word, header, role, id, table or column name, environment variable, flag or meaningful number is a `const`, `enum` or `nameof()` in one place. Code that matches the fact uses that source, never a re-typed string or pattern.",
+      "reason": "Recognizing a fact and its canonical source requires context across files",
+      "file": "docs/standards/csharp/csharp.rules.md"
+    },
+    {
+      "quote": "- **KW-STD-CS-004 Null-safe.** Check with `is null` / `is not null`; guard public arguments with `ArgumentNullException.ThrowIfNull`. [CA1062] The null-forgiving `!` is not used in new code. No analyzer enforces that, so review does.",
+      "reason": "The available checks cannot inspect the null-forgiving operator",
+      "file": "docs/standards/csharp/csharp.rules.md"
+    },
+    {
+      "quote": "- **KW-STD-CS-007 Open/closed, substitutable.** New behaviour is a new implementation of an interface, not another branch in a `switch` over kinds. An implementation honours its interface: no `NotImplementedException` or `NotSupportedException` stubs.",
+      "reason": "A thrown exception alone does not establish an interface stub",
+      "file": "docs/standards/csharp/csharp.rules.md"
+    },
+    {
+      "quote": "- **KW-STD-CS-009 Explicit comparison and culture.** Every comparison method names its `StringComparison` and every dictionary or set names its `StringComparer`; casing and formatting name their culture. `==` on strings is ordinal and stays allowed. Build strings in a loop with `StringBuilder`. [CA1304, CA1305, CA1307, CA1309, CA1310, CA1311] The analyzer set covers method calls and formatting only. The collection-construction clause and the `StringBuilder` clause (Sonar S1643, which is not referenced) are review-only.",
+      "reason": "The checks cannot inspect constructor arguments or loop structure",
+      "file": "docs/standards/csharp/csharp.rules.md"
+    },
+    {
+      "quote": "- **KW-STD-CS-013 Async all the way.** No `.Result`, `.Wait()` or `GetAwaiter().GetResult()` outside `Main`, and no `async void`. Every async I/O method takes a `CancellationToken` and passes it on. Where the work underneath is async, its callers become async up to the entry point. The reverse is banned: never wrap synchronous work in `Task.Run` or `Task.FromResult` to give it an async signature (a test fake for an async interface may return `Task.FromResult`).",
+      "reason": "Member names alone do not identify task types, enclosing methods or synchronous work",
+      "file": "docs/standards/csharp/csharp.rules.md"
+    },
+    {
+      "quote": "- **KW-STD-CS-016 Deliberate lifetimes.** Choose every lifetime. A singleton never captures a scoped or transient service. No `GetService` outside a composition root. No default for an injected service.",
+      "reason": "Service lifetimes and composition-root roles cannot be inferred reliably from a call name",
+      "file": "docs/standards/csharp/csharp.rules.md"
+    },
+    {
+      "quote": "Any recursive filesystem walk over a user-controlled root must not use `SearchOption.AllDirectories` or `RecurseSubdirectories = true` directly, because .NET invariably follows directory symbolic links during such recursion ([dotnet/runtime#52666](https://github.com/dotnet/runtime/issues/52666)).",
+      "reason": "Whether a root is user-controlled is not determined by the member name",
+      "file": "docs/standards/csharp/csharp.standards.md"
+    },
+    {
+      "quote": "- Every query-backed view renders distinct loading, error, empty and data states. Never show `0`, `—` or a default for a value that has not loaded or failed to load, and make measured zero, derived value and missing data look different.",
+      "reason": "The states and provenance of displayed values require semantic analysis",
+      "file": "docs/standards/react/react.rules.md"
+    },
+    {
+      "quote": "- No `dangerouslySetInnerHTML`. No `console` calls except `console.error` for an error the user also sees. No looking up DOM nodes React renders; a ref only moves focus, measures or observes.",
+      "reason": "The checks cannot identify JSX attributes or whether an error is visible to the user",
+      "file": "docs/standards/react/react.rules.md"
+    },
+    {
+      "quote": "- `useEffect` dependency arrays are complete. No lint rule checks this (`dash/eslint.config.js` loads no React Hooks plugin), so review does; an effect that leaves a value out on purpose carries a comment saying why it is still correct.",
+      "reason": "Completeness and the explained exception need effect-body and comment analysis",
+      "file": "docs/standards/react/react.standards.md"
+    },
+    {
+      "quote": "- Memoize (`React.memo`, `useMemo`, `useCallback`) only with a React DevTools Profiler measurement. Record the commit duration before and after in the pull request description. Memoize a component that re-renders with unchanged props, or a computation (a sort or filter) whose repeated work shows in that recorded duration. There is no separate list-size cutoff; the recorded commit duration is the cost threshold. Otherwise do not memoize.",
+      "reason": "The permitted measurement is outside the source file",
+      "file": "docs/standards/react/react.standards.md"
+    },
+    {
+      "quote": "- No `unwrap()` or `expect()` in new or changed non-test code outside a stated invariant; the existing exceptions are listed in the standard.",
+      "reason": "The checks cannot decide whether a stated invariant justifies the call",
+      "file": "docs/standards/rust/rust.rules.md"
+    },
+    {
+      "quote": "- Never hold a `std::sync::Mutex` guard across an `.await`, and never block the async runtime.",
+      "reason": "The checks cannot determine guard lifetime or async control flow",
+      "file": "docs/standards/rust/rust.rules.md"
+    },
+    {
+      "quote": "- **KW-STD-SQL-004 Parameterized.** Every value enters SQL as a named `$parameter` on the command, never as a literal made from it.",
+      "reason": "The origin and binding of SQL values are not decided by a quoted string alone",
+      "file": "docs/standards/sqlite/sqlite.rules.md"
+    },
+    {
+      "quote": "- **KW-STD-SQL-005 One type per statement.** A query or DML statement added to the KyberDash store is its own sealed record that implements `IStoreStatement`. Its SQL is the argument of `[StoreSql]`, its values are typed properties, and a property refuses an invalid value rather than rewriting it. A list of keys is one JSON array parameter read with `json_each`. No method assembles a statement's SQL, with one exception: `CreateTablesStatement` and `StoredTableStatement`, both sealed classes, make SQL from `RelationalSchemaCatalog` definitions, never from text; `CreateTablesStatement` uses `SchemaDdlGenerator`, the only sanctioned DDL writer. A query of a harness's own database is the same kind of type: it implements `IHarnessQuery`, with its SQL in `[HarnessSql]`, but its properties bind what the harness stored and refuse nothing, an empty id included. SQL for any other database is a named `const string`. No KyberDash method takes SQL text, and `StoreStatementContractTests` lists the only files that set a command's text.",
+      "reason": "The checks cannot relate a type's interfaces, attributes and SQL construction",
+      "file": "docs/standards/sqlite/sqlite.rules.md"
+    },
+    {
+      "quote": "- The Rust core validates every value the WebView sends across IPC; the WebView is untrusted.",
+      "reason": "Validation of values across the IPC boundary requires flow analysis",
+      "file": "docs/standards/tauri/tauri.rules.md"
+    },
+    {
+      "quote": "- The content-security policy in `tauri.conf.json` is `default-src 'self'; connect-src ipc: http://ipc.localhost`.",
+      "reason": "The checks do not inspect JSON configuration properties",
+      "file": "docs/standards/tauri/tauri.standards.md"
+    },
+    {
+      "quote": "No default for an injected service.",
+      "reason": "already checked by the written rule 'injected-services-are-required'",
+      "file": "docs/standards/csharp/csharp.rules.md"
+    },
+    {
+      "quote": "**An injected service is required.** Its constructor parameter has no default value, and the body has no `?? new Something()`: either one hides a missing registration until the wrong service runs.",
+      "reason": "already checked by the written rule 'injected-services-are-required'",
+      "file": "docs/standards/csharp/csharp.standards.md"
+    },
+    {
+      "quote": "Home and config directories come from `os.homedir()`, not a\nhard-coded `~` or `/Users`.",
+      "reason": "A string alone cannot distinguish a home directory from a fixture or display text",
+      "file": "docs/standards/typescript/typescript.standards.md"
+    },
+    {
+      "quote": "No empty `catch`, and none that logs and returns a default.",
+      "reason": "The available checks cannot inspect catch bodies",
+      "file": "docs/standards/typescript/typescript.rules.md"
+    },
+    {
+      "quote": "No floating promise: await it,\n  return it, or attach a handler that reports its failure.",
+      "reason": "The available checks cannot classify promise handling",
+      "file": "docs/standards/typescript/typescript.rules.md"
+    },
+    {
+      "quote": "A surface must not\ncreate parallel derivations, read SQLite directly, own receivers or jobs, or duplicate engine\nfeature logic.",
+      "reason": "Whether code implements a feature or accesses a datastore requires semantic context",
+      "file": "docs/standards/typescript/typescript.standards.md"
+    },
+    {
+      "quote": "Concretely, in `dash/web/src/**` and `dash/tray/ui/src/**` a `setInterval`, a callback that\n  re-arms a timer, a cron-like construct, or a mutating (`POST`/`PUT`/`PATCH`/`DELETE`)\n  request issued from inside a timer callback is a violation.",
+      "reason": "The earlier guidance permits read-only polling; the available checks cannot distinguish it from scheduling",
+      "file": "docs/rules/kyberdash-display-layer.md"
+    },
+    {
+      "quote": "- **Run a job or spawn a CLI child for one.** No `refresh`, `clean`, `import-history`,\n  `settings` or `otel` argv literal, and no process spawn outside the tray's supervisor.",
+      "reason": "Quoted words also occur outside argv and the available checks cannot identify their context",
+      "file": "docs/rules/kyberdash-display-layer.md"
+    },
+    {
+      "quote": "- **Import server/engine value code.** `dash/web/**` and `dash/tray/ui/src/**` remain pure UI\n  clients over `/api/kyber/*`; the TypeScript engine (`dash/src/`) has been removed in favor of\n  the C# engine in `dash/server/`.",
+      "reason": "The import check cannot distinguish value imports from type-only imports",
+      "file": "docs/rules/kyberdash-display-layer.md"
+    },
+    {
+      "quote": "No formula, component, API endpoint, or database table may produce:\n- A single combined percentage score across dimensions.\n- A letter grade (\"A\", \"B+\", \"F\").\n- A weighted average index.",
+      "reason": "The meaning of a calculation or label cannot be determined from its text alone",
+      "file": "docs/rules/composite-efficiency-ban.md"
+    },
+    {
+      "quote": "Systems must not coerce missing, absent, or uncollected telemetry into numerical zeros:",
+      "reason": "Whether a zero represents missing telemetry depends on data flow",
+      "file": "docs/rules/honest-unobservability.md"
+    },
+    {
+      "quote": "Prompts and templates instructing models to \"find prompt waste to delete\" fail repository review.",
+      "reason": "The text check inspects quoted code strings rather than prompt meaning",
+      "file": "docs/rules/relocation-over-deletion.md"
+    },
+    {
+      "quote": "Cost types and financial data structures must remain behind adapter boundaries and never leak into\ncore diagnostic domain entities (`Run`, `AgentExecution`, `Finding`, or scorecard vectors).",
+      "reason": "The available checks cannot classify fields by meaning or identify their enclosing entity",
+      "file": "docs/rules/secondary-cost-display.md"
+    },
+    {
+      "quote": "A test sits in the project of the class it tests, runs in\n  memory, and uses the helpers in `tests/KyberWeave.Testing`.",
+      "reason": "The class under test and which resource a test reaches require semantic context",
+      "file": "docs/standards/test/test.standards.md"
+    },
+    {
+      "quote": "The fake lives in\n[`tests/KyberWeave.Testing`](../../../tests/KyberWeave.Testing/AGENTS.md), **one fake per\ninterface**.",
+      "reason": "Matching fakes to interfaces requires relationships across files",
+      "file": "docs/standards/test/test.standards.md"
+    },
+    {
+      "quote": "A test root is derived from the fake's in-memory root or the test temp root and is\nplatform-qualified: never a POSIX literal such as `/kw/work`, so the same test runs on Windows.",
+      "reason": "A quoted path alone cannot establish that it is a test root",
+      "file": "docs/standards/test/test.standards.md"
+    },
+    {
+      "quote": "- **No test that only asserts it does not throw.** Assert the observable outcome.",
+      "reason": "The available checks cannot determine the assertion's outcome",
+      "file": "docs/standards/test/test.standards.md"
+    },
+    {
+      "quote": "- **No phrase pins, forbidden-phrase pins or hash pins on prose.**",
+      "reason": "The available checks cannot distinguish prose assertions from protocol-token assertions",
+      "file": "docs/standards/test/test.standards.md"
+    },
+    {
+      "quote": "- **Serial collections policy**: xUnit `DisableParallelization = true` (e.g. `ScaleAcceptanceCollection`) is reserved strictly for benchmarks monitoring thread allocations (`GC.GetAllocatedBytesForCurrentThread()`) or hard execution-time ceilings across high-volume iterations (such as 10,000 DocGraph claims).",
+      "reason": "Whether a collection measures allocations or execution time requires semantic context",
+      "file": "docs/standards/test/test.standards.md"
+    },
+    {
+      "quote": "6. **Never start the dashboard from a test.** Use the e2e boot seams in `dash/e2e/harness-collection-boot.ts` and `dash/e2e/factory-replay-boot.ts`.",
+      "reason": "Determining what a spawned command starts requires argument and control-flow analysis",
+      "file": "docs/standards/test/test.standards.md"
+    },
+    {
+      "quote": "- **No `Thread.Sleep` or arbitrary delays** `[SW004]`: Slopwatch reports it, and an exception states its reason.",
+      "reason": "Slopwatch already reports it (SW004)",
+      "file": "docs/standards/test/test.standards.md"
+    }
+  ]
+}

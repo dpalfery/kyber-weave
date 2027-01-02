@@ -202,7 +202,7 @@ this extends rather than restates. These are ordinary in-memory assertions with 
 Tests run in any order and do not depend on each other. Each test arranges its own data.
 
 - **No test that only asserts it does not throw.** Assert the observable outcome.
-- **No `Thread.Sleep` or arbitrary delays.**
+- **No `Thread.Sleep` or arbitrary delays** `[SW004]`: Slopwatch reports it, and an exception states its reason.
 - **Do not add getter/setter-only tests to pad coverage.**
 
 Failure messages should identify the offender. Where a report is asserted empty, join the

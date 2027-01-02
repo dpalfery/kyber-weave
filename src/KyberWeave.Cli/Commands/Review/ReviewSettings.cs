@@ -100,6 +100,66 @@ public sealed class ReviewSuppressionsSettings : AnalysisSettings
     public string? BaseRef { get; set; }
 }
 
+/// <summary>Settings for <c>review rules</c>.</summary>
+public sealed class ReviewRulesSettings : AnalysisSettings
+{
+    [CommandOption("--base <REF>")]
+    [Description("The branch the change goes to. Only breaches the change adds since then are listed. Defaults to origin/HEAD.")]
+    public string? BaseRef { get; set; }
+
+    [CommandOption("--all")]
+    [Description("List every breach in the repository, old ones too. They are for information, so the run passes.")]
+    public bool All { get; set; }
+
+    [CommandOption("--pull-request")]
+    [Description("Judge the change by the rules its base branch already has, so that it cannot change its own rules.")]
+    public bool PullRequest { get; set; }
+}
+
+/// <summary>Settings for <c>review test-proof</c>. The test command follows <c>--</c>.</summary>
+public sealed class ReviewTestProofSettings : AnalysisSettings
+{
+    [CommandOption("--base <REF>")]
+    [Description("The branch the change goes to, for the deliberate mistakes. Defaults to origin/HEAD.")]
+    public string? BaseRef { get; set; }
+
+    [CommandOption("--skip-mistakes")]
+    [Description("Leave out the deliberate mistakes this once. They take minutes.")]
+    public bool SkipMistakes { get; set; }
+}
+
+/// <summary>Settings for <c>review skeptic check</c>.</summary>
+public class ReviewSkepticSettings : AnalysisSettings
+{
+    [CommandOption("--base <REF>")]
+    [Description("The branch the change goes to. Defaults to origin/HEAD.")]
+    public string? BaseRef { get; set; }
+
+    [CommandOption("--pull-request")]
+    [Description("The change comes from someone else: use the settings and rules of its base branch, and never run its code.")]
+    public bool PullRequest { get; set; }
+}
+
+/// <summary>Settings for <c>review skeptic start</c>.</summary>
+public sealed class ReviewSkepticStartSettings : ReviewSkepticSettings
+{
+    [CommandOption("--intent <TEXT_OR_FILE>")]
+    [Description("What the change was asked to do: the text, or a file with the text, of the issue, user story, plan or spec.")]
+    public string? Intent { get; set; }
+
+    [CommandOption("--no-intent")]
+    [Description("Nobody wrote down what was asked. The review then checks everything except whether the change does it.")]
+    public bool NoIntent { get; set; }
+}
+
+/// <summary>Settings for <c>review skeptic next</c>.</summary>
+public sealed class ReviewSkepticNextSettings : CommandSettings
+{
+    [CommandArgument(0, "<WORK>")]
+    [Description("The folder of the review, as the last step printed it.")]
+    public string Work { get; set; } = string.Empty;
+}
+
 /// <summary>Settings for <c>review duplicates</c>.</summary>
 public sealed class ReviewDuplicatesSettings : AnalysisSettings
 {

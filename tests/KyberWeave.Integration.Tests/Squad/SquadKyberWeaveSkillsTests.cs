@@ -198,6 +198,7 @@ public sealed class SquadKyberWeaveSkillsTests : IClassFixture<SquadKyberWeavePa
         "kw-docs-onboarding",
         "kw-model-profile",
         "kw-onboarding",
+        "kw-review-rules",
         "kw-spec-conductor"
     ];
 

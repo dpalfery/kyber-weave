@@ -56,6 +56,16 @@ public sealed class CliHelpRenderingTests
         Assert.True(failures.Count == 0, "help failed to render for:\n" + string.Join('\n', failures));
     }
 
+    [Fact]
+    public void TheCommandsOfTheSkepticAreInTheProgram()
+    {
+        string[] paths = [.. CommandPaths().Select(path => string.Join(' ', path))];
+
+        Assert.Superset(
+            new HashSet<string>(["review rules", "review test-proof", "review skeptic check", "review skeptic start", "review skeptic next", "review skeptic tools"]),
+            paths.ToHashSet());
+    }
+
     /// <summary>The last 160 characters of the output on one line, cut from the same string that is shown.</summary>
     private static string Tail(string output)
     {

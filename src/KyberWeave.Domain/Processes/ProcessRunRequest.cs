@@ -21,6 +21,9 @@ public sealed record ProcessRunRequest
     /// </summary>
     public IReadOnlyDictionary<string, string?>? Environment { get; init; }
 
+    /// <summary>Variables set on top of the environment the child gets, whether inherited or given in <see cref="Environment"/>.</summary>
+    public IReadOnlyDictionary<string, string>? AddedEnvironment { get; init; }
+
     /// <summary>Longest the program may run before its process tree is killed; null for no limit.</summary>
     public TimeSpan? Timeout { get; init; }
 

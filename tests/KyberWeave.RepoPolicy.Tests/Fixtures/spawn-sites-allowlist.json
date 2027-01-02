@@ -284,6 +284,12 @@
       "bound": "Builds only; nothing starts on this line. Started through the bounded process executor in RunSqlite with SqliteReadTimeout = 60 s."
     },
     {
+      "file": "src/KyberWeave.Data/CodeGraph/CodeGraphSourceIndex.cs",
+      "text": "ProcessStartInfo start = new(\"sqlite3\")",
+      "count": 1,
+      "bound": "Builds only; nothing starts on this line. Started through the process seam in ReadAsync, which limits both the time and the output."
+    },
+    {
       "file": "src/KyberWeave.Data/Docs/Analysis/Persistence/AnalysisCacheSafety.cs",
       "text": "ProcessStartInfo startInfo = new ProcessStartInfo(\"git\")",
       "count": 1,

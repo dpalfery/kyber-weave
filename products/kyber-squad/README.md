@@ -165,7 +165,7 @@ deleted after their content moved to those templates; the audit records each mov
 
 The Kyber-Weave skills under `.apm/skills/` (`kw-codegraph`, `kw-onboarding`, `kw-docs-authoring`,
 `kw-docs-integrity-review`, `kw-docs-onboarding`, `kw-cli`,
-`kw-model-profile`, and `kw-spec-conductor`)
+`kw-model-profile`, `kw-review-rules`, and `kw-spec-conductor`)
 are authored once, in `.apm/skills/`, which stays their only source. The Kyber-Docs APM package reads that
 folder, and Kyber-Squad ships every skill in it as well. `squad pack` and the checkout release source add
 them beside the canonical skills, so every Squad deployment carries them. They are not copied into

@@ -53,6 +53,11 @@ public sealed class KernelProcessRunner : IProcessRunner
             }
         }
 
+        foreach (KeyValuePair<string, string> added in request.AddedEnvironment ?? new Dictionary<string, string>())
+        {
+            startInfo.Environment[added.Key] = added.Value;
+        }
+
         try
         {
             ProcessResult result = await ProcessRunner.RunAsync(

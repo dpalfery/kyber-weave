@@ -85,6 +85,17 @@ internal static class CommandAppFixture
     /// </summary>
     public static CommandApp ReviewSuppressions() => Build(strictParsing: true, null, null, ReviewSuppressionsBranch);
 
+    /// <summary>
+    /// The <c>review rules</c> boundary: the <c>review</c> branch and its single <c>rules</c> command, strict for the
+    /// same reason as <see cref="ReviewGates"/>.
+    /// </summary>
+    public static CommandApp ReviewRules(Action<IServiceCollection>? configure = null, IAnsiConsole? console = null) =>
+        Build(strictParsing: true, configure, console, ReviewRulesBranch);
+
+    /// <summary>The <c>review test-proof</c> and <c>review skeptic</c> boundary, strict for the same reason as <see cref="ReviewGates"/>.</summary>
+    public static CommandApp ReviewSkeptic(Action<IServiceCollection>? configure = null, IAnsiConsole? console = null) =>
+        Build(strictParsing: true, configure, console, ReviewSkepticBranch);
+
     /// <summary>The <c>arbiter tune</c> boundary: the <c>arbiter</c> branch with its single <c>tune</c> command.</summary>
     public static CommandApp ArbiterTune() => Build(strictParsing: true, null, null, ArbiterTuneBranch);
 
@@ -163,6 +174,22 @@ internal static class CommandAppFixture
 
     private static void ReviewCatalogueBranch(IConfigurator config) =>
         config.AddBranch("review", review => { review.AddCommand<ReviewCatalogueCommand>("catalogue"); });
+
+    private static void ReviewRulesBranch(IConfigurator config) =>
+        config.AddBranch("review", review => { review.AddCommand<ReviewRulesCommand>("rules"); });
+
+    private static void ReviewSkepticBranch(IConfigurator config) =>
+        config.AddBranch("review", review =>
+        {
+            review.AddCommand<ReviewTestProofCommand>("test-proof");
+            review.AddBranch("skeptic", skeptic =>
+            {
+                skeptic.AddCommand<ReviewSkepticCheckCommand>("check");
+                skeptic.AddCommand<ReviewSkepticStartCommand>("start");
+                skeptic.AddCommand<ReviewSkepticNextCommand>("next");
+                skeptic.AddCommand<ReviewSkepticToolsCommand>("tools");
+            });
+        });
 
     private static void ArbiterTuneBranch(IConfigurator config) =>
         config.AddBranch("arbiter", arbiter => { arbiter.AddCommand<ArbiterTuneCommand>("tune"); });

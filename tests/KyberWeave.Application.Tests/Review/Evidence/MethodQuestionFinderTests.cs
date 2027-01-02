@@ -1,0 +1,124 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using KyberWeave.Application.Review.Evidence;
+using KyberWeave.Contracts.Repositories;
+using KyberWeave.Domain.Review.Evidence;
+using KyberWeave.Domain.Review.Rules;
+using KyberWeave.Domain.Review.Skeptic;
+using KyberWeave.Tests;
+using Xunit;
+
+namespace KyberWeave.Application.Tests.Review.Evidence;
+
+/// <summary>Each changed method gets the questions that fit what it uses, and no other.</summary>
+public sealed class MethodQuestionFinderTests : ISourceIndex, IDisposable
+{
+    private readonly InMemoryReviewServices _services = new();
+    private readonly Dictionary<string, IndexedSource> _indexed = new(StringComparer.Ordinal);
+    private readonly List<string> _notes = [];
+
+    public void Dispose() => _services.Dispose();
+
+    [Theory]
+    [InlineData("node.GetProperty(\"name\").GetString();", "a")]
+    [InlineData("int.Parse(parts[0]);", "ab")]
+    [InlineData("rows.Take(limit).ToArray();", "c")]
+    [InlineData("File.Delete(path);", "d")]
+    [InlineData("await A(); await B();", "e")]
+    [InlineData("foreach (X one in all)\n            await Save(one);", "e")]
+    [InlineData("names.ToHashSet();", "f")]
+    [InlineData("// int.Parse(\"Take(3)\")\n        Save(\"File.Delete(x)\");", "")]
+    public async Task TheCodeChoosesTheLetters(string code, string letters)
+    {
+        IReadOnlyList<MethodQuestions> asked = await AskAsync("src/A.cs", $"class A\n{{\n    void B()\n    {{\n        {code}\n    }}\n}}\n", 5);
+
+        Assert.Equal(letters, string.Concat(asked.Select(one => one.Letters)));
+    }
+
+    [Fact]
+    public async Task ACommentWithSeveralEndingsIsAPromiseToCheck()
+    {
+        const string text = "class A\n{\n    /// <summary>Never null.</summary>\n    string B(int a)\n    {\n        if (a < 0) return \"\";\n        if (a > 9) return \"9\";\n        return \"5\";\n    }\n}\n";
+
+        MethodQuestions asked = Assert.Single(await AskAsync("src/A.cs", text, 6));
+
+        Assert.Equal(("src/A.cs", "B", 4, 9, "h"), (asked.Path, asked.Name, asked.First, asked.Last, asked.Letters));
+        Assert.Equal("it ends on the lines 6, 7, 8", Assert.Single(asked.Hints));
+    }
+
+    [Fact]
+    public async Task AFieldThatWasNeverRecordedIsAQuestionForTheMethodThatReadsIt()
+    {
+        _services.Write("tests/Fixtures/one.json", """{ "name": "a", "line": 3, "file": "b" }""");
+
+        IReadOnlyList<MethodQuestions> asked = await AskAsync(
+            "src/A.cs",
+            "class A\n{\n    void B(X x)\n    {\n        Save(x[\"name\"], x[\"line\"], x[\"file\"]);\n    }\n\n    void C(X x)\n    {\n        Save(x[\"lines\"]);\n    }\n}\n",
+            5, 10);
+
+        MethodQuestions only = Assert.Single(asked);
+        Assert.Equal(("C", "g"), (only.Name, only.Letters));
+        Assert.Equal("no recording holds `lines`, read on line 10", Assert.Single(only.Hints));
+    }
+
+    [Fact]
+    public async Task AnUntouchedOrShortMethodAndATestGetNone()
+    {
+        const string text = "class A\n{\n    void B()\n    {\n        File.Delete(x);\n    }\n\n    void C() => File.Delete(x);\n}\n";
+
+        Assert.Empty(await AskAsync("src/A.cs", text, 8));
+        Assert.Empty(await AskAsync("tests/ATests.cs", text, 5));
+    }
+
+    /// <summary>Outside C# the index says where methods are, and an index of an older file says nothing.</summary>
+    [Fact]
+    public async Task AnotherLanguageNeedsAnIndexOfTheFileAsItIs()
+    {
+        const string text = "fn a() {\n    let b = read();\n    b.parse().unwrap()\n}\n";
+        _indexed["src/a.rs"] = Indexed(text);
+        Assert.Equal("a", Assert.Single(await AskAsync("src/a.rs", text, 3)).Letters);
+
+        _indexed["src/a.rs"] = Indexed("older");
+        Assert.Empty(await AskAsync("src/a.rs", text, 3));
+    }
+
+    [Fact]
+    public async Task AVeryLargeChangeKeepsTheMethodsWithTheMostQuestions()
+    {
+        StringBuilder text = new("class A\n{\n");
+        for (int at = 0; at < 60; at++)
+            _ = text.Append(CultureInfo.InvariantCulture, $"    void B{at}()\n    {{\n        {(at == 59 ? "File.Delete(int.Parse(a[0]));" : "int.Parse(a[0]);")}\n    }}\n");
+
+        IReadOnlyList<MethodQuestions> asked = await AskAsync("src/A.cs", text.Append("}\n").ToString(), [.. Enumerable.Range(1, 242)]);
+
+        Assert.Equal(49, asked.Count);
+        Assert.Equal("B59", asked[^1].Name);
+        Assert.Contains("11 of 60 changed methods", Assert.Single(_notes), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AFileThatCannotBeReadIsNamedAndStopsNothing()
+    {
+        _services.Files.FailWhen(operation => operation.Path?.EndsWith("A.cs", StringComparison.Ordinal) == true && operation.Name == "ReadAllBytes", new IOException("locked"));
+
+        Assert.Empty(await AskAsync("src/A.cs", "class A\n{\n    void B()\n    {\n        int.Parse(a[0]);\n    }\n}\n", 5));
+
+        Assert.Equal("`src/A.cs` could not be read, so nobody was asked about its methods.", Assert.Single(_notes));
+    }
+
+    Task<SourceIndexReading> ISourceIndex.ReadAsync(string root, CancellationToken cancellationToken) => Task.FromResult(new SourceIndexReading(_indexed, null));
+
+    private static IndexedSource Indexed(string text) =>
+        new(Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text))), new SourceOutline()) { Methods = [new SourceSpan("a", 1, 4)] };
+
+    private Task<IReadOnlyList<MethodQuestions>> AskAsync(string path, string text, params int[] changed)
+    {
+        _services.Write(path, text);
+        string[] listed = [path, .. _services.Files.EnumerateFiles(_services.Root, "*.json", recursive: true).Select(one => Path.GetRelativePath(_services.Root, one).Replace('\\', '/'))];
+        ReviewedChange change = new(
+            "base123", [new ReviewChangedFile(path, null, ReviewChangeKind.Modified, [.. changed.Select(line => new ReviewChangeHunk(line, line, [], ["added"]))])]);
+        return new MethodQuestionFinder(_services.Files, this, _services.Get<RecordedFieldCheck>())
+            .FindAsync(_services.Root, listed, change, _notes, TestContext.Current.CancellationToken);
+    }
+}

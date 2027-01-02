@@ -1,0 +1,20 @@
+## Questions about single methods
+
+Code looked at what each changed method uses, and chose the questions that bugs hide behind. Each letter asks one of them:
+
+- **a**: One part of what it reads is missing, null or of another type. Does the rest still come through?
+- **b**: What it gets is empty, blank or not there. What comes back, and can the caller tell that from a real answer?
+- **c**: More arrives than its limit allows. Does the answer say so, and does the advice in it then help?
+- **d**: Which call can throw something that no `catch` on the way names? Who sees it, and how?
+- **e**: Does it ask for the same thing twice, or once for each item what it could ask once for all?
+- **f**: The same name comes in another letter case, twice, or with another separator or ending. Does it still match, and only once?
+- **g**: No recorded answer of the real program holds this field. Where does it come from?
+- **h**: Does it give what the comment above it promises on each line where it ends?
+
+Think of the input first, then follow it line by line to what the caller gets. Write one line for each number and letter, as soon as you have read the method:
+
+M1a | handled | path/File.cs:40 | what handles it
+M1b | Major | path/File.cs:52 | what goes wrong, and when | the input, and the wrong result it gives
+M1f | cannot happen | path/File.cs:31 | what rules it out
+
+Put a severity where something goes wrong. That line is the report, so do not write the problem a second time.

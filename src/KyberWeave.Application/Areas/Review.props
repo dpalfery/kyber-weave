@@ -10,4 +10,17 @@
     <EmbeddedResource Include="..\..\products\kyber-squad\standards\python\gates.yml" LogicalName="Gates.python.yml" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- What the workers of a skeptic review are told, and the field guide of the rule files. The guide is the one the
+         kw-review-rules skill ships, so a person and the model read the same text. -->
+    <EmbeddedResource Include="$(MSBuildProjectDirectory)\Review\Skeptic\Instructions\*.md" LogicalName="Skeptic.%(Filename).md" />
+    <EmbeddedResource Include="..\..\.apm\skills\kw-review-rules\references\rule-fields.md" LogicalName="Skeptic.rule-fields.md" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The C# compiler's own parser, for the project's structure rules (review rules). Only source text is parsed: nothing is
+         built, loaded or run. A text search cannot tell a declaration, a call or a string from a comment that mentions it. -->
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.13.0" />
+  </ItemGroup>
+
 </Project>

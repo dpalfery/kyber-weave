@@ -365,5 +365,6 @@ is no ongoing upstream sync. The MIT licence under which it was received is reta
 
 Built on [Markdig](https://github.com/xoofx/markdig),
 [YamlDotNet](https://github.com/aaubry/YamlDotNet),
-[Spectre.Console](https://spectreconsole.net/), and the
+[Spectre.Console](https://spectreconsole.net/),
+[Roslyn](https://github.com/dotnet/roslyn), and the
 [ModelContextProtocol](https://github.com/modelcontextprotocol/csharp-sdk) C# SDK.
