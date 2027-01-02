@@ -2555,12 +2555,11 @@ internal static class TwinDeduplicator
     [
         CanonRecordHydration.CompactBoundaryRawKey,
         CanonSynth.SkillsListedKey,
-        CanonPricing.ReportedContextLimitKey,
         CanonPricing.DeclaredContextLimitKey,
     ];
 
     /// <summary>Raw attributes a kept twin must inherit from an absorbed twin.</summary>
-    internal static readonly string[] DonorKeys = [.. DonorFillKeys, CanonSynth.SkillsInvokedKey];
+    internal static readonly string[] DonorKeys = [.. DonorFillKeys, CanonPricing.ReportedContextLimitKey, CanonSynth.SkillsInvokedKey];
 
     /// <summary>
     /// Carries the skill listing and skill invocations of an absorbed twin onto the kept record: a
@@ -2587,6 +2586,11 @@ internal static class TwinDeduplicator
             {
                 Writable()[key] = value;
             }
+        }
+
+        if (CanonPricing.ReportedSizeOf(keeper) is null && CanonPricing.ReportedSizeOf(donor) is long size)
+        {
+            Writable()[CanonPricing.ReportedContextLimitKey] = JsonSerializer.SerializeToElement(size);
         }
 
         if (donor.Raw.TryGetValue(CanonSynth.SkillsInvokedKey, out JsonElement donorInvoked))

@@ -2536,7 +2536,7 @@ read from are in the [field register](field-register.md) and the [telemetry inve
 - **The compaction warning picks the fullest turn,** the highest share of its own size, not the most tokens, and
   states that turn's percentage against its size.
 - **A merge carries the size.** When a file copy of a turn merges into its telemetry copy, the telemetry copy takes
-  the size and the declared size when it has none (`TwinDeduplicator.DonorFillKeys`). Some tools write their size
+  the size and the declared size when it has none of its own (`TwinDeduplicator.WithDonorSkills`). Some tools write their size
   only to their own files. The merge happens only for a tool stored under one name from both sources; see
   [sessions seen under two names](#sessions-seen-under-two-names).
 - **A tool that reports none has no size.** Its window is unknown and its fullness is not measured; a default is
