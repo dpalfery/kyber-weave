@@ -206,11 +206,12 @@ public sealed class StoreWriteMarkerParityTests : IDisposable
     {
         StoreUnderTest store = Create(kind);
         store.Writer.WriteBatch(FileBatch("claude-code", "/t/a.jsonl", ["sess-a", "sess-b"], [Record("span-1", "sess-a"), Record("span-2", "sess-b")]));
+        store.Operational.SetProjectionDirtyState(new DirtyProjectionState(0, 1, ["sess-sentinel"], IsWildcard: false));
 
-        store.Writer.ReplaceSource(FileBatch("claude-code", "/t/a.jsonl", ["sess-b", "sess-c"], [Record("span-2", "sess-b"), Record("span-3", "sess-c")]));
+        store.Writer.ReplaceSource(FileBatch("claude-code", "/t/a.jsonl", ["sess-c"], [Record("span-3", "sess-c")]));
 
         Assert.Equal(2L, store.Operational.GetWriteMarker());
-        AssertDirty(store.Operational, 0, 2, ["sess-a", "sess-b", "sess-c"]);
+        AssertDirty(store.Operational, 0, 2, ["sess-a", "sess-b", "sess-c", "sess-sentinel"]);
     }
 
     [Theory]
@@ -220,11 +221,12 @@ public sealed class StoreWriteMarkerParityTests : IDisposable
     {
         StoreUnderTest store = Create(kind);
         store.Writer.WriteBatch(FileBatch("claude-code", "/t/a.jsonl", ["sess-a"], [Record("span-1", "sess-a")]));
+        store.Operational.SetProjectionDirtyState(new DirtyProjectionState(0, 1, ["sess-sentinel"], IsWildcard: false));
 
         store.Writer.ReplaceSource(FileBatch("claude-code", "/t/a.jsonl", [], []));
 
         Assert.Equal(2L, store.Operational.GetWriteMarker());
-        AssertDirty(store.Operational, 0, 2, ["sess-a"]);
+        AssertDirty(store.Operational, 0, 2, ["sess-a", "sess-sentinel"]);
     }
 
     [Theory]
@@ -278,6 +280,7 @@ public sealed class StoreWriteMarkerParityTests : IDisposable
     {
         StoreUnderTest store = Create(kind);
         store.Writer.WriteBatch(FileBatch("claude-code", "/t/a.jsonl", [], [Record("span-1", null)]));
+        store.Operational.SetProjectionDirtyState(new DirtyProjectionState(0, 1, ["sess-sentinel"], IsWildcard: false));
 
         store.Writer.ReplaceSource(FileBatch("claude-code", "/t/a.jsonl", ["sess-a"], [Record("span-2", "sess-a")]));
 
@@ -321,11 +324,12 @@ public sealed class StoreWriteMarkerParityTests : IDisposable
         StoreUnderTest store = Create(kind);
         store.Writer.WriteBatch(FileBatch("claude-code", "/t/other.jsonl", ["sess-other"], [Record("span-shared", "sess-other")]));
         store.Writer.WriteBatch(FileBatch("claude-code", "/t/a.jsonl", ["sess-a"], [Record("span-1", "sess-a")]));
+        store.Operational.SetProjectionDirtyState(new DirtyProjectionState(7, 9, ["sess-stale"], IsWildcard: false));
 
         store.Writer.ReplaceSource(FileBatch("claude-code", "/t/a.jsonl", ["sess-b"], [Record("span-shared", "sess-b")]));
 
         Assert.Equal(3L, store.Operational.GetWriteMarker());
-        AssertDirty(store.Operational, 0, 3, ["sess-a", "sess-b", "sess-other"]);
+        AssertDirty(store.Operational, 2, 3, ["sess-a", "sess-b", "sess-other"]);
     }
 
     [Theory]
@@ -365,6 +369,7 @@ public sealed class StoreWriteMarkerParityTests : IDisposable
     {
         StoreUnderTest store = Create(kind);
         store.Writer.WriteBatch(FileBatch("claude-code", "/t/a.jsonl", ["sess-a"], [Record("span-1", "sess-a"), Record("span-2", null)]));
+        store.Operational.SetProjectionDirtyState(new DirtyProjectionState(0, 1, ["sess-sentinel"], IsWildcard: false));
 
         store.Writer.ReplaceSource(FileBatch("claude-code", "/t/a.jsonl", [], []));
 
