@@ -53,7 +53,8 @@ KyberDash already keeps two vocabularies apart. Availability (`measured`, `deriv
    ranks below deterministic findings of comparable volume.
 6. **Window precedence is reported, then declared, then default — and a default window is
    never used for pressure.** *ADR 0103 puts a looked-up size after the declared one and ahead of
-   the unknown; the default is still never used.* The #181 refusal to fabricate a window stands: with neither a
+   the unknown; the default is still never used. Where a looked-up size applies, pressure is `derived` and the
+   finding fires as `inferred`; the rest of this decision holds for a session that has none of the three.* The #181 refusal to fabricate a window stands: with neither a
    reported nor a declared window, pressure stays `not_measurable` and the session stays an
    unknown-window session. The compaction-hazard finding fires only against a declared or
    reported window, never a default one.

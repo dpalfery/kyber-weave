@@ -49,10 +49,10 @@ The rule did not hold:
    offline. The newer of the shipped copy and the stored one is used.
 3. **The lookup is per service, and never for Copilot.** A model name alone does not say where the model ran: OpenCode,
    Cursor and Antigravity can reach one model through many services, or run it locally with a smaller size. Only a
-   tool that runs through one service is looked up: Claude Code through `anthropic`, Codex through `openai` and
-   `chatgpt`. Every other tool keeps an unknown size for its models. Copilot reports its own size, and which service
-   it uses changes that size, so a listed one would be a guess. A model with no entry, or with entries for the
-   service that disagree, is unknown. Names match exactly after a fixed normal form; nothing is matched by similarity.
+   tool whose services are fixed and known is looked up: Claude Code through `anthropic`, Codex through `openai` and
+   `chatgpt`, where the size is unknown unless both have the model and agree. Every other tool keeps an unknown size for its models. Copilot reports its own size, and which service
+   it uses changes that size, so a listed one would be a guess. A model with no entry, or with entries that
+   disagree, is unknown. A service named in front of the model name is dropped, not trusted. Names match exactly after a fixed normal form; nothing is matched by similarity.
 4. **All or nothing for a session.** The list is used only when no turn of the session has a usable reported or
    declared size, and only when it knows every turn that sent input. The store keeps one source for a session, and a
    turn without a size is compared with the session's. Filling some turns would label a looked-up size as reported, or
@@ -63,11 +63,14 @@ The rule did not hold:
    `measured`. The compaction warning from it is `inferred`, and its text says the size was looked up. The stored
    source is `catalog`, and people see "looked up". This follows ADR 0030 decisions 3 and 5.
 7. **A refused download leaves the stored list as it was.** The document is refused as a whole when it is not a JSON
-   object or holds fewer than 1,000 usable sizes, so an empty but valid file cannot wipe the list. A download that
+   object, or holds fewer than 1,000 or more than 50,000 usable sizes, so an empty but valid file cannot wipe the
+   list and a made-up one cannot flood the store. A size over 100,000,000 is not usable. A download that
    cannot be reached, takes too long, is too large or is not a usable list changes nothing stored. The operator is
    told one of a fixed set of reasons, never text from the remote side.
 8. **A refresh recalculates what it changed, and only that.** Sessions that used a model whose looked-up size changed
-   are rebuilt, with ingestion paused, as a database clean does. Sessions stored before this change stay unknown until
+   are rebuilt. They are chosen, queued and rebuilt while no other projection runs, so telemetry can keep arriving and
+   a refresh that stops part-way leaves them for the next pass. The answer says how many could not be rebuilt.
+   Sessions stored before this change stay unknown until
    they get new records or a refresh changes their size.
 
 ## Objections from ADR 0030, answered
@@ -98,7 +101,8 @@ The rule did not hold:
 
 ## Consequences
 
-- Claude Code and Codex sessions that report no size get a fullness, labelled "looked up".
+- A Claude Code or Codex session that reports no size gets a fullness, labelled "looked up", when the list gives a
+  size for every model it used (decisions 3 and 4). Otherwise it stays unknown.
 - A refresh that cannot run says why and leaves everything as it was.
 - A local model, or one reached through a router, stays unknown. The maintenance panel lists the models that have no
   known size.
