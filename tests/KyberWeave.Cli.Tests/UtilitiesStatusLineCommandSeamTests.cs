@@ -703,6 +703,23 @@ public sealed class UtilitiesStatusLineCommandSeamTests : IDisposable
         Assert.DoesNotContain("%USERPROFILE%", _console.Output, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void WindowsDeployWarnsWhenPrimaryPowerShellArtifactIsMissing()
+    {
+        _host.Artifacts.With(StatusLineTarget.Claude, Artifact("statusline/helper.txt"));
+        FakeProcessEnvironment windowsEnv = new(
+            currentDirectory: Work,
+            homeDirectory: Home,
+            operatingSystem: OperatingSystemKind.Windows);
+
+        int result = new UtilitiesStatusLineDeployCommand(windowsEnv, _host, _plans, _semantics, _console)
+            .Execute(null!, new UtilitiesStatusLineDeploySettings { Target = "claude" });
+
+        Assert.Equal(0, result);
+        Assert.Contains("warn", _console.Output, StringComparison.Ordinal);
+        Assert.Contains("statusline.ps1", _console.Output, StringComparison.Ordinal);
+    }
+
     private UtilitiesStatusLineStatusCommand Status() =>
         new(new FakeProcessEnvironment(currentDirectory: Work, homeDirectory: Home), _plans, _host, _semantics, _console);
 

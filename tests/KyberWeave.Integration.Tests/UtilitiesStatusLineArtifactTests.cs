@@ -700,7 +700,9 @@ public sealed class UtilitiesStatusLineArtifactTests : IDisposable
             "The agy variant waited for the kyberdash hand-off to finish; it must return first (C8).");
 
         Assert.Equal(ExpectedKyberdashArguments, await File.ReadAllLinesAsync(sandbox.KyberdashArgvFile));
-        Assert.Equal(fixture, await File.ReadAllTextAsync(sandbox.KyberdashStdinFile));
+        Assert.Equal(
+            fixture.Replace("\r\n", "\n", StringComparison.Ordinal),
+            (await File.ReadAllTextAsync(sandbox.KyberdashStdinFile)).Replace("\r\n", "\n", StringComparison.Ordinal));
 
         ProcessResult withoutKyberdash = await RunVariant(sandbox, python, artifact, fixture, false);
         AssertSucceeded(withoutKyberdash, "agy");
@@ -1741,7 +1743,12 @@ public sealed class UtilitiesStatusLineArtifactTests : IDisposable
         private static IReadOnlyList<string> SystemDirectories => SystemUtilityDirectories;
 
         private static readonly string[] SystemUtilityDirectories =
-            [.. new[] { "/bin", "/usr/bin", "/usr/sbin", "/sbin" }.Where(Directory.Exists)];
+            [
+                .. (OperatingSystem.IsWindows()
+                    ? new[] { Environment.GetFolderPath(Environment.SpecialFolder.System) }
+                    : new[] { "/bin", "/usr/bin", "/usr/sbin", "/sbin" })
+                .Where(path => !string.IsNullOrEmpty(path) && Directory.Exists(path))
+            ];
 
         private static void WriteStub(string path, string content)
         {
