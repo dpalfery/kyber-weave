@@ -26,10 +26,18 @@ public class LiteLlmModelWindowSource : IModelWindowSource, IDisposable
     {
         ArgumentNullException.ThrowIfNull(time);
         this.time = time;
-        client = handler is null ? CreateClient() : new HttpClient(handler, disposeHandler: false);
-        client.Timeout = Timeout.InfiniteTimeSpan;
-        client.MaxResponseContentBufferSize = MaxDocumentBytes;
+        handler ??= Transport = new SocketsHttpHandler { AllowAutoRedirect = false };
+        client = new HttpClient(handler, disposeHandler: false)
+        {
+            Timeout = Timeout.InfiniteTimeSpan,
+            MaxResponseContentBufferSize = MaxDocumentBytes,
+        };
     }
+
+    /// <summary>
+    /// Network transport used when none was given, or <see langword="null"/>. It follows no redirect away from the one address.
+    /// </summary>
+    internal SocketsHttpHandler? Transport { get; }
 
     /// <inheritdoc />
     public async Task<ModelWindowDownload> FetchAsync(CancellationToken cancellationToken)
@@ -73,26 +81,9 @@ public class LiteLlmModelWindowSource : IModelWindowSource, IDisposable
         if (disposing)
         {
             client.Dispose();
+            Transport?.Dispose();
         }
     }
 
-    private static ModelWindowDownload Failed(ModelWindowFetchFailure failure) => new([], failure);
-
-    /// <summary>Creates the network transport used when none is given: it follows no redirect away from the one address.</summary>
-    internal static SocketsHttpHandler CreateTransport() => new() { AllowAutoRedirect = false };
-
-    private static HttpClient CreateClient()
-    {
-        SocketsHttpHandler? direct = CreateTransport();
-        try
-        {
-            HttpClient created = new(direct, disposeHandler: true);
-            direct = null;
-            return created;
-        }
-        finally
-        {
-            direct?.Dispose();
-        }
-    }
+    private static ModelWindowDownload Failed(ModelWindowFetchFailure failure) => new(failure);
 }

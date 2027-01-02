@@ -28,6 +28,7 @@ public class ModelWindowLookupTests
         new ModelWindowEntry("claude-cased-1", "Anthropic", 700_000),
         new ModelWindowEntry("claude-zero-1", "anthropic", 0),
         new ModelWindowEntry("claude-negative-1", "anthropic", -1),
+        new ModelWindowEntry("claude-huge-1", "anthropic", ModelWindowList.LargestWindow + 1),
         new ModelWindowEntry("claude-half-1", "anthropic", 0),
         new ModelWindowEntry("eu/claude-half-1", "anthropic", 800_000),
     ]);
@@ -48,8 +49,8 @@ public class ModelWindowLookupTests
         Assert.Equal(expected, Windows.SizeOf(harness, model));
 
     /// <summary>
-    /// No entry for the service, an entry for only one of two services, services or rows that disagree, a size that is not
-    /// positive, or a tool with no known service gives no size.
+    /// No entry for the service, an entry for only one of two services, services or rows that disagree, a size no list may
+    /// have, or a tool with no known service gives no size.
     /// </summary>
     [Theory]
     [InlineData("claude-code", "gemini-4-neon")]
@@ -58,6 +59,7 @@ public class ModelWindowLookupTests
     [InlineData("claude-code", "claude-split-1")]
     [InlineData("claude-code", "claude-zero-1")]
     [InlineData("claude-code", "claude-negative-1")]
+    [InlineData("claude-code", "claude-huge-1")]
     [InlineData("codex", "gpt-5.1-codex-max")]
     [InlineData("codex", "gpt-5.2-solo")]
     [InlineData("codex", "gpt-5.2-plan")]

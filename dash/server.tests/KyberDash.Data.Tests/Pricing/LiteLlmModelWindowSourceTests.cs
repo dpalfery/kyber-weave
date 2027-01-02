@@ -23,12 +23,13 @@ public class LiteLlmModelWindowSourceTests
         Assert.Equal(["https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json"], handler.Requests);
     }
 
+    /// <summary>Outside tests no transport is given, and the one the source then uses follows no redirect.</summary>
     [Fact]
-    public void Transport_FollowsNoRedirect()
+    public void Source_GivenNoTransport_FollowsNoRedirect()
     {
-        using SocketsHttpHandler transport = LiteLlmModelWindowSource.CreateTransport();
+        using LiteLlmModelWindowSource source = new(TimeProvider.System);
 
-        Assert.False(transport.AllowAutoRedirect);
+        Assert.False(source.Transport?.AllowAutoRedirect);
     }
 
     [Theory]

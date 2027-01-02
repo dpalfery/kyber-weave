@@ -18,7 +18,7 @@ public class ModelWindowLookup
         foreach (ModelWindowEntry entry in entries)
         {
             (string Service, string Model) key = KeyOf(entry.Service, entry.ListKey[(entry.ListKey.LastIndexOf('/') + 1)..]);
-            if (entry.MaxInputTokens <= 0 || key.Service.Length == 0 || key.Model.Length == 0)
+            if (entry.MaxInputTokens is <= 0 or > ModelWindowList.LargestWindow || key.Service.Length == 0 || key.Model.Length == 0)
                 continue;
 
             sizes[key] = sizes.TryGetValue(key, out int? known) && known != entry.MaxInputTokens
