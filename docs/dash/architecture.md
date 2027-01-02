@@ -1329,9 +1329,10 @@ full; unchanged session/run/execution rows also avoid redundant writes.
   `estimated != EstimatedRecordTokens.None`), `IRequestContentStore.ReplaceRequestContent` (when the target
   record exists), and `IOperationalStore.AdvanceWriteMarker`. Problems, quarantine, provenance, metrics,
   checkpoints, settings and every projector output write leave it alone, so a projection pass never
-  invalidates itself. The marker and the dirty range move in the same transaction as the record write
-  (`RecordWriter`, `RequestContentStore`, and `InMemoryRelationalStore` in its lock), so a rejected write
-  moves nothing and a caller cannot forget the bump.
+  invalidates itself. For a record write, the marker and the dirty range move in its own
+  transaction (`RecordWriter`, `RequestContentStore`, and `InMemoryRelationalStore` in its lock), so a
+  rejected write moves nothing and a caller cannot forget the bump. `AdvanceWriteMarker` alone writes no
+  record and moves only the marker.
 - **Which keys a write marks dirty.** `WriteBatch` marks the union of its session keys, its records'
   session keys, and any prior session that owned a span the write took over. `ReplaceSource` marks the
   union of the sessions the replaced source held before the write, the replacement batch's session keys and
