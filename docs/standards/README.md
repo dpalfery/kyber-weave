@@ -4,7 +4,7 @@ title: Coding standards
 doc-type: index
 status: current
 owner: dpalfery
-last-reviewed: 2026-11-24
+last-reviewed: 2027-01-01
 ---
 
 # Coding standards
@@ -86,10 +86,11 @@ the technology and, when it helps, the topic it is about to work on:
 docs_get_coding_standard_for_technology(technology: "csharp", topic: "error handling")
 ```
 
-The tool returns this repository's bundle for that technology — the rule ids first, then the
-shared rules, the parent's rules and skills when the standard names a parent, the technology's
-rules, its skills, and the standard's sections that answer the topic, inside a character
-budget. Reading the folder's files directly is allowed **only when the tool is missing**.
+The tool returns this repository's bundle for that technology — the rule ids and KW skill
+names first, then, when a topic is named, the standard's sections that answer it, then the
+shared rules, the parent's rules when the standard names a parent, and the technology's
+rules, inside a character budget. With no topic the rules still come before the standard's
+sections. Reading the folder's files directly is allowed **only when the tool is missing**.
 A cut answer is not the fallback: an excerpt trimmed to fit the budget says so and says the
 cut is expected, and asking again with a larger `charBudget` or a narrower topic is the move.
 Opening the files instead re-creates the whole cost the size limit and the tool exist to

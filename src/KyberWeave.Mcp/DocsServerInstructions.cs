@@ -21,9 +21,10 @@ public static class DocsServerInstructions
         appropriate.
 
         Also available: docs_find_documents_citing_code_symbol (which documents describe a code symbol, before changing
-        it), docs_get_coding_standard_for_technology (one bundle for a technology: the rule ids, the shared rules,
-        the parent's rules and skills, the technology's rules and skills, and the standard's sections,
-        before writing or reviewing code in it),
+        it), docs_get_coding_standard_for_technology (one bundle for a technology: the rule ids and KW
+        skill names, the standard's sections for the topic you name, the shared rules, the parent's rules and
+        the technology's rules, or the sections last when you name no topic; call it before writing or
+        reviewing code in it),
         docs_build_task_prompt_for_agent_dispatch (which agent to dispatch for a task, its difficulty and its
         technology, and what the budget left out, without returning the prompt text),
         docs_look_up_glossary_term_definition (what a term means here), docs_find_duplicates_conflicts_ambiguous_terms (duplicated or
