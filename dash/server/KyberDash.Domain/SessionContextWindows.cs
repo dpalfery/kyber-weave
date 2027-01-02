@@ -49,7 +49,7 @@ public class SessionContextWindows
         double fullest = -1;
         foreach (CanonicalRecord record in records)
         {
-            long input = Math.Max(record.Tokens.ReportedInput, CanonPricing.MeasuredInput(record.Tokens));
+            long input = CanonPricing.TurnInput(record.Tokens);
             if (!string.Equals(record.Op, "llm.invoke", StringComparison.Ordinal) || input <= 0)
                 continue;
 

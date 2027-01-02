@@ -24,6 +24,18 @@ public static partial class ModelWindowList
     /// </summary>
     public const int MinimumEntries = 1_000;
 
+    /// <summary>
+    /// Most usable rows a real list has, about nine times what it held in January 2027. Storing far more would keep the
+    /// store busy for minutes.
+    /// </summary>
+    public const int MaximumEntries = 50_000;
+
+    /// <summary>
+    /// Largest size taken from a row. The largest one listed was 10,485,760 in January 2027; a size above this is a
+    /// mistake in the list, and would make every session look empty.
+    /// </summary>
+    public const int LargestWindow = 100_000_000;
+
     private const int LongestName = 200;
 
     /// <summary>Reads the usable rows of a list, in its order.</summary>
@@ -44,7 +56,7 @@ public static partial class ModelWindowList
                     entries[entry.ListKey] = entry;
             }
 
-            return entries.Count < MinimumEntries ? null : [.. entries.Values];
+            return entries.Count is < MinimumEntries or > MaximumEntries ? null : [.. entries.Values];
         }
         catch (JsonException)
         {
@@ -58,7 +70,7 @@ public static partial class ModelWindowList
             || !row.Value.TryGetProperty("max_input_tokens", out JsonElement size)
             || size.ValueKind != JsonValueKind.Number
             || !size.TryGetInt32(out int tokens)
-            || tokens <= 0
+            || tokens is <= 0 or > LargestWindow
             || !row.Value.TryGetProperty("litellm_provider", out JsonElement provider)
             || provider.ValueKind != JsonValueKind.String
             || provider.GetString() is not { } service

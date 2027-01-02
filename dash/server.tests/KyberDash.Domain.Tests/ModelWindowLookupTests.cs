@@ -17,7 +17,19 @@ public class ModelWindowLookupTests
         new ModelWindowEntry("chatgpt/gpt-6-sol", "chatgpt", 922_000),
         new ModelWindowEntry("gpt-5.1-codex-max", "openai", 400_000),
         new ModelWindowEntry("chatgpt/gpt-5.1-codex-max", "chatgpt", 272_000),
+        new ModelWindowEntry("gpt-5.2-solo", "openai", 300_000),
+        new ModelWindowEntry("chatgpt/gpt-5.2-plan", "chatgpt", 300_000),
         new ModelWindowEntry("only-host/rare-model", "only-host", 131_072),
+        new ModelWindowEntry("eu/claude-same-1", "anthropic", 500_000),
+        new ModelWindowEntry("us/claude-same-1", "anthropic", 500_000),
+        new ModelWindowEntry("eu/claude-split-1", "anthropic", 500_000),
+        new ModelWindowEntry("us/claude-split-1", "anthropic", 600_000),
+        new ModelWindowEntry("az/claude-split-1", "anthropic", 500_000),
+        new ModelWindowEntry("claude-cased-1", "Anthropic", 700_000),
+        new ModelWindowEntry("claude-zero-1", "anthropic", 0),
+        new ModelWindowEntry("claude-negative-1", "anthropic", -1),
+        new ModelWindowEntry("claude-half-1", "anthropic", 0),
+        new ModelWindowEntry("eu/claude-half-1", "anthropic", 800_000),
     ]);
 
     /// <summary>The same model has the size of the service each tool uses, whatever way its name is written.</summary>
@@ -26,16 +38,32 @@ public class ModelWindowLookupTests
     [InlineData("claude-desktop", "claude-opus-5-5", 1_000_000)]
     [InlineData("claude-code", "Claude-Opus-5.5", 1_000_000)]
     [InlineData("claude-code", "anthropic/claude-haiku-5-5", 200_000)]
+    [InlineData("claude-code", "claude-same-1", 500_000)]
+    [InlineData("claude-code", "claude-cased-1", 700_000)]
+    [InlineData("claude-code", "claude-half-1", 800_000)]
     [InlineData("codex", "gpt-6-sol", 922_000)]
+    [InlineData("codex", "openai/gpt-6-sol", 922_000)]
+    [InlineData("codex", "ChatGPT/gpt-6-sol", 922_000)]
     public void SizeOf_UsesTheServiceOfTheTool(string harness, string model, int expected) =>
         Assert.Equal(expected, Windows.SizeOf(harness, model));
 
-    /// <summary>No entry for the service, services that disagree, or a tool with no known service gives no size.</summary>
+    /// <summary>
+    /// No entry for the service, an entry for only one of two services, services or rows that disagree, a size that is not
+    /// positive, or a tool with no known service gives no size.
+    /// </summary>
     [Theory]
     [InlineData("claude-code", "gemini-4-neon")]
     [InlineData("claude-code", "claude-opus-5")]
     [InlineData("claude-code", "github_copilot/claude-opus-5.5")]
+    [InlineData("claude-code", "claude-split-1")]
+    [InlineData("claude-code", "claude-zero-1")]
+    [InlineData("claude-code", "claude-negative-1")]
     [InlineData("codex", "gpt-5.1-codex-max")]
+    [InlineData("codex", "gpt-5.2-solo")]
+    [InlineData("codex", "gpt-5.2-plan")]
+    [InlineData("codex", "openai/gpt-5.1-codex-max")]
+    [InlineData("codex", "chatgpt/gpt-5.1-codex-max")]
+    [InlineData("codex", "openai/gpt-5.2-solo")]
     [InlineData("opencode", "rare-model")]
     [InlineData("opencode", "only-host/rare-model")]
     [InlineData("antigravity", "Gemini 4 Neon (High)")]
@@ -71,6 +99,32 @@ public class ModelWindowLookupTests
         Assert.Equal(1_000_000, windows.SizeOf(large));
         Assert.Equal(200_000, windows.SizeOf(small));
         Assert.Equal(new ContextWindowResult(200_000, "catalog"), windows.Session);
+    }
+
+    /// <summary>
+    /// The fullest turn is found by the input the charts show, not by a larger total the tool reported, in the session's
+    /// size and in the warning alike.
+    /// </summary>
+    [Fact]
+    public void Session_ComparesTurnsByTheInputTheChartsShow()
+    {
+        CanonicalRecord large = Turn("claude-opus-5-5", input: 100_000, reportedInput: 990_000);
+        CanonicalRecord small = Turn("claude-haiku-5-5", input: 190_000, span: "full");
+
+        Finding finding = Assert.Single(CanonFindings.DetectCompactionHazard(
+            new CompactionHazardInput(SessionId: "session", Records: [large, small], ModelWindows: Windows)));
+
+        Assert.Equal(new ContextWindowResult(200_000, "catalog"), SessionOf(large, small));
+        Assert.Equal(200_000L, finding.Payload?["contextLimit"]);
+    }
+
+    /// <summary>A turn whose tool gave only a total is compared by that total.</summary>
+    [Fact]
+    public void Session_CountsATurnThatGaveOnlyATotal()
+    {
+        CanonicalRecord total = Turn("claude-haiku-5-5", input: 0, reportedInput: 150_000);
+
+        Assert.Equal(new ContextWindowResult(200_000, "catalog"), SessionOf(Turn("claude-opus-5-5"), total));
     }
 
     /// <summary>One turn on a model the list does not know leaves the session unknown, not measured against another model.</summary>
@@ -132,7 +186,8 @@ public class ModelWindowLookupTests
         string? model,
         (string Key, int Value)? window = null,
         long input = 1_000,
-        string span = "span")
+        string span = "span",
+        long? reportedInput = null)
     {
         Dictionary<string, JsonElement> raw = new(StringComparer.Ordinal);
         if (model is not null)
@@ -152,7 +207,7 @@ public class ModelWindowLookupTests
             Timestamp = "2027-01-01T00:00:00Z",
             DurationMs = 1,
             Status = "ok",
-            Tokens = new TokenUsage(input, 0, 0, 10, input, 10),
+            Tokens = new TokenUsage(input, 0, 0, 10, reportedInput ?? input, 10),
             Content = new Dictionary<string, string>(StringComparer.Ordinal),
             Cost = new CostBlock(CostBasis.Published, CostStatus.NoRate),
             Raw = raw,

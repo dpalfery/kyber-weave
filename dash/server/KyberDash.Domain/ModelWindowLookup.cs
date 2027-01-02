@@ -4,7 +4,7 @@ namespace KyberDash.Domain;
 
 /// <summary>
 /// Looks up the largest input a model accepts on the service a tool runs through. It answers only when the tool's
-/// service is known and the list gives one size for the model there; anything else is unknown, never a guess.
+/// services are known and the list gives the model one size on all of them; anything else is unknown, never a guess.
 /// </summary>
 public class ModelWindowLookup
 {
@@ -17,7 +17,10 @@ public class ModelWindowLookup
         ArgumentNullException.ThrowIfNull(entries);
         foreach (ModelWindowEntry entry in entries)
         {
-            (string Service, string Model) key = (entry.Service, NormalizeModel(entry.ListKey[(entry.ListKey.LastIndexOf('/') + 1)..]));
+            (string Service, string Model) key = KeyOf(entry.Service, entry.ListKey[(entry.ListKey.LastIndexOf('/') + 1)..]);
+            if (entry.MaxInputTokens <= 0 || key.Service.Length == 0 || key.Model.Length == 0)
+                continue;
+
             sizes[key] = sizes.TryGetValue(key, out int? known) && known != entry.MaxInputTokens
                 ? null
                 : entry.MaxInputTokens;
@@ -36,24 +39,20 @@ public class ModelWindowLookup
         ArgumentNullException.ThrowIfNull(harness);
         ArgumentNullException.ThrowIfNull(model);
 
-        int? size = null;
-        foreach (string service in ServicesOf(harness))
-        {
-            string name = model.StartsWith(service + "/", StringComparison.OrdinalIgnoreCase) ? model[(service.Length + 1)..] : model;
-            if (!sizes.TryGetValue((service, NormalizeModel(name)), out int? found))
-                continue;
+        string name = model.Trim();
+        string[] services = ServicesOf(harness);
+        if (services.FirstOrDefault(service => name.StartsWith(service + "/", StringComparison.OrdinalIgnoreCase)) is { } named)
+            name = name[(named.Length + 1)..];
 
-            if (found is null || (size is not null && size != found))
-                return null;
-
-            size = found;
-        }
-
-        return size;
+        int?[] found = [.. services.Select(service => SizeOn(service, name)).Distinct()];
+        return found is [{ } size] ? size : null;
     }
 
+    private int? SizeOn(string service, string model) => sizes.GetValueOrDefault(KeyOf(service, model));
+
     /// <summary>
-    /// Names the services a tool runs its models through, as the list spells them. A tool that can use any service,
+    /// Names the services a tool runs its models through, as the list spells them. A tool with two does not say for
+    /// certain which one ran a turn, so both must give the same size. A tool that can use any service,
     /// or a model on the local machine, has none: its model names do not say where the model ran. Copilot has none
     /// either: it reports its own size, which can differ from the listed one.
     /// </summary>
@@ -64,6 +63,9 @@ public class ModelWindowLookup
             "codex" or "codex-cli" or "codex-desktop" or "codex-unclassified" => ["openai", "chatgpt"],
             _ => [],
         };
+
+    private static (string Service, string Model) KeyOf(string service, string model) =>
+        (service.Trim().ToUpperInvariant(), NormalizeModel(model));
 
     /// <summary>Gives <c>Claude-Opus-5.5</c> and <c>claude-opus-5-5</c> one spelling.</summary>
     private static string NormalizeModel(string model)

@@ -1584,12 +1584,8 @@ public static partial class CanonFindings
                 ? $"{CanonPricing.NormalizeHarnessName(r.Harness)}:{key}"
                 : key);
 
-            long tokens = r.Tokens.ReportedInput > 0
-                ? r.Tokens.ReportedInput
-                : CanonPricing.MeasuredInput(r.Tokens);
-
             CompactionSessionGroup group = GroupFor(groups, groupId);
-            group.Turns.Add((r.SpanId, turnIdx, tokens));
+            group.Turns.Add((r.SpanId, turnIdx, CanonPricing.TurnInput(r.Tokens)));
             group.Records.Add(r);
             turnIdx++;
         }

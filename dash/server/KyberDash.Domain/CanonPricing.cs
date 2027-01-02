@@ -427,6 +427,18 @@ public static partial class CanonPricing
     }
 
     /// <summary>
+    /// Input of one turn as fullness counts it: the sum of its input classes, or the total the tool reported when it
+    /// gave no classes. The session's size and the compaction warning both use this, so they agree on which turn was the
+    /// fullest. The charts show the same figure, and leave out a turn without classes.
+    /// </summary>
+    /// <param name="tokens">Tokens of the turn.</param>
+    public static long TurnInput(TokenUsage tokens)
+    {
+        long measured = MeasuredInput(tokens);
+        return measured > 0 ? measured : Math.Max(0, tokens.ReportedInput);
+    }
+
+    /// <summary>
     /// Output tokens billed and displayed for one call (providers that already include reasoning
     /// inside <paramref name="outputTokens"/> do not add <paramref name="reasoningTokens"/> on top).
     /// </summary>
