@@ -31,7 +31,13 @@ public sealed class ReviewChangeReader(IGitChangeReader changes, IProcessRunner 
         string patch = await changes.DiffMatchingSinceMergeBaseAsync(root, baseRef, ".", cancellationToken).ConfigureAwait(false);
         IReadOnlyList<string> all = changes.ResolveSince(root, commit);
         List<ReviewChangedFile> changed = [.. UnifiedDiffParser.Parse(patch)];
-        HashSet<string> known = [.. changed.Select(file => file.Path), .. changed.Select(file => file.OldPath).OfType<string>()];
+
+        // The old path of a moved file is gone. When a file stands there again, it is a new one.
+        HashSet<string> known =
+        [
+            .. changed.Select(file => file.Path),
+            .. changed.Select(file => file.OldPath).OfType<string>().Where(path => !files.FileExists(Path.Combine(root, path)))
+        ];
         changed.AddRange(all.Where(path => !known.Contains(path)).Select(path => Untracked(root, path)));
         return new ReviewedChange(commit, [.. changed.OrderBy(file => file.Path, StringComparer.Ordinal)]);
     }
