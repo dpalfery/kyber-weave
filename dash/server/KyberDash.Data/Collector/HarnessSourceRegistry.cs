@@ -108,8 +108,8 @@ public class HarnessSourceRegistry : IHarnessSourceRegistry
     public const string ClaudeTranscriptV3ParserContractVersion = "3";
 
     /// <summary>
-    /// Parser contract version of the <c>kilo-sqlite</c>, <c>warp-sqlite</c>, <c>cursor-vscdb</c> and
-    /// <c>devin-sqlite</c> readers, which now read one conversation row export per unit (decision D7).
+    /// Parser contract version of the <c>kilo-sqlite</c>, <c>warp-sqlite</c> and <c>devin-sqlite</c>
+    /// readers, which now read one conversation row export per unit (decision D7).
     /// </summary>
     /// <remarks>
     /// The units are new because their <c>SourceKey</c> now ends in <c>#&lt;conversation id&gt;</c>, so the
@@ -118,6 +118,17 @@ public class HarnessSourceRegistry : IHarnessSourceRegistry
     /// from being reused for a row export.
     /// </remarks>
     public const string SqliteRowExportParserContractVersion = "4";
+
+    /// <summary>
+    /// Parser contract version of the <c>cursor-vscdb</c> reader, which now takes a turn's model from the user's
+    /// message and its context size from the next message or the conversation.
+    /// </summary>
+    /// <remarks>
+    /// Rows imported under <see cref="SqliteRowExportParserContractVersion"/> hold no model and no size, and lack the
+    /// answers that have a <c>codeBlocks</c> list. The new version makes the next folder import re-read every Cursor
+    /// chat that is still in the database.
+    /// </remarks>
+    public const string CursorMessageModelParserContractVersion = "5";
 
     /// <summary>
     /// Names the record token values that the reader of <paramref name="harnessId"/> stored as
@@ -293,7 +304,8 @@ public class HarnessSourceRegistry : IHarnessSourceRegistry
                         "AppData/Roaming/Cursor/User/globalStorage/state.vscdb",
                     ],
                     new CursorSqliteConversationSource(),
-                    sqliteSource)),
+                    sqliteSource,
+                    CursorMessageModelParserContractVersion)),
             new SpecHarnessSourceReader(
                 "cline",
                 new SourceRootSpec(
@@ -671,13 +683,14 @@ public class HarnessSourceRegistry : IHarnessSourceRegistry
         string format,
         IReadOnlyList<string> explicitRelativeDatabasePaths,
         ISqliteConversationSource conversations,
-        IHarnessSqliteSource sqlite) =>
+        IHarnessSqliteSource sqlite,
+        string parserContractVersion = SqliteRowExportParserContractVersion) =>
         new(
             harnessId,
             providerId,
             parserId,
             format,
-            SqliteRowExportParserContractVersion,
+            parserContractVersion,
             explicitRelativeDatabasePaths,
             conversations,
             sqlite,

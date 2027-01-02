@@ -846,23 +846,43 @@ In `PiMapper`, each JSONL line maps to `CollectedSession`, `CollectedRecord` (`l
 
 ## cursor
 
-Cursor ingests from two offline surfaces via `CursorMapper` into `CollectedBatch`: a JSON export of `cursorDiskKV` bubble rows (`CursorBubbleDocument` over `CursorBubbleRow`, mirroring the `BUBBLE_QUERY_BASE` projection in `cursor.ts`) and `cursor-agent` transcripts (`CursorTranscriptDocument` over `CursorTranscriptTurn`, covering both the JSONL and legacy text grammars). Every bubble turn (a user bubble with its following assistant bubbles) and every transcript turn emits one `llm.invoke` record (`RecordKind.Internal`); units attributed to the `cursor-agent` alias normalize to `cursor` via `NormalizeHarnessName`. The SQLite source attributes each composer to its workspace (D14): discovery reads every `workspaceStorage/<hash>/state.vscdb` `ItemTable` row `composer.composerData`, sets the unit's `CompanionKey` to that folder's `workspace.json`, and `CursorMapper` sets the session `Workspace.WorkingDirectory` from its `folder` `file:` URI. Live-SQLite-only derivations from `cursor.ts` (composer meter and stream input, agent-stream tool attachment, results cache, paged scans, and cost calculation) have no offline input and are not persisted; neither surface reports cost, so published rates apply at read time.
+Cursor ingests from two offline surfaces via `CursorMapper` into `CollectedBatch`: a JSON export of `cursorDiskKV` bubble rows (`CursorBubbleDocument` over `CursorBubbleRow`, mirroring the `BUBBLE_QUERY_BASE` projection in `cursor.ts`) and `cursor-agent` transcripts (`CursorTranscriptDocument` over `CursorTranscriptTurn`, covering both the JSONL and legacy text grammars). Every bubble turn (a user bubble with its following assistant bubbles) and every transcript turn emits one `llm.invoke` record (`RecordKind.Internal`); units attributed to the `cursor-agent` alias normalize to `cursor` via `NormalizeHarnessName`. The SQLite source attributes each composer to its workspace (D14): discovery reads every `workspaceStorage/<hash>/state.vscdb` `ItemTable` row `composer.composerData`, sets the unit's `CompanionKey` to that folder's `workspace.json`, and `CursorMapper` sets the session `Workspace.WorkingDirectory` from its `folder` `file:` URI. Live-SQLite-only derivations from `cursor.ts` (stream input, agent-stream tool attachment, results cache, paged scans, and cost calculation) have no offline input and are not persisted. Neither surface reports cost, and the published rate table does not cover Cursor, so a Cursor session shows no cost.
 
 In `CursorMapper`, each turn maps to one `CollectedRecord`: a turn is a user bubble together with the assistant bubbles that follow it in the same composer (assistant bubbles before any user bubble form one leading turn). The record carries composer session linkage, usage summed over the turn's bubbles (harness-reported counts only; a side that reports none is not measured, and no count is derived from text length), the user text as a `user_message` part, and each assistant bubble's text as a `conversation_history` part; rows with no usage, no text and no length, timestamp-less rows, and multiline tool-call sub-composer keys are skipped. Each transcript turn maps to a `CollectedRecord` with measured content parts and no token counts, because a transcript turn reports none and tokens are not measured; transcripts with no recognizable turns emit an `ingest_problem` row instead of records.
+
+Bubbles are read in time order (`createdAt`, then rowid), because Cursor writes a message again under a new rowid. Cursor
+keeps a turn's model and its context size in different places:
+
+- **Model.** Cursor names it on the user's message (`modelInfo.modelName`). A message Cursor sent itself
+  (`isSimulatedMsg`, such as the end of a background task) and names no model keeps the model in use. The first message of
+  a subagent conversation that names none takes the model the subagent was started with (`modelConfig.modelName` of
+  `composerData:<composerId>`, read only when `subagentInfo` is present). After any other message without a model, or with
+  `default`, the turn takes the first model one of its answers names, which the real store checked never has, and
+  otherwise its model is unknown (`cursor-auto`).
+- **Context size.** Cursor has one context meter per conversation: a size and the tokens in use. It copies the meter onto the
+  next message when that message is sent (`contextWindowStatusAtCreation`), and keeps the latest reading on the
+  conversation (`contextTokenLimit`, `contextTokensUsed`). The reading on a message is therefore that of the turns
+  *before* it. The turns from one message the user sent to the next share one model, and the reading that ends them
+  gives each its size. The size stays unknown when the model is unknown or comes only from an answer, when there is no reading, or when the meter did
+  not move since those turns began, because it then still shows the model before.
 
 | Native type | Property | Disposition | Target mapping | Reason |
 |---|---|---|---|---|
 | `CursorBubbleRow` | `BubbleKey` | mapped | `record.span_id` | Row key seeds deterministic `synth` record identity under the composer session. |
 | `CursorBubbleRow` | `InputTokens` | mapped | `record_token_count.token_count`, `record_reported_total.token_count` | Harness-reported input tokens summed over the turn's bubbles; absent or zero is not measured for `record_token_count`, never derived from text length. |
 | `CursorBubbleRow` | `OutputTokens` | mapped | `record_token_count.token_count`, `record_reported_total.token_count` | Harness-reported output tokens summed over the turn's bubbles; absent or zero is not measured for `record_token_count`, never derived from text length. |
-| `CursorBubbleRow` | `Model` | mapped | `record_model.model_id` | Raw model name with a `cursor-auto` display fallback when null or `default`; cost-model resolution is read-time. |
+| `CursorBubbleRow` | `Model` | mapped | `record_model.model_id` | Raw model name on the user's message, with a `cursor-auto` display fallback when the turn's model is unknown; cost-model resolution is read-time. An answer's own model is used only when the message gives none, and gives no size. |
 | `CursorBubbleRow` | `CreatedAt` | mapped | `record.started_at_utc` | ISO-8601 UTC bubble timestamp; rows without a parseable timestamp are skipped. |
 | `CursorBubbleRow` | `RequestId` | mapped | `record.span_id` | Request anchor for deterministic record identity. |
 | `CursorBubbleRow` | `UserText` | mapped | `content_part_text.part_text`, `content_part_withheld.utf8_bytes`, `content_part_role.role_name`, `record_correction.span_id`, `record_correction_rule.correction_rule` | Leading text excerpt measured through `ToolContentMeasurer` and scanned for user-correction rules. |
 | `CursorBubbleRow` | `TextLength` | mapped | `record_token_count.token_count` | Full text length of the bubble. It is never converted into a token count, because KyberDash never shows a count the harness did not report; zero-length rows emit no record. |
 | `CursorBubbleRow` | `BubbleType` | mapped | `content_part.bucket` | Value `1` starts a new turn with the row's text as the user message; any other value joins the open turn of the same composer as an assistant bubble. |
-| `CursorBubbleRow` | `ContextWindow` | mapped | `record_reported_context_window.context_window`, `record_reported_context_window.window_source` | The last size an answer bubble from the turn's own model names. |
-| `CursorBubbleRow` | `CodeBlocks` | dropped | — | Language tags fold into the unstructured per-call tool list, which is dropped with `Tools` for lack of call ids. |
+| `CursorBubbleRow` | `Simulated` | dropped | — | Tells a message Cursor sent itself from one the user sent, which decides whether the model in use is kept. |
+| `CursorBubbleRow` | `OpeningContextLimit` | mapped | `record_reported_context_window.context_window`, `record_reported_context_window.window_source` | Size of the turns before this message. |
+| `CursorBubbleRow` | `OpeningContextUsed` | dropped | — | Compared only, to tell whether the meter moved; the tokens in use are not stored. |
+| `CursorBubbleRow` | `SubagentModel` | mapped | `record_model.model_id` | Model of a subagent's first turn when its message names none. |
+| `CursorBubbleRow` | `ConversationContextLimit` | mapped | `record_reported_context_window.context_window`, `record_reported_context_window.window_source` | Size of the conversation's last turns. |
+| `CursorBubbleRow` | `ConversationContextUsed` | dropped | — | Compared only, to tell whether the meter moved; the tokens in use are not stored. |
 | `CursorBubbleDocument` | `Rows` | mapped | nested: CursorBubbleRow | Bubble rows in export order. |
 | `CursorBubbleDocument` | `ParseProblems` | mapped | nested: CursorParseProblem | Non-fatal row-level parse diagnostics emitted as `ingest_problem` rows. |
 | `CursorParseProblem` | `LineNumber` | mapped | `ingest_problem_location.location`, `ingest_problem.problem_key` | 1-based row number, or 0 for document-level failures, appended to problem key and locator. |
