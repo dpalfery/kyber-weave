@@ -403,7 +403,7 @@ public static class CanonContextAnalysis
             ContextTurn? previous = position > 0 ? turns[position - 1] : null;
             long accumulationRate = previous is null ? turn.InputTokens : turn.InputTokens - previous.InputTokens;
             FreshInputJump? freshInputJump = DetectFreshInputJump(turns, position, options);
-            long contextLimit = turn.ContextLimit ?? options.ContextLimit;
+            long contextLimit = turn.ContextLimit is > 0 ? turn.ContextLimit.Value : options.ContextLimit;
 
             perTurn.Add(new TurnPressure(
                 Index: position + 1,

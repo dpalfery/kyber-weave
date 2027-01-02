@@ -1731,7 +1731,7 @@ public static partial class CanonPricing
     internal static long? UsableLimit(string named)
     {
         if (double.TryParse(named, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.InvariantCulture, out double d) &&
-            double.IsFinite(d) && d > 0)
+            d >= 1 && d < long.MaxValue)
         {
             return (long)d;
         }
