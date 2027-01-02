@@ -1,6 +1,5 @@
 using System.Globalization;
 using KyberWeave.Contracts.Repositories;
-using KyberWeave.Core.FileSystem;
 using KyberWeave.Core.Processes;
 using KyberWeave.Domain.Host;
 using KyberWeave.Domain.Processes;
@@ -60,8 +59,15 @@ public sealed class ClosedBox(IWritableFileSystem disk, IProcessRunner programs,
         if (probe is null)
             return "this system has no sandbox that this check can use";
 
-        ProcessRunResult result = await programs.RunAsync(probe with { Timeout = TimeSpan.FromSeconds(20) }, cancellationToken).ConfigureAwait(false);
-        return result is { ExitCode: 0, TimedOut: false } ? null : $"the system's sandbox did not start ({Last(result.Output)})";
+        try
+        {
+            ProcessRunResult result = await programs.RunAsync(probe with { Timeout = TimeSpan.FromSeconds(20) }, cancellationToken).ConfigureAwait(false);
+            return result is { ExitCode: 0, TimedOut: false } ? null : $"the system's sandbox did not start ({Last(result.Output)})";
+        }
+        catch (Exception ex) when (GuardedFiles.ReasonOf(ex) is { } reason)
+        {
+            return $"the system's sandbox did not start, because {reason}";
+        }
     }
 
     /// <summary>Runs the scripts one after the other, in one copy of the code.</summary>
@@ -74,6 +80,7 @@ public sealed class ClosedBox(IWritableFileSystem disk, IProcessRunner programs,
         string root, IReadOnlyList<string> files, IReadOnlyList<(string Name, string Text)> scripts, List<string> notes, CancellationToken cancellationToken)
     {
         string? box = null;
+        List<ScriptRun> runs = [];
         try
         {
             box = disk.CreateTemporaryDirectory("kw-box-");
@@ -89,14 +96,13 @@ public sealed class ClosedBox(IWritableFileSystem disk, IProcessRunner programs,
             foreach ((string name, string text) in scripts)
                 disk.WriteAllText(Path.Combine(folder, name), text);
 
-            List<ScriptRun> runs = [];
             foreach ((string name, _) in scripts)
                 runs.Add(await RunAsync(box, folder, name, cancellationToken).ConfigureAwait(false));
             return runs;
         }
-        catch (Exception ex) when (ex is not ArgumentException && FileFailure.Is(ex))
+        catch (Exception ex) when (GuardedFiles.ReasonOf(ex) is { } reason)
         {
-            return [.. scripts.Select(script => new ScriptRun(script.Name, $"a file could not be read or written ({ex.Message})", HasRun: false))];
+            return [.. runs, .. scripts.Skip(runs.Count).Select(script => new ScriptRun(script.Name, reason, HasRun: false))];
         }
         finally
         {

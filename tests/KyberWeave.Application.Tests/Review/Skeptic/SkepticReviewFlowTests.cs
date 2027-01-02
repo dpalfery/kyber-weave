@@ -531,6 +531,19 @@ public sealed class SkepticReviewFlowTests : IDisposable
     }
 
     [Fact]
+    public async Task ASystemWithoutTheSandboxProgramStillGetsItsReport()
+    {
+        _hasSandbox = true;
+        _services.Processes.WithMissingProgram("/usr/bin/sandbox-exec");
+        await SettleAsync("- Major | bug | src/Upload.cs:3 | one | the input 3 gives 4 sends", "F001 | Major | src/Upload.cs:3 | one | a");
+
+        string report = await NextAsync();
+
+        Assert.StartsWith("STATUS: COMPLETE", report, StringComparison.Ordinal);
+        Assert.Contains("No script tried to show the serious findings: the system's sandbox did not start", report, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task ABoxThatCannotBeDeletedCostsNoProof()
     {
         Sandbox(_ => "SHOWN: it\n");
@@ -549,14 +562,22 @@ public sealed class SkepticReviewFlowTests : IDisposable
     [Fact]
     public async Task AnOldReviewThatCannotBeDeletedStopsNoNewOne()
     {
-        string old = Path.Combine(_services.Root, UserStatePaths.SkepticReviewsRelativeDirectory, SkepticWorkFolder.NameOf(_services.Time.GetUtcNow() - SkepticWorkFolder.Kept - TimeSpan.FromDays(1)));
-        _services.Files.CreateDirectory(old);
-        _services.Files.FailWhen(operation => operation.Name == "DeleteTreeNoFollow", new IOException("in use"));
+        string locked = OldReview(days: 2);
+        string free = OldReview(days: 1);
+        _services.Files.FailWhen(operation => operation.Name == "DeleteTreeNoFollow" && operation.Path == locked, new IOException("in use"));
 
         string output = await StartAsync(Intent);
 
         Assert.Equal(["promises", "code1", "documents1"], Names(output, "start"));
-        Assert.True(_services.Files.DirectoryExists(old));
+        Assert.True(_services.Files.DirectoryExists(locked));
+        Assert.False(_services.Files.DirectoryExists(free));
+    }
+
+    private string OldReview(int days)
+    {
+        string old = Path.Combine(_services.Root, UserStatePaths.SkepticReviewsRelativeDirectory, SkepticWorkFolder.NameOf(_services.Time.GetUtcNow() - SkepticWorkFolder.Kept - TimeSpan.FromDays(days)));
+        _services.Files.CreateDirectory(old);
+        return old;
     }
 
     /// <summary>Someone else's program can hold a file closed. The lines that git gave are still there to read.</summary>

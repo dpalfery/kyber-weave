@@ -3,7 +3,6 @@ using System.Text.RegularExpressions;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Configuration;
-using KyberWeave.Core.FileSystem;
 using KyberWeave.Domain.Processes;
 using KyberWeave.Domain.Review.Rules;
 using KyberWeave.Domain.Review.Skeptic;
@@ -110,9 +109,9 @@ public sealed partial class DeliberateMistakeRunner(
                 : await trials.RunAsync(
                     copy, planted, likely.Find(root, files, change, [.. targets.Select(target => (target.Path, target.Tests))]), notes, cancellationToken).ConfigureAwait(false);
         }
-        catch (Exception ex) when (FileFailure.Is(ex))
+        catch (Exception ex) when (GuardedFiles.ReasonOf(ex) is { } reason)
         {
-            notes.Add($"No mistake was tried, because a file could not be read or written ({ex.Message}).");
+            notes.Add($"No mistake was tried, because {reason}.");
             return new MistakeResult(0, 0, [], notes);
         }
         finally

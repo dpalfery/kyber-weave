@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Domain.Processes;
@@ -192,6 +193,22 @@ public sealed class DeliberateMistakeRunnerTests : IDisposable
         Assert.Equal("No mistake was tried, because a file could not be read or written (locked).", Assert.Single(result.Notes));
         Assert.Empty(_services.Processes.Calls);
     }
+
+    [Fact]
+    public async Task ABuildThatCannotStartTriesNoMistakeAndSaysWhy()
+    {
+        _compilerSays = _ => throw new Win32Exception(13, "not allowed");
+
+        MistakeResult result = await RunAsync(new ReviewSkeptic());
+
+        Assert.Equal(0, result.Tried);
+        Assert.Equal("No mistake was tried, because a program could not be started (not allowed).", Assert.Single(result.Notes));
+        Assert.False(_services.Files.DirectoryExists(_copy));
+    }
+
+    [Fact]
+    public async Task APathThatLeavesTheRepositoryIsRefused() =>
+        await Assert.ThrowsAsync<ArgumentException>(() => RunAsync(new ReviewSkeptic(), files: [.. Files, "../secrets/key.txt"]));
 
     [Fact]
     public async Task ACopyThatCannotBeDeletedCostsNoResults()
