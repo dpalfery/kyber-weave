@@ -282,7 +282,7 @@ The red tests for T1, T3 and T5 ran in the implementation sessions; their failur
 **Deviations and gaps.**
 
 - The tray type is `Supervisor`, not `ServerSupervisor` as the plan's Design harvest named it. The todo uses the real name.
-- The tray restart gap (about 55 minutes on 2026-11-10) is not fixed here; it is the [tray todo](../../todo/kyberdash-tray-supervisor-restart-loop.md) (D10).
+- The tray restart gap (about 55 minutes on 2026-11-10) is not fixed here; it is the [tray todo](https://github.com/dpalfery/kyber-weave/blob/66b470a8168955a24b1970b7e7f6271d780e6abd/docs/todo/kyberdash-tray-supervisor-restart-loop.md) (D10).
 - The session projection (`buildSessions`) still holds a whole session for its twin collapse (R3). It is not bounded by this change.
 - Reclaiming freed file space is not part of the upgrade.
 - Decisions D4, D5 and D7 are low-confidence, and remain flagged for the pull request body.
@@ -305,7 +305,7 @@ Each row gives the destination of one decision or harvest item, its documentatio
 | D7 | [ADR 0016 amendment, schema 24 repair](../../adr/0016-kyberdash-harness-source-refresh.md); [runbook §2e.1](../../dash/runbook.md#2e1-upgrading-the-store-to-schema-24-duplicate-record-repair); [architecture, store schema list](../../dash/architecture.md#store) | extends-component | KyberDash | 2026-11-10 | archived |
 | D8 | [architecture, Run-outcome step memory bound](../../dash/architecture.md#run-outcome-step-memory-bound) | extends-component | KyberDash | 2026-11-10 | archived |
 | D9 | [ADR 0016](../../adr/0016-kyberdash-harness-source-refresh.md), amended in place; no new ADR | extends-component | KyberDash | 2026-11-10 | archived |
-| D10 | [todo: tray does not restart a dead engine](../../todo/kyberdash-tray-supervisor-restart-loop.md), registered in the [todo index](../../todo/README.md) | extends-component | KyberDash | 2026-11-10 | archived |
+| D10 | [todo: tray does not restart a dead engine](https://github.com/dpalfery/kyber-weave/blob/66b470a8168955a24b1970b7e7f6271d780e6abd/docs/todo/kyberdash-tray-supervisor-restart-loop.md), registered in the [todo index](../../todo/README.md) | extends-component | KyberDash | 2026-11-10 | archived |
 | D11 | Documentation waiver: the constraint that no task opens the owner's live store governed this run only and leaves no invariant for future engineers; no ADR — ADR waiver: process constraint | extends-component | KyberDash | 2026-11-10 | archived |
 | D12 | Documentation waiver: the development mode of this run is transient process; no ADR — ADR waiver: process decision | extends-component | KyberDash | 2026-11-10 | archived |
 | D13 | Documentation waiver: the approval record is kept in this archived plan's Decisions table; no ADR — ADR waiver: process decision | extends-component | KyberDash | 2026-11-10 | archived |
@@ -318,4 +318,4 @@ Each row gives the destination of one decision or harvest item, its documentatio
 | H2 | [ADR 0016, dated amendment 2026-11-10](../../adr/0016-kyberdash-harness-source-refresh.md) | extends-component | KyberDash | 2026-11-10 | archived |
 | H3 | [architecture, Run-outcome step memory bound](../../dash/architecture.md#run-outcome-step-memory-bound) | extends-component | KyberDash | 2026-11-10 | archived |
 | H4 | [runbook §2e.1, upgrading the store to schema 24](../../dash/runbook.md#2e1-upgrading-the-store-to-schema-24-duplicate-record-repair) | extends-component | KyberDash | 2026-11-10 | archived |
-| H5 | [todo: tray does not restart a dead engine](../../todo/kyberdash-tray-supervisor-restart-loop.md) | extends-component | KyberDash | 2026-11-10 | archived |
+| H5 | [KyberDash tray runbook](../../dash/runbook.md#6-the-kyberdash-tray-dashtray); tracked in [#922](https://github.com/dpalfery/kyber-weave/issues/922) | extends-component | KyberDash | 2026-11-10 | archived |

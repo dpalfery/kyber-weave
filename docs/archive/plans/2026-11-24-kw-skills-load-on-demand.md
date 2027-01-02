@@ -30,7 +30,7 @@ impact-components:
 >
 > The plan must cover: the KW skill pool at standards/skills/<name>/SKILL.md and repository-over-shipped resolution; <scope>.skills.yml assignment with parent-technology inheritance; the dispatch-hook skills section for workers and role agents (one XML tag, opening instruction, omitted when empty, within the existing prompt budget); the kw-docs `load_skill` MCP tool; `docs validate` rules; `squad update` never deploying KW skills to harness folders; KyberDash recording and a separate KW skills section; and migration of every shipped <scope>.skills.md to .skills.yml (real guidance becomes a KW skill) including docs init and templates. Assign each task to the specialist whose file trigger matches (csharp-dev, typescript-dev, react-dev, test-dev, docs-dev, etc.), with RED test tasks by test-dev separate from GREEN implementation. Include the todo promotion bookkeeping (successor recorded in the todo, todo Superseded, index updated) as a docs-dev task.
 
-The requirements source is [the todo](../../todo/kw-skills-load-on-demand.md) (owner-settled 2026-11-22). Its In scope, Out of scope, Assumptions, Acceptance criteria and Suggested tests are binding; T1 moves it to the archive, and the archived copy keeps the text.
+The requirements source is [the todo](https://github.com/dpalfery/kyber-weave/blob/66b470a8168955a24b1970b7e7f6271d780e6abd/docs/todo/kw-skills-load-on-demand.md) (owner-settled 2026-11-22). Its In scope, Out of scope, Assumptions, Acceptance criteria and Suggested tests are binding; T1 moves it to the archive, and the archived copy keeps the text.
 
 ## Problem and goal
 
@@ -527,7 +527,7 @@ Links are written from this plan's folder before archive; the archive step rebas
 | D15 | [KW skills rules](../../ci-pipelines/rule-reference.md#kw-skills--docs-validate) and the authoring skill's [rules](../../../.apm/skills/kw-docs-authoring/references/rules.md) |
 | D16 | [Never deployed to a harness](../../kyber-squad/architecture.md#never-deployed-to-a-harness) |
 | D17, D18 | [KW skill loads](../../dash/architecture.md#kw-skill-loads) |
-| D26, D27 | Documentation waiver: run provenance. D26 records why dispatch went to the developer tiers (the roster is `tiered`, already documented in [the worker roster](../../kyber-squad/architecture.md#12-the-worker-roster-and-developer-tiers)); D27 records how T11 was verified, and the gate gap it exposed is filed in [KW skills follow-ups](../../todo/kw-skills-follow-ups.md). No invariant survives for a future reader |
+| D26, D27 | Documentation waiver: run provenance. D26 records why dispatch went to the developer tiers (the roster is `tiered`, already documented in [the worker roster](../../kyber-squad/architecture.md#12-the-worker-roster-and-developer-tiers)); D27 records how T11 was verified, and the gate gap it exposed is filed in [KW skills follow-ups](https://github.com/dpalfery/kyber-weave/blob/66b470a8168955a24b1970b7e7f6271d780e6abd/docs/todo/kw-skills-follow-ups.md). No invariant survives for a future reader |
 | D1, D20, D21, AP1 | Documentation waiver: run provenance. D1 chose a plan over a spec; D20 and D21 record conflicts between the request and ADR 0080 and the test-first contract, resolved in favour of the existing rules; AP1 is the approval to execute. Each is stated in full in [`## Decisions`](#decisions) and changes no workflow |
 
 ADR: [ADR 0093](../../adr/0093-kw-skills-load-on-demand-through-kw-docs.md) is the new record; no other ADR is needed.
@@ -552,4 +552,4 @@ published; it is restored in the `sql-server-reference` skill's Hand-off section
 NOT VERIFIED: `SquadKyberWeaveSkillsTests.GlobalInstallDeploysNoKwSkill` and a live KyberDash capture of a real
 `load_skill` call under each harness spelling — both need CI or a live harness session, not run here.
 
-Follow-ups are in [KW skills follow-ups](../../todo/kw-skills-follow-ups.md).
+Follow-ups are in [KW skills follow-ups](https://github.com/dpalfery/kyber-weave/blob/66b470a8168955a24b1970b7e7f6271d780e6abd/docs/todo/kw-skills-follow-ups.md).

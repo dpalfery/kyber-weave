@@ -186,7 +186,7 @@ platform checks, which have their own table below.
 
 | Project | Classes calling a resource | Direct-call sites | Tasks |
 |---|---|---|---|
-| `KyberWeave.Application` | 10 | 15 | [seam-conversion todo](../todo/seam-conversion-leftovers.md) |
+| `KyberWeave.Application` | 10 | 15 | [remaining seam conversions](https://github.com/dpalfery/kyber-weave/issues/912) |
 | `KyberWeave.Cli` | 0 | 0 | — (roots and `ProcessStartInfo` data only) |
 | `KyberWeave.Data` | 0 | 0 | — (adapters only) |
 | `KyberWeave.Domain` | 0 | 0 | — (data only) |
@@ -200,7 +200,7 @@ Reconciled on 2026-11-18. Adapters, composition roots, `ProcessStartInfo` used a
 `Task.Delay` and other waits that take an injected `TimeProvider`, and pure `System.IO.Path` string
 work are excluded, as above. The remaining work is 10 classes and 15 sites, all in
 `KyberWeave.Application`, and is tracked by
-[`docs/todo/seam-conversion-leftovers.md`](../todo/seam-conversion-leftovers.md); no other project
+[the remaining seam conversions issue](https://github.com/dpalfery/kyber-weave/issues/912); no other project
 has a class outside its adapter register. `KyberWeave.Contracts` holds no implementation and no
 counted site. `Environment.NewLine` sites are excluded.
 
@@ -319,8 +319,8 @@ classes without a folder task became task 4.8, the two `Kernel` classes and the 
 became the adapter of a new credential seam in task 4.10, and the shared configuration fake and
 its contract suite became part of task 2.3. The one group phase 4 left — path and name resolution
 in `Application` — is in
-[`docs/todo/seam-conversion-leftovers.md`](../todo/seam-conversion-leftovers.md). A new gap is
-recorded here until a todo names it.
+[the remaining seam conversions issue](https://github.com/dpalfery/kyber-weave/issues/912). A new gap is
+recorded here until an issue or todo tracks it.
 
 ## The exceptions register
 

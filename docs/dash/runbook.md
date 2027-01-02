@@ -682,8 +682,8 @@ kyberdash kyber import-history --weeks 2 --harness antigravity-cli
 
 The dashboard's import picker offers only harnesses that already hold samples (`sampleCount > 0`,
 `dash/web/src/components/maintenance/MaintenancePanel.tsx`). Until `antigravity-cli` holds samples,
-the command above is the way to import it alone. The picker cannot offer it today (todo
-[antigravity-cli-backfill-import-picker](../todo/antigravity-cli-backfill-import-picker.md)).
+the command above is the way to import it alone. The picker cannot offer it today; see
+[the import picker issue](https://github.com/dpalfery/kyber-weave/issues/929).
 
 A `--harness antigravity` import does not include `antigravity-cli`, because `antigravity` has local
 files of its own and so stands only for itself. Name both to import both. Use a window of at least two weeks, so that the chosen conversation falls inside it.
@@ -1686,7 +1686,7 @@ and `harness-content-parity.spec.ts`) with one worker. The only Playwright confi
 `playwright.config.ts` and `playwright.isolated.config.ts`: a test pins that set. Do not run
 `dash/playwright.config.ts` by hand. Its `webServer` starts a dashboard on port 4747, the port the
 tray uses, and it is not the isolated path. Which specs have no sanctioned invocation is tracked in
-[the Playwright webServer specs todo](../todo/kyberdash-playwright-webserver-specs.md).
+[the Playwright isolation issue](https://github.com/dpalfery/kyber-weave/issues/682).
 
 #### Isolated Playwright OTLP suites (Web Dashboard and Tray UI)
 

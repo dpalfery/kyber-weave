@@ -480,7 +480,7 @@ Archive per `KW-DOC-LIFECYCLE-003` by the finishing pull request.
   which matches `dash/src/canon/store.ts`.
 - Residual todos: [OpenCode 1.x runtime support](../../todo/opencode-1x-runtime-support.md),
   [per-message OpenCode tokens](../../todo/opencode-plugin-per-message-tokens.md), and
-  [C# formatter churn split](../../todo/csharp-formatter-churn-split.md). The esbuild devDependency
+  [C# formatter churn split](https://github.com/dpalfery/kyber-weave/blob/66b470a8168955a24b1970b7e7f6271d780e6abd/docs/todo/csharp-formatter-churn-split.md). The esbuild devDependency
   declared in `9541bc4` needed no todo: section 8 does not list one.
 
 **ADR disposition.** ADR 0031 is amended in place (preserve mode and the managed writer's file

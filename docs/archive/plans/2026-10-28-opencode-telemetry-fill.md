@@ -107,7 +107,7 @@ prior opencode plans used (`docs/archive/plans/2026-10-22-opencode-span-turn-hoo
 |---|---|
 | D1 | [dash/architecture.md](../../dash/architecture.md) — consent-on-as-Enabled (consent file contract, §"OpenCode plugin span/turn envelope"); [cli-command-surface.md](../../cli-command-surface.md) — `capture enable`/`disable` consent. |
 | D2 | [dash/telemetry-inventory.md](../../dash/telemetry-inventory.md) — restored native model-span stream + file/DB import collection mechanism. |
-| D3 | [todo/kyberdash-macos-funded-live-model-turn.md](../../todo/kyberdash-macos-funded-live-model-turn.md) — the funded live-model turn stays owner-operated and deferred there. |
+| D3 | [Harness collection rule](../../rules/kyberdash-harness-collection.md); tracked in [#924](https://github.com/dpalfery/kyber-weave/issues/924) — the funded live-model turn stays owner-operated and deferred there. |
 | D4 | [dash/architecture.md](../../dash/architecture.md) — plugin hook registration set + double-count guard. |
 | AP1 | **Documentation waiver — transient approval record:** the approve-and-execute provenance is preserved in this plan's Decisions section. |
 | RP1 | **Documentation waiver — transient repair record:** closeout-gate reshaping of this archived file only. |

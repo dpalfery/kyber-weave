@@ -284,7 +284,7 @@ absolute process cap.
 remaining isolated specs in `dash/playwright.isolated.config.ts` (`file-harness-dashboard.spec.ts`,
 `otel-web-dashboard.spec.ts`, and `otel-tray-dashboard.spec.ts`) are documented in the
 [KyberDash runbook](../dash/runbook.md#running-tests-safely), and non-isolated specs remain
-tracked in [the Playwright webServer specs todo](../todo/kyberdash-playwright-webserver-specs.md).
+tracked in [the Playwright isolation issue](https://github.com/dpalfery/kyber-weave/issues/682).
 
 ## This repository's own CI: path-targeted jobs and the CodeQL neutral check
 

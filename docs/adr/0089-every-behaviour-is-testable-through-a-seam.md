@@ -163,7 +163,7 @@ sealed framework types that offer no interface.
 - A resource call outside an adapter is caught by review, not by the compiler. The register in
   [`docs/reference/seams.md`](../reference/seams.md) is the list a reviewer checks against, and the
   small group of path and platform calls the conversion left is tracked in
-  [`docs/todo/seam-conversion-leftovers.md`](../todo/seam-conversion-leftovers.md).
+  [the remaining seam conversions issue](https://github.com/dpalfery/kyber-weave/issues/912).
 - A fake that drifts from its adapter fails its contract suite, so a green unit run is evidence
   about the real resource too.
 - `Domain` is a data project. Adding a method that decides anything there is a review finding.

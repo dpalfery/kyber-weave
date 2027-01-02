@@ -141,4 +141,4 @@ argv in every doc, and a second enforcement path for the full-suite rule that `r
 - **Some Playwright specs have no isolated `beforeAll` boot.** `spine.spec.ts`, `deep-links.spec.ts`,
   and `numerals.spec.ts` run against `dash/playwright.config.ts` rather than
   `dash/playwright.isolated.config.ts`. Tracked in
-  [the Playwright webServer specs todo](../todo/kyberdash-playwright-webserver-specs.md).
+  [the Playwright isolation issue](https://github.com/dpalfery/kyber-weave/issues/682).

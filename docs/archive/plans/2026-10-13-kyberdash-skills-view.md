@@ -497,4 +497,4 @@ no ADR — ADR waiver: refines the existing session payload and analysis archite
 
 ### Follow-ups
 
-Non-blocking items are recorded in [todo/kyberdash-skills-view-follow-ups.md](../../todo/kyberdash-skills-view-follow-ups.md): inactive-skill finding volume, listing-delta payload growth, missing captures for Pi, OpenCode, Copilot CLI and Claude Desktop, the live visual check, and small cleanups.
+Non-blocking items are recorded in [todo/kyberdash-skills-view-follow-ups.md](https://github.com/dpalfery/kyber-weave/blob/66b470a8168955a24b1970b7e7f6271d780e6abd/docs/todo/kyberdash-skills-view-follow-ups.md): inactive-skill finding volume, listing-delta payload growth, missing captures for Pi, OpenCode, Copilot CLI and Claude Desktop, the live visual check, and small cleanups.

@@ -126,7 +126,7 @@ the OpenCode live gate, the procedure in runbook §1b, which compares the dashbo
 OpenCode's own totals. Every other "no" is quarantine-by-design or a capture-side exporter stop. A
 per-source "last emitted" signal that would
 make a stopped exporter distinguishable from one never configured remains the
-[capture follow-up](../todo/opencode-plugin-token-usage-capture.md).
+[capture follow-up](https://github.com/dpalfery/kyber-weave/issues/935).
 
 ## In-app collection enablement
 
@@ -813,8 +813,8 @@ Limits, stated so they are not read as more than they are:
 - Because the parts are `resident: false`, they add no tokens to the resident context composition
   (`dash/src/analysis/context.ts`). They are counted as offered (`TurnPressure.nonResidentToolDefinitions`).
   The session inspector labels such a block `offered (MCP catalogue)`; a block that mixes
-  catalogue and resident parts carries one label for the whole block (todo
-  [antigravity-offered-label-per-definition](../todo/antigravity-offered-label-per-definition.md)).
+  catalogue and resident parts carries one label for the whole block (see
+  [the Antigravity tool catalogue issue](https://github.com/dpalfery/kyber-weave/issues/702)).
 - Built-in tools, the system prompt and the skill text the model was shown stay unmeasurable.
   A session with no MCP directory shows the dashboard's "does not export tool definitions"
   banner and a tool drawer that says so instead of a blank panel.
@@ -835,9 +835,9 @@ Tool calls and skill reads come from the conversation transcript,
 steps are attached to a model call by step index, never by time. The protobuf `steps.step_payload`
 column is not decoded, and the top-level protobuf field #2 is never used for pairing.
 
-The transcript is read on every parse, through the shared capped reader (`readSessionFile`, 128 MiB,
-`MAX_SESSION_FILE_BYTES`). The reader reads the whole file before it checks the cap (todo
-[readsessionfile-stat-before-cap](../todo/readsessionfile-stat-before-cap.md)). A transcript over
+The retired TypeScript parser read the transcript on every parse, through `readSessionFile`
+(128 MiB, `MAX_SESSION_FILE_BYTES`). It read the whole file before checking the cap (see the
+[historical reader note](https://github.com/dpalfery/kyber-weave/blob/66b470a8168955a24b1970b7e7f6271d780e6abd/docs/todo/readsessionfile-stat-before-cap.md)). A transcript over
 the cap is treated as absent: its calls get no tool or
 skill activity. The provider attaches
 activity to shallow copies of the cached calls and clears the transcript-derived fields (`tools`,
@@ -906,10 +906,10 @@ OTLP-only:
   conversation id and no brain directory. They cannot be joined.
 - OTLP records stay harness `antigravity` by design. File records of the CLI root are harness
   `antigravity-cli`. Whether the session view joins the two labels on one session id is
-  **unverified** (todo [antigravity-harness-label-session-join](../todo/antigravity-harness-label-session-join.md)).
+  **unverified** (see [the Antigravity session join issue](https://github.com/dpalfery/kyber-weave/issues/930)).
 - File records carry no skill listing, so a file-only session's Skills panel shows the listing as not
-  measurable. The listing exists only on OTLP spans (todo
-  [antigravity-file-session-skill-listing](../todo/antigravity-file-session-skill-listing.md)).
+  measurable. The listing exists only on OTLP spans (see
+  [the Antigravity session join issue](https://github.com/dpalfery/kyber-weave/issues/930)).
 
 The cause of the OTLP-only gap is recorded as a finding, not a fix: `--harness antigravity` never
 includes `antigravity-cli` or `antigravity-ide`, because `antigravity` has local files of its own
@@ -978,15 +978,15 @@ come from `loadCopilotCliCalls`.
   `llm.invoke` record even when `outputTokens` is absent on Copilot CLI 1.0.81+ (omitting
   `TokenClass.Output` instead of skipping the message).
 
-Known upstream issues, not fixed by this change. Each is filed as a todo:
+Copilot CLI journal limitations and historical notes:
 
 - Copilot CLI 1.0.81 and later omit `outputTokens`; `CopilotCliMapper` emits `llm.invoke`
   without `TokenClass.Output` rather than fabricating zero. Historical tracking:
-  [copilot-cli-output-tokens-skipped-messages](../todo/copilot-cli-output-tokens-skipped-messages.md).
-- Journal messages outside the refresh window are not read. Todo
-  [copilot-cli-journal-refresh-window](../todo/copilot-cli-journal-refresh-window.md).
-- The session store's `sessions` table yields `$0`, `unknown`-model placeholder rows, and `data.db`
-  is never discovered. Todo [copilot-cli-placeholder-session-rows](../todo/copilot-cli-placeholder-session-rows.md).
+  [copilot-cli-output-tokens-skipped-messages](https://github.com/dpalfery/kyber-weave/blob/66b470a8168955a24b1970b7e7f6271d780e6abd/docs/todo/copilot-cli-output-tokens-skipped-messages.md).
+- Journal messages outside the refresh window are not read. See
+  [the wider journal import issue](https://github.com/dpalfery/kyber-weave/issues/931).
+- The retired TypeScript importer emitted `$0`, `unknown`-model placeholders from the session store
+  without discovering `data.db`; see the [historical placeholder note](https://github.com/dpalfery/kyber-weave/blob/66b470a8168955a24b1970b7e7f6271d780e6abd/docs/todo/copilot-cli-placeholder-session-rows.md).
 
 Parser contract `3` (`COPILOT_PARSER_CONTRACT_VERSION` in `dash/src/refresh/registry.ts`). Copilot
 moved to its own contract because the per-record `system_prompt` declaration changed, so stored

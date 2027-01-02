@@ -85,7 +85,7 @@ Scale: `extends-component`; impact component `KyberDash`.
 | H1 | KyberDash | architecture | [`docs/dash/architecture.md`](../../dash/architecture.md) §"The shared canonical projection" | Recognized model call builds a visible session with stated absent dimensions; unattributed turns keep the evidence test; the content-bearing counter-less limitation. |
 | H2 | KyberDash | reference | [`docs/dash/telemetry-inventory.md`](../../dash/telemetry-inventory.md) §"Per-harness OTel collection matrix" | Ingested → projected → visible per OTLP adapter; native Effect quarantine; capture-side stops for pi, Copilot, Antigravity and Codex. |
 | H3 | KyberDash | architecture | [`docs/dash/architecture.md`](../../dash/architecture.md) opencode envelope section | The plugin envelope carries no counters today; usage exists only on the native OpenInference path (corrects the "counters always flow" claim). |
-| H4 | KyberDash | reference | [`docs/todo/opencode-plugin-token-usage-capture.md`](../../todo/opencode-plugin-token-usage-capture.md) | The capture-side follow-ups (real token usage, per-source last-emitted diagnostic, counter-less content projection). |
+| H4 | KyberDash | reference | [Telemetry inventory](../../dash/telemetry-inventory.md); tracked in [#935](https://github.com/dpalfery/kyber-weave/issues/935) | The capture-side follow-ups (real token usage, per-source last-emitted diagnostic, counter-less content projection). |
 
 ## 3. Investigation findings
 
@@ -225,12 +225,12 @@ Scale: `extends-component`; impact component `KyberDash`.
 | D1 | [architecture, the shared canonical projection](../../dash/architecture.md#the-shared-canonical-projection); [telemetry inventory, OpenCode plugin row](../../dash/telemetry-inventory.md) | extends-component | KyberDash | 2026-10-28 | archived |
 | D2 | [architecture, the shared canonical projection](../../dash/architecture.md#the-shared-canonical-projection) (unattributed turn with counters still builds; bare ambient stays non-session) | extends-component | KyberDash | 2026-10-28 | archived |
 | D3 | [telemetry inventory, per-harness OTel collection matrix](../../dash/telemetry-inventory.md) | extends-component | KyberDash | 2026-10-28 | archived |
-| D4 | [todo, OpenCode plugin token usage capture](../../todo/opencode-plugin-token-usage-capture.md) | extends-component | KyberDash | 2026-10-28 | archived |
-| D5 | [architecture, the opencode envelope section](../../dash/architecture.md); [telemetry inventory](../../dash/telemetry-inventory.md); [todo, OpenCode plugin token usage capture](../../todo/opencode-plugin-token-usage-capture.md) | extends-component | KyberDash | 2026-10-28 | archived |
+| D4 | [Telemetry inventory](../../dash/telemetry-inventory.md); tracked in [#935](https://github.com/dpalfery/kyber-weave/issues/935) | extends-component | KyberDash | 2026-10-28 | archived |
+| D5 | [architecture, the opencode envelope section](../../dash/architecture.md); [telemetry inventory](../../dash/telemetry-inventory.md); [todo, OpenCode plugin token usage capture](https://github.com/dpalfery/kyber-weave/blob/66b470a8168955a24b1970b7e7f6271d780e6abd/docs/todo/opencode-plugin-token-usage-capture.md) | extends-component | KyberDash | 2026-10-28 | archived |
 | H1 | [architecture, the shared canonical projection](../../dash/architecture.md#the-shared-canonical-projection) | extends-component | KyberDash | 2026-10-28 | archived |
 | H2 | [telemetry inventory, per-harness OTel collection matrix](../../dash/telemetry-inventory.md) | extends-component | KyberDash | 2026-10-28 | archived |
 | H3 | [architecture, the opencode envelope section](../../dash/architecture.md) | extends-component | KyberDash | 2026-10-28 | archived |
-| H4 | [todo, OpenCode plugin token usage capture](../../todo/opencode-plugin-token-usage-capture.md) | extends-component | KyberDash | 2026-10-28 | archived |
+| H4 | [Telemetry inventory](../../dash/telemetry-inventory.md); tracked in [#935](https://github.com/dpalfery/kyber-weave/issues/935) | extends-component | KyberDash | 2026-10-28 | archived |
 
 No ADR — ADR waiver: this fixes a projection defect and corrects a doc claim within the existing
 session-projection, ASAD, and honest-unobservability contracts; nothing new is boundary-, schema-,

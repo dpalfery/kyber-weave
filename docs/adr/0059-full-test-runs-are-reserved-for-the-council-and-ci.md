@@ -109,7 +109,7 @@ cannot stop a run, so the rule is enforced in code.
 - **A per-harness shell hook that runs the classifier before every command.** This is the
   strongest closure, but each harness has its own hook mechanism, so it is deferred. The
   follow-up is tracked in
-  [the per-harness shell hook todo](../todo/per-harness-shell-hook-for-full-run-guard.md).
+  [the full-suite enforcement issue](https://github.com/dpalfery/kyber-weave/issues/910).
 
 ## Known Limits
 
@@ -124,7 +124,7 @@ cannot stop a run, so the rule is enforced in code.
 - The default path of `scripts/fast-loop.sh` runs an unfiltered `cargo test` of the tray crate
   for a tray Rust change. That path is neither a declared gate nor a `--full`/`--scoped` mode, so no
   refusal applies. Tracked in
-  [the fast-loop tray cargo test todo](../todo/fast-loop-default-tray-cargo-test.md).
+  [the full-suite enforcement issue](https://github.com/dpalfery/kyber-weave/issues/910).
 - Deliberate over-refusals: a targeted run classified as full is refused by design. These are any
   directory target, `npm test --workspace <name>`, `cargo test -p <package>` (`--package` too), any npm
   `--prefix` directory on a test script, and a launcher followed by an unknown word and then a `dotnet`,

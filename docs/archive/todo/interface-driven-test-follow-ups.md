@@ -80,7 +80,7 @@ Residue deliberately left, none of it blocking:
 - `ResourceBearingSquadFixture` keeps an unused disk branch; removing it would edit ten call sites
   for no behavioural gain.
 - `SquadPathPolicy` still calls `Path.GetFullPath` twice, tracked in
-  [seam conversion leftovers](seam-conversion-leftovers.md).
+  [seam conversion leftovers](https://github.com/dpalfery/kyber-weave/blob/66b470a8168955a24b1970b7e7f6271d780e6abd/docs/todo/seam-conversion-leftovers.md).
 - `InMemoryCorpusSource` models file links only; a seeded directory link is not expressible.
 - `SquadTestCommands.InMemoryLifecycle` takes a state rather than a store, so two cases build a
   second state over the same tree; a store-taking overload would read better.

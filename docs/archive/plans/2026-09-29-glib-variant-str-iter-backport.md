@@ -89,4 +89,4 @@ validation passed locally. [PR #177 CI](https://github.com/dpalfery/kyber-weave/
 passed the Linux iterator tests and locked release build, along with the macOS
 and Windows tray gates. Alert #68 remains open until merge. The future removal
 condition is tracked in
-[`tauri-glib-upstream-removal.md`](../../todo/tauri-glib-upstream-removal.md).
+[`tauri-glib-upstream-removal.md`](https://github.com/dpalfery/kyber-weave/blob/66b470a8168955a24b1970b7e7f6271d780e6abd/docs/todo/tauri-glib-upstream-removal.md).

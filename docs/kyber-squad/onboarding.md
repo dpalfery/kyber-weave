@@ -193,7 +193,7 @@ following operational details ensure correct deployment and use:
 
 The generated skill and subagent have renderer coverage. Their invocation, reference loading,
 and coexistence have not yet been verified in a live Claude Code session; that check remains
-open in the [Claude conductor live-verification todo](../todo/claude-conductor-live-verification.md).
+open in the [Claude conductor live-verification issue](https://github.com/dpalfery/kyber-weave/issues/920).
 
 1. **`/conductor <path or request>`** — main thread, in the conversation.
    - The entry-point skill runs in the main conversation where the Agent tool is available.

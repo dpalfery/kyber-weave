@@ -271,8 +271,8 @@ secondary-cost-display rules with no new boundary, schema, dependency, or surfac
 | D-INTAKE | [rule, harness collection standard](../../rules/kyberdash-harness-collection.md); [telemetry inventory](../../dash/telemetry-inventory.md) | extends-component | KyberDash | 2026-10-28 | archived |
 | D-A | [architecture, the shared canonical projection](../../dash/architecture.md); [runbook, dash-e2e](../../ci-pipelines/workflows-runbook.md) | extends-component | KyberDash, CI Pipelines | 2026-10-28 | archived |
 | D-B | [rule, completeness predicate](../../rules/kyberdash-harness-collection.md) | extends-component | KyberDash | 2026-10-28 | archived |
-| D-C | [todo, macOS funded live-model turn](../../todo/kyberdash-macos-funded-live-model-turn.md) (the deferred verification, no provider or model named) | extends-component | KyberDash | 2026-10-28 | archived |
-| D-D | [todo, OpenCode plugin token usage capture](../../todo/opencode-plugin-token-usage-capture.md) (capture-side enhancement stays deferred) | extends-component | KyberDash | 2026-10-28 | archived |
+| D-C | [Harness collection rule](../../rules/kyberdash-harness-collection.md); tracked in [#924](https://github.com/dpalfery/kyber-weave/issues/924) (the deferred verification, no provider or model named) | extends-component | KyberDash | 2026-10-28 | archived |
+| D-D | [Telemetry inventory](../../dash/telemetry-inventory.md); tracked in [#935](https://github.com/dpalfery/kyber-weave/issues/935) (capture-side enhancement stays deferred) | extends-component | KyberDash | 2026-10-28 | archived |
 | D-E | [rule, cost and rate exclusion](../../rules/kyberdash-harness-collection.md) (no published rate is honest-empty) | extends-component | KyberDash | 2026-10-28 | archived |
 | H1 | [rule, harness collection standard](../../rules/kyberdash-harness-collection.md); [rules index](../../rules/README.md) | extends-component | KyberDash | 2026-10-28 | archived |
 | H2 | [telemetry inventory, per-harness OTel collection matrix](../../dash/telemetry-inventory.md) | extends-component | KyberDash | 2026-10-28 | archived |

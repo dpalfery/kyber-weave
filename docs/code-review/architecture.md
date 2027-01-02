@@ -845,7 +845,7 @@ no model tokens. Both run at developer finish and in the review list.
 AI-SLOP-Detector was tried and dropped. Its two noisy rules cannot be turned off for TypeScript, so it reports
 hundreds of existing items. It missed an empty catch added on purpose, and none of its other findings was a
 shortcut. The measurements are in the
-[slop backlog](../todo/slop-cleanup-backlog.md#pilot-2026-12-27). `SlopScannerPolicyTests` pins the setup.
+[slop backlog](https://github.com/dpalfery/kyber-weave/blob/66b470a8168955a24b1970b7e7f6271d780e6abd/docs/todo/slop-cleanup-backlog.md#pilot-2026-12-27). `SlopScannerPolicyTests` pins the setup.
 
 ### Council gates
 

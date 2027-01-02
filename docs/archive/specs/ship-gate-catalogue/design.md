@@ -569,7 +569,7 @@ ADR waiver: refines existing architecture.
 | D12 | [Review council architecture](../../../code-review/architecture.md#council-gates) |
 | D13 | [Review council architecture](../../../code-review/architecture.md#the-shipped-gate-catalogue) |
 | D14 | [DocGraph onboarding](../../../docgraph/onboarding.md), [CLI command surface](../../../cli-command-surface.md) |
-| D15 | [Windows Node gate probe](../../../todo/windows-node-gate-probe.md), [Review council architecture](../../../code-review/architecture.md#the-shipped-gate-catalogue) |
+| D15 | [Windows Node gate probe](https://github.com/dpalfery/kyber-weave/blob/66b470a8168955a24b1970b7e7f6271d780e6abd/docs/todo/windows-node-gate-probe.md), [Review council architecture](../../../code-review/architecture.md#the-shipped-gate-catalogue) |
 | D16 | [Rule reference](../../../ci-pipelines/rule-reference.md) |
 | D17 | [Rule reference](../../../ci-pipelines/rule-reference.md) |
 | D18 | [DocGraph onboarding](../../../docgraph/onboarding.md) |
@@ -585,7 +585,7 @@ ADR waiver: refines existing architecture.
 | H7 | [Kyber-Squad architecture](../../../kyber-squad/architecture.md), [Review council architecture](../../../code-review/architecture.md#the-shipped-gate-catalogue) |
 | H8 | [Workflows runbook](../../../ci-pipelines/workflows-runbook.md#the-review-gate-template) |
 | H9 | [Install](../../../install.md), [DocGraph onboarding](../../../docgraph/onboarding.md) |
-| H10 | [Task-gate config review](../../todo/task-gate-config-review.md), [Windows Node gate probe](../../../todo/windows-node-gate-probe.md) |
+| H10 | [Task-gate config review](../../todo/task-gate-config-review.md), [Review gate architecture](../../../code-review/architecture.md); tracked in [#909](https://github.com/dpalfery/kyber-weave/issues/909) |
 
 ## Gaps carried forward
 

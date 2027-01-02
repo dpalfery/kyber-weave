@@ -2044,7 +2044,7 @@ affects every turn of the session. The per-turn rules:
   the served turn is the telemetry record, so its per-turn entry reads not measurable for every
   turn in that session even though the summary still lists the stored names. Fixing it means
   storing which turn replaced which record, a projection change outside this work
-  ([follow-up](../todo/kyberdash-skills-view-follow-ups.md)).
+  ([per-turn skills issue](https://github.com/dpalfery/kyber-weave/issues/764)).
 
 The turn page renders this entry through `TurnSkillsPanel`: the names, a plain "none on this turn"
 for a measured-empty side, the served reason for a not-measurable side, and nothing when the route

@@ -99,7 +99,7 @@ This todo is complete when each item is either fixed, with a test, or recorded i
 |---|---|---|---|
 | SPG-1 | Are the residuals still open work? | No. Every item names the retired spawn guard, the retired process ledger or the retired watchdog, and none of that code ships. The C# engine cutover removed the recursive Node `job` and `receiver` spawns they policed. | [ADR 0047, Status](../../adr/0047-kyberdash-self-spawns-through-one-guarded-chokepoint.md) |
 | SPG-2 | What replaces the runtime guard layers? | In-process hosting (`JobSchedulerService` under `JobsLease`, `OtlpCollectorService`), single-engine ownership (`EngineOwner` over `engine.sock`), and the static spawn-site audit (`ProcessSpawnSitesTests` over `tests/KyberWeave.RepoPolicy.Tests/Fixtures/spawn-sites-allowlist.json`). | [ADR 0047, Decision](../../adr/0047-kyberdash-self-spawns-through-one-guarded-chokepoint.md) |
-| SPG-3 | Is any residual still a live limit worth keeping? | No new limit is accepted here. The unrelated Playwright webServer gap stays open in its own todo, which records it against the current code. | [Playwright webServer specs todo](../../todo/kyberdash-playwright-webserver-specs.md) |
+| SPG-3 | Is any residual still a live limit worth keeping? | No new limit is accepted here. The unrelated Playwright webServer gap stays open in its own todo, which records it against the current code. | [Playwright webServer specs todo](https://github.com/dpalfery/kyber-weave/blob/66b470a8168955a24b1970b7e7f6271d780e6abd/docs/todo/kyberdash-playwright-webserver-specs.md) |
 
 ## Design harvest
 

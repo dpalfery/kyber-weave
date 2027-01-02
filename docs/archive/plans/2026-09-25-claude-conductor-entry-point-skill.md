@@ -944,7 +944,7 @@ because that required gate failed.
 The user directed this closeout toward fixing the PR rather than changing the local Claude
 installation. T6 checks (i)–(v) were **not exercised in a live Claude Code session**. Renderer
 tests and package output are not presented as live evidence. The remaining check is recorded in
-[the Claude conductor live-verification todo](../../todo/claude-conductor-live-verification.md),
+[the Claude conductor live-verification todo](https://github.com/dpalfery/kyber-weave/blob/66b470a8168955a24b1970b7e7f6271d780e6abd/docs/todo/claude-conductor-live-verification.md),
 and the corresponding caveat remains in [onboarding](../../kyber-squad/onboarding.md).
 
 The implementation rationale and rejected alternatives are harvested into

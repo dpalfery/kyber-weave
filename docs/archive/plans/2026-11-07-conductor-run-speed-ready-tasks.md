@@ -277,12 +277,12 @@ after this slice.
 - **T26's gap — the MCP route is unpinned for the task-file rules.** The six ids reach the conductor
   through `docs_validate_governed_document_schema`, and no test drives that tool over a Ready plan with
   no task file: the positive case rests on the shared call chain, which is a reading rather than a run.
-  Filed as [mcp-docs-gate-unpinned-for-task-files.md](../../todo/mcp-docs-gate-unpinned-for-task-files.md).
+  Filed as [mcp-docs-gate-unpinned-for-task-files.md](https://github.com/dpalfery/kyber-weave/blob/66b470a8168955a24b1970b7e7f6271d780e6abd/docs/todo/mcp-docs-gate-unpinned-for-task-files.md).
 - **T27's discovery — `KW-ARB-GATE-001` has the vacuous shape D44 fixed for the lenses.** The rule
   answers `not-applicable` when `review.changed-paths` exists and nothing intersects, so an empty set
   marks every path-scoped gate not applicable; D44 scoped the repair to the two lenses and left this
   one unfixed. Filed as
-  [arbiter-gate-select-empty-changed-set.md](../../todo/arbiter-gate-select-empty-changed-set.md),
+  [arbiter-gate-select-empty-changed-set.md](https://github.com/dpalfery/kyber-weave/blob/66b470a8168955a24b1970b7e7f6271d780e6abd/docs/todo/arbiter-gate-select-empty-changed-set.md),
   because a tree the Arbiter cannot read would otherwise report every gate as not applicable.
 - **D56 — the `--resume` pull-request form.** `run start --resume` still refuses a number with exit
   `2`; widening or narrowing it stays owned by
@@ -336,6 +336,6 @@ KyberArbiter. Last reviewed: 2026-11-08. Status: archived.
 | H2 | [kyber-arbiter architecture, the rules](../../kyber-arbiter/architecture.md#the-rules) — `KW-ARB-PLANREAD-001` on `delegate` with its documentation-profile exemption and the routing-header removal, and the committed-plus-dirty lens basis; [ADR 0053](../../adr/0053-kyber-arbiter-three-step-decision-gates.md) decisions 9 and 23 | extends-component | KyberArbiter | 2026-11-08 | archived |
 | H3 | [kyber-squad adoption guide, inlined task packets](../../kyber-squad/onboarding.md#inlined-task-packets-zero-plan-context-hunting) — what the conductor does with the file at dispatch (validates, pastes unchanged, fills two slots), the `session` group rule for operators, and the `Task:` commit trailer | extends-component | KyberSquad | 2026-11-08 | archived |
 | H4 | [rule reference, plan task files](../../ci-pipelines/rule-reference.md#plan-task-files--docs-validate-and-the-docs-mcp-validate-tool) and the [shipped Arbiter rules](../../ci-pipelines/rule-reference.md#shipped-rules--default-rulesyml) — the six `KW-DOC-TASKS-*` ids, `KW-DOC-LIFECYCLE-005`, and `KW-ARB-PLANREAD-001` with a one-line meaning each | extends-component | KyberArbiter | 2026-11-08 | archived |
-| Deferred work: the MCP docs gate is unpinned for the task-file rules (T26) | [mcp-docs-gate-unpinned-for-task-files.md](../../todo/mcp-docs-gate-unpinned-for-task-files.md) | extends-component | DocGraph | 2026-11-08 | archived |
-| Deferred work: `KW-ARB-GATE-001` reads an empty changed set as not applicable (T27) | [arbiter-gate-select-empty-changed-set.md](../../todo/arbiter-gate-select-empty-changed-set.md) | extends-component | KyberArbiter | 2026-11-08 | archived |
+| Deferred work: the MCP docs gate is unpinned for the task-file rules (T26) | [mcp-docs-gate-unpinned-for-task-files.md](https://github.com/dpalfery/kyber-weave/blob/66b470a8168955a24b1970b7e7f6271d780e6abd/docs/todo/mcp-docs-gate-unpinned-for-task-files.md) | extends-component | DocGraph | 2026-11-08 | archived |
+| Deferred work: `KW-ARB-GATE-001` reads an empty changed set as not applicable (T27) | [arbiter-gate-select-empty-changed-set.md](https://github.com/dpalfery/kyber-weave/blob/66b470a8168955a24b1970b7e7f6271d780e6abd/docs/todo/arbiter-gate-select-empty-changed-set.md) | extends-component | KyberArbiter | 2026-11-08 | archived |
 | Deferred work: the `--resume` pull-request form stays unimplemented (D56) | [run-start-resume-refuses-a-pull-request-number.md](../../archive/todo/run-start-resume-refuses-a-pull-request-number.md), reached from D56, now covered by [run-start architecture](../../kyber-squad/architecture.md#run-start-fetch-and-branch-first) | extends-component | KyberSquad | 2026-11-08 | archived |

@@ -60,7 +60,7 @@ This is the second of three changes. [The first](2026-12-27-advisory-gates-and-s
 - [Review council architecture](../../code-review/architecture.md#the-ai-slop-scanners).
 - [CI runbook](../../ci-pipelines/workflows-runbook.md).
 - [C# rules](../../standards/csharp/csharp.rules.md).
-- [Slop backlog](../../todo/slop-cleanup-backlog.md).
+- [Slop backlog](https://github.com/dpalfery/kyber-weave/blob/66b470a8168955a24b1970b7e7f6271d780e6abd/docs/todo/slop-cleanup-backlog.md).
 
 ## Risks
 

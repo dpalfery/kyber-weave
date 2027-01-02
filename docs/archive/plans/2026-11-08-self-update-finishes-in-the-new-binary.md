@@ -484,6 +484,6 @@ body).
 and AP1 map to the nearest live rule above, which does not describe them directly. Open owner decision:
 keep those nearest mappings, or record documentation waivers for these process-only items.
 
-**Out of scope, filed as todos:** [ReadGlobalTargets turns a YAML problem into no targets](../../todo/read-global-targets-yaml-failure-is-silent.md);
-[ResolveGlobalTimeout has a bare catch](../../todo/arbiter-hook-refresher-global-timeout-bare-catch.md);
+**Out of scope, filed as todos:** [ReadGlobalTargets turns a YAML problem into no targets](https://github.com/dpalfery/kyber-weave/blob/66b470a8168955a24b1970b7e7f6271d780e6abd/docs/todo/read-global-targets-yaml-failure-is-silent.md);
+[ResolveGlobalTimeout has a bare catch](https://github.com/dpalfery/kyber-weave/blob/66b470a8168955a24b1970b7e7f6271d780e6abd/docs/todo/arbiter-hook-refresher-global-timeout-bare-catch.md);
 [a failed KyberDash engine step ends the update before the hook refresh](../todo/kyberdash-engine-failure-skips-hook-refresh.md).

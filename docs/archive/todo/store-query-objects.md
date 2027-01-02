@@ -36,7 +36,7 @@ each slice below becomes its own plan. The decision is
 - The same line was flagged and dismissed twice before (alerts 315 and 325). Each refactor that moves it opens a new alert.
 - [KW-STD-SQL-005](../../standards/sqlite/sqlite.rules.md) requires one type per statement. No type that
   carries SQL text is left. This work finishes the SQL part of the
-  [C# remediation work](../../todo/csharp-standards-remediation.md) (its Wave B).
+  [C# remediation work](https://github.com/dpalfery/kyber-weave/blob/66b470a8168955a24b1970b7e7f6271d780e6abd/docs/todo/csharp-standards-remediation.md) (its Wave B).
 
 ## The design
 

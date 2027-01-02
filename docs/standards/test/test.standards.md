@@ -491,7 +491,7 @@ The guard is best effort. It reads the command line and whether stdin is a termi
 - Deliberate over-refusals: a targeted run classified as full is refused by design. These are any directory target, `npm test --workspace <name>`, `cargo test -p <package>` (`--package` too), any npm `--prefix` directory on a test script, and a launcher followed by an unknown word and then a `dotnet`, `npm` or `cargo` word (such as `sudo echo please run dotnet test`). Recover with a named class (`-class` for dotnet, `--class` for `scripts/fast-loop.sh`), `--council`, or a terminal.
 - `scripts/fast-loop.sh` with no arguments runs an unfiltered `cargo test` over the whole tray crate for a tray Rust change, outside `review gates`.
 
-The real closure is a per-harness shell hook that sees each shell call before it runs. It is tracked in [`docs/todo/per-harness-shell-hook-for-full-run-guard.md`](../../todo/per-harness-shell-hook-for-full-run-guard.md). The decision and its alternatives are in [ADR 0059](../../adr/0059-full-test-runs-are-reserved-for-the-council-and-ci.md).
+The real closure is a per-harness shell hook that sees each shell call before it runs. It is tracked in [the full-suite enforcement issue](https://github.com/dpalfery/kyber-weave/issues/910). The decision and its alternatives are in [ADR 0059](../../adr/0059-full-test-runs-are-reserved-for-the-council-and-ci.md).
 
 ### Fast Assembly Runner and Iteration Workflow
 
