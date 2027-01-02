@@ -6,7 +6,6 @@ using KyberDash.Data.Harnesses.Antigravity;
 using KyberDash.Data.Harnesses.Codex;
 using KyberDash.Data.Harnesses.CopilotCli;
 using KyberDash.Data.Harnesses.CopilotVscode;
-using KyberDash.Data.Harnesses.Cursor;
 using KyberDash.Data.Harnesses.Otlp;
 using KyberDash.Domain;
 using Xunit;
@@ -158,54 +157,6 @@ public class ReportedContextSizeFieldTests
         Assert.Equal(
             [Size(475_000, "model_context_window"), Size(475_000, "model_context_window"), null],
             ModelTurnSizes(batch));
-    }
-
-    /// <summary>A Cursor turn takes <c>contextWindow</c>, exported as <c>context_window</c>, from its bubbles.</summary>
-    [Fact]
-    public void Cursor_ReadsContextWindow()
-    {
-        const string Rows = """
-            [
-              {"bubble_key":"bubbleId:composer-1:1111","input_tokens":0,"output_tokens":0,"created_at":"2026-12-30T10:01:00.000Z","user_text":"summarize","text_length":9,"bubble_type":1,"context_window":null},
-              {"bubble_key":"bubbleId:composer-1:2222","input_tokens":120,"output_tokens":45,"model":"claude-sonnet-5","created_at":"2026-12-30T10:02:00.000Z","user_text":"Here.","text_length":5,"bubble_type":2,"context_window":300000}
-            ]
-            """;
-
-        CollectedBatch batch = new CursorMapper().Map(Unit("cursor", "/fake/state.vscdb", "cursor-vscdb", Rows), ImportedAtUtc);
-
-        Assert.Equal([Size(300_000, "contextWindow")], ModelTurnSizes(batch));
-    }
-
-    /// <summary>
-    /// A Cursor turn is stored under one model, so it takes the last size of an answer from that model, and
-    /// none from the user's message or from an answer of another model.
-    /// </summary>
-    /// <param name="user">Size on the user's message.</param>
-    /// <param name="first">Size on the first answer, from the turn's model.</param>
-    /// <param name="second">Size on the second answer.</param>
-    /// <param name="secondModel">Model of the second answer.</param>
-    /// <param name="expected">Size of the turn.</param>
-    [Theory]
-    [InlineData("null", "200000", "1000000", "claude-opus-5-6", 200_000L)]
-    [InlineData("null", "200000", "1000000", "claude-sonnet-5", 1_000_000L)]
-    [InlineData("null", "200000", "1000000", "default", 1_000_000L)]
-    [InlineData("null", "200000", "null", "claude-sonnet-5", 200_000L)]
-    [InlineData("null", "200000", "0", "claude-sonnet-5", 200_000L)]
-    [InlineData("300000", "null", "null", "claude-sonnet-5", null)]
-    [InlineData("null", "0", "-1", "claude-sonnet-5", null)]
-    public void Cursor_TakesTheSizeOfTheTurnsModel(string user, string first, string second, string secondModel, long? expected)
-    {
-        string rows = $$"""
-            [
-              {"bubble_key":"bubbleId:composer-1:1111","created_at":"2026-12-30T10:01:00.000Z","user_text":"summarize","text_length":9,"bubble_type":1,"context_window":{{user}}},
-              {"bubble_key":"bubbleId:composer-1:2222","input_tokens":120,"output_tokens":45,"model":"claude-sonnet-5","created_at":"2026-12-30T10:02:00.000Z","bubble_type":2,"context_window":{{first}}},
-              {"bubble_key":"bubbleId:composer-1:3333","input_tokens":130,"output_tokens":45,"model":"{{secondModel}}","created_at":"2026-12-30T10:03:00.000Z","bubble_type":2,"context_window":{{second}}}
-            ]
-            """;
-
-        CollectedBatch batch = new CursorMapper().Map(Unit("cursor", "/fake/state.vscdb", "cursor-vscdb", rows), ImportedAtUtc);
-
-        Assert.Equal([expected is long size ? Size(size, "contextWindow") : null], ModelTurnSizes(batch));
     }
 
     /// <summary>

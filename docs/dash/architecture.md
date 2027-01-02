@@ -1565,8 +1565,9 @@ conversations and writes one conversation's export; the reader owns discovery, t
   conversation (a changed token makes the stored checkpoint stale), and the source-root label is the database
   file name. A whole-database export would put gigabytes in one string. Kilo's unit is a root session with its non-archived
   subagent sessions; Cursor's is one composer; Warp's and Devin's are one conversation and one session.
-- **Parser contract "4".** Every unit of `kilo-sqlite`, `warp-sqlite`, `cursor-vscdb` and `devin-sqlite` is stamped
-  `HarnessSourceRegistry.SqliteRowExportParserContractVersion`, so a checkpoint written by an older build is re-read.
+- **Parser contract.** Every unit of `kilo-sqlite`, `warp-sqlite` and `devin-sqlite` is stamped "4"
+  (`HarnessSourceRegistry.SqliteRowExportParserContractVersion`), and every unit of `cursor-vscdb` "5"
+  (`CursorMessageModelParserContractVersion`), so the next import reads again what an older build imported.
 - **Read-only open with fallbacks.** The database opens `Mode=ReadOnly` with a 1000 ms busy timeout. When the directory is
   read-only or the file is locked, the reader reopens it as an immutable URI when no non-empty `-wal` exists; otherwise it
   copies the database and its `-wal` into `<state directory>/sqlite-ro` (beside `canon.db`, so `KYBER_CANON_DB` keeps test
@@ -1592,8 +1593,11 @@ conversations and writes one conversation's export; the reader owns discovery, t
   session with no messages, a Devin session with an empty time, a Warp conversation whose time is empty or not a date. In
   Kilo and Devin a time that is not usable is a recorded problem instead, and the conversation is not read. Cursor lists
   every composer from the bubble keys, because the table has no activity column and discovery does not read the messages.
-- **What each harness reports.** A Cursor turn is one user bubble plus the assistant bubbles that follow it; a Cursor
-  workspace with no `composer.composerData` row stays silent. Kilo's reported input is fresh plus cache-read plus
+- **What each harness reports.** A Cursor turn is one user bubble plus the assistant bubbles that follow it in time;
+  assistant bubbles before any user bubble form one leading turn. Its model comes from the user's message, or from an
+  answer when the message gives none, and its context size from Cursor's context meter only
+  ([rules](field-register.md#cursor)). The meter is part of the revision token, because Cursor can move it after the last
+  message. A Cursor workspace with no `composer.composerData` row stays silent. Kilo's reported input is fresh plus cache-read plus
   cache-write tokens. Warp exports one total per model, so there is no input/output split, and its blocks are read once per
   database per discovery pass. Devin `total_time_ms` becomes the record's reported duration. A value the harness did not
   report is stored as not measured, never estimated (see the [field register](field-register.md)).
