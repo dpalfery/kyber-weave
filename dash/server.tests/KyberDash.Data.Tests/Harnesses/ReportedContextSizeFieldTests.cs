@@ -214,6 +214,25 @@ public class ReportedContextSizeFieldTests
         Assert.Equal(isSize ? Size(value, "opencode.model.context_limit") : null, record.Signals.ReportedContextWindow);
     }
 
+    /// <summary>A tool call that repeats the attribute has no size: only a model call fills a window.</summary>
+    [Fact]
+    public void Telemetry_StoresNoSizeOnAToolCall()
+    {
+        OtlpSpan model = ModelSpan("opencode", ("opencode.model.context_limit", 400_000L));
+        OtlpSpan tool = model with
+        {
+            Attributes = new Dictionary<string, JsonElement>(model.Attributes, StringComparer.Ordinal)
+            {
+                ["gen_ai.tool.name"] = JsonSerializer.SerializeToElement("read_file"),
+            },
+        };
+
+        CollectedRecord record = new OpenCodeSpanMapper().MapSpan(tool);
+
+        Assert.Equal(RecordOp.ToolInvoke, record.Op);
+        Assert.Null(record.Signals.ReportedContextWindow);
+    }
+
     private static CollectedContextWindow Size(long tokens, string source) => new(tokens, source);
 
     private static IEnumerable<CollectedContextWindow?> ModelTurnSizes(CollectedBatch batch) =>

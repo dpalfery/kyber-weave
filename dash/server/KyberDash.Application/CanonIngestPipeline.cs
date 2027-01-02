@@ -548,7 +548,9 @@ public static class CanonIngestPipeline
             ToolDefinitions: toolDefinitions,
             Signals: new CollectedRecordSignals(errorMessage, null, null, null)
             {
-                ReportedContextWindow = record.Raw is null ? null : OtlpSpanNative.ReadReportedContextWindow(record.Raw),
+                ReportedContextWindow = record.Raw is not null && string.Equals(record.Op, "llm.invoke", StringComparison.Ordinal)
+                    ? OtlpSpanNative.ReadReportedContextWindow(record.Raw)
+                    : null,
             },
             ReportedInputTokens: inputUnmeasured || record.Tokens.ReportedInput < 0 ? null : record.Tokens.ReportedInput,
             ReportedOutputTokens: outputUnmeasured || record.Tokens.ReportedOutput < 0 ? null : record.Tokens.ReportedOutput,

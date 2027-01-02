@@ -131,6 +131,37 @@ public class RelationalIngestTests
         Assert.Equal(["mystery"], quarantined.ObservedNamespaces);
     }
 
+    /// <summary>A context size is stored for a model call, and not for a tool call or request that repeats the attribute.</summary>
+    /// <param name="spanKind">Kind the plugin gives the span.</param>
+    /// <param name="expected">Size stored for the record.</param>
+    [Theory]
+    [InlineData("step", 400_000L)]
+    [InlineData("tool", null)]
+    [InlineData("request", null)]
+    public void IngestBatch_StoresAReportedContextSizeOnModelCallsOnly(string spanKind, long? expected)
+    {
+        InMemoryRelationalStore store = new();
+        OtlpSpan span = MakeOtlpSpan(
+            spanId: "1212121212121212",
+            traceId: "abababababababababababababababab",
+            serviceName: "opencode",
+            name: "opencode." + spanKind,
+            kind: "client",
+            attributes: new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+            {
+                ["opencode.contract_version"] = Element("3"),
+                ["opencode.span.kind"] = Element(spanKind),
+                ["opencode.session.id"] = Element("sess-opencode"),
+                ["opencode.usage.input"] = Element(1000),
+                ["opencode.usage.output"] = Element(200),
+                ["opencode.model.context_limit"] = Element(400_000),
+            });
+
+        Assert.Equal(new IngestOutcome(1, 0, 0), CanonIngestPipeline.IngestBatch([span], store, store));
+
+        Assert.Equal(expected, store.RecordContentFree(span.SpanId)!.Signals.ReportedContextWindow?.Tokens);
+    }
+
     /// <summary>
     /// An OpenCode replay keeps the session label stamped on the request, each tool invocation,
     /// and a harness-reported cost of zero through projection. Those are the figures the
