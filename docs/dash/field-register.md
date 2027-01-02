@@ -155,10 +155,10 @@ For OTLP span mapping into static collector DTOs, `OtlpSpanNative` extracts cano
 | `OtlpSpan` | `ParentSpanId` | mapped | `record_parent.parent_span_id` | Parent span identifier for child spans. |
 | `OtlpSpan` | `Name` | mapped | `record.name`, `quarantined_span_name.name` | Original span name. |
 | `OtlpSpan` | `Kind` | mapped | `record.kind` | Normalized OTLP span kind (`unspecified`, `internal`, `server`, `client`, `producer`, `consumer`). |
-| `OtlpSpan` | `StartTimeUnixNano` | mapped | `record.started_at_utc` | Converted to ISO-8601 UTC `Timestamp`; raw nanosecond string is not persisted separately. A span whose start time cannot be parsed is `OTLP_SPAN_INVALID_TIMESTAMP` and writes no record. |
+| `OtlpSpan` | `StartTimeUnixNano` | mapped | `record.started_at_utc` | Converted to ISO-8601 UTC `Timestamp`; raw nanosecond string is not persisted separately. |
 | `OtlpSpan` | `EndTimeUnixNano` | mapped | `record_end.ended_at_utc` | End instant used for duration calculation and `record_end`. |
 | `OtlpSpan` | `Timestamp` | mapped | `record.started_at_utc`, `quarantined_span_timestamp.timestamp_utc` | ISO-8601 UTC start timestamp. |
-| `OtlpSpan` | `DurationMs` | mapped | `record_reported_duration.duration_ms` | Rounded to non-negative integer milliseconds. A missing or non-finite duration writes no row. |
+| `OtlpSpan` | `DurationMs` | mapped | `record_reported_duration.duration_ms` | Rounded to non-negative integer milliseconds. |
 | `OtlpSpan` | `Status` | mapped | nested: OtlpStatus | Normalized span status and error message. |
 | `OtlpSpan` | `Attributes` | mapped | nested: RawSpan | Routed to `RawSpan.Attributes` and `OtlpSpanNative`; `ClaudeCodeAdapter` and `ClaudeSpanMapper` extract `gen_ai.*`/`claude*` usage, session, model, cost, tool calls, agent invocations, and content parts while unmapped/PII keys are dropped. |
 | `OtlpSpan` | `Resource` | mapped | `source.locator`, `quarantined_span_source.source` | `service.name` populates `source.locator`; remaining resource attributes are dropped after attribution. |
@@ -312,10 +312,10 @@ For OTLP tool-result log mapping, `OtlpLogMapper.Map` routes a `codex.tool_resul
 | `OtlpSpan` | `ParentSpanId` | mapped | `record_parent.parent_span_id` | Parent span identifier. |
 | `OtlpSpan` | `Name` | mapped | `record.name`, `quarantined_span_name.name` | Original span name. |
 | `OtlpSpan` | `Kind` | mapped | `record.kind` | Normalized OTLP span kind. |
-| `OtlpSpan` | `StartTimeUnixNano` | mapped | `record.started_at_utc` | Converted to ISO-8601 UTC `Timestamp`; raw nanosecond string is not persisted separately. A span whose start time cannot be parsed is `OTLP_SPAN_INVALID_TIMESTAMP` and writes no record. |
+| `OtlpSpan` | `StartTimeUnixNano` | mapped | `record.started_at_utc` | Converted to ISO-8601 UTC `Timestamp`; raw nanosecond string is not persisted separately. |
 | `OtlpSpan` | `EndTimeUnixNano` | mapped | `record_end.ended_at_utc` | End instant used for duration calculation and `record_end`. |
 | `OtlpSpan` | `Timestamp` | mapped | `record.started_at_utc`, `quarantined_span_timestamp.timestamp_utc` | ISO-8601 UTC start timestamp. |
-| `OtlpSpan` | `DurationMs` | mapped | `record_reported_duration.duration_ms` | Rounded to non-negative integer milliseconds. A missing or non-finite duration writes no row. |
+| `OtlpSpan` | `DurationMs` | mapped | `record_reported_duration.duration_ms` | Rounded to non-negative integer milliseconds. |
 | `OtlpSpan` | `Status` | mapped | nested: OtlpStatus | Normalized span status and error message. |
 | `OtlpSpan` | `Attributes` | mapped | nested: RawSpan | `CodexAdapter` and `CodexSpanMapper` (via `OtlpSpanNative`) allowlist only `model`, `slug`, `conversation.id`, `gen_ai.session.id`, `session.id`, `event.timestamp`, `gen_ai.usage.*`, and `codex.usage.*`; prompts, tool args/results, `user.email`, and account ids are dropped without storing `raw`. |
 | `OtlpSpan` | `Resource` | mapped | `source.locator`, `quarantined_span_source.source` | `service.name` populates `source.locator`; remaining resource attributes are dropped after attribution. |
@@ -383,10 +383,10 @@ Droid session files are read natively by `DroidSessionMapper` from `~/.factory/s
 | `OtlpSpan` | `ParentSpanId` | mapped | `record_parent.parent_span_id` | Parent span identifier. |
 | `OtlpSpan` | `Name` | mapped | `record.name`, `quarantined_span_name.name` | Original span name (`factory.session`, `factory.turn`, `factory.tool`). |
 | `OtlpSpan` | `Kind` | mapped | `record.kind` | Normalized OTLP span kind. |
-| `OtlpSpan` | `StartTimeUnixNano` | mapped | `record.started_at_utc` | Converted to ISO-8601 UTC `Timestamp`; raw nanosecond string is not persisted separately. A span whose start time cannot be parsed is `OTLP_SPAN_INVALID_TIMESTAMP` and writes no record. |
+| `OtlpSpan` | `StartTimeUnixNano` | mapped | `record.started_at_utc` | Converted to ISO-8601 UTC `Timestamp`; raw nanosecond string is not persisted separately. |
 | `OtlpSpan` | `EndTimeUnixNano` | mapped | `record_end.ended_at_utc` | End instant used for duration calculation and `record_end`. |
 | `OtlpSpan` | `Timestamp` | mapped | `record.started_at_utc`, `quarantined_span_timestamp.timestamp_utc` | ISO-8601 UTC start timestamp. |
-| `OtlpSpan` | `DurationMs` | mapped | `record_reported_duration.duration_ms` | Rounded to non-negative integer milliseconds. A missing or non-finite duration writes no row. |
+| `OtlpSpan` | `DurationMs` | mapped | `record_reported_duration.duration_ms` | Rounded to non-negative integer milliseconds. |
 | `OtlpSpan` | `Status` | mapped | nested: OtlpStatus | Normalized span status and error message. |
 | `OtlpSpan` | `Attributes` | mapped | nested: RawSpan | Routed to `RawSpan.Attributes` for `DroidAdapter` extraction. |
 | `OtlpSpan` | `Resource` | mapped | `source.locator`, `quarantined_span_source.source` | `service.name` populates `source.locator`; remaining resource attributes are dropped after attribution. |
@@ -441,10 +441,10 @@ For OTLP span mapping into static collector DTOs, `OpenCodeSpanMapper` resolves 
 | `OtlpSpan` | `ParentSpanId` | mapped | `record_parent.parent_span_id` | Parent span identifier linking `step`/`tool` spans to `request`. |
 | `OtlpSpan` | `Name` | mapped | `record.name`, `quarantined_span_name.name` | Original span name (`opencode.tool.name` overrides for `tool` spans). |
 | `OtlpSpan` | `Kind` | mapped | `record.kind` | Normalized OTLP span kind. |
-| `OtlpSpan` | `StartTimeUnixNano` | mapped | `record.started_at_utc` | Converted to ISO-8601 UTC `Timestamp`; raw nanosecond string is not persisted separately. A span whose start time cannot be parsed is `OTLP_SPAN_INVALID_TIMESTAMP` and writes no record. |
+| `OtlpSpan` | `StartTimeUnixNano` | mapped | `record.started_at_utc` | Converted to ISO-8601 UTC `Timestamp`; raw nanosecond string is not persisted separately. |
 | `OtlpSpan` | `EndTimeUnixNano` | mapped | `record_end.ended_at_utc` | End instant used for duration calculation and `record_end`. |
 | `OtlpSpan` | `Timestamp` | mapped | `record.started_at_utc`, `quarantined_span_timestamp.timestamp_utc` | ISO-8601 UTC start timestamp. |
-| `OtlpSpan` | `DurationMs` | mapped | `record_reported_duration.duration_ms` | Rounded to non-negative integer milliseconds. A missing or non-finite duration writes no row. |
+| `OtlpSpan` | `DurationMs` | mapped | `record_reported_duration.duration_ms` | Rounded to non-negative integer milliseconds. |
 | `OtlpSpan` | `Status` | mapped | nested: OtlpStatus | Normalized span status and error message. |
 | `OtlpSpan` | `Attributes` | mapped | nested: RawSpan | Routed to `RawSpan.Attributes` for `OpencodeAdapter` extraction. |
 | `OtlpSpan` | `Resource` | mapped | `source.locator`, `quarantined_span_source.source` | `service.name` populates `source.locator`; remaining resource attributes are dropped after attribution. |
@@ -499,10 +499,10 @@ For OTLP span mapping into static collector DTOs, `CopilotSpanMapper` maps `gen_
 | `OtlpSpan` | `ParentSpanId` | mapped | `record_parent.parent_span_id` | Parent span identifier. |
 | `OtlpSpan` | `Name` | mapped | `record.name`, `quarantined_span_name.name` | Original span name. |
 | `OtlpSpan` | `Kind` | mapped | `record.kind` | Normalized OTLP span kind. |
-| `OtlpSpan` | `StartTimeUnixNano` | mapped | `record.started_at_utc` | Converted to ISO-8601 UTC `Timestamp`; raw nanosecond string is not persisted separately. A span whose start time cannot be parsed is `OTLP_SPAN_INVALID_TIMESTAMP` and writes no record. |
+| `OtlpSpan` | `StartTimeUnixNano` | mapped | `record.started_at_utc` | Converted to ISO-8601 UTC `Timestamp`; raw nanosecond string is not persisted separately. |
 | `OtlpSpan` | `EndTimeUnixNano` | mapped | `record_end.ended_at_utc` | End instant used for duration calculation and `record_end`. |
 | `OtlpSpan` | `Timestamp` | mapped | `record.started_at_utc`, `quarantined_span_timestamp.timestamp_utc` | ISO-8601 UTC start timestamp. |
-| `OtlpSpan` | `DurationMs` | mapped | `record_reported_duration.duration_ms` | Rounded to non-negative integer milliseconds. A missing or non-finite duration writes no row. |
+| `OtlpSpan` | `DurationMs` | mapped | `record_reported_duration.duration_ms` | Rounded to non-negative integer milliseconds. |
 | `OtlpSpan` | `Status` | mapped | nested: OtlpStatus | Normalized span status and error message. |
 | `OtlpSpan` | `Attributes` | mapped | nested: RawSpan | Routed to `RawSpan.Attributes` for `CopilotAdapter` extraction. |
 | `OtlpSpan` | `Resource` | mapped | `source.locator`, `quarantined_span_source.source` | `service.name` populates `source.locator`; remaining resource attributes are dropped after attribution. |
@@ -644,10 +644,10 @@ For OTLP span mapping into static collector DTOs, `AntigravitySpanMapper` parses
 | `OtlpSpan` | `ParentSpanId` | mapped | `record_parent.parent_span_id` | Parent span identifier. |
 | `OtlpSpan` | `Name` | mapped | `record.name`, `quarantined_span_name.name` | Original span name. |
 | `OtlpSpan` | `Kind` | mapped | `record.kind` | Normalized OTLP span kind. |
-| `OtlpSpan` | `StartTimeUnixNano` | mapped | `record.started_at_utc` | Converted to ISO-8601 UTC `Timestamp`; raw nanosecond string is not persisted separately. A span whose start time cannot be parsed is `OTLP_SPAN_INVALID_TIMESTAMP` and writes no record. |
+| `OtlpSpan` | `StartTimeUnixNano` | mapped | `record.started_at_utc` | Converted to ISO-8601 UTC `Timestamp`; raw nanosecond string is not persisted separately. |
 | `OtlpSpan` | `EndTimeUnixNano` | mapped | `record_end.ended_at_utc` | End instant used for duration calculation and `record_end`. |
 | `OtlpSpan` | `Timestamp` | mapped | `record.started_at_utc`, `quarantined_span_timestamp.timestamp_utc` | ISO-8601 UTC start timestamp. |
-| `OtlpSpan` | `DurationMs` | mapped | `record_reported_duration.duration_ms` | Rounded to non-negative integer milliseconds. A missing or non-finite duration writes no row. |
+| `OtlpSpan` | `DurationMs` | mapped | `record_reported_duration.duration_ms` | Rounded to non-negative integer milliseconds. |
 | `OtlpSpan` | `Status` | mapped | nested: OtlpStatus | Normalized span status and error message. |
 | `OtlpSpan` | `Attributes` | mapped | nested: RawSpan | Routed to `RawSpan.Attributes` for `AntigravityAdapter` extraction. |
 | `OtlpSpan` | `Resource` | mapped | `source.locator`, `quarantined_span_source.source` | `service.name` populates `source.locator`; remaining resource attributes are dropped after attribution. |
@@ -735,10 +735,10 @@ Antigravity CLI ingests local `.gemini/antigravity-cli/brain/<conversationId>/.s
 | `OtlpSpan` | `ParentSpanId` | mapped | `record_parent.parent_span_id` | Parent span identifier. |
 | `OtlpSpan` | `Name` | mapped | `record.name`, `quarantined_span_name.name` | Original span name. |
 | `OtlpSpan` | `Kind` | mapped | `record.kind` | Normalized OTLP span kind. |
-| `OtlpSpan` | `StartTimeUnixNano` | mapped | `record.started_at_utc` | Converted to ISO-8601 UTC `Timestamp`; raw nanosecond string is not persisted separately. A span whose start time cannot be parsed is `OTLP_SPAN_INVALID_TIMESTAMP` and writes no record. |
+| `OtlpSpan` | `StartTimeUnixNano` | mapped | `record.started_at_utc` | Converted to ISO-8601 UTC `Timestamp`; raw nanosecond string is not persisted separately. |
 | `OtlpSpan` | `EndTimeUnixNano` | mapped | `record_end.ended_at_utc` | End instant used for duration calculation and `record_end`. |
 | `OtlpSpan` | `Timestamp` | mapped | `record.started_at_utc`, `quarantined_span_timestamp.timestamp_utc` | ISO-8601 UTC start timestamp. |
-| `OtlpSpan` | `DurationMs` | mapped | `record_reported_duration.duration_ms` | Rounded to non-negative integer milliseconds. A missing or non-finite duration writes no row. |
+| `OtlpSpan` | `DurationMs` | mapped | `record_reported_duration.duration_ms` | Rounded to non-negative integer milliseconds. |
 | `OtlpSpan` | `Status` | mapped | nested: OtlpStatus | Normalized span status and error message. |
 | `OtlpSpan` | `Attributes` | mapped | nested: RawSpan | Routed to `RawSpan.Attributes` for `GeminiAdapter` extraction. |
 | `OtlpSpan` | `Resource` | mapped | `source.locator`, `quarantined_span_source.source` | `service.name` populates `source.locator`; remaining resource attributes are dropped after attribution. |
@@ -799,10 +799,10 @@ In `PiMapper`, each JSONL line maps to `CollectedSession`, `CollectedRecord` (`l
 | `OtlpSpan` | `ParentSpanId` | mapped | `record_parent.parent_span_id` | Parent span identifier. |
 | `OtlpSpan` | `Name` | mapped | `record.name`, `quarantined_span_name.name` | Original span name. |
 | `OtlpSpan` | `Kind` | mapped | `record.kind` | Normalized OTLP span kind. |
-| `OtlpSpan` | `StartTimeUnixNano` | mapped | `record.started_at_utc` | Converted to ISO-8601 UTC `Timestamp`; raw nanosecond string is not persisted separately. A span whose start time cannot be parsed is `OTLP_SPAN_INVALID_TIMESTAMP` and writes no record. |
+| `OtlpSpan` | `StartTimeUnixNano` | mapped | `record.started_at_utc` | Converted to ISO-8601 UTC `Timestamp`; raw nanosecond string is not persisted separately. |
 | `OtlpSpan` | `EndTimeUnixNano` | mapped | `record_end.ended_at_utc` | End instant used for duration calculation and `record_end`. |
 | `OtlpSpan` | `Timestamp` | mapped | `record.started_at_utc`, `quarantined_span_timestamp.timestamp_utc` | ISO-8601 UTC start timestamp. |
-| `OtlpSpan` | `DurationMs` | mapped | `record_reported_duration.duration_ms` | Rounded to non-negative integer milliseconds. A missing or non-finite duration writes no row. |
+| `OtlpSpan` | `DurationMs` | mapped | `record_reported_duration.duration_ms` | Rounded to non-negative integer milliseconds. |
 | `OtlpSpan` | `Status` | mapped | nested: OtlpStatus | Normalized span status and error message. |
 | `OtlpSpan` | `Attributes` | mapped | nested: RawSpan | Routed to `RawSpan.Attributes` for `PiAdapter` extraction. |
 | `OtlpSpan` | `Resource` | mapped | `source.locator`, `quarantined_span_source.source` | `service.name` populates `source.locator`; remaining resource attributes are dropped after attribution. |
