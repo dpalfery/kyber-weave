@@ -73,9 +73,9 @@ public partial class CanonSessionProjectorEngine
     internal static readonly string[] ParentSessionKeys = ["parent_session", "parent_session_id", "gen_ai.parent_session_id", "parentSession"];
 
     /// <summary>
-    /// The harness ids a Codex record can carry: the OTLP log path names Codex <c>codex</c>
-    /// (CanonAdapters' CodexAdapter), the OTLP span and rollout-file paths <c>codex-cli</c>
-    /// (<c>TranscriptReaderRepository.CodexHarnessId</c>).
+    /// The harness ids a Codex record can carry. Live ingest stores <c>codex</c> for logs and spans
+    /// (CanonAdapters' CodexAdapter). The collector mappers, CodexRolloutMapper for files and
+    /// CodexSpanMapper for spans, use <c>codex-cli</c> (<c>TranscriptReaderRepository.CodexHarnessId</c>).
     /// </summary>
     internal static readonly HashSet<string> CodexHarnessIds = new(StringComparer.Ordinal)
     {
@@ -1607,6 +1607,7 @@ internal static class SessionSummaryBuilder
     {
         List<ContextPart> lastSystem = [];
         List<ContextTurn> contextTurns = new(measuredTurns.Count);
+        ReportedContextWindows windows = new(measuredTurns);
         foreach (CanonicalRecord record in measuredTurns)
         {
             List<ContextPart> parts = PartsOf(record);
@@ -1620,7 +1621,8 @@ internal static class SessionSummaryBuilder
             contextTurns.Add(new ContextTurn(
                 Parts: effective,
                 InputTokens: CanonPricing.MeasuredInput(record.Tokens),
-                FreshInput: MeasuredFreshInput(record.Tokens)));
+                FreshInput: MeasuredFreshInput(record.Tokens),
+                ContextLimit: windows.SizeOf(record)));
         }
 
         return contextTurns;
@@ -2548,18 +2550,24 @@ internal static class TwinDeduplicator
         return WithDonorSkills(first, second) with { Parts = parts, Content = merged };
     }
 
-    /// <summary>Raw attributes a twin keeps from the observation it absorbed when it has none of its own.</summary>
-    internal static readonly string[] DonorSkillKeys = [CanonSynth.SkillsListedKey, CanonSynth.SkillsInvokedKey];
+    /// <summary>Raw attributes a kept twin takes from an absorbed twin when it has none of its own.</summary>
+    internal static readonly string[] DonorFillKeys =
+    [
+        CanonRecordHydration.CompactBoundaryRawKey,
+        CanonSynth.SkillsListedKey,
+        CanonPricing.DeclaredContextLimitKey,
+    ];
 
-    /// <summary>Raw attributes a kept twin must inherit from an absorbed twin: skills and the compaction boundary.</summary>
-    internal static readonly string[] DonorKeys = [.. DonorSkillKeys, CanonRecordHydration.CompactBoundaryRawKey];
+    /// <summary>Raw attributes a kept twin must inherit from an absorbed twin.</summary>
+    internal static readonly string[] DonorKeys = [.. DonorFillKeys, CanonPricing.ReportedContextLimitKey, CanonSynth.SkillsInvokedKey];
 
     /// <summary>
     /// Carries the skill listing and skill invocations of an absorbed twin onto the kept record: a
     /// Claude Code listing is stored only on the transcript turn, so an OTLP keeper would otherwise drop
     /// it and the inactive-skill-reference detector would not see it. The keeper's own listing wins;
     /// invoked names are unioned, keeper's first. The compaction boundary marker is carried too, so the
-    /// projection still resets its cumulative context when the post-compaction turn joins an OTLP twin.
+    /// projection still resets its cumulative context when the post-compaction turn joins an OTLP twin, and
+    /// so is the context size, which some tools write only to their own file.
     /// </summary>
     internal static CanonicalRecord WithDonorSkills(CanonicalRecord keeper, CanonicalRecord donor)
     {
@@ -2572,16 +2580,17 @@ internal static class TwinDeduplicator
         Dictionary<string, JsonElement> Writable() =>
             raw ??= keeper.Raw is null ? new(StringComparer.Ordinal) : new(keeper.Raw, StringComparer.Ordinal);
 
-        if (donor.Raw.TryGetValue(CanonRecordHydration.CompactBoundaryRawKey, out JsonElement boundary)
-            && (keeper.Raw is null || !keeper.Raw.ContainsKey(CanonRecordHydration.CompactBoundaryRawKey)))
+        foreach (string key in DonorFillKeys)
         {
-            Writable()[CanonRecordHydration.CompactBoundaryRawKey] = boundary;
+            if (donor.Raw.TryGetValue(key, out JsonElement value) && (keeper.Raw is null || !keeper.Raw.ContainsKey(key)))
+            {
+                Writable()[key] = value;
+            }
         }
 
-        if (donor.Raw.TryGetValue(CanonSynth.SkillsListedKey, out JsonElement listed)
-            && (keeper.Raw is null || !keeper.Raw.ContainsKey(CanonSynth.SkillsListedKey)))
+        if (CanonPricing.ReportedSizeOf(keeper) is null && CanonPricing.ReportedSizeOf(donor) is long size)
         {
-            Writable()[CanonSynth.SkillsListedKey] = listed;
+            Writable()[CanonPricing.ReportedContextLimitKey] = JsonSerializer.SerializeToElement(size);
         }
 
         if (donor.Raw.TryGetValue(CanonSynth.SkillsInvokedKey, out JsonElement donorInvoked))
@@ -4042,6 +4051,7 @@ internal static class StoredProjectionHelpers
     {
         List<ContextTurn> contextTurns = new(measuredTurns.Count);
         List<ContextPart> lastSystem = [];
+        ReportedContextWindows windows = new(measuredTurns);
         foreach (CanonicalRecord record in measuredTurns)
         {
             List<ContextPart> parts = PartsOf(record);
@@ -4055,7 +4065,8 @@ internal static class StoredProjectionHelpers
             contextTurns.Add(new ContextTurn(
                 Parts: effective,
                 InputTokens: CanonPricing.MeasuredInput(record.Tokens),
-                FreshInput: MeasuredFreshInput(record.Tokens)));
+                FreshInput: MeasuredFreshInput(record.Tokens),
+                ContextLimit: windows.SizeOf(record)));
         }
 
         return contextTurns;
@@ -4066,6 +4077,7 @@ internal static class StoredProjectionHelpers
         TextTokenCounter countTokens)
     {
         List<ContextTurn> contextTurns = new(contextRecords.Count);
+        ReportedContextWindows windows = new(contextRecords);
         Dictionary<CumulativeSummaryKey, CumulativeBucketEntry> cumulative = [];
 
         foreach (CanonicalRecord record in contextRecords)
@@ -4119,7 +4131,8 @@ internal static class StoredProjectionHelpers
             contextTurns.Add(new ContextTurn(
                 Parts: effective,
                 InputTokens: CanonPricing.MeasuredInput(record.Tokens),
-                FreshInput: MeasuredFreshInput(record.Tokens)));
+                FreshInput: MeasuredFreshInput(record.Tokens),
+                ContextLimit: windows.SizeOf(record)));
 
             AccumulateClaudeSummaryParts(cumulative, reducedInput);
             AccumulateClaudeSummaryParts(cumulative, reducedAssistant);

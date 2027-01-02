@@ -68,7 +68,7 @@ public record AntigravityTranscriptSegment(
 /// <param name="OutputTokens">Cumulative or snapshot aggregate output token count.</param>
 /// <param name="CacheCreationInputTokens">Cumulative or snapshot cache-creation input token count.</param>
 /// <param name="CacheReadInputTokens">Cumulative or snapshot cache-read input token count.</param>
-/// <param name="ContextWindowSize">Optional unmapped <c>context_window.context_window_size</c> snapshot field.</param>
+/// <param name="ContextWindowSize">Optional declared context size (<c>context_window.context_window_size</c>).</param>
 /// <param name="Cwd">Optional unmapped <c>cwd</c> workspace path withheld from persisted storage.</param>
 public record AntigravityStatusLineEntry(
     string? Timestamp,
@@ -660,7 +660,7 @@ public partial class AntigravityTranscriptMapper : IHarnessMapper
                     SkillsInvoked: [],
                     AgentInstanceId: null,
                     ToolDefinitions: [],
-                    Signals: new CollectedRecordSignals(null, null, null, null),
+                    Signals: new CollectedRecordSignals(null, null, null, current.ContextWindowSize is > 0 ? current.ContextWindowSize : null),
                     ReportedInputTokens: input + cacheRead + cacheWrite,
                     ReportedOutputTokens: output));
 

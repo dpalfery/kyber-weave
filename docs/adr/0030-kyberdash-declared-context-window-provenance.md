@@ -4,7 +4,7 @@ title: Declared Context Windows as Their Own Provenance, with Derived Pressure a
 doc-type: adr
 status: current
 owner: dpalfery
-last-reviewed: 2026-10-07
+last-reviewed: 2027-01-01
 ---
 
 # ADR 0030: Declared Context Windows as Their Own Provenance, with Derived Pressure and Inferred Compaction Findings
@@ -86,4 +86,6 @@ KyberDash already keeps two vocabularies apart. Availability (`measured`, `deriv
 - [ADR 0011: ASAD as the Only Context View and as the Canonical Session Contract](0011-asad-only-context-view-and-payload-contract.md)
   — `not_measurable` reasons rather than zeros
 - [ADR 0029: Per-Bucket, OTel-First Content Precedence](0029-kyberdash-per-bucket-otel-first-content-precedence.md)
+- [ADR 0101: KyberDash stores the context size each tool reports, per turn](0101-kyberdash-stores-the-context-size-each-tool-reports-per-turn.md)
+  — extends decision 6: a reported size is stored per turn, and fullness uses each turn's own
 - [KyberDash architecture](../dash/architecture.md)

@@ -1159,7 +1159,7 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
     /// <summary>
     /// The timeline records read scopes to the record-header columns the timeline tree's nodes
     /// carry: every statement it issues references just the record header, its session link,
-    /// parent link, model, reported duration, reported cost and declared window — and never a
+    /// parent link, model, reported duration, reported cost, and declared and reported window — and never a
     /// content-text, token, tool, skill, or trace table. Its rows match
     /// <see cref="InMemoryRelationalStore"/> on a projected, an unprojected, and an unknown
     /// session.
@@ -1185,6 +1185,11 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
         Assert.Contains(
             sqlite.SessionTimelineRecords("sess-proj"),
             static record => record.Op == RecordOp.LlmInvoke);
+
+        // One seeded record has a reported size, so the comparison above covers it.
+        Assert.Contains(
+            sqlite.SessionTimelineRecords("sess-proj"),
+            static record => record.Signals.ReportedContextWindow is not null);
     }
 
     /// <summary>
@@ -1866,6 +1871,7 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
         "record_reported_duration",
         "record_reported_cost",
         "record_declared_context_window",
+        "record_reported_context_window",
     ];
 
     /// <summary>
@@ -2238,7 +2244,10 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
                         new CollectedToolDefinition(1, "unused_tool", "mcp-db", 200),
                         new CollectedToolDefinition(2, "builtin_tool", null, 50),
                     ],
-                    Signals: new CollectedRecordSignals("signal\twarn", 1, "corr\n1", 200000),
+                    Signals: new CollectedRecordSignals("signal\twarn", 1, "corr\n1", 200000)
+                    {
+                        ReportedContextWindow = new CollectedContextWindow(272_000, "model_context_window"),
+                    },
                     ReportedInputTokens: 350,
                     ReportedOutputTokens: 40),
                 new CollectedRecord(

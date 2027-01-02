@@ -33,6 +33,7 @@ namespace KyberDash.Data.Harnesses.Otlp;
 /// <param name="ThoughtTokens">Optional Gemini thought token counter.</param>
 /// <param name="ReportedCostUsd">Optional harness-reported finite USD cost.</param>
 /// <param name="DeclaredContextWindow">Optional harness-declared context window size.</param>
+/// <param name="ReportedContextWindow">Optional context size the harness reported for the call, with its attribute key.</param>
 /// <param name="ToolName">Optional invoked tool name.</param>
 /// <param name="ToolCallId">Optional tool call correlation identifier.</param>
 /// <param name="ToolMcpServerName">Optional MCP server name for the tool call.</param>
@@ -78,6 +79,7 @@ public record OtlpSpanNative(
     long? ThoughtTokens,
     double? ReportedCostUsd,
     long? DeclaredContextWindow,
+    CollectedContextWindow? ReportedContextWindow,
     string? ToolName,
     string? ToolCallId,
     string? ToolMcpServerName,
@@ -326,6 +328,16 @@ public record OtlpSpanNative(
         "gen_ai.request.context_window",
     ];
 
+    /// <summary>
+    /// OTLP attribute keys that hold the context size a harness reported for the call itself: VS Code Copilot,
+    /// then OpenCode. The first usable one wins and is stored as the size's source.
+    /// </summary>
+    public static readonly IReadOnlyList<string> ReportedContextWindowKeys =
+    [
+        "copilot_chat.request.max_prompt_tokens",
+        "opencode.model.context_limit",
+    ];
+
     /// <summary>OTLP harness-reported USD cost attribute keys.</summary>
     public static readonly IReadOnlyList<string> CostUsdKeys = ["gen_ai.usage.cost", "cost_usd", "cost"];
 
@@ -407,6 +419,7 @@ public record OtlpSpanNative(
             ThoughtTokens: ReadOptionalCounter(clonedAttributes, ThoughtKeys),
             ReportedCostUsd: ReadFiniteDouble(clonedAttributes, CostUsdKeys),
             DeclaredContextWindow: declaredContextWindow,
+            ReportedContextWindow: ReadReportedContextWindow(clonedAttributes),
             ToolName: FirstSafeString(clonedAttributes, ToolNameKeys),
             ToolCallId: FirstSafeString(clonedAttributes, ToolCallIdKeys),
             ToolMcpServerName: FirstSafeString(clonedAttributes, ToolMcpServerKeys),
@@ -538,6 +551,20 @@ public record OtlpSpanNative(
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Reads the context size a harness reported for the call (<see cref="ReportedContextWindowKeys"/>), or
+    /// <see langword="null"/> when none of the keys holds a positive size. Live ingest and the span mappers share it.
+    /// </summary>
+    /// <param name="attributes">Span attributes.</param>
+    /// <returns>The size with the key it came from.</returns>
+    public static CollectedContextWindow? ReadReportedContextWindow(IReadOnlyDictionary<string, JsonElement> attributes)
+    {
+        ArgumentNullException.ThrowIfNull(attributes);
+        return ReportedContextWindowKeys
+            .Select(key => CollectedContextWindow.From(ReadOptionalCounter(attributes, [key]), key))
+            .FirstOrDefault(static window => window is not null);
     }
 
     /// <summary>Reads the first integer/numeric counter value among <paramref name="keys"/>.</summary>
