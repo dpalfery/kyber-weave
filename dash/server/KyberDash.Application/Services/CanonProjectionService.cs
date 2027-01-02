@@ -77,4 +77,8 @@ public class CanonProjectionService : ICanonProjectionService
         ProjectionPassReport projection = ProjectIncremental(pass => harnessRollups = rollups.ProjectRunsAndHarnesses(pass));
         return (projection, harnessRollups ?? rollups.ProjectRunsAndHarnesses(projection));
     }
+
+    /// <inheritdoc />
+    public ProjectionPassReport RebuildSessions(Action<Action<IReadOnlyCollection<string>>> change) =>
+        projector.RebuildSessions(change, pass => _ = rollups.ProjectRunsAndHarnesses(pass));
 }

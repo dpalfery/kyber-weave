@@ -59,7 +59,14 @@ public record CopilotVscodeRequest(
     long? PromptTokens,
     long? MetadataOutputTokens,
     long? CompletionTokens,
-    IReadOnlyList<CopilotVscodeToolCall> ToolCalls);
+    IReadOnlyList<CopilotVscodeToolCall> ToolCalls)
+{
+    /// <summary>
+    /// Context size in force on the request: the size chosen for it, else the maximum of the selected model when
+    /// that is the request's own model.
+    /// </summary>
+    public CollectedContextWindow? ContextWindow { get; init; }
+}
 
 /// <summary>
 /// Replayed VS Code Copilot <c>chatSessions</c> journal document.
@@ -96,6 +103,7 @@ public class CopilotVscodeMapper : IHarnessMapper
     public const string MalformedLineCode = "COPILOT_VSCODE_MALFORMED_LINE";
 
     private const int MaxArrayPaddingElements = 65_536;
+    private const string AutomaticModelId = "copilot/auto";
 
     private static readonly HashSet<string> ForbiddenPathKeys = new(StringComparer.Ordinal)
     {
@@ -254,7 +262,10 @@ public class CopilotVscodeMapper : IHarnessMapper
                 ErrorMessage: null,
                 EditFailures: null,
                 CorrectionRule: correctionRule,
-                DeclaredContextWindow: null),
+                DeclaredContextWindow: null)
+            {
+                ReportedContextWindow = current.ContextWindow,
+            },
             ReportedInputTokens: inputTokens,
             ReportedOutputTokens: outputTokens));
 
@@ -366,6 +377,7 @@ public class CopilotVscodeMapper : IHarnessMapper
         string? creationDate = ParseTimestampIso(obj.GetValueOrDefault("creationDate"));
         long? journalVersion = ReadOptionalNonNegativeLong(obj.GetValueOrDefault("version"));
 
+        Dictionary<string, ReplayNode?>? selectedModel = GetObject(GetObject(obj.GetValueOrDefault("inputState"))?.GetValueOrDefault("selectedModel"));
         List<CopilotVscodeRequest> requests = [];
         ReplayNode? requestsNode = obj.GetValueOrDefault("requests");
         if (requestsNode is { Kind: ReplayNodeKind.Array, ArrayValues: not null })
@@ -378,7 +390,8 @@ public class CopilotVscodeMapper : IHarnessMapper
                     continue;
                 }
 
-                requests.Add(BuildRequest(reqNode.ObjectValues, index));
+                CopilotVscodeRequest request = BuildRequest(reqNode.ObjectValues, index);
+                requests.Add(request with { ContextWindow = ReadContextWindow(reqNode.ObjectValues, request.ModelId, selectedModel) });
             }
         }
 
@@ -698,6 +711,30 @@ public class CopilotVscodeMapper : IHarnessMapper
         }
 
         return false;
+    }
+
+    private static CollectedContextWindow? ReadContextWindow(
+        Dictionary<string, ReplayNode?> request,
+        string? modelId,
+        Dictionary<string, ReplayNode?>? selectedModel)
+    {
+        Dictionary<string, ReplayNode?>? configuration = GetObject(request.GetValueOrDefault("modelConfiguration"));
+        CollectedContextWindow? chosen = CollectedContextWindow.From(
+            ReadOptionalNonNegativeLong(configuration?.GetValueOrDefault("contextSize")),
+            "modelConfiguration.contextSize");
+
+        // The automatic choice is a router: its maximum is not the size of the model that answered.
+        if (chosen is not null
+            || modelId is null or AutomaticModelId
+            || !string.Equals(modelId, ReadNodeText(selectedModel?.GetValueOrDefault("identifier")), StringComparison.Ordinal))
+        {
+            return chosen;
+        }
+
+        Dictionary<string, ReplayNode?>? metadata = GetObject(selectedModel?.GetValueOrDefault("metadata"));
+        return CollectedContextWindow.From(
+            ReadOptionalNonNegativeLong(metadata?.GetValueOrDefault("maxInputTokens")),
+            "selectedModel.metadata.maxInputTokens");
     }
 
     private static CopilotVscodeRequest BuildRequest(Dictionary<string, ReplayNode?> req, int index)

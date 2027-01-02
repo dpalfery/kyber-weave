@@ -161,6 +161,9 @@ public class E2eSeederWorldTests
 
         /// <inheritdoc />
         public (ProjectionPassReport Projection, IReadOnlyList<HarnessRollupRow> Rollups) ProjectAll() => inner.ProjectAll();
+
+        /// <inheritdoc />
+        public ProjectionPassReport RebuildSessions(Action<Action<IReadOnlyCollection<string>>> change) => inner.RebuildSessions(change);
     }
 
     /// <summary>Walks up from the test assembly until the fixture the seeder replays is found.</summary>

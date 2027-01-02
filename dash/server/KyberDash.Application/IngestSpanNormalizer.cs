@@ -96,5 +96,42 @@ internal static class IngestSpanNormalizer
 
         /// <summary>Whether the pass carried no telemetry at all.</summary>
         public bool IsEmpty => Records.Count == 0 && Quarantined.Count == 0 && Problems.Count == 0;
+
+        /// <summary>Persists the pass without asking a local model server for anything.</summary>
+        /// <param name="writer">Relational store writer receiving mapped batches and diagnostic problems.</param>
+        /// <param name="operationalStore">Operational store receiving quarantined spans.</param>
+        /// <returns>Per-batch accepted, quarantined, and rejected counters.</returns>
+        public IngestOutcome WriteTo(IRelationalStoreWriter writer, IOperationalStore operationalStore) =>
+            WriteTo(writer, operationalStore, loadedModels: null);
+
+        /// <summary>Persists the pass: its quarantined spans, its records and its standalone problems.</summary>
+        /// <param name="writer">Relational store writer receiving mapped batches and diagnostic problems.</param>
+        /// <param name="operationalStore">Operational store receiving quarantined spans.</param>
+        /// <param name="loadedModels">Sizes a local server has its models loaded with; <see langword="null"/> asks no server.</param>
+        /// <returns>Per-batch accepted, quarantined, and rejected counters.</returns>
+        public IngestOutcome WriteTo(
+            IRelationalStoreWriter writer,
+            IOperationalStore operationalStore,
+            ILoadedModelSizes? loadedModels)
+        {
+            // Asked before the first write, so that an error here stores nothing instead of half the pass.
+            IReadOnlyList<CollectedBatch> batches = LoadedContextWindows.Apply(RelationalBatches, Records, loadedModels);
+            foreach (StoredQuarantinedSpan quarantinedSpan in QuarantinedSpans)
+            {
+                operationalStore.PutQuarantinedSpan(quarantinedSpan);
+            }
+
+            foreach (CollectedBatch batch in batches)
+            {
+                writer.WriteBatch(batch);
+            }
+
+            foreach (CollectedProblem problem in StandaloneProblems)
+            {
+                writer.WriteProblem(problem);
+            }
+
+            return Outcome;
+        }
     }
 }

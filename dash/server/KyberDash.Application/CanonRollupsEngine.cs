@@ -545,7 +545,7 @@ public class CanonRollupsEngine
         }
 
         peakPressures.Add(peak);
-        if (string.Equals(context.ContextLimitSource, "declared", StringComparison.Ordinal) || context.HasDerivedCounts)
+        if (CanonPricing.IsDerivedContextWindow(context.ContextLimitSource) || context.HasDerivedCounts)
         {
             anyDerivedPressure = true;
         }

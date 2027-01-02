@@ -4,7 +4,7 @@ title: Decoupled Coding Standards and Derived Configuration Registry
 doc-type: adr
 status: current
 owner: dpalfery
-last-reviewed: 2026-10-29
+last-reviewed: 2027-01-01
 ---
 
 # ADR 0001: Decoupled Coding Standards and Derived Configuration Registry
@@ -36,6 +36,8 @@ We decouple project-specific coding standards from portable agents through three
    - The registry block is dynamically derived from `docs-root` and `ontology.technologies` during `kyber-weave docs init .`, ensuring zero drift and eliminating stale duplicated paths in configuration files (`KW-CONFIG-REG-001`, `KW-CONFIG-REG-002`).
 
    *Amended 2026-10-29:* the splice target is root `AGENTS.md` only. `ConfigRegValidator` enforces the block there; duplicating it into `CLAUDE.md` was removed from the decision in force.
+
+   *Amended 2027-01-01:* this repository has no `CLAUDE.md` files any more, so nothing points to `AGENTS.md`. Claude Code reads `AGENTS.md` by itself, and a `CLAUDE.md` would switch that off.
 
 3. **Standard Authority & Lifecycle Rule**:
    - Only coding standards with `status: current` represent authoritative host policies that outrank portable agent defaults. Standards with `status: draft` are non-authoritative proposals/templates.

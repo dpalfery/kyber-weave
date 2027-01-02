@@ -2049,7 +2049,8 @@ that need it. Gates declared for another operating system are left out.
 
 | Reason names | Meaning | Fix |
 |---|---|---|
-| A program | It is not on `PATH`. A relative path such as `scripts/check.sh` is looked up from the gate's `working-directory` (the repository root when it declares none), needs execute permission on Unix, and on Windows may leave `.exe` off | Install it and put it on `PATH`, or write the script's path from the gate's `working-directory` |
+| A program by name | It is not on `PATH` | Install it and put it on `PATH` |
+| A file by path | It is not there. A relative path such as `scripts/check.sh` is looked up from the gate's `working-directory` (the repository root when it declares none), needs execute permission on Unix, and on Windows may leave `.exe` off | Correct the path in the gate, and write a relative one from the gate's `working-directory`; on Unix, also check the file is executable |
 | `dotnet <tool>`, not restored | A `dotnet-tools.json`, or `.config/dotnet-tools.json`, in the gate's directory or one above it, up to the repository root or a manifest marked `isRoot`, pins the tool, and `dotnet` refuses to run it there | `dotnet tool restore`, from the directory the reason names |
 | `dotnet <tool>`, could not be checked | The pinned tool did not answer `--version` within 20 seconds, or did not start | Run the tool by hand to see its own error |
 

@@ -331,8 +331,19 @@ public class CopilotCliJournalReader : IHarnessSourceReader
             Title: title,
             Context: context,
             ToolRequests: toolRequests,
-            ModelMetrics: modelMetrics);
+            ModelMetrics: modelMetrics)
+        {
+            PromptSize = string.Equals(eventType, CopilotCliMapper.UsageRecordEventType, StringComparison.Ordinal) ? ParsePromptSize(data) : null,
+        };
     }
+
+    private static CopilotCliPromptSize? ParsePromptSize(JsonElement data) =>
+        data.TryGetProperty("usage", out JsonElement usage)
+        && usage.ValueKind == JsonValueKind.Object
+        && ReadString(usage, "model") is { } model
+        && ReadOptionalPositiveLong(usage, "maxPromptTokens") is long size
+            ? new CopilotCliPromptSize(model.Trim(), size)
+            : null;
 
     private static string? ReadSessionStartVersion(JsonElement root)
     {

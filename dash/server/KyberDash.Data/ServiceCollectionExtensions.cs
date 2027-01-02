@@ -18,6 +18,8 @@ using KyberDash.Data.Harnesses.Otlp;
 using KyberDash.Data.Harnesses.Pi;
 using KyberDash.Data.Harnesses.RooCode;
 using KyberDash.Data.Harnesses.Warp;
+using KyberDash.Data.LocalModels;
+using KyberDash.Data.Pricing;
 using KyberDash.Data.Repositories;
 using KyberDash.Data.Tokenization;
 using KyberDash.Domain;
@@ -70,8 +72,10 @@ public static class ServiceCollectionExtensions
                 stateDirectory);
         });
 
-        services.TryAddSingleton<IPricingRepository>(provider =>
-            new PricingRepository(provider.GetRequiredService<IOperationalStore>()));
+        services.TryAddSingleton<IPricingRepository, PricingRepository>();
+        services.TryAddSingleton<IModelWindowRepository, ModelWindowRepository>();
+        services.TryAddSingleton<IModelWindowSource>(static provider =>
+            new LiteLlmModelWindowSource(provider.GetService<TimeProvider>() ?? TimeProvider.System));
 
         services.TryAddSingleton<ISettingsRepository>(provider =>
             new SettingsRepository(provider.GetRequiredService<IOperationalStore>()));
@@ -81,6 +85,10 @@ public static class ServiceCollectionExtensions
 
         services.TryAddSingleton<IWebAssetRepository>(provider =>
             new WebAssetRepository(provider.GetService<DashOptions>()?.DashboardDir));
+
+        services.TryAddSingleton<ILoadedModelSizes>(provider => new LmStudioLoadedModels(
+            provider.GetRequiredService<DashOptions>().LmStudioAddress,
+            provider.GetService<TimeProvider>() ?? TimeProvider.System));
 
         services.TryAddSingleton<ITextTokenizer>(_ => LocalTextTokenizer.Shared);
 
@@ -134,7 +142,7 @@ public static class ServiceCollectionExtensions
 
     /// <summary>Registers each reader of the store, and the wide contract that combines them.</summary>
     /// <remarks>
-    /// A host that registered its own <see cref="IRelationalStoreReader"/> first gets it from each of the six
+    /// A host that registered its own <see cref="IRelationalStoreReader"/> first gets it from each of the seven
     /// narrow contracts too, unless it registered that one itself, so no narrow read opens the built-in store.
     /// </remarks>
     /// <param name="services">Service collection to populate.</param>
@@ -148,6 +156,7 @@ public static class ServiceCollectionExtensions
             services.TryAddSingleton<ISessionSectionReader>(static provider => provider.GetRequiredService<IRelationalStoreReader>());
             services.TryAddSingleton<ISessionToolReader>(static provider => provider.GetRequiredService<IRelationalStoreReader>());
             services.TryAddSingleton<ISessionFigureReader>(static provider => provider.GetRequiredService<IRelationalStoreReader>());
+            services.TryAddSingleton<IModelUsageReader>(static provider => provider.GetRequiredService<IRelationalStoreReader>());
         }
 
         services.TryAddSingleton<SessionRecordReader>();
@@ -158,6 +167,7 @@ public static class ServiceCollectionExtensions
         services.TryAddSingleton<ISessionSectionReader, SessionSectionReader>();
         services.TryAddSingleton<ISessionToolReader, SessionToolReader>();
         services.TryAddSingleton<ISessionFigureReader, SessionFigureReader>();
+        services.TryAddSingleton<IModelUsageReader, ModelUsageReader>();
         services.TryAddSingleton<IRelationalStoreReader, RelationalStoreReader>();
     }
 

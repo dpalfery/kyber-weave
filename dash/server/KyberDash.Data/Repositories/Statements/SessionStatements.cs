@@ -133,7 +133,7 @@ internal sealed record SessionProblemRows : IStoreStatement
 [StoreSql("""
     SELECT r.span_id, r.harness_id, r.op, r.kind, r.name, r.started_at_utc, r.status,
     rsl.session_key, rp.parent_span_id, rm.model_id, rrd.duration_ms, rrc.amount, rrc.currency,
-    rdcw.declared_context_window, rrid.response_id, rqid.request_id,
+    rdcw.declared_context_window, rrcw.context_window, rrcw.window_source, rrid.response_id, rqid.request_id,
     src.source_kind, src.harness_id AS source_harness_id, src.locator
     FROM record r
     JOIN source src ON src.source_id = r.source_id
@@ -145,6 +145,7 @@ internal sealed record SessionProblemRows : IStoreStatement
     LEFT JOIN record_reported_duration rrd ON rrd.span_id = r.span_id
     LEFT JOIN record_reported_cost rrc ON rrc.span_id = r.span_id
     LEFT JOIN record_declared_context_window rdcw ON rdcw.span_id = r.span_id
+    LEFT JOIN record_reported_context_window rrcw ON rrcw.span_id = r.span_id
     WHERE rsl.session_key = $sessionKey ORDER BY r.rowid ASC
     """)]
 internal sealed record SessionTimelineRows : IStoreStatement

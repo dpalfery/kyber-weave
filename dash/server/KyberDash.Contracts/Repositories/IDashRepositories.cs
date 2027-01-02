@@ -43,9 +43,6 @@ public interface IPricingRepository
 {
     /// <summary>Loads or returns cached published and fallback model rate tables.</summary>
     PricingTables LoadPricingTables();
-
-    /// <summary>Returns catalog refresh status metadata persisted alongside model context windows.</summary>
-    JsonElement GetModelCatalogSnapshot();
 }
 
 /// <summary>Operator settings and local plugin consent persistence contract.</summary>

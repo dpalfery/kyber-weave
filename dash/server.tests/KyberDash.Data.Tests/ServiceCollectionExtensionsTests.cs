@@ -213,11 +213,8 @@ public sealed class ServiceCollectionExtensionsTests : IDisposable
         provider.GetRequiredService<ISettingsRepository>().WriteBooleanSetting(SettingsRepository.JobsPausedKey, true);
         Assert.True(customStore.ReadSettings().JobsPaused);
 
-        customStore.ReplaceModelContextWindowCatalog(new StoredModelCatalogSnapshot(
-            "refreshed",
-            [new StoredModelCatalogVendorStatus("anthropic", "ok", "2026-11-19T12:00:00Z")],
-            []));
-        Assert.Equal("refreshed", provider.GetRequiredService<IPricingRepository>().GetModelCatalogSnapshot().GetProperty("status").GetString());
+        provider.GetRequiredService<IModelWindowRepository>().Save([new ModelWindowEntry("model", "anthropic", 1_000)], DateTimeOffset.UnixEpoch);
+        _ = Assert.Single(customStore.GetModelContextWindowCatalog().Entries);
     }
 
     [Fact]

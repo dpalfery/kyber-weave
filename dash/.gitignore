@@ -18,8 +18,9 @@ Thumbs.db
 
 # Planning artifacts (internal, not shipped)
 docs/superpowers/
-.claude/
-/CLAUDE.md
+.claude/*
+# A CLAUDE.md here would stop dash/AGENTS.md from loading, so git must show it.
+!.claude/CLAUDE.md
 
 # Config / secrets
 .env

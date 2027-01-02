@@ -265,7 +265,10 @@ internal sealed class RecordDetailReader : IRecordDetailReader
                 SqlText.ReadNullableString(reader, "message"),
                 SqlText.ReadNullableInt64(reader, "failure_count"),
                 SqlText.ReadNullableString(reader, "correction_rule"),
-                SqlText.ReadNullableInt64(reader, "declared_context_window"))));
+                SqlText.ReadNullableInt64(reader, "declared_context_window"))
+            {
+                ReportedContextWindow = RecordColumnSql.ReadContextWindow(reader),
+            }));
     }
 
     /// <inheritdoc />
