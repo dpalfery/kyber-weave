@@ -24,16 +24,18 @@ public class LoadedContextSizeIngestTests
     /// <summary>The loaded size wins over a size the tool sent, and is stored with its own source.</summary>
     /// <param name="provider">Provider name from the OpenCode configuration.</param>
     /// <param name="sent">Size the tool sent, if any.</param>
+    /// <param name="model">Model the span names; LM Studio is asked about it without the spaces around it.</param>
     [Theory]
-    [InlineData("lmstudio", null)]
-    [InlineData("lm-studio", 1_000_000)]
-    [InlineData("LMStudio", 1_000_000)]
-    [InlineData(" LM-Studio ", 0)]
-    public void LocalTurn_StoresTheLoadedSize(string provider, int? sent)
+    [InlineData("lmstudio", null, Model)]
+    [InlineData("lm-studio", 1_000_000, Model)]
+    [InlineData("LMStudio", 1_000_000, Model)]
+    [InlineData(" LM-Studio ", 0, Model)]
+    [InlineData("lmstudio", 1_000_000, $" {Model} ")]
+    public void LocalTurn_StoresTheLoadedSize(string provider, int? sent, string model)
     {
         FakeLoadedModelSizes sizes = new(Loaded);
 
-        InMemoryRelationalStore store = Ingest(sizes, Span(TurnId, provider, sent));
+        InMemoryRelationalStore store = Ingest(sizes, Span(TurnId, provider, sent, model: model));
 
         Assert.Equal(Loaded, StoredSize(store, TurnId));
         Assert.Equal([(Model, Start.AddSeconds(1))], sizes.Asked);
