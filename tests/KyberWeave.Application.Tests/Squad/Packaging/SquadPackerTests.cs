@@ -181,6 +181,39 @@ public sealed class SquadPackerTests
         Assert.False(_files.FileExists(Path.Combine(Out, "kyber-squad-plugin-1.2.3.zip")));
     }
 
+    /// <summary>The name of a link can be harmless while the file it leads to is a secret.</summary>
+    [Theory]
+    [InlineData("skills/demo/notes.md")]
+    [InlineData("mcp.json")]
+    public void BothArchivesRefuseALinkedFile(string link)
+    {
+        WriteSourceFile("squad.yml", "name: demo\n");
+        WriteSourceFile("skills/demo/SKILL.md", "---\nname: demo\n---\nbody\n");
+        string secret = Path.GetFullPath("/repo/.env");
+        _files.WriteAllText(secret, "SECRET=do-not-pack\n");
+        _files.CreateFileLink(Path.Combine(Source, link), secret);
+
+        InvalidOperationException apm = Assert.Throws<InvalidOperationException>(() => Packer().PackApm(Source, Out, "1.2.3"));
+        InvalidOperationException plugins = Assert.Throws<InvalidOperationException>(() => Packer().PackPlugins(Source, Out, "1.2.3"));
+
+        Assert.Contains(link, apm.Message, StringComparison.Ordinal);
+        Assert.Contains(link, plugins.Message, StringComparison.Ordinal);
+        Assert.False(_files.DirectoryExists(Out));
+    }
+
+    /// <summary>A file that never reaches the archive is skipped, whatever its name is.</summary>
+    [Fact]
+    public void ASecretFileInAFolderThatIsNotPackedIsLeftOut()
+    {
+        WriteSourceFile("squad.yml", "name: demo\n");
+        WriteSourceFile(".claude/.env", "SECRET=do-not-pack\n");
+
+        string archive = Packer().PackApm(Source, Out, "1.2.3");
+
+        using ZipArchive zip = new(new MemoryStream(_files.ReadAllBytes(archive)));
+        Assert.Equal(["squad.yml"], zip.Entries.Select(entry => entry.FullName));
+    }
+
     [Fact]
     public void ARefusedAtomicWriteKeepsThePreviousArchiveAndLeavesNoTemporaryFile()
     {

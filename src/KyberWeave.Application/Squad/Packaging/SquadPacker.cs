@@ -129,7 +129,7 @@ public sealed class SquadPacker(IWritableFileSystem files, ISquadCompanionSkills
                 continue;
             }
 
-            ThrowIfSecretFile(relPath, sourcePath);
+            ThrowIfNotPackable(relPath, filePath, sourcePath);
 
             byte[] content = ReadNormalizedFile(filePath);
             entries.Add((relPath, content));
@@ -164,6 +164,7 @@ public sealed class SquadPacker(IWritableFileSystem files, ISquadCompanionSkills
         string mcpPath = Path.Combine(sourcePath, "mcp.json");
         if (files.FileExists(mcpPath))
         {
+            ThrowIfNotPackable("mcp.json", mcpPath, sourcePath);
             entries.Add(("mcp.json", ReadNormalizedFile(mcpPath)));
         }
 
@@ -174,7 +175,7 @@ public sealed class SquadPacker(IWritableFileSystem files, ISquadCompanionSkills
             foreach (string filePath in EnumerateTree(skillsDir))
             {
                 string relPath = Path.GetRelativePath(sourcePath, filePath).Replace('\\', '/');
-                ThrowIfSecretFile(relPath, sourcePath);
+                ThrowIfNotPackable(relPath, filePath, sourcePath);
                 entries.Add((relPath, ReadNormalizedFile(filePath)));
             }
         }
@@ -194,14 +195,21 @@ public sealed class SquadPacker(IWritableFileSystem files, ISquadCompanionSkills
         return companionSkills.Collect(sourcePath, companionSkillsRoot)
             .Select(file =>
             {
-                ThrowIfSecretFile(file.RelativePath, sourcePath);
+                ThrowIfNotPackable(file.RelativePath, file.SourcePath, sourcePath);
                 return (file.RelativePath, ReadNormalizedFile(file.SourcePath));
             })
             .ToList();
     }
 
-    private static void ThrowIfSecretFile(string relativePath, string sourcePath)
+    /// <summary>Refuses a file with a secret's name, and a link, because its name says nothing about the bytes behind it.</summary>
+    private void ThrowIfNotPackable(string relativePath, string filePath, string sourcePath)
     {
+        if (files.GetLinkTarget(filePath) is not null)
+        {
+            throw new InvalidOperationException(
+                $"Refusing to pack linked file '{relativePath}' in Squad source '{sourcePath}'.");
+        }
+
         if (IsDeniedSecretFile(relativePath))
         {
             throw new InvalidOperationException(
@@ -265,8 +273,8 @@ public sealed class SquadPacker(IWritableFileSystem files, ISquadCompanionSkills
     /// <remarks>
     /// A linked directory is reported and never read through, as the seam's entries promise: a link may point at an
     /// ancestor, which would recurse until the stack ran out, or out of the source tree, which would put content in
-    /// the archive under an in-tree name that the source validation never saw. A linked file is packed like any
-    /// other file, because reading it reads its bytes.
+    /// the archive under an in-tree name that the source validation never saw. A linked file is listed, so that
+    /// packing it can be refused.
     /// </remarks>
     private IEnumerable<string> EnumerateTree(string directory)
     {

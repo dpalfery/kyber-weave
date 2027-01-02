@@ -217,11 +217,11 @@ Kyber-Squad treats `products/kyber-squad/` as the immutable, canonical source of
 - **Fail-closed names, links, and secret denylist**: A companion skill whose name equals a Squad skill directory or an
   `agents/<name>.md` file, ignoring letter case, is refused, and the error names both paths. A symbolic
   link at `.apm`, `.apm/skills`, a companion skill's directory, its `SKILL.md`, or any file or folder
-  inside a companion skill is refused, and the error names the link. `SquadPacker` also refuses any
-  secret-named file matching `.env*`, `*.pem`, `*.key`, `id_rsa*`, or `credentials*` (case-insensitive)
-  across `CollectApmEntries`, `CollectPluginsEntries`, and `CollectCompanionEntries` with
-  `InvalidOperationException` before creating or writing any archive. `squad pack` exits 1 and writes no
-  archive. The checkout release source throws before it writes anything; a copy failure after that can
+  inside a companion skill is refused, and the error names the link. `SquadPacker` also refuses, among the
+  files it would pack, every linked file and every file named like a secret: `.env*`, `*.pem`, `*.key`,
+  `id_rsa*`, or `credentials*`, ignoring letter case. Files it never packs, such as those under `.git/` or
+  `.claude/`, are left out without a check. A refusal happens before any archive is created: `squad pack`
+  exits 1 and writes no archive. The checkout release source throws before it writes anything; a copy failure after that can
   leave partial files, which the Squad installer removes along with the destination.
 - **Pack validation**: `squad pack` loads the real Squad tree, then packs the composed tree into a
   scratch folder, extracts it, and loads it. The scratch folder is removed on every path. A refused pack
