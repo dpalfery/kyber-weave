@@ -25,13 +25,26 @@ public sealed class ReviewGatesPathsTests
         Assert.Equal(["src/A.cs", "src/B.cs"], paths);
     }
 
-    [Fact]
-    public void AnEmptyCommaSegmentIsRefused()
+    [Theory]
+    [InlineData("src/a.cs,,notes/todo.md")]
+    [InlineData("src/a.cs, ,notes/todo.md")]
+    [InlineData(",src/a.cs")]
+    [InlineData("src/a.cs,")]
+    public void ACommaWithoutAPathOnBothSidesIsRefused(string value)
     {
         List<string> refusals = [];
-        ReviewGatesPaths.Parse(["src/a.cs,,notes/todo.md"], refusals);
+        ReviewGatesPaths.Parse([value], refusals);
 
         Assert.Single(refusals);
+    }
+
+    [Fact]
+    public void SpacesAroundACommaAreNotPartOfAPath()
+    {
+        List<string> refusals = [];
+
+        Assert.Equal(["src/a.cs", "src/b.cs"], ReviewGatesPaths.Parse([" src/a.cs , src/b.cs"], refusals));
+        Assert.Empty(refusals);
     }
 
     [Fact]

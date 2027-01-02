@@ -5,7 +5,8 @@ public static class ReviewGatesPaths
 {
     /// <summary>
     ///     Expands repeated <c>--paths</c> values and comma-separated segments into a first-seen ordered list.
-    ///     Empty tokens and empty comma segments are reported through <paramref name="refusals"/>.
+    ///     Empty tokens and empty comma segments are reported through <paramref name="refusals"/>. A comma always
+    ///     separates, so a path that holds one cannot be named.
     /// </summary>
     public static IReadOnlyList<string> Parse(IEnumerable<string> values, ICollection<string> refusals)
     {
@@ -27,7 +28,7 @@ public static class ReviewGatesPaths
                 if (segment.Length == 0)
                 {
                     refusals.Add(
-                        "--paths contains an empty segment between commas. Repeat --paths for several files, or remove the extra comma.");
+                        "--paths has a comma with no path before or after it. Remove the extra comma.");
                     continue;
                 }
 
