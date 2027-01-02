@@ -52,18 +52,36 @@ public sealed class SkepticWorkFolder(IWritableFileSystem files, IProcessEnviron
             work = Path.Combine(all, NameOf(started));
         }
 
-        // A worker may be allowed to write files and not to make folders.
-        files.CreateDirectory(Path.Combine(work, SkepticAssignments.ScriptFolder));
-        return work;
+        try
+        {
+            // A worker may be allowed to write files and not to make folders.
+            files.CreateDirectory(Path.Combine(work, SkepticAssignments.ScriptFolder));
+            return work;
+        }
+        catch
+        {
+            Discard(work);
+            throw;
+        }
     }
 
-    /// <summary>Removes the folder of a review that could not start.</summary>
+    /// <summary>Removes what it can of a review that could not start. It never fails, so the reason for that is what the caller sees.</summary>
     /// <param name="work">The folder of the review.</param>
     internal void Discard(string work)
     {
-        files.DeleteTreeNoFollow(work);
-        files.DeleteFile(StateOf(work));
-        log.Discard(work);
+        Action[] steps = [() => files.DeleteTreeNoFollow(work), () => files.DeleteFile(StateOf(work)), () => log.Discard(work)];
+        foreach (Action step in steps)
+        {
+            try
+            {
+                step();
+            }
+            // slopwatch-ignore: SW003 a later review removes what is left when it is old, and the failure of the start matters more
+            catch (Exception ex) when (FileFailure.Is(ex))
+            {
+                // The other steps still run.
+            }
+        }
     }
 
     /// <summary>The name of a review that started at a time. A later review has a greater name.</summary>

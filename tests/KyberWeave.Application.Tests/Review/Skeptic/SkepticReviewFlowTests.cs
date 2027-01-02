@@ -443,6 +443,21 @@ public sealed class SkepticReviewFlowTests : IDisposable
         Assert.Empty(_services.Files.EnumerateFiles(UserStatePaths.SkepticStatesDirectory(_services.Environment.HomeDirectory), "*", recursive: true));
     }
 
+    /// <summary>What a failed start leaves would be counted as a review, and a failed cleanup must not hide why it failed.</summary>
+    [Theory]
+    [InlineData("CreateDirectory", "scripts", "")]
+    [InlineData("WriteAllText", "change.md", "DeleteTreeNoFollow")]
+    public async Task AStartThatFailsCountsAsNoReviewAndSaysWhy(string operation, string file, string cleanup)
+    {
+        _services.Files.FailWhen(one => one.Name == operation && one.Path?.EndsWith(file, StringComparison.Ordinal) == true, new IOException("full"));
+        _services.Files.FailWhen(one => one.Name == cleanup, new IOException("locked"));
+
+        IOException failure = await Assert.ThrowsAsync<IOException>(() => StartAsync(Intent));
+
+        Assert.Equal("full", failure.Message);
+        Assert.Empty(_services.Files.EnumerateFiles(UserStatePaths.SkepticStatesDirectory(_services.Environment.HomeDirectory), "*", recursive: true));
+    }
+
     /// <summary>Someone else's program can hold a file closed. The lines that git gave are still there to read.</summary>
     [Fact]
     public async Task AChangedFileThatCannotBeReadDoesNotStopTheReview()
