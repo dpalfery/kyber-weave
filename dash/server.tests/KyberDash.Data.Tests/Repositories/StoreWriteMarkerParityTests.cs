@@ -18,10 +18,10 @@ namespace KyberDash.Data.Tests.Repositories;
 /// <see cref="DirtyProjectionState"/> on both.
 /// </summary>
 /// <remarks>
-/// Only <see cref="IRelationalStoreWriter.WriteBatch"/> carrying a session or a record and
-/// <see cref="IRelationalStoreWriter.DeleteSource"/> move the marker. A write continues the stored
-/// range when the range ends at the marker it found, and restarts at that marker otherwise; a
-/// wildcard (no session rows under a range) absorbs every keyed write that continues it.
+/// <c>docs/dash/architecture.md</c> lists every write that moves the marker ("Which writes move the
+/// marker"). A record write continues the stored range when the range ends at the marker it found, and
+/// restarts at that marker otherwise; a wildcard (no session rows under a range) absorbs every keyed
+/// write that continues it.
 /// </remarks>
 public sealed class StoreWriteMarkerParityTests : IDisposable
 {
