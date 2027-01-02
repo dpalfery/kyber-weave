@@ -166,7 +166,8 @@ public static class ServiceCollectionExtensions
             provider.GetRequiredService<TimeProvider>(),
             mappers: [.. provider.GetServices<IHarnessMapper>()],
             options: provider.GetService<DashOptions>(),
-            stateDirectory: StateDirectory(provider)));
+            stateDirectory: StateDirectory(provider),
+            loadedModels: provider.GetRequiredService<ILoadedModelSizes>()));
         services.TryAddSingleton<ITranscriptIngestionService>(provider => provider.GetRequiredService<TranscriptIngestionService>());
 
         services.TryAddSingleton<IBoundedIngestWriter>(provider =>

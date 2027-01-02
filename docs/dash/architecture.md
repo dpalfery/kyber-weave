@@ -687,7 +687,8 @@ projection. It proves what the dashboard renders from that replay. It is not pro
 - Tool inputs and results are not captured, only the tool's name, status and sizes.
 - Subagent child sessions are not linked to their parent session.
 - The plugin sends no context window. `opencode.model.context_limit` is declared in `contract.ts`,
-  but no code produces it in this build, so the window follows the declared-window rules
+  but no code produces it in this build. A live turn on LM Studio gets the size the model is loaded with, read by the
+  server; any other turn's window follows the declared-window rules
   ([ADR 0030](../adr/0030-kyberdash-declared-context-window-provenance.md)). The server stores
   `opencode.model.context_limit` as the turn's reported size if it arrives
   ([context size per turn](#context-size-per-turn)).
@@ -2535,6 +2536,17 @@ read from are in the [field register](field-register.md) and the [telemetry inve
   window is that turn's own size.
 - **The compaction warning picks the fullest turn,** the highest share of its own size, not the most tokens, and
   states that turn's percentage against its size.
+- **LM Studio gives a local turn its loaded size.** Before anything of a live OpenCode batch is written,
+  `NormalizedSpanBatch.WriteTo` applies `LoadedContextWindows`. For each model call whose `opencode.model.provider` is
+  `lmstudio` or `lm-studio`, in any letter case, it asks `ILoadedModelSizes.Find(modelId, usedAt)`
+  ([ADR 0102](../adr/0102-kyberdash-reads-the-loaded-context-size-from-lm-studio-at-ingest.md)), where `usedAt` is the
+  turn's end, or its start when it has no end. The adapter, `LmStudioLoadedModels`, gives no size for a turn dated more
+  than five minutes from now, in either direction. A size it returns is stored as the turn's reported size and replaces
+  one the tool sent.
+  `TranscriptIngestionService.IngestSpans` normalizes first, so normalization stays without a network. Any failure is
+  no size, and the turn keeps what the tool sent. The endpoints and fields read are in the
+  [telemetry inventory](telemetry-inventory.md#where-each-tool-gets-its-context-size); the address is in the
+  [runbook](runbook.md#lm-studio-address).
 - **A merge carries the size.** When a file copy of a turn merges into its telemetry copy, the telemetry copy takes
   the size and the declared size when it has none of its own (`TwinDeduplicator.WithDonorSkills`). Some tools write their size
   only to their own files. The merge happens only for a tool stored under one name from both sources; see

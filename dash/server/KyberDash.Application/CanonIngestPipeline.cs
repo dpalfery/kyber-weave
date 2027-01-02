@@ -107,6 +107,10 @@ public static class CanonIngestPipeline
     /// Runs attribution, normalization, token validation, and relational persistence for a batch of
     /// decoded OTLP spans against <paramref name="writer"/> and <paramref name="operationalStore"/>.
     /// </summary>
+    /// <remarks>
+    /// It asks no local model server for a loaded context size: a turn keeps the size the tool sent. The running
+    /// dashboard ingests through <see cref="TranscriptIngestionService.IngestSpans"/>, which does ask.
+    /// </remarks>
     /// <param name="spans">Decoded OTLP spans to ingest.</param>
     /// <param name="writer">Relational store writer receiving mapped batches and diagnostic problems.</param>
     /// <param name="operationalStore">Operational store receiving quarantined spans.</param>
@@ -127,24 +131,7 @@ public static class CanonIngestPipeline
             return new IngestOutcome(0, 0, 0);
         }
 
-        IngestSpanNormalizer.NormalizedSpanBatch normalized = NormalizeBatch(spans, adapters);
-
-        foreach (StoredQuarantinedSpan quarantinedSpan in normalized.QuarantinedSpans)
-        {
-            operationalStore.PutQuarantinedSpan(quarantinedSpan);
-        }
-
-        foreach (CollectedBatch batch in normalized.RelationalBatches)
-        {
-            writer.WriteBatch(batch);
-        }
-
-        foreach (CollectedProblem problem in normalized.StandaloneProblems)
-        {
-            writer.WriteProblem(problem);
-        }
-
-        return normalized.Outcome;
+        return NormalizeBatch(spans, adapters).WriteTo(writer, operationalStore);
     }
 
     /// <summary>
