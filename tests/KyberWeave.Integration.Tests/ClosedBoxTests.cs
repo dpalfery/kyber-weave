@@ -97,10 +97,18 @@ public sealed class ClosedBoxTests : IDisposable
         using CancellationTokenSource stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
 
         Task run = box.RunAsync(_root, [], [(name, "import time\nwhile True: time.sleep(0.1)\n")], stop.Token);
-        Assert.True(await BecomesAsync(isRunning: true), "The script never started.");
-        await stop.CancelAsync();
+        bool hasStarted;
+        try
+        {
+            hasStarted = await BecomesAsync(isRunning: true);
+        }
+        finally
+        {
+            await stop.CancelAsync();
+        }
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run);
+        Assert.True(hasStarted, "The script never started.");
         Assert.True(await BecomesAsync(isRunning: false), "The script still runs.");
 
         async Task<bool> BecomesAsync(bool isRunning)
@@ -109,8 +117,7 @@ public sealed class ClosedBoxTests : IDisposable
             {
                 ProcessRunResult all = await new KernelProcessRunner().RunAsync(
                     new ProcessRunRequest { Program = "ps", Arguments = ["-axww", "-o", "args"] }, TestContext.Current.CancellationToken);
-                Assert.Equal(0, all.ExitCode);
-                if (all.Output.Contains(name, StringComparison.Ordinal) == isRunning)
+                if (all.ExitCode == 0 && all.Output.Contains(name, StringComparison.Ordinal) == isRunning)
                     return true;
                 // slopwatch-ignore: SW004 short poll of the system's process list, which has no event for a program that starts or ends
                 await Task.Delay(100, TestContext.Current.CancellationToken);
