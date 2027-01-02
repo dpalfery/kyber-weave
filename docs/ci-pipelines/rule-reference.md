@@ -5,7 +5,7 @@ doc-type: reference
 status: current
 component: CI Pipelines
 owner: dpalfery
-last-reviewed: 2026-12-27
+last-reviewed: 2027-01-02
 ---
 
 # Rule reference
@@ -345,6 +345,7 @@ failed gate.
 | `KW-REVIEW-061` | Error | `docs validate`: a severity-override row has no finding class, or the table has no `Finding class` or no `Severity` column. Such rows are left out at review time |
 | `KW-REVIEW-062` | Warning | `docs validate`: advisory. A severity-override row grades below `critical` a class whose wording matches a sentence in a shipped lens file that grades it `critical`. A word-overlap match, so it can miss or over-match; the row applies either way, because the host owns the grading |
 | `KW-REVIEW-063` | Info / Warning | `review verdict` kind routing. Warning: a finding's seat wrote no `kind`, so it is read as a defect. Info: a finding was dropped by its kind and this cycle's schedule — a `plan-objection` (`pr note: plan objection: <basis or "no basis quoted">`), or a `hardening` outside the schedule (cycle 1 keeps a major or critical one the fix level would take, cycle 2 only a critical one, cycle 3 and later none; `pr note: hardening outside the cycle <n> schedule`). A `security` lens finding is always a defect. A drop is follow-up work (`KW-REVIEW-056`), never a fix round or a fix count. Info: the cycle number could not be read from `--out`, `--gates` or `--prior`, so findings were routed as cycle 1 |
+| `KW-REVIEW-066` | Error | `review gates` was given `--paths` and no gate was admitted to run: every selected gate was skipped because none of those files matched its `include`, or no gate applies. Exit `1`, before any gate process starts. A run whose changed set came from git may skip every gate (`KW-REVIEW-026`) and still exit `0`. An empty `--paths` value or empty comma segment is `KW-REVIEW-028` (exit `2`). An `--agent` run whose agent resolves no task gates is `KW-REVIEW-027` |
 
 ### Duplicates — `review duplicates`
 
