@@ -103,13 +103,13 @@ public sealed class FileReviewCycleStore(
     private ReviewCycleRecord Read(int number, string folder)
     {
         string gates = Path.Combine(folder, ScratchLayout.GatesFileName);
-        return ReviewCyclePlanning.Record(
+        ReviewCycleRecord read = ReviewCyclePlanning.Record(
             number,
             folder,
             ReadText(Path.Combine(folder, ReviewCyclePlanning.HeadFile), failOnUnreadable: true),
             ReadText(Path.Combine(folder, ReviewCyclePlanning.IdentityFile)),
-            // A refused report can still show passes that no run stands behind, and a later cycle would carry them on.
-            GateReportTrust.Pending(files, paths, environment, gates) is null ? ReadText(gates) : null);
+            ReadText(gates));
+        return read with { Gates = GateReportTrust.ApplyForLaterCycle(files, paths, environment, gates, read.Gates) };
     }
 
     private string? ReadText(string path, bool failOnUnreadable = false)

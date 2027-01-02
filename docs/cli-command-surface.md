@@ -674,7 +674,9 @@ as placeholders:
   A refusal also drops what an earlier one could not. The sidecar is deleted once the report shows no pass it covers
   except those of the run that wrote the report, so running the refused gate again clears it. Delivery,
   `gate.report.agrees`, `review verdict --gates` and the next review cycle treat a present unreadable or refused sidecar
-  as untrusted (not absent). A run never deletes an unreadable one; remove it by hand after a good run. When neither sidecar nor report can be updated, consumers fail closed only if a sidecar was written on an
+  as untrusted (not absent). For the next cycle a result the sidecar covers counts as not passed, so its gate runs again.
+  A run never deletes an unreadable one; remove it by hand after a good run. A symbolic link to a report shares the
+  report's sidecar; a hard link does not. When neither sidecar nor report can be updated, consumers fail closed only if a sidecar was written on an
   earlier attempt — there is no other durable invalidation channel. A run whose changed set came from git may
   skip every gate (`KW-REVIEW-026`) and still exit `0`. An `--agent` run whose agent
   resolves no task gates still reports `KW-REVIEW-027`.

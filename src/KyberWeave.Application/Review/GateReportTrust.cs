@@ -1,6 +1,7 @@
 using System.Text.Json;
 using KyberWeave.Contracts.Paths;
 using KyberWeave.Contracts.Repositories;
+using KyberWeave.Core.Docs.Closeout;
 using KyberWeave.Core.FileSystem;
 using KyberWeave.Core.Review;
 
@@ -30,8 +31,7 @@ internal static class GateReportTrust
 
         try
         {
-            string sidecar = SidecarPath(paths.Canonicalize(reportPath));
-            return ReadMarker(() => store.FileExists(sidecar), () => store.ReadAllTextBounded(sidecar)) == MarkerState.Absent;
+            return ReadMarker(store, SidecarPath(paths.Canonicalize(reportPath)), out _) == MarkerState.Absent;
         }
         catch (Exception ex) when (IsPathFailure(ex))
         {
@@ -54,6 +54,31 @@ internal static class GateReportTrust
     }
 
     /// <summary>
+    ///     An earlier cycle's report as a later cycle may use it. A result that a refusal covers counts as not passed, so its
+    ///     gate runs again. Left out, it would look as if the gate never ran, and a gate that never ran can be skipped.
+    /// </summary>
+    public static GateReport? ApplyForLaterCycle(
+        IWritableFileSystem files,
+        IPathResolver paths,
+        IProcessEnvironment environment,
+        string gatesPath,
+        GateReport? gates)
+    {
+        if (gates is null || Pending(files, paths, environment, gatesPath) is not { } invalidated)
+            return gates;
+
+        return gates with
+        {
+            Gates =
+            [
+                .. gates.Gates.Select(gate => invalidated.Covers(gate.Id) && (gate.Passed || gate.NotApplicable)
+                    ? gate with { ExitCode = 1, NotApplicableReason = null, Summary = "A later run of this gate was refused, so its earlier result does not count." }
+                    : gate)
+            ]
+        };
+    }
+
+    /// <summary>
     ///     The results the sidecar still treats as untrusted until a verified report rewrite clears them, or null without
     ///     a sidecar. One that cannot be read says nothing about which results it meant, so it covers every one.
     /// </summary>
@@ -71,7 +96,7 @@ internal static class GateReportTrust
 
         try
         {
-            return PendingOf(ReadMarker(files, Locate(paths, environment, reportPath)));
+            return PendingOf(ReadMarker(files, Locate(paths, environment, reportPath), out _));
         }
         catch (Exception ex) when (IsPathFailure(ex))
         {
@@ -98,7 +123,7 @@ internal static class GateReportTrust
         try
         {
             string sidecar = Locate(paths, environment, reportPath);
-            InvalidatedGates merged = PendingOf(ReadMarker(files, sidecar))?.With(invalidated) ?? invalidated;
+            InvalidatedGates merged = PendingOf(ReadMarker(files, sidecar, out _))?.With(invalidated) ?? invalidated;
             string? directory = Path.GetDirectoryName(sidecar);
             if (!string.IsNullOrEmpty(directory))
                 files.CreateDirectory(directory);
@@ -140,16 +165,18 @@ internal static class GateReportTrust
         try
         {
             string sidecar = Locate(paths, environment, reportPath);
-            if (ReadMarker(files, sidecar) is not MarkerState.Refused refused
+            if (ReadMarker(files, sidecar, out string? judged) is not MarkerState.Refused refused
                 || !TryReadGateReport(files, paths, environment, reportPath, out GateReport report))
             {
                 return;
             }
 
-            bool stale = report.Gates.Any(gate => gate.Passed
-                && refused.Gates.Covers(gate.Id)
-                && !fresh.Any(one => string.Equals(one.Id, gate.Id, StringComparison.Ordinal)));
-            if (!stale)
+            if (report.Gates.Any(gate => gate.Passed && refused.Gates.Covers(gate.Id) && !fresh.Contains(gate)))
+                return;
+
+            // Another run may have refused more gates since the marker was read, and its refusal must stand.
+            _ = ReadMarker(files, sidecar, out string? current);
+            if (string.Equals(current, judged, StringComparison.Ordinal))
                 files.DeleteFile(sidecar);
         }
         // slopwatch-ignore: SW003 the marker stays when it cannot be removed, and every reader then distrusts the report
@@ -161,7 +188,10 @@ internal static class GateReportTrust
 
     internal static string SidecarPath(string resolvedReportPath) => resolvedReportPath + SidecarSuffix;
 
-    /// <summary>The one sidecar of a report, however the report's path is spelled and whichever links it goes through.</summary>
+    /// <summary>
+    ///     The one sidecar of a report, however the report's path is spelled and whichever symbolic links it goes through.
+    ///     A hard link is a file of its own here.
+    /// </summary>
     private static string Locate(IPathResolver paths, IProcessEnvironment environment, string reportPath) =>
         SidecarPath(paths.Canonicalize(paths.GetFullPath(reportPath, environment.CurrentDirectory)));
 
@@ -175,17 +205,20 @@ internal static class GateReportTrust
         _ => InvalidatedGates.All
     };
 
-    private static MarkerState ReadMarker(IWritableFileSystem files, string sidecar) =>
-        ReadMarker(() => files.FileExists(sidecar), () => files.ReadAllText(sidecar));
-
-    private static MarkerState ReadMarker(Func<bool> sidecarExists, Func<string> readSidecar)
+    private static MarkerState ReadMarker(IWritableFileSystem files, string sidecar, out string? text)
     {
-        if (!sidecarExists())
-            return MarkerState.Absent;
+        text = null;
+        if (!files.FileExists(sidecar))
+        {
+            // A folder, or a link that leads nowhere, is no marker that can be read, but it is not a missing one either.
+            return files.PathExists(sidecar) || files.GetLinkTarget(sidecar) is not null ? MarkerState.Unreadable : MarkerState.Absent;
+        }
 
         try
         {
-            TrustState? state = JsonSerializer.Deserialize<TrustState>(readSidecar(), JsonOptions);
+            using Stream stream = files.OpenRead(sidecar);
+            text = BoundedFileReader.ReadAllText(stream, BoundedFile.MaxBytes);
+            TrustState? state = JsonSerializer.Deserialize<TrustState>(text, JsonOptions);
             if (state is not { Schema: TrustState.CurrentSchema, ExplicitScopeRefusal: true, InvalidatedGateIds: { } ids }
                 || ids.Any(string.IsNullOrWhiteSpace))
             {

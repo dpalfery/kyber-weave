@@ -1,5 +1,6 @@
 using KyberWeave.Application.Review;
 using KyberWeave.Core.Diagnostics;
+using KyberWeave.Core.Docs.Closeout;
 using KyberWeave.Core.Review;
 using KyberWeave.Tests.Fakes;
 using KyberWeave.Tests.FileSystem;
@@ -122,13 +123,35 @@ public sealed class GateReportTrustTests
         Assert.True(_files.FileExists(GateReportTrust.SidecarPath(Report)));
     }
 
+    /// <summary>The refusal is valid and names another gate, so only the limit makes the sidecar cover this one.</summary>
     [Fact]
-    public void ASidecarThatIsTooLargeToReadIsNotTrusted()
+    public void ASidecarThatIsTooLargeToReadCoversEveryGate()
     {
-        _ = WritePassing("x");
-        _files.WriteAllText(GateReportTrust.SidecarPath(Report), new string(' ', (8 * 1024 * 1024) + 1));
+        GateReport gates = WritePassing("x");
+        string refusal = """{"schema":1,"explicitScopeRefusal":true,"invalidatedGateIds":["other"]}""";
+        _files.WriteAllText(GateReportTrust.SidecarPath(Report), refusal.PadRight((int)BoundedFile.MaxBytes));
+        Assert.Single(GateReportTrust.ApplyForVerdict(_files, _paths, _environment, Report, gates)!.Gates);
+
+        _files.WriteAllText(GateReportTrust.SidecarPath(Report), refusal.PadRight((int)BoundedFile.MaxBytes + 1));
+
+        Assert.Empty(GateReportTrust.ApplyForVerdict(_files, _paths, _environment, Report, gates)!.Gates);
+        Assert.False(GateReportTrust.PassClaimTrusted(new InMemoryRepositoryFileStore(_files), _paths, Report));
+    }
+
+    /// <summary>Something stands where the marker belongs, so a refusal may have been lost.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ASidecarThatIsNoFileIsNotAMissingOne(bool isFolder)
+    {
+        GateReport gates = WritePassing("x");
+        if (isFolder)
+            _files.CreateDirectory(GateReportTrust.SidecarPath(Report));
+        else
+            _files.CreateFileLink(GateReportTrust.SidecarPath(Report), "/repo/out/gone.json");
 
         Assert.False(GateReportTrust.PassClaimTrusted(new InMemoryRepositoryFileStore(_files), _paths, Report));
+        Assert.Empty(GateReportTrust.ApplyForVerdict(_files, _paths, _environment, Report, gates)!.Gates);
     }
 
     [Fact]
@@ -146,22 +169,62 @@ public sealed class GateReportTrustTests
 
     /// <summary>A pass that the marker covers and this run did not produce is the stale one the marker is there for.</summary>
     [Theory]
-    [InlineData(true, false)]
-    [InlineData(false, true)]
-    public void TheMarkerGoesOnlyWhenEveryPassItCoversIsFresh(bool isFresh, bool stays)
+    [InlineData("*", "x,y", false)]
+    [InlineData("*", "x", true)]
+    [InlineData("*", "", true)]
+    [InlineData("x", "x", false)]
+    [InlineData("x", "y", true)]
+    [InlineData("x,y", "x", true)]
+    [InlineData("other", "", false)]
+    public void TheMarkerGoesOnlyWhenEveryPassItCoversIsFresh(string refused, string fresh, bool stays)
     {
-        GateReport gates = WritePassing("x");
-        foreach (InvalidatedGates refused in new[] { InvalidatedGates.All, InvalidatedGates.Of(["x"]) })
-        {
-            Assert.True(GateReportTrust.TryRecordExplicitScopeRefusal(_files, _paths, _environment, Report, refused));
+        GateReport gates = WritePassing("x", "y");
+        InvalidatedGates invalidated = refused == "*" ? InvalidatedGates.All : InvalidatedGates.Of(refused.Split(','));
+        Assert.True(GateReportTrust.TryRecordExplicitScopeRefusal(_files, _paths, _environment, Report, invalidated));
 
-            GateReportTrust.TryClearAfterVerifiedWrite(_files, _paths, _environment, Report, reportWriteSucceeded: true, isFresh ? gates.Gates : []);
+        GateReportTrust.TryClearAfterVerifiedWrite(
+            _files, _paths, _environment, Report, reportWriteSucceeded: true, [.. gates.Gates.Where(gate => fresh.Split(',').Contains(gate.Id))]);
 
-            Assert.Equal(stays, _files.FileExists(GateReportTrust.SidecarPath(Report)));
-        }
+        Assert.Equal(stays, _files.FileExists(GateReportTrust.SidecarPath(Report)));
     }
 
-    /// <summary>A report has one marker, whichever link leads to it.</summary>
+    /// <summary>The run failed the gate, so the pass in the file is not its result, even though both name the same gate.</summary>
+    [Fact]
+    public void AFreshFailureDoesNotVouchForAPassOfTheSameGate()
+    {
+        _ = WritePassing("x");
+        Assert.True(GateReportTrust.TryRecordExplicitScopeRefusal(_files, _paths, _environment, Report, InvalidatedGates.Of(["x"])));
+
+        GateReportTrust.TryClearAfterVerifiedWrite(
+            _files, _paths, _environment, Report, reportWriteSucceeded: true, [new GateResult("x", true, 1, "failed")]);
+
+        Assert.True(_files.FileExists(GateReportTrust.SidecarPath(Report)));
+    }
+
+    [Fact]
+    public void ARefusalOfAnotherRunInTheMeantimeKeepsTheMarker()
+    {
+        GateReport gates = WritePassing("x");
+        Assert.True(GateReportTrust.TryRecordExplicitScopeRefusal(_files, _paths, _environment, Report, InvalidatedGates.Of(["x"])));
+        bool isRefusedAgain = false;
+        _files.FailWhen(one =>
+        {
+            if (!isRefusedAgain && one is { Name: nameof(InMemoryFileSystem.ReadAllText), Path: Report })
+            {
+                isRefusedAgain = true;
+                Assert.True(GateReportTrust.TryRecordExplicitScopeRefusal(_files, _paths, _environment, Report, InvalidatedGates.Of(["y"])));
+            }
+
+            return false;
+        });
+
+        GateReportTrust.TryClearAfterVerifiedWrite(_files, _paths, _environment, Report, reportWriteSucceeded: true, gates.Gates);
+
+        Assert.True(isRefusedAgain);
+        Assert.Equal(["x", "y"], GateReportTrust.Pending(_files, _paths, _environment, Report)?.Ids);
+    }
+
+    /// <summary>A report has one marker, whichever symbolic link leads to it.</summary>
     [Theory]
     [InlineData("/repo/linked.json")]
     [InlineData("/repo/linked/report.json")]
@@ -201,9 +264,9 @@ public sealed class GateReportTrustTests
         Assert.Contains(filtered.Gates, gate => gate.Id == "fresh");
     }
 
-    private GateReport WritePassing(string id)
+    private GateReport WritePassing(params string[] ids)
     {
-        GateReport gates = new(GateReport.CurrentSchema, [new GateResult(id, true, 0, "ok")]);
+        GateReport gates = new(GateReport.CurrentSchema, [.. ids.Select(id => new GateResult(id, true, 0, "ok"))]);
         _files.CreateDirectory("/repo/out");
         _files.WriteAllText(Report, ReviewJson.Write(gates));
         return gates;
