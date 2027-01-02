@@ -114,16 +114,16 @@ internal sealed partial record WorkerAnswer(
     [GeneratedRegex(@"^\W*none\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Nothing();
 
-    [GeneratedRegex(@"^\W*(?:critical|major|minor|nitpick|[PSF]\d+|M\d+[a-h])\b\W*[|:—–(-]", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^\W*(?:critical|major|minor|nitpick|[PSF]\d+|M\d+[a-k])\b\W*[|:—–(-]", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex LooksLikeFinding();
 
-    [GeneratedRegex(@"^(?:(?:[PSF]\d+|M\d+[a-h])[\s,*`]*)+$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^(?:(?:[PSF]\d+|M\d+[a-k])[\s,*`]*)+$", RegexOptions.CultureInvariant)]
     private static partial Regex Numbers();
 
-    [GeneratedRegex(@"[PSF]\d+|M\d+[a-h]", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"[PSF]\d+|M\d+[a-k]", RegexOptions.CultureInvariant)]
     private static partial Regex Number();
 
-    [GeneratedRegex(@"^\W*(?<mine>[PSF]\d+|M\d+[a-h])\W+see\W+(?<other>[PSF]\d+|M\d+[a-h])\W*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^\W*(?<mine>[PSF]\d+|M\d+[a-k])\W+see\W+(?<other>[PSF]\d+|M\d+[a-k])\W*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex SameAs();
 }
 

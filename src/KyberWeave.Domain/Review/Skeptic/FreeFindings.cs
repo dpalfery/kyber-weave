@@ -18,7 +18,11 @@ public sealed record UntestedLines(bool HasReport, int Measured, IReadOnlyList<L
 /// <param name="Other">The one that looks like it.</param>
 /// <param name="OtherName">Its name.</param>
 /// <param name="Likeness">How much of the shape of the two is the same, from 0 to 1.</param>
-public sealed record SimilarMethods(LineRange Changed, string Name, LineRange Other, string OtherName, double Likeness);
+public sealed record SimilarMethods(LineRange Changed, string Name, LineRange Other, string OtherName, double Likeness)
+{
+    /// <summary>How many lines the two places share word for word, or 0 when the methods as a whole were compared.</summary>
+    public int SameLines { get; init; }
+}
 
 /// <summary>A mistake made on purpose on a changed line.</summary>
 /// <param name="Id">The number that switches it on.</param>

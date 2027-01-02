@@ -213,7 +213,7 @@ public sealed partial class SkepticReading(SkepticWorkFolder folder, ProofCheck 
 
     private static bool Is(string text, string word) => string.Equals(text, word, StringComparison.OrdinalIgnoreCase);
 
-    [GeneratedRegex(@"^(?:[PS]\d+|M\d+[a-h])$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^(?:[PS]\d+|M\d+[a-k])$", RegexOptions.CultureInvariant)]
     private static partial Regex IsNumber();
 
     [GeneratedRegex(@"[A-Za-z_]\w*(?=\W*$)", RegexOptions.CultureInvariant)]

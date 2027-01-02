@@ -10,6 +10,6 @@ internal static partial class TestFiles
     /// <remarks>A word <c>Test</c> or <c>Tests</c> counts, <c>Latest</c> and <c>Testimonial</c> do not.</remarks>
     internal static bool Holds(string path) => Marker().IsMatch(path);
 
-    [GeneratedRegex(@"Test(?:s|ing)?(?![a-z])|(?<![A-Za-z])tests?(?![A-Za-z])|\.spec\.", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"Test(?:s|ing)?(?![a-z])|(?<![A-Za-z])tests?(?![A-Za-z])|\.spec\.|(?<![A-Za-z])e2e/", RegexOptions.CultureInvariant)]
     private static partial Regex Marker();
 }

@@ -30,6 +30,7 @@ internal static class SkepticReportWriter
 
         AddList(lines, "DROPPED", report.Dropped);
         AddList(lines, "LOOKS ALIKE, for you to judge", [.. report.Similar.Select(Describe)]);
+        AddList(lines, "LOOKS WRONG, for you to judge", report.Suspicious);
         AddList(lines, "CHECKS A TOOL COULD DO, asked for by a worker", [.. report.Wishes.Distinct(StringComparer.OrdinalIgnoreCase)]);
         AddList(lines, "NOTES", report.Notes);
         return lines;
@@ -37,9 +38,11 @@ internal static class SkepticReportWriter
 
     /// <summary>A pair of methods in words.</summary>
     /// <param name="pair">The pair.</param>
-    internal static string Describe(SimilarMethods pair) => string.Create(
-        CultureInfo.InvariantCulture,
-        $"`{pair.Name}` at `{pair.Changed.Path}:{pair.Changed.First}` and `{pair.OtherName}` at `{pair.Other.Path}:{pair.Other.First}` ({pair.Likeness:P0} the same shape)");
+    internal static string Describe(SimilarMethods pair) => pair.SameLines > 0
+        ? string.Create(CultureInfo.InvariantCulture, $"`{pair.Name}` at `{pair.Changed.Path}:{pair.Changed.First}` repeats {pair.SameLines} lines of `{pair.Other.Path}:{pair.Other.First}`")
+        : string.Create(
+            CultureInfo.InvariantCulture,
+            $"`{pair.Name}` at `{pair.Changed.Path}:{pair.Changed.First}` and `{pair.OtherName}` at `{pair.Other.Path}:{pair.Other.First}` ({pair.Likeness:P0} the same shape)");
 
     private static void AddFindings(List<string> lines, IReadOnlyList<SkepticFinding> findings)
     {

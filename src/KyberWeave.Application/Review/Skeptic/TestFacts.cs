@@ -1,4 +1,5 @@
 using System.Globalization;
+using KyberWeave.Application.Review.Evidence;
 using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Domain.Review.Rules;
@@ -11,22 +12,26 @@ namespace KyberWeave.Application.Review.Skeptic;
 /// <remarks>The deliberate mistakes were made when the tests ran, so this only reads their receipt.</remarks>
 public sealed class TestFacts(IUntestedLineFinder untested)
 {
-    /// <summary>Runs the checks the settings ask for.</summary>
-    /// <param name="root">The repository root.</param>
-    /// <param name="change">The change.</param>
-    /// <param name="state">Whether the tests passed.</param>
-    /// <param name="settings">The settings of the review.</param>
-    /// <param name="notes">Receives what limits these checks.</param>
-    internal IReadOnlyList<SkepticFinding> Find(string root, ReviewedChange change, TestProofState state, ReviewSkeptic settings, List<string> notes)
-    {
-        if (!state.HasTests || state.Proof is null)
-            return [];
+    private const int ManyLines = 30;
 
+    /// <summary>Runs the checks the settings ask for.</summary>
+    /// <param name="known">The change, its settings and whether the tests passed.</param>
+    /// <param name="sources">The changed code.</param>
+    /// <param name="notes">Receives what limits these checks.</param>
+    internal IReadOnlyList<SkepticFinding> Find(SkepticFacts known, IReadOnlyList<ChangedSource> sources, List<string> notes)
+    {
+        if (!known.Tests.HasTests)
+            return [];
+        if (known.Tests.Proof is not { } proof)
+            return [.. WithoutAnyTest(known.Change, sources)];
+
+        bool isMeasured = false;
         List<string> details = [];
         string place = string.Empty;
-        if (settings.Coverage)
+        if (known.Settings.Coverage)
         {
-            UntestedLines found = untested.Find(root, change, state.Proof.StartedAt);
+            UntestedLines found = untested.Find(known.Root, known.Change, proof.StartedAt);
+            isMeasured = found.HasReport;
             IReadOnlyList<LineRange> never = found.Lines;
             if (!found.HasReport)
                 notes.Add("The test run wrote no coverage report under `artifacts/`, `TestResults/` or `coverage/`, so nobody knows which changed lines it ran.");
@@ -35,15 +40,16 @@ public sealed class TestFacts(IUntestedLineFinder untested)
             place = never.Count > 0 ? $"{never[0].Path}:{never[0].First}" : place;
         }
 
-        if (settings.DeliberateMistakes && ReadMistakes(change, state.Proof, notes) is { Unnoticed: { Count: > 0 } unnoticed })
+        if (known.Settings.DeliberateMistakes && ReadMistakes(known.Change, proof, notes) is { } made)
         {
-            details.AddRange(unnoticed.GroupBy(one => (one.Path, one.Line)).Select(line => Describe([.. line])));
-            if (place.Length == 0)
-                place = string.Create(CultureInfo.InvariantCulture, $"{unnoticed[0].Path}:{unnoticed[0].Line}");
+            isMeasured |= made.Tried > 0;
+            details.AddRange(made.Unnoticed.GroupBy(one => (one.Path, one.Line)).Select(line => Describe([.. line])));
+            if (place.Length == 0 && made.Unnoticed.Count > 0)
+                place = string.Create(CultureInfo.InvariantCulture, $"{made.Unnoticed[0].Path}:{made.Unnoticed[0].Line}");
         }
 
         return details.Count == 0
-            ? []
+            ? isMeasured ? [] : [.. WithoutAnyTest(known.Change, sources)]
             :
             [
                 new SkepticFinding(ReviewFixLevel.Minor, SkepticKind.Tests, place, "These changed lines can be wrong without a failing test.")
@@ -53,6 +59,44 @@ public sealed class TestFacts(IUntestedLineFinder untested)
                     Details = details
                 }
             ];
+    }
+
+    /// <summary>A lot of new code in a change that touches no test. It is the weaker sign, used only when nothing measured the tests.</summary>
+    private static IEnumerable<SkepticFinding> WithoutAnyTest(ReviewedChange change, IReadOnlyList<ChangedSource> sources)
+    {
+        if (change.Files.Any(file => TestFiles.Holds(file.Path)) || sources.Any(source => source.TouchesOwnTests))
+            yield break;
+
+        // Code that only moved is not new, and the tests it had still reach it.
+        Dictionary<string, int> removed = change.Files.SelectMany(file => file.Hunks).SelectMany(hunk => hunk.Removed).CountBy(line => line.Trim(), StringComparer.Ordinal).ToDictionary(StringComparer.Ordinal);
+        (ChangedSource Source, int Lines)[] added =
+        [
+            .. sources.Where(source => source.Language is not null)
+                .Select(source => (source, source.Added.Count(line => !string.IsNullOrWhiteSpace(source.Code[line - 1]) && !IsMoved(source.Lines[line - 1].Trim()))))
+                .OrderByDescending(one => one.Item2)
+        ];
+        int all = added.Sum(one => one.Lines);
+        if (all < ManyLines)
+            yield break;
+
+        yield return new SkepticFinding(
+            ReviewFixLevel.Minor,
+            SkepticKind.Tests,
+            string.Create(CultureInfo.InvariantCulture, $"{added[0].Source.Path}:{added[0].Source.Added.Min()}"),
+            string.Create(CultureInfo.InvariantCulture, $"This change has {all} new lines of product code and touches no test."))
+        {
+            Proof = "no changed file holds a test",
+            Fix = "add a test for what is new"
+        };
+
+        bool IsMoved(string line)
+        {
+            if (!removed.TryGetValue(line, out int left) || left == 0)
+                return false;
+
+            removed[line] = left - 1;
+            return true;
+        }
     }
 
     private static MistakeResult? ReadMistakes(ReviewedChange change, TestProof proof, List<string> notes)

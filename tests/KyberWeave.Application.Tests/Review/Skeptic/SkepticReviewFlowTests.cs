@@ -672,6 +672,29 @@ public sealed class SkepticReviewFlowTests : IDisposable
         Assert.DoesNotContain("F002 | ", Read("settle.md"), StringComparison.Ordinal);
     }
 
+    /// <summary>What code finds suspicious is a question with the lines named, and the worker's word decides.</summary>
+    [Fact]
+    public async Task CodeThatLooksWrongIsAskedAboutAndAnsweredByAWorker()
+    {
+        _patch = Patch.Replace("+3,2 @@", "+3,5 @@", StringComparison.Ordinal).Replace(
+            "+    void Stop() { }",
+            "+    {\n+        try { Go(times); } catch (IOException) { }\n+        Show(new { failures = 0 });\n+    }",
+            StringComparison.Ordinal);
+        _services.Write("src/Upload.cs", "class Upload\n{\n    void Retry(int times)\n    {\n        try { Go(times); } catch (IOException) { }\n        Show(new { failures = 0 });\n    }\n}\n");
+        await StartAsync(Intent);
+
+        string asked = Read("code1.md").Split('\n').Single(line => line.StartsWith("- M1 ", StringComparison.Ordinal));
+        Assert.Contains("i j: `Retry`", asked, StringComparison.Ordinal);
+        Assert.Contains("line 5 catches an error and does nothing with it", asked, StringComparison.Ordinal);
+        Assert.Contains("line 6 always gives `failures` the value `0`", asked, StringComparison.Ordinal);
+
+        Answer("promises", GoodPromises);
+        Answer("documents1", "No findings.");
+        Answer("code1", "## src/Upload.cs\nNo findings.\nM1d | handled | src/Upload.cs:5 | the catch\nM1i | Major | src/Upload.cs:5 | nobody learns that the upload failed | Go throws, and the caller sees success\nM1j | cannot happen | src/Upload.cs:6 | a new upload has no failures");
+        Assert.Equal(["settle"], Names(await NextAsync(), "start"));
+        Assert.Contains("F001 | Major | bug | src/Upload.cs:5 | nobody learns that the upload failed", Read("settle.md"), StringComparison.Ordinal);
+    }
+
     private string _patch = Patch;
 
     private async Task<string> StartAsync(string? intent, bool isNone = false, bool isPullRequest = false, params string[] untracked)

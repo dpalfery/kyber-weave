@@ -104,7 +104,18 @@ public sealed class MethodQuestionFinderTests : ISourceIndex, IDisposable
 
         Assert.Empty(await AskAsync("src/A.cs", "class A\n{\n    void B()\n    {\n        int.Parse(a[0]);\n    }\n}\n", 5));
 
-        Assert.Equal("`src/A.cs` could not be read, so nobody was asked about its methods.", Assert.Single(_notes));
+        Assert.Equal("`src/A.cs` could not be read, so the checks of single methods left it out.", Assert.Single(_notes));
+    }
+
+    /// <summary>A changed link comes without lines, and what it leads to is no part of the change.</summary>
+    [Fact]
+    public async Task AFileWithoutNewLinesIsNotRead()
+    {
+        _services.Files.FailWhen(operation => operation.Path?.EndsWith("A.cs", StringComparison.Ordinal) == true && operation.Name.StartsWith("Read", StringComparison.Ordinal), new IOException("read"));
+
+        Assert.Empty(await AskAsync("src/A.cs", "class A\n{\n    void B()\n    {\n        int.Parse(a[0]);\n    }\n}\n"));
+
+        Assert.Empty(_notes);
     }
 
     Task<SourceIndexReading> ISourceIndex.ReadAsync(string root, CancellationToken cancellationToken) => Task.FromResult(new SourceIndexReading(_indexed, null));
@@ -112,13 +123,13 @@ public sealed class MethodQuestionFinderTests : ISourceIndex, IDisposable
     private static IndexedSource Indexed(string text) =>
         new(Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text))), new SourceOutline()) { Methods = [new SourceSpan("a", 1, 4)] };
 
-    private Task<IReadOnlyList<MethodQuestions>> AskAsync(string path, string text, params int[] changed)
+    private async Task<IReadOnlyList<MethodQuestions>> AskAsync(string path, string text, params int[] changed)
     {
         _services.Write(path, text);
         string[] listed = [path, .. _services.Files.EnumerateFiles(_services.Root, "*.json", recursive: true).Select(one => Path.GetRelativePath(_services.Root, one).Replace('\\', '/'))];
         ReviewedChange change = new(
             "base123", [new ReviewChangedFile(path, null, ReviewChangeKind.Modified, [.. changed.Select(line => new ReviewChangeHunk(line, line, [], ["added"]))])]);
-        return new MethodQuestionFinder(_services.Files, this, _services.Get<RecordedFieldCheck>())
-            .FindAsync(_services.Root, listed, change, _notes, TestContext.Current.CancellationToken);
+        IReadOnlyList<ChangedSource> sources = await new ChangedSourceReader(_services.Files, this).ReadAsync(_services.Root, change, _notes, TestContext.Current.CancellationToken);
+        return _services.Get<MethodQuestionFinder>().Find(_services.Root, listed, sources, _notes);
     }
 }

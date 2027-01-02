@@ -166,7 +166,7 @@ public sealed class SkepticAssignments(ChangeExcerpts excerpts, IEmbeddedResourc
         Add(Read("reviewer") + (left.Length == 0 ? string.Empty : $"\n\nThis review leaves out: {string.Join(", ", left)}. Do not look for those."));
         Add($"# Your part\n\n{Read(NameOf(part))}");
         Add(Places(facts.Root, brief));
-        Add($"# What code already checked\n\nThe structure rules in `{ReviewRuleSet.WrittenFile}` and `{ReviewRuleSet.GeneratedFile}`, and whether the tests pass. Do not report those again.");
+        Add($"# What code already checked\n\nThe structure rules in `{ReviewRuleSet.WrittenFile}` and `{ReviewRuleSet.GeneratedFile}`, whether the tests pass, long parameter lists, methods that are too large, and numbers that a constant already holds. Do not report those again.");
         Add($"# The rules of this project that fit this change\n\n{ReviewGuidance.Select(brief.Guidance, files)}");
         foreach ((string path, string said) in InstructionsFor(part, files, brief))
             Add($"# What `{path}` says\n\n{said.Trim()}");
