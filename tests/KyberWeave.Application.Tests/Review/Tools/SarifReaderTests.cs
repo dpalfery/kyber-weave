@@ -19,6 +19,9 @@ public sealed class SarifReaderTests
     [InlineData("""{"uri":"A.cs","uriBaseId":"nested"}""", "dash/server/deep/A.cs")]
     [InlineData("""{"uri":"src/A.cs","uriBaseId":"unknown"}""", "src/A.cs")]
     [InlineData("""{"index":0}""", "src/Listed.cs")]
+    [InlineData("""{"uri":"src/./lib/../A.cs"}""", "src/A.cs")]
+    [InlineData("""{"uri":"src/A.cs","uriBaseId":"somewhere"}""", "src/A.cs")]
+    [InlineData("""{"uri":"A.cs","uriBaseId":"alias"}""", "dash/server/A.cs")]
     public void AFileIsNamedFromTheRootOfTheRepository(string file, string path) =>
         Assert.Equal(path, Assert.Single(Read(Result($$$"""{"artifactLocation":{{{file}}},"region":{"startLine":3}}""")).Results).Path);
 
@@ -27,6 +30,7 @@ public sealed class SarifReaderTests
     [InlineData("https://example.com/a.js")]
     [InlineData("https://example.com/kw-tool-1/after/src/A.cs")]
     [InlineData("file:///var/other-kw-tool-1/after/src/A.cs")]
+    [InlineData("src/../../A.cs")]
     public void AFileOutsideTheCopyIsLeftOut(string address) =>
         Assert.Empty(Read(Result($$$"""{"artifactLocation":{"uri":"{{{address}}}"}}""")).Results);
 
@@ -37,6 +41,14 @@ public sealed class SarifReaderTests
     [InlineData("""{"message":{"text":"bad"}}""", "without a name")]
     public void ARuleIsNamedDirectlyOrByItsPlace(string result, string rule) =>
         Assert.Equal(new ToolResult(string.Empty, 0, rule, "bad"), Assert.Single(Read(result).Results));
+
+    [Theory]
+    [InlineData("""{"ruleIndex":1,"message":{"id":"own","arguments":["A","B"]}}""", "A hides B")]
+    [InlineData("""{"ruleId":"Second","message":{"id":"own","arguments":["A","B"]}}""", "A hides B")]
+    [InlineData("""{"ruleId":"First","message":{"id":"shared"}}""", "too long")]
+    [InlineData("""{"ruleId":"First","message":{"id":"unknown"}}""", "unknown")]
+    [InlineData("""{"ruleId":"First"}""", "")]
+    public void AMessageCanBeNamedByItsId(string result, string message) => Assert.Equal(message, Assert.Single(Read(result).Results).Message);
 
     [Theory]
     [InlineData(""" "kind":"pass" """, 0)]
@@ -93,9 +105,9 @@ public sealed class SarifReaderTests
         string report =
             """
             {"version":"2.1.0","runs":[{
-              "tool":{"driver":{"name":"Lint","semanticVersion":"2.1","rules":[{"id":"First"},{"id":"Second"}]}},
+              "tool":{"driver":{"name":"Lint","semanticVersion":"2.1","rules":[{"id":"First"},{"id":"Second","messageStrings":{"own":{"text":"{0} hides {1}"}}}],"globalMessageStrings":{"shared":{"text":"too long"}}}},
               "invocations":[{"executionSuccessful":true}],
-              "originalUriBaseIds":{"solutionDir":{"uri":"file:///private/var/kw-tool-1/after/dash/server/"},"nested":{"uri":"deep/","uriBaseId":"solutionDir"}},
+              "originalUriBaseIds":{"solutionDir":{"uri":"file:///private/var/kw-tool-1/after/dash/server/"},"nested":{"uri":"deep/","uriBaseId":"solutionDir"},"somewhere":{},"alias":{"uriBaseId":"solutionDir"}},
               "artifacts":[{"location":{"uri":"src/Listed.cs"}}],
               "results":[RESULTS]}]}
             """;

@@ -17,10 +17,15 @@ internal sealed record SarifRun(
 internal sealed record SarifTool(SarifDriver? Driver);
 
 /// <summary>The tool itself, without its add-ons.</summary>
-internal sealed record SarifDriver(string? Name, string? Version, string? SemanticVersion, IReadOnlyList<SarifRule>? Rules);
+internal sealed record SarifDriver(
+    string? Name,
+    string? Version,
+    string? SemanticVersion,
+    IReadOnlyList<SarifRule?>? Rules,
+    IReadOnlyDictionary<string, SarifMessage?>? GlobalMessageStrings);
 
-/// <summary>A rule, by its name.</summary>
-internal sealed record SarifRule(string? Id);
+/// <summary>A rule: its name, and the messages its results can name.</summary>
+internal sealed record SarifRule(string? Id, IReadOnlyDictionary<string, SarifMessage?>? MessageStrings);
 
 /// <summary>Whether the tool ran to its end.</summary>
 internal sealed record SarifInvocation(bool? ExecutionSuccessful);
@@ -38,8 +43,8 @@ internal sealed record SarifResult(
 /// <summary>A request to hide a result. Without a status it is accepted.</summary>
 internal sealed record SarifSuppression(string? Status);
 
-/// <summary>What the tool says.</summary>
-internal sealed record SarifMessage(string? Text);
+/// <summary>What the tool says: directly, or as the name of a message with what belongs in its places.</summary>
+internal sealed record SarifMessage(string? Text, string? Id, IReadOnlyList<string>? Arguments);
 
 /// <summary>Where a result stands.</summary>
 internal sealed record SarifLocation(SarifPhysicalLocation? PhysicalLocation);

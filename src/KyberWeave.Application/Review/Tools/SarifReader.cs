@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using KyberWeave.Domain.Review.Skeptic;
@@ -5,7 +6,7 @@ using KyberWeave.Domain.Review.Skeptic;
 namespace KyberWeave.Application.Review.Tools;
 
 /// <summary>Reads what an analysis tool wrote in SARIF 2.1.0, the common format for such results.</summary>
-internal static class SarifReader
+internal static partial class SarifReader
 {
     private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web);
 
@@ -56,21 +57,40 @@ internal static class SarifReader
     {
         // The message can name a file, and the two copies have different paths.
         Regex pathInCopy = new($@"\S*{Regex.Escape(copy)}/", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
-        foreach (SarifResult result in (run.Results ?? []).OfType<SarifResult>())
+        foreach (SarifResult result in (run.Results ?? []).OfType<SarifResult>().Where(Counts))
         {
-            // Without a kind, a result is a failure. The other kinds say that a rule was met, or did not apply.
-            bool isSuppressed = result.Suppressions is { Count: > 0 } asked && asked.All(one => one?.Status is null or "accepted");
-            if (isSuppressed || result.Kind is not (null or "fail"))
-                continue;
-
             SarifPhysicalLocation? place = result.Locations is [{ } first, ..] ? first.PhysicalLocation : null;
             if (PathOf(run, place?.ArtifactLocation, copy) is not { } path)
                 continue;
 
-            string rule = result.RuleId ?? result.Rule?.Id ?? run.Tool?.Driver?.Rules?.ElementAtOrDefault(result.RuleIndex ?? -1)?.Id ?? "without a name";
-            string message = pathInCopy.Replace((result.Message?.Text ?? string.Empty).Replace('\\', '/'), string.Empty);
+            (string rule, string said) = Describe(result, run.Tool?.Driver);
+            string message = pathInCopy.Replace(said.Replace('\\', '/'), string.Empty);
             yield return new ToolResult(path, Math.Max(0, place?.Region?.StartLine ?? 0), rule, string.Join(' ', message.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)));
         }
+    }
+
+    /// <summary>Whether the tool stands by a result. Without a kind, it is a failure. The other kinds say that a rule was met, or did not apply.</summary>
+    private static bool Counts(SarifResult result)
+    {
+        bool isSuppressed = result.Suppressions is { Count: > 0 } asked && asked.All(one => one?.Status is null or "accepted");
+        return !isSuppressed && result.Kind is (null or "fail");
+    }
+
+    private static (string Rule, string Message) Describe(SarifResult result, SarifDriver? driver)
+    {
+        string? named = result.RuleId ?? result.Rule?.Id;
+        SarifRule? known = driver?.Rules?.ElementAtOrDefault(result.RuleIndex ?? -1) ?? driver?.Rules?.FirstOrDefault(one => one is not null && one.Id == named);
+        return (named ?? known?.Id ?? "without a name", TextOf(result.Message, known, driver));
+    }
+
+    private static string TextOf(SarifMessage? message, SarifRule? rule, SarifDriver? driver)
+    {
+        if (message is not { Text: null, Id: { } id })
+            return message?.Text ?? string.Empty;
+
+        string text = (rule?.MessageStrings?.GetValueOrDefault(id) ?? driver?.GlobalMessageStrings?.GetValueOrDefault(id))?.Text ?? id;
+        IReadOnlyList<string> arguments = message.Arguments ?? [];
+        return Place().Replace(text, place => int.TryParse(place.Groups[1].Value, CultureInfo.InvariantCulture, out int at) ? arguments.ElementAtOrDefault(at) ?? place.Value : place.Value);
     }
 
     /// <summary>The path from the root of the copy: empty for a result without a file, null for a file outside the copy.</summary>
@@ -85,7 +105,9 @@ internal static class SarifReader
         string? name = file.UriBaseId;
         for (int step = 0; step < 4 && name is not null && run.OriginalUriBaseIds?.GetValueOrDefault(name) is { } folder && !IsAbsolute(address); step++)
         {
-            address = $"{folder.Uri?.TrimEnd('/')}/{address}";
+            // A base without an address only leads on to the next one, or says that nobody knows where it is.
+            if (folder.Uri is { } start)
+                address = $"{start.TrimEnd('/')}/{address}";
             name = folder.UriBaseId;
         }
 
@@ -96,11 +118,29 @@ internal static class SarifReader
         // A system can spell the way to its temporary folder in two ways, so only the end of it is compared.
         string path = $"/{(isAbsolute ? whole!.LocalPath : Uri.UnescapeDataString(address)).Replace('\\', '/')}";
         string inCopy = $"/{copy}/";
-        int start = path.IndexOf(inCopy, StringComparison.Ordinal);
-        return start >= 0 ? path[(start + inCopy.Length)..]
-            : isAbsolute ? null
-            : path.StartsWith("/./", StringComparison.Ordinal) ? path[3..] : path.TrimStart('/');
+        int at = path.IndexOf(inCopy, StringComparison.Ordinal);
+        return at >= 0 ? WithoutDots(path[(at + inCopy.Length)..]) : isAbsolute ? null : WithoutDots(path);
     }
+
+    /// <summary>The path without <c>.</c> and <c>..</c>, or null when it leads out of the copy.</summary>
+    private static string? WithoutDots(string path)
+    {
+        List<string> parts = [];
+        foreach (string part in path.Split('/').Where(part => part is not ("" or ".")))
+        {
+            if (part != "..")
+                parts.Add(part);
+            else if (parts.Count == 0)
+                return null;
+            else
+                parts.RemoveAt(parts.Count - 1);
+        }
+
+        return string.Join('/', parts);
+    }
+
+    [GeneratedRegex(@"\{(\d+)\}", RegexOptions.CultureInvariant)]
+    private static partial Regex Place();
 
     private static bool IsAbsolute(string address) => Uri.TryCreate(address, UriKind.Absolute, out _);
 }
