@@ -1032,4 +1032,148 @@ public class InMemoryRelationalStoreTests
             ("position", position),
             ("bucket", "user_prompt"));
     }
+
+    [Fact]
+    public void ReplaceExecutions_OnExistingParentPreservesChildParentLink()
+    {
+        InMemoryRelationalStore store = new();
+        store.WriteBatch(new CollectedBatch(
+            new CollectedSource("claude-code", SourceKind.File, "/tmp/parent-link.jsonl"),
+            [
+                new CollectedSession("sess-parent", "claude-code", "nat-parent", null, "Parent", []),
+                new CollectedSession("sess-child", "claude-code", "nat-child", null, "Child", []),
+            ],
+            [],
+            []));
+
+        IProjectionStore projections = store;
+        projections.ReplaceRuns(
+        [
+            new StoredRun("run-parent", "claude-code", "derived", "session_fallback", 1),
+            new StoredRun("run-child", "claude-code", "derived", "session_fallback", 1),
+        ]);
+        StoredExecution parent = new("exec:sess-parent", "run-parent", "claude-code", IsRoot: true, SessionId: "sess-parent", StartedAtUtc: "2026-11-19T00:00:00Z", EndedAtUtc: "2026-11-19T00:01:00Z");
+        StoredExecution child = new("exec:sess-child", "run-child", "claude-code", IsRoot: false, SessionId: "sess-child", ParentExecutionId: parent.ExecutionId, StartedAtUtc: "2026-11-19T00:00:10Z", EndedAtUtc: "2026-11-19T00:00:50Z");
+        projections.ReplaceExecutions([parent, child]);
+
+        projections.ReplaceExecutions([parent with { EndedAtUtc = "2026-11-19T00:05:00Z" }]);
+
+        Assert.Equal("2026-11-19T00:05:00Z", projections.GetExecution(parent.ExecutionId)?.EndedAtUtc);
+        Assert.Equal(1, store.CountRows("execution_parent"));
+        StoredExecution? updatedChild = projections.GetExecution(child.ExecutionId);
+        Assert.NotNull(updatedChild);
+        Assert.Equal(parent.ExecutionId, updatedChild!.ParentExecutionId);
+    }
+
+    [Fact]
+    public void ReplaceExecutions_UpdatesCoreColumnsAndClearsNullableDetailRows()
+    {
+        InMemoryRelationalStore store = new();
+        store.WriteBatch(new CollectedBatch(
+            new CollectedSource("claude-code", SourceKind.File, "/tmp/exec-upsert.jsonl"),
+            [new CollectedSession("sess-1", "claude-code", "nat-1", null, "One", [])],
+            [],
+            []));
+        store.WriteBatch(new CollectedBatch(
+            new CollectedSource("codex", SourceKind.File, "/tmp/exec-upsert-codex.jsonl"),
+            [],
+            [],
+            []));
+
+        IProjectionStore projections = store;
+        projections.ReplaceRuns(
+        [
+            new StoredRun("run-1", "claude-code", "derived", "session_fallback", 1),
+            new StoredRun("run-2", "codex", "derived", "session_fallback", 1),
+        ]);
+        projections.ReplaceExecutions(
+        [
+            new StoredExecution("exec-root", "run-1", "claude-code", IsRoot: true),
+            new StoredExecution(
+                "exec-target",
+                "run-1",
+                "claude-code",
+                IsRoot: false,
+                SessionId: "sess-1",
+                ParentExecutionId: "exec-root",
+                AgentName: "research",
+                StartedAtUtc: "2026-11-19T00:00:00Z",
+                EndedAtUtc: "2026-11-19T00:01:00Z"),
+        ]);
+
+        projections.ReplaceExecutions(
+        [
+            new StoredExecution(
+                "exec-target",
+                "run-2",
+                "codex",
+                IsRoot: true,
+                SessionId: null,
+                ParentExecutionId: null,
+                AgentName: null,
+                StartedAtUtc: null,
+                EndedAtUtc: null),
+        ]);
+
+        StoredExecution? updated = projections.GetExecution("exec-target");
+        Assert.NotNull(updated);
+        Assert.Equal("run-2", updated!.RunId);
+        Assert.Equal("codex", updated.HarnessId);
+        Assert.True(updated.IsRoot);
+        Assert.Null(updated.SessionId);
+        Assert.Null(updated.ParentExecutionId);
+        Assert.Null(updated.AgentName);
+        Assert.Null(updated.StartedAtUtc);
+        Assert.Null(updated.EndedAtUtc);
+        Assert.Equal(0, store.CountRows("execution_session"));
+        Assert.Equal(0, store.CountRows("execution_parent"));
+        Assert.Equal(0, store.CountRows("execution_agent"));
+        Assert.Equal(0, store.CountRows("execution_bounds"));
+    }
+
+    [Fact]
+    public void DeleteExecutions_ValidatesArgumentsAndDeletesOnlySpecifiedExecutions()
+    {
+        InMemoryRelationalStore store = new();
+        store.WriteBatch(new CollectedBatch(
+            new CollectedSource("claude-code", SourceKind.File, "/tmp/exec-del.jsonl"),
+            [new CollectedSession("sess-drop", "claude-code", "sess-drop", Workspace: null, Title: null, ReportedUsage: [])],
+            [],
+            []));
+
+        IProjectionStore projections = store;
+        projections.ReplaceRuns([new StoredRun("run-1", "claude-code", "derived", "session_fallback", 3)]);
+        projections.ReplaceExecutions(
+        [
+            new StoredExecution("exec-keep", "run-1", "claude-code", IsRoot: true),
+            new StoredExecution(
+                "exec-drop",
+                "run-1",
+                "claude-code",
+                IsRoot: false,
+                SessionId: "sess-drop",
+                ParentExecutionId: "exec-keep",
+                AgentName: "research",
+                StartedAtUtc: "2026-11-19T00:00:00Z",
+                EndedAtUtc: "2026-11-19T00:01:00Z"),
+            new StoredExecution("exec-child", "run-1", "claude-code", IsRoot: false, ParentExecutionId: "exec-drop"),
+        ]);
+
+        Assert.Throws<ArgumentNullException>(() => projections.DeleteExecutions(null!));
+        Assert.ThrowsAny<ArgumentException>(() => projections.DeleteExecutions([null!]));
+        Assert.ThrowsAny<ArgumentException>(() => projections.DeleteExecutions([" "]));
+
+        projections.DeleteExecutions([]);
+        Assert.Equal(3, projections.ListExecutions().Count);
+
+        projections.DeleteExecutions(["exec-drop"]);
+        Assert.Equal(
+            ["exec-child", "exec-keep"],
+            projections.ListExecutions().Select(static execution => execution.ExecutionId).Order(StringComparer.Ordinal));
+        Assert.Null(projections.GetExecution("exec-child")!.ParentExecutionId);
+        Assert.Equal(0, store.CountRows("execution_session"));
+        Assert.Equal(0, store.CountRows("execution_parent"));
+        Assert.Equal(0, store.CountRows("execution_agent"));
+        Assert.Equal(0, store.CountRows("execution_bounds"));
+    }
 }

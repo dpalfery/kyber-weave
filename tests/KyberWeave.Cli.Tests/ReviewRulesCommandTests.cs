@@ -34,7 +34,7 @@ public sealed class ReviewRulesCommandTests : IDisposable
 
         Assert.Equal(1, run.Result);
         Assert.Contains("src/Contracts/Rows.cs:2: `New`", run.Output, StringComparison.Ordinal);
-        Assert.Contains("KW-REVIEW-066", run.Output, StringComparison.Ordinal);
+        Assert.Contains("KW-REVIEW-074", run.Output, StringComparison.Ordinal);
         Assert.DoesNotContain("`Old`", run.Output, StringComparison.Ordinal);
         Assert.Contains("metric rules: 1\nmetric files: 1\nmetric breaches: 1\n", run.Output.ReplaceLineEndings("\n"), StringComparison.Ordinal);
         Assert.DoesNotContain("has no structure rules", run.Output, StringComparison.Ordinal);
@@ -116,7 +116,7 @@ public sealed class ReviewRulesCommandTests : IDisposable
         CapturedConsoleExecution<int> run = Run();
 
         Assert.Equal(1, run.Result);
-        Assert.Contains("KW-REVIEW-067", run.Output, StringComparison.Ordinal);
+        Assert.Contains("KW-REVIEW-075", run.Output, StringComparison.Ordinal);
         Assert.Contains("typesAlowed", run.Output, StringComparison.Ordinal);
     }
 
@@ -145,8 +145,8 @@ public sealed class ReviewRulesCommandTests : IDisposable
     }
 
     [Theory]
-    [InlineData(false, 0, "INFO KW-REVIEW-066")]
-    [InlineData(true, 1, "ERROR KW-REVIEW-066")]
+    [InlineData(false, 0, "INFO KW-REVIEW-074")]
+    [InlineData(true, 1, "ERROR KW-REVIEW-074")]
     public void ANewRuleFromTheGuidanceIsANoteUntilItsFileIsCommitted(bool isCommitted, int exitCode, string shown)
     {
         string generated = $$"""{ "sources": { "REVIEW.md": "x" }, "judgment": [], {{OnlyInterfaces.TrimStart('{', ' ').Replace("\"why\"", "\"from\": [{ \"quote\": \"q\", \"file\": \"REVIEW.md\" }], \"why\"", StringComparison.Ordinal)}}""";

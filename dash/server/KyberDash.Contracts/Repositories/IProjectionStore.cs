@@ -545,6 +545,10 @@ public interface IProjectionStore
     /// <param name="runIds">Run identifiers; empty deletes nothing.</param>
     void DeleteExecutionsForRuns(IReadOnlyCollection<string> runIds);
 
+    /// <summary>Deletes the agent executions identified by <paramref name="executionIds"/>.</summary>
+    /// <param name="executionIds">Execution identifiers; empty deletes nothing.</param>
+    void DeleteExecutions(IReadOnlyCollection<string> executionIds);
+
     /// <summary>Gets one harness rollup by <paramref name="harnessId"/>.</summary>
     /// <param name="harnessId">Harness identifier.</param>
     StoredHarnessRollup? GetHarnessRollup(string harnessId);

@@ -56,6 +56,12 @@ public static class ReviewGateReporting
     /// <summary>A build that fails only because sibling tasks' tests name symbols nobody created.</summary>
     public const string SiblingTestsMissingSymbols = "KW-REVIEW-053";
 
+    /// <summary><c>--paths</c> named files, but every gate was skipped so none ran.</summary>
+    public const string ExplicitPathsExecuteNoGates = ReviewDiagnosticCodes.ExplicitPathsExecuteNoGates;
+
+    /// <summary>A stale task-gate report could not be replaced after a refused run.</summary>
+    public const string StaleTaskGateEvidenceNotCleared = ReviewDiagnosticCodes.StaleTaskGateEvidenceNotCleared;
+
     /// <summary>The ref the council's changed set is measured from when none is named.</summary>
     public const string CouncilDefaultBase = "origin/HEAD";
 
@@ -189,6 +195,22 @@ public static class ReviewGateReporting
         return ran with { Gates = results };
     }
 
+    /// <summary>Removes every result for a gate id, leaving the rest of the report unchanged.</summary>
+    public static GateReport WithoutGateIds(GateReport report, IEnumerable<string> gateIds)
+    {
+        ArgumentNullException.ThrowIfNull(report);
+        ArgumentNullException.ThrowIfNull(gateIds);
+
+        HashSet<string> remove = new(gateIds, StringComparer.Ordinal);
+        if (remove.Count == 0)
+            return report;
+
+        return report with
+        {
+            Gates = [.. report.Gates.Where(result => !remove.Contains(result.Id))],
+        };
+    }
+
     /// <summary>Reports every gate the plan left out.</summary>
     /// <param name="report">Receives the findings.</param>
     /// <param name="skipped">The skipped gates.</param>
@@ -204,6 +226,46 @@ public static class ReviewGateReporting
                 $"{skip.Id}: skipped, {skip.Reason}.",
                 skip.Id));
     }
+
+    /// <summary>
+    ///     When the caller named files with <c>--paths</c>, a run that executes no gate is refused: zero gates must not
+    ///     read as a clean pass.
+    /// </summary>
+    /// <returns><see langword="true" /> when the diagnostic was added.</returns>
+    public static bool TryAddExplicitPathsExecuteNoGates(
+        IReadOnlyList<string> explicitPaths,
+        int gatesToRun,
+        DiagnosticReport report)
+    {
+        ArgumentNullException.ThrowIfNull(explicitPaths);
+        ArgumentNullException.ThrowIfNull(report);
+        if (explicitPaths.Count == 0 || gatesToRun > 0)
+            return false;
+
+        report.Add(new Diagnostic(
+            ExplicitPathsExecuteNoGates,
+            Severity.Error,
+            "No gate ran for the files named with --paths: every gate was skipped because none of those files " +
+            "matched its include or applies-when paths, or no gate applies.",
+            "review gates",
+            Hint: "Name files a gate's include covers, repeat --paths for several files, or omit --paths so git lists " +
+                  "the change."));
+        return true;
+    }
+
+    /// <summary>
+    ///     Whether explicit <c>--paths</c> should refuse a council run because no admitted gate would execute for that
+    ///     changed set (including <c>applies-when</c>).
+    /// </summary>
+    public static bool TryRefuseExplicitPathsForCouncil(
+        IReadOnlyList<string> explicitPaths,
+        IReadOnlyList<ReviewGate> admitted,
+        IReadOnlyCollection<string>? changed,
+        DiagnosticReport report) =>
+        TryAddExplicitPathsExecuteNoGates(
+            explicitPaths,
+            ReviewGateApplicability.CountWouldExecute(admitted, changed),
+            report);
 
     /// <summary>Reports every refusal as an error that ends the run before any gate process has started.</summary>
     /// <param name="report">Receives the findings.</param>

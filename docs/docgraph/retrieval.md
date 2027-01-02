@@ -5,7 +5,7 @@ doc-type: reference
 status: current
 component: DocGraph
 owner: dpalfery
-last-reviewed: 2026-11-12
+last-reviewed: 2027-01-01
 decided-by:
   - adr/0010-keywords-prefix-coverage-and-oov-idf
   - adr/0046-docs-explore-section-answer
@@ -260,8 +260,11 @@ decision it records is unchanged and the tool is now
 **`docs_get_coding_standard_for_technology`**, not the explore tool. It bounds the **whole
 response**, provenance header included, and is a total across every standard returned for the
 technology, split with a 1500-character floor each. The rule-id list and the KW skill names
-are kept before any prose; the rule bodies and sections are shortened or dropped first, and
-one closing line names what was left out so a larger budget is worth asking for.
+are kept before any prose. When the caller names a topic, the matching sections of the
+standard are kept before the shared and technology rules, so a cut spends the general part
+first. With no topic the rules still come before the standard's sections. The remaining
+prose is shortened or dropped to fit, and one closing line names what was left out so a
+larger budget is worth asking for.
 
 Within a standard, the scoring unit is the `##` section, except that a `##` section holding
 `###` headings is scored as its lead (when the lead has prose) plus one unit per `###` heading.

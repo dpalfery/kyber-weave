@@ -115,6 +115,7 @@ public class CursorWorkspaceAttributionTests
                 ["composer_id"] = id,
                 ["bubble_count"] = 1L,
                 ["max_rowid"] = 1L,
+                ["context_reading"] = null,
             });
         }
 

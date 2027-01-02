@@ -292,12 +292,14 @@ public sealed partial class DocsTools
         Use when you are about to write or review code in one of this repository's stacks and
         need the local answer rather than the one you shipped with: how C# is written here, how
         a test is written here, what a rule id in this repository means for the code in front of
-        you. Returns one bundle for the technology: the rule ids it states, the shared rules, the
-        parent technology's rules and skills when the standard names a parent, the technology's
-        rules and skills, then the standard's sections that match the topic you name. The ids
-        and skill names come first, so a budget never cuts them away; the rule bodies and section
-        prose are fitted to the budget and shortened or dropped first, and one closing line names
-        what was left out and says a larger charBudget returns it.
+        you. Returns one bundle for the technology: the rule ids it states, the KW skill names,
+        then — when you name a topic — the standard's sections that match it, then the shared
+        rules, the parent technology's rules when the standard names a parent, and the
+        technology's rules. With no topic the rules come before the standard's sections. The ids
+        and skill names come first, so a budget never cuts them away; a named topic keeps its
+        matching sections ahead of the general rules, so the budget cuts those rules first. The
+        remaining prose is fitted to the budget and shortened or dropped, and one closing line
+        names what was left out and says a larger charBudget returns it.
 
         Pass the technology ('csharp', 'test') or the property name the repository instructions
         use for it ('csharp-coding-standard'). A technology this repository declares no standard

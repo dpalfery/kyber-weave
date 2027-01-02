@@ -795,6 +795,53 @@ public sealed class McpAgentCodingStandardsTests : IDisposable
     }
 
     /// <summary>
+    /// A caller who names a topic is asking for the section that discusses it. The shared
+    /// rules and the technology's rules are the general part, so a budget that cannot hold
+    /// the whole bundle cuts those first and still returns the matching section whole.
+    /// </summary>
+    [Fact]
+    public async Task ATopicPutsTheMatchingSectionAheadOfTheRulesSoTheBudgetCutsTheGeneralPart()
+    {
+        const string topicClose = "The matching section ends here.";
+        (DocsTools tools, _) = Corpus(
+            (CsharpStandardPath, Standard(
+                "csharp",
+                "standards/csharp",
+                "C# house rules",
+                "current",
+                Sections(
+                    ("Naming", Prose("naming", 40)),
+                    ("Errors and diagnostics", Prose("quantumzebra", 40) + " " + topicClose)))),
+            ("6-Docs/standards/shared-rules.md", OversizedSharedRules()),
+            (CsharpRulesPath, OversizedRules()));
+
+        string response = await Ask(tools, "csharp", "quantumzebra", 2000);
+
+        Assert.Contains(topicClose, response, StringComparison.Ordinal);
+        Assert.Contains("## Errors and diagnostics", response, StringComparison.Ordinal);
+
+        int topicSection = response.IndexOf("## Errors and diagnostics", StringComparison.Ordinal);
+        int sharedRules = response.IndexOf("## Shared rules", StringComparison.Ordinal);
+        int csharpRules = response.IndexOf("## csharp rules", StringComparison.Ordinal);
+        Assert.True(
+            topicSection >= 0,
+            $"The matching section must be in the answer; response was: {response}");
+        if (sharedRules >= 0)
+        {
+            Assert.True(
+                topicSection < sharedRules,
+                $"The matching section must precede the shared rules; response was: {response}");
+        }
+
+        if (csharpRules >= 0)
+        {
+            Assert.True(
+                topicSection < csharpRules,
+                $"The matching section must precede the technology rules; response was: {response}");
+        }
+    }
+
+    /// <summary>
     /// An unknown technology is an explicit miss: the subject is not documented here, the
     /// caller learns how many documents were considered, and the corpus offers the names it
     /// does declare so the next call can name a real one. Answering with another technology's
@@ -1175,6 +1222,27 @@ public sealed class McpAgentCodingStandardsTests : IDisposable
             # C# rules
 
             """ + Prose("rule", 3000);
+    }
+
+    /// <summary>
+    /// Shared rules longer than a small budget, so a topic call that still emits them first
+    /// spends the allowance before the matching section is reached.
+    /// </summary>
+    private static string OversizedSharedRules()
+    {
+        return """
+            ---
+            id: standards/shared-rules
+            title: Shared rules
+            doc-type: rule
+            status: current
+            owner: Maintainers
+            last-reviewed: 2026-07-21
+            ---
+
+            # Shared rules
+
+            """ + Prose("shared", 3000);
     }
 
     /// <summary>A standard whose body is its title alone, so it has no <c>##</c> sections.</summary>

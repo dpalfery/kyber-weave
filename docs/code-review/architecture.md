@@ -6,7 +6,7 @@ status: current
 component: ReviewCouncil
 source-root: src/KyberWeave.Application/Review
 owner: dpalfery
-last-reviewed: 2026-12-30
+last-reviewed: 2027-01-02
 decided-by:
   - adr/0002-three-layer-review-council-verdict-engine
   - adr/0003-cross-file-duplication-and-prior-art-lenses
@@ -41,6 +41,7 @@ sections:
   council-gates:
     code-refs:
       - CouncilGateSelection
+      - ReviewGatesPaths
 ---
 
 # Review council architecture
@@ -588,8 +589,12 @@ the technology the task names, which is what the tiered developer roster uses. A
 plan names it with `--technology <name>`. `kyber-weave review
 gates --agent <slug>` runs the first of those that resolves — the agent's own entry, then the task
 technology's, then the entry of the technology agent the shipped map names, then the parent
-technology's — against the files the agent changed. Both are optional; when no route declares a
-gate, `--agent` reports `KW-REVIEW-027`, naming both keys. With `--task <id>` and no `--paths`, the
+technology's — against the files the agent changed. `--paths` repeats, and one value may list
+several files separated by commas (`ReviewGatesPaths`); an empty value or empty comma segment is
+refused (`KW-REVIEW-028`, exit `2`) before any gate starts. When `--paths` named files and no
+task gate is admitted to run, the command fails with `KW-REVIEW-066` and exit `1`. Both gate
+maps are optional; when no route declares a gate, `--agent` reports `KW-REVIEW-027`, naming
+both keys, even if `--paths` was given. With `--task <id>` and no `--paths`, the
 files and the test classes for `{tests}` come from the task in the plan in flight, or in this
 checkout's plan that has moved into review, so a review rework re-runs the task's own gates and
 resolves its technology; the report goes to the task's scratch folder, and each test gate prints a
@@ -921,11 +926,17 @@ characters each. It reads the command's standard output and standard error toget
 host's logging cannot hide the runner's own summary. A passing gate's summary stays `passed`.
 
 The changed set is `--paths` when given, else the diff from the merge base of `--base`
-to the working tree. `--base` and `--paths` scope the council gates too — they are
-accepted without `--agent` (the default ref is `origin/HEAD`). The set is only computed
+to the working tree. `--paths` repeats, and one value may list several repository-relative
+files separated by commas; `ReviewGatesPaths` trims each segment, keeps the first occurrence
+of a repeated path, and refuses an empty value or an empty comma segment (`KW-REVIEW-028`,
+exit `2`) before any gate starts. `--base` and `--paths` scope the council gates too — they
+are accepted without `--agent` (the default ref is `origin/HEAD`). The set is only computed
 when at least one gate declares `include`. When git cannot list the changes, every gate
 runs unscoped and the report says why (`KW-REVIEW-034`, Info): fetch the full history,
-or name a base that exists with `--base`.
+or name a base that exists with `--base`. When `--paths` named files and no gate is
+admitted to run, the command fails with `KW-REVIEW-066` and exit `1` before any gate
+process starts. A run whose changed set came from git may skip every gate
+(`KW-REVIEW-026`) and still exit `0`.
 
 Before any repository gate starts, the runner prepares the CodeGraph index of the tree it was
 pointed at: `codegraph init` when the tree has none, `codegraph sync` otherwise, through the same

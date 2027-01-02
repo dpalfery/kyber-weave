@@ -21,8 +21,9 @@ Technology and platform folders are scoped by `technology:`; role folders (`cond
 the child receives the parent's rules and skills too.
 
 The docs tool `docs_get_coding_standard_for_technology` returns one bundle for a technology:
-the rule ids, `shared-rules.md`, the parent's rules and skills, the technology's rules and
-skills, then the standard's sections for the topic asked for. The folder templates are
+the rule ids and KW skill names, the standard's sections for the topic asked for,
+`shared-rules.md`, the parent's rules, then the technology's rules. Without a topic the
+sections come last. The folder templates are
 embeddings of the same files, so a host's copy and the shipped template are comparable with
 `kyber-weave docs standards diff`.
 

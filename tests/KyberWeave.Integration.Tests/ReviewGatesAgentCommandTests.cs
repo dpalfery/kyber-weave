@@ -24,6 +24,8 @@ public sealed class ReviewGatesAgentCommandTests : ReviewGatesCommandTestBase
     private const string ReportSchema = "kyber-weave.review-gates/v1";
     private const string NoGatesDeclared = "KW-REVIEW-020";
     private const string GateSkipped = "KW-REVIEW-026";
+
+    private const string ExplicitPathsExecuteNoGates = "KW-REVIEW-066";
     private const string NoGatesForAgent = "KW-REVIEW-027";
     private const string InvalidInput = "KW-REVIEW-028";
     private const string FixFailed = "KW-REVIEW-029";
@@ -182,6 +184,48 @@ public sealed class ReviewGatesAgentCommandTests : ReviewGatesCommandTestBase
         AssertExitCode(0, run);
         using JsonDocument report = ReadReport();
         Assert.True(GatePassed(report, "tracked-probe"));
+    }
+
+    [Fact]
+    public void CommaSeparatedPathsInOneValueGateEveryMatchingFile()
+    {
+        WriteConfiguration(TrackedProbeConfiguration);
+        ChangeTracked("src/a.cs");
+        ChangeTracked("src/gone.cs");
+
+        CliRun run = Cli(GatesCommand("--agent", "csharp-dev", "--paths", "src/a.cs,src/gone.cs"));
+
+        AssertExitCode(0, run);
+        using JsonDocument report = ReadReport();
+        Assert.True(GatePassed(report, "tracked-probe"));
+    }
+
+    [Fact]
+    public void APathsValueWithAnEmptyCommaSegmentIsRefusedByTheCommand()
+    {
+        WriteConfiguration(MustNotRunConfiguration);
+
+        CliRun run = Cli(GatesCommand("--agent", "csharp-dev", "--paths", "src/a.cs,,notes/todo.md"));
+
+        AssertExitCode(ClientInputExitCode, run);
+        AssertRendered(run, InvalidInput);
+        Assert.False(File.Exists(ReportPath));
+    }
+
+    [Fact]
+    public void ExplicitPathsThatMatchNoGateIncludeAreRefusedBeforeAnyGateRuns()
+    {
+        WriteConfiguration(TrackedProbeConfiguration);
+        AddUntracked("notes/todo.md");
+
+        CliRun run = Cli(GatesCommand("--agent", "csharp-dev", "--paths", "notes/todo.md"));
+
+        AssertExitCode(1, run);
+        AssertRendered(run, ExplicitPathsExecuteNoGates);
+
+        // An earlier report at this path could hold a pass, so the refusal leaves one that holds no gate.
+        using JsonDocument report = ReadReport();
+        Assert.Empty(GateIds(report));
     }
 
     [Fact]

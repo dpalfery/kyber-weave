@@ -509,6 +509,11 @@ public sealed partial class DocsQueryService : IDocsQueryService
     /// budget bounds the whole response, header included, so everything else is cut before them
     /// and one closing line names what did not fit.
     /// </para>
+    /// <para>
+    /// When the caller names a topic, the matching sections of the standard are emitted before
+    /// the shared and technology rules. Those rules are the general part of the bundle; putting
+    /// them first spent the budget on them and cut the section the caller asked for.
+    /// </para>
     /// </remarks>
     public async Task<string> AgentCodingStandardsAsync(
         string technology,
@@ -562,8 +567,17 @@ public sealed partial class DocsQueryService : IDocsQueryService
         int remaining = Math.Max(0, contentCap - sb.Length);
 
         // The ids above and the skills here are what a worker acts on, so they are kept before
-        // any prose. The rules files and the standard's sections then spend what is left.
+        // any prose. A named topic then spends the budget on the matching sections, so a cut
+        // takes the general rules rather than the part the caller asked for. With no topic the
+        // rules files still come before the standard's sections.
         remaining = AppendKwSkills(sb, bundle.Standard, requested, remaining, leftOut);
+
+        bool topicNamed = !string.IsNullOrWhiteSpace(topic);
+        if (topicNamed)
+        {
+            remaining = AppendStandardsProse(
+                sb, index, requested, topic, withheld, remaining, leftOut);
+        }
 
         remaining = AppendWholePart(sb, "Shared rules", bundle.SharedRules, remaining, leftOut);
 
@@ -574,8 +588,11 @@ public sealed partial class DocsQueryService : IDocsQueryService
         }
 
         remaining = AppendWholePart(sb, $"{requested} rules", bundle.Rules, remaining, leftOut);
-        remaining = AppendStandardsProse(
-            sb, index, requested, topic, withheld, remaining, leftOut);
+        if (!topicNamed)
+        {
+            remaining = AppendStandardsProse(
+                sb, index, requested, topic, withheld, remaining, leftOut);
+        }
 
         AppendLeftOutLine(sb, leftOut);
         return Lead(gate, provenance, sb.ToString());
