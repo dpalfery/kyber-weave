@@ -119,13 +119,29 @@ public sealed class SkepticWorkFolder(IWritableFileSystem files, IProcessEnviron
     /// <param name="text">What it says.</param>
     internal void Write(string work, string file, string text) => files.WriteAllText(Path.Combine(work, file), text);
 
-    /// <summary>What a worker answered, or an empty text when it wrote nothing or far too much.</summary>
+    /// <summary>What a worker answered, or an empty text when it wrote nothing that can be used.</summary>
     /// <param name="work">The folder of the review.</param>
     /// <param name="name">The name of the assignment.</param>
-    internal string Answer(string work, string name)
+    internal string Answer(string work, string name) => ReadWritten(files, Path.Combine(work, $"{name}.answer.md")) ?? string.Empty;
+
+    /// <summary>What a worker wrote into a file, or null when the file is empty, too long, a link, or cannot be read.</summary>
+    /// <param name="files">Reads the file.</param>
+    /// <param name="path">The file.</param>
+    internal static string? ReadWritten(IFileSystem files, string path)
     {
-        string path = Path.Combine(work, $"{name}.answer.md");
-        return files.FileExists(path) && files.GetLength(path) <= LongestAnswer ? files.ReadAllText(path) : string.Empty;
+        try
+        {
+            // A link can lead anywhere. A device or a pipe has no length, and reading it may never end.
+            if (!files.FileExists(path) || files.GetLinkTarget(path) is not null || files.GetLinkTarget(Path.GetDirectoryName(path)!) is not null || files.GetLength(path) == 0)
+                return null;
+
+            using Stream stream = files.OpenRead(path);
+            return BoundedFileReader.ReadAllText(stream, LongestAnswer);
+        }
+        catch (Exception ex) when (ex is InvalidDataException || FileFailure.Is(ex))
+        {
+            return null;
+        }
     }
 
     /// <summary>Saves where the review stands.</summary>

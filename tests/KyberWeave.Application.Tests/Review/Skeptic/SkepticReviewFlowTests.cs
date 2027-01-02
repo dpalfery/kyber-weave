@@ -505,6 +505,34 @@ public sealed class SkepticReviewFlowTests : IDisposable
         Assert.Equal(["code1"], Names(await NextAsync(), "again"));
     }
 
+    /// <summary>A link can lead to any file of the user.</summary>
+    [Fact]
+    public async Task AnAnswerThatIsALinkIsNoAnswer()
+    {
+        _services.Write("elsewhere.md", "## src/Upload.cs\nNo findings.");
+        await StartAsync(Intent);
+        Answer("promises", GoodPromises);
+        Answer("documents1", "No findings.");
+        _services.Files.CreateFileLink(Path.Combine(_work, "code1.answer.md"), Path.Combine(_services.Root, "elsewhere.md"));
+
+        Assert.Equal(["code1"], Names(await NextAsync(), "again"));
+    }
+
+    /// <summary>A device or a pipe has no length, and reading it may never end.</summary>
+    [Fact]
+    public async Task AnAnswerWithoutLengthIsNotOpened()
+    {
+        await StartAsync(Intent);
+        Answer("promises", GoodPromises);
+        Answer("documents1", "No findings.");
+        Answer("code1", string.Empty);
+        _services.Files.FailWhen(
+            one => one.Name is "OpenRead" or "ReadAllText" && one.Path?.EndsWith("code1.answer.md", StringComparison.Ordinal) == true,
+            new InvalidOperationException("it was opened"));
+
+        Assert.Equal(["code1"], Names(await NextAsync(), "again"));
+    }
+
     [Fact]
     public async Task ABrokenPromiseWithoutAWordAboutHowIsLeftOut()
     {
