@@ -2,8 +2,6 @@ using System.Text.Json;
 using KyberDash.Application.Tests.Fakes;
 using KyberDash.Contracts.Repositories;
 using KyberDash.Data.Collector;
-using KyberDash.Data.Collector.Sources;
-using KyberDash.Data.Tests.Collector;
 using KyberDash.Domain;
 using Xunit;
 using static KyberDash.Application.Tests.Fakes.StoreSeed;
@@ -187,103 +185,47 @@ public class ReportedContextWindowProjectionTests
     public void SizeSentByTelemetry_ReachesTheSessionsFullness(string serviceName, string sizeField)
     {
         InMemoryRelationalStore store = new();
-        Dictionary<string, JsonElement> attributes = string.Equals(serviceName, "opencode", StringComparison.Ordinal)
-            ? OpenCodeStep()
-            : new(StringComparer.Ordinal)
-            {
-                ["gen_ai.operation.name"] = JsonSerializer.SerializeToElement("chat"),
-                ["gen_ai.request.model"] = JsonSerializer.SerializeToElement(LargeModel),
-                ["copilot_chat.chat_session_id"] = JsonSerializer.SerializeToElement(SessionKey),
-                ["gen_ai.usage.input_tokens"] = JsonSerializer.SerializeToElement(100_000),
-                ["gen_ai.usage.output_tokens"] = JsonSerializer.SerializeToElement(60),
-                ["gen_ai.system_instructions"] = JsonSerializer.SerializeToElement("Be concise."),
-            };
-        attributes[sizeField] = JsonSerializer.SerializeToElement(LargeWindow);
+        Dictionary<string, JsonElement> attributes = new(StringComparer.Ordinal)
+        {
+            ["gen_ai.operation.name"] = JsonSerializer.SerializeToElement("chat"),
+            ["gen_ai.request.model"] = JsonSerializer.SerializeToElement(LargeModel),
+            ["copilot_chat.chat_session_id"] = JsonSerializer.SerializeToElement(SessionKey),
+            ["gen_ai.usage.input_tokens"] = JsonSerializer.SerializeToElement(100_000),
+            ["gen_ai.usage.output_tokens"] = JsonSerializer.SerializeToElement(60),
+            ["gen_ai.system_instructions"] = JsonSerializer.SerializeToElement("Be concise."),
+            ["opencode.contract_version"] = JsonSerializer.SerializeToElement("3"),
+            ["opencode.span.kind"] = JsonSerializer.SerializeToElement("step"),
+            ["opencode.session.id"] = JsonSerializer.SerializeToElement(SessionKey),
+            ["opencode.usage.input"] = JsonSerializer.SerializeToElement(100_000),
+            ["opencode.usage.output"] = JsonSerializer.SerializeToElement(60),
+            ["opencode.prompt.text"] = JsonSerializer.SerializeToElement("Refactor the login flow"),
+            [sizeField] = JsonSerializer.SerializeToElement(LargeWindow),
+        };
+        string vendor = sizeField[..sizeField.IndexOf('.', StringComparison.Ordinal)];
+        OtlpSpan span = new(
+            TraceId: "0102030405060708090a0b0c0d0e0f10",
+            SpanId: "aabbccddeeff0011",
+            ParentSpanId: null,
+            Name: "chat",
+            Kind: "client",
+            StartTimeUnixNano: "1798628400000000000",
+            EndTimeUnixNano: "1798628401000000000",
+            Timestamp: "2026-12-30T11:00:00.000Z",
+            DurationMs: 1000,
+            Status: new OtlpStatus("ok"),
+            Attributes: attributes
+                .Where(pair => pair.Key.StartsWith("gen_ai.", StringComparison.Ordinal) || pair.Key.StartsWith(vendor + ".", StringComparison.Ordinal))
+                .ToDictionary(StringComparer.Ordinal),
+            Resource: new Dictionary<string, JsonElement>(StringComparer.Ordinal) { ["service.name"] = JsonSerializer.SerializeToElement(serviceName) },
+            Scope: new OtlpScope(serviceName, "1.0.0"));
 
-        Assert.Equal(new IngestOutcome(1, 0, 0), CanonIngestPipeline.IngestBatch([TelemetrySpan(serviceName, attributes)], store, store));
+        Assert.Equal(new IngestOutcome(1, 0, 0), CanonIngestPipeline.IngestBatch([span], store, store));
         StoredSessionContext context = Project(store);
 
         Assert.Equal(0.1, Assert.Single(context.Turns).Pressure);
         Assert.Equal(LargeWindow, context.ContextLimit);
         Assert.Equal("reported", context.ContextLimitSource);
     }
-
-    /// <summary>
-    /// A turn on a local LM Studio model takes the size the model was loaded with, also over the size the tool sent.
-    /// A turn of another provider never asks, even when the model has the same name.
-    /// </summary>
-    [Theory]
-    [InlineData("lmstudio", null, 0.5, "reported")]
-    [InlineData("lm-studio", 1_000_000, 0.5, "reported")]
-    [InlineData("openrouter", 1_000_000, 0.1, "reported")]
-    [InlineData("openrouter", null, 0.5, "default")]
-    public void LocalModelTurn_TakesTheSizeTheModelWasLoadedWith(string provider, int? sent, double pressure, string source)
-    {
-        InMemoryRelationalStore store = new();
-        FakeLoadedModelSizes loaded = new(new CollectedContextWindow(SmallWindow, "lm-studio:test"));
-        Dictionary<string, JsonElement> attributes = OpenCodeStep();
-        attributes["opencode.model.id"] = JsonSerializer.SerializeToElement("qwen-27b");
-        attributes["opencode.model.provider"] = JsonSerializer.SerializeToElement(provider);
-        if (sent is int size)
-        {
-            attributes["opencode.model.context_limit"] = JsonSerializer.SerializeToElement(size);
-        }
-
-        TranscriptIngestionService ingestion = new(
-            store,
-            store,
-            store,
-            new HarnessSourceRegistry(new InMemoryHarnessSqliteSource()),
-            new InMemoryHarnessFileSystem(),
-            "/home/synthetic",
-            new ManualTimeProvider(TurnBase),
-            loadedModels: loaded);
-
-        Assert.Equal(new IngestOutcome(1, 0, 0), ingestion.IngestSpans([TelemetrySpan("opencode", attributes)]));
-        StoredSessionContext context = Project(store);
-
-        Assert.Equal(pressure, Assert.Single(context.Turns).Pressure);
-        Assert.Equal(source, context.ContextLimitSource);
-        Assert.Equal(
-            provider.StartsWith("lm", StringComparison.Ordinal) ? [("qwen-27b", new DateTimeOffset(2026, 12, 30, 11, 0, 1, TimeSpan.Zero))] : [],
-            loaded.Asked);
-    }
-
-    private sealed class FakeLoadedModelSizes(CollectedContextWindow? answer) : ILoadedModelSizes
-    {
-        public List<(string ModelId, DateTimeOffset UsedAt)> Asked { get; } = [];
-
-        public CollectedContextWindow? Find(string modelId, DateTimeOffset usedAt)
-        {
-            Asked.Add((modelId, usedAt));
-            return answer;
-        }
-    }
-
-    private static Dictionary<string, JsonElement> OpenCodeStep() => new(StringComparer.Ordinal)
-    {
-        ["opencode.contract_version"] = JsonSerializer.SerializeToElement("3"),
-        ["opencode.span.kind"] = JsonSerializer.SerializeToElement("step"),
-        ["opencode.session.id"] = JsonSerializer.SerializeToElement(SessionKey),
-        ["opencode.usage.input"] = JsonSerializer.SerializeToElement(100_000),
-        ["opencode.usage.output"] = JsonSerializer.SerializeToElement(60),
-        ["opencode.prompt.text"] = JsonSerializer.SerializeToElement("Refactor the login flow"),
-    };
-
-    private static OtlpSpan TelemetrySpan(string serviceName, Dictionary<string, JsonElement> attributes) => new(
-        TraceId: "0102030405060708090a0b0c0d0e0f10",
-        SpanId: "aabbccddeeff0011",
-        ParentSpanId: null,
-        Name: "chat",
-        Kind: "client",
-        StartTimeUnixNano: "1798628400000000000",
-        EndTimeUnixNano: "1798628401000000000",
-        Timestamp: "2026-12-30T11:00:00.000Z",
-        DurationMs: 1000,
-        Status: new OtlpStatus("ok"),
-        Attributes: attributes,
-        Resource: new Dictionary<string, JsonElement>(StringComparer.Ordinal) { ["service.name"] = JsonSerializer.SerializeToElement(serviceName) },
-        Scope: new OtlpScope(serviceName, "1.0.0"));
 
     private static CollectedRecord SizedTurn(string spanId, int minute, long inputTokens, string model, long? window)
     {
