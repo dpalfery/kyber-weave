@@ -1,0 +1,112 @@
+using KyberWeave.Application.Review.Skeptic;
+using KyberWeave.Core.Processes;
+using KyberWeave.Domain.Host;
+using KyberWeave.Domain.Processes;
+using KyberWeave.Domain.Review.Skeptic;
+using KyberWeave.Tests;
+using Xunit;
+
+namespace KyberWeave.Application.Tests.Review.Skeptic;
+
+/// <summary>A script gets a copy and nothing else, and only one that ends normally decides anything.</summary>
+public sealed class ClosedBoxRunTests : IDisposable
+{
+    private readonly InMemoryReviewServices _services = new(system: OperatingSystemKind.Linux);
+
+    public ClosedBoxRunTests()
+    {
+        _services.Write("src/a.txt", "the code");
+        _services.Processes.WithProgramOnPath("python3", "/usr/bin/python3");
+    }
+
+    public void Dispose() => _services.Dispose();
+
+    [Fact]
+    public async Task OnLinuxOnlyNamedPartsOfTheSystemCanBeRead()
+    {
+        Script(_ => "SHOWN: it");
+
+        _ = await RunAsync(["src/a.txt"], "F001.py");
+
+        string[] arguments = [.. Assert.Single(_services.Processes.Calls).Arguments];
+        string[] shown = [.. arguments.Zip(arguments.Skip(1)).Where(pair => pair.First.Contains("bind", StringComparison.Ordinal)).Select(pair => pair.Second)];
+        Assert.Contains("/usr", shown);
+        Assert.DoesNotContain("/", shown);
+        Assert.DoesNotContain("/etc", shown);
+        Assert.DoesNotContain("/home", shown);
+    }
+
+    [Fact]
+    public async Task AScriptCannotMakeTheNextOneBeWrittenSomewhereElse()
+    {
+        string outside = Path.Combine(_services.Root, "src", "a.txt");
+        Script(request =>
+        {
+            string next = Path.Combine(request.WorkingDirectory!, "F002.py");
+            if (request.Arguments[^1] == "F001.py")
+            {
+                _services.Files.DeleteFile(next);
+                _services.Files.CreateFileLink(next, outside);
+            }
+
+            return "SHOWN: it";
+        });
+
+        Assert.Equal(2, (await RunAsync(["src/a.txt"], "F001.py", "F002.py")).Count);
+
+        Assert.Equal("the code", _services.Files.ReadAllText(outside));
+    }
+
+    [Fact]
+    public async Task AFileThatALinkLeadsToIsNotCopied()
+    {
+        string secrets = Path.Combine(_services.Files.Root, "secrets");
+        _services.Files.CreateDirectory(secrets);
+        _services.Files.WriteAllText(Path.Combine(secrets, "key.txt"), "secret");
+        _services.Files.CreateDirectoryLink(Path.Combine(_services.Root, "linked"), secrets);
+        _services.Files.CreateFileLink(Path.Combine(_services.Root, "link.txt"), Path.Combine(secrets, "key.txt"));
+        string[] copied = [];
+        Script(request =>
+        {
+            string copy = Path.Combine(Path.GetDirectoryName(request.WorkingDirectory!)!, "copy");
+            copied = [.. _services.Files.EnumerateFiles(copy, "*", recursive: true).Select(path => Path.GetRelativePath(copy, path).Replace('\\', '/'))];
+            return "SHOWN: it";
+        });
+
+        _ = await RunAsync(["src/a.txt", "linked/key.txt", "link.txt"], "F001.py");
+
+        Assert.Equal(["src/a.txt"], copied);
+    }
+
+    [Theory]
+    [InlineData("../secrets/key.txt")]
+    [InlineData("src/../../key.txt")]
+    public async Task APathThatLeavesTheRepositoryIsRefused(string path) =>
+        await Assert.ThrowsAsync<ArgumentException>(() => RunAsync([path], "F001.py"));
+
+    [Fact]
+    public async Task AScriptThatEndsWithAnErrorDecidesNothing()
+    {
+        _services.Processes.Script("bwrap", new ProcessRunResult(1, "SHOWN: it\nTraceback", false));
+
+        ScriptRun run = Assert.Single(await RunAsync(["src/a.txt"], "F001.py"));
+
+        Assert.False(run.HasRun);
+        Assert.StartsWith("it ended with exit code 1: SHOWN: it", run.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AScriptThatPrintsTooMuchDoesNotEndTheReview()
+    {
+        _services.Processes.Throws("bwrap", new OutputLimitExceededException("too much"));
+
+        ScriptRun run = Assert.Single(await RunAsync(["src/a.txt"], "F001.py"));
+
+        Assert.Equal(("it printed more than 256 KB and was stopped", false), (run.Output, run.HasRun));
+    }
+
+    private void Script(Func<ProcessRunRequest, string> run) => _services.Processes.Script("bwrap", request => new ProcessRunResult(0, run(request), false));
+
+    private Task<IReadOnlyList<ScriptRun>> RunAsync(string[] files, params string[] scripts) => _services.Get<ClosedBox>().RunAsync(
+        _services.Root, files, [.. scripts.Select(name => (name, "code"))], TestContext.Current.CancellationToken);
+}
