@@ -2916,16 +2916,7 @@ public class InMemoryRelationalStore :
 
             foreach (StoredExecution execution in items)
             {
-                _ = DeleteRowsCore(working, "execution", [("execution_id", execution.ExecutionId)]);
-                InsertRowCore(
-                    working,
-                    "execution",
-                    [
-                        ("execution_id", execution.ExecutionId),
-                        ("run_id", execution.RunId),
-                        ("harness_id", execution.HarnessId),
-                        ("is_root", execution.IsRoot ? 1L : 0L),
-                    ]);
+                UpsertExecutionCore(working, execution);
             }
 
             foreach (StoredExecution execution in items)
@@ -5892,6 +5883,45 @@ public class InMemoryRelationalStore :
                     ("started_at_utc", run.StartedAtUtc),
                     ("ended_at_utc", run.EndedAtUtc),
                 ]);
+        }
+    }
+
+    private static void UpsertExecutionCore(StoreState working, StoredExecution execution)
+    {
+        TableMetadata meta = GetTableMetadata("execution");
+        object?[]? existing = FindRowByKey(working, "execution", [("execution_id", execution.ExecutionId)]);
+
+        if (existing is null)
+        {
+            InsertRowCore(
+                working,
+                "execution",
+                [
+                    ("execution_id", execution.ExecutionId),
+                    ("run_id", execution.RunId),
+                    ("harness_id", execution.HarnessId),
+                    ("is_root", execution.IsRoot ? 1L : 0L),
+                ]);
+        }
+        else
+        {
+            object?[] replacement = ValidateAndNormalizeRow(
+                working,
+                meta,
+                [
+                    ("execution_id", execution.ExecutionId),
+                    ("run_id", execution.RunId),
+                    ("harness_id", execution.HarnessId),
+                    ("is_root", execution.IsRoot ? 1L : 0L),
+                ],
+                skipPkDuplicateCheck: true,
+                existingRowForUniqueCheck: existing);
+            Array.Copy(replacement, existing, replacement.Length);
+
+            _ = DeleteRowsCore(working, "execution_session", [("execution_id", execution.ExecutionId)]);
+            _ = DeleteRowsCore(working, "execution_parent", [("execution_id", execution.ExecutionId)]);
+            _ = DeleteRowsCore(working, "execution_agent", [("execution_id", execution.ExecutionId)]);
+            _ = DeleteRowsCore(working, "execution_bounds", [("execution_id", execution.ExecutionId)]);
         }
     }
 

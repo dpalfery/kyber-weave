@@ -139,6 +139,53 @@ public sealed class ProjectionQueryBudgetTests : IDisposable
     }
 
     [Fact]
+    public void AChildKeepsItsParentLinkWhenOnlyTheParentChanges()
+    {
+        Harnessed store = Seeded(2);
+        StoredExecution parent = store.Store.GetExecution($"exec:{Key(0)}")!;
+        StoredExecution child = store.Store.GetExecution($"exec:{Key(1)}")! with
+        {
+            IsRoot = false,
+            ParentExecutionId = parent.ExecutionId,
+        };
+        store.Store.ReplaceExecutions([parent, child]);
+        Assert.Equal(parent.ExecutionId, store.Store.GetExecution(child.ExecutionId)?.ParentExecutionId);
+
+        store.Store.ReplaceExecutions([parent with { EndedAtUtc = TurnBase.AddMinutes(10).ToString("O") }]);
+
+        StoredExecution? updatedChild = store.Store.GetExecution(child.ExecutionId);
+        Assert.NotNull(updatedChild);
+        Assert.Equal(parent.ExecutionId, updatedChild!.ParentExecutionId);
+        Assert.Contains(
+            store.Store.ListExecutions(),
+            execution => execution.ExecutionId == child.ExecutionId && execution.ParentExecutionId == parent.ExecutionId);
+    }
+
+    [Fact]
+    public void AnIncrementalPassWhereOnlyTheParentSessionChanges_PreservesTheChildsParentLink()
+    {
+        RecordingStoreDatabase database = new(directory.Combine($"parent-link-{Guid.NewGuid():N}.db"));
+        Harnessed store = Harnessed.Over(database, database.OpenStore());
+        const string ParentKey = "sess-parent";
+        const string ChildKey = "sess-parent#agent-sub1";
+
+        WriteSession(store.Store, ParentKey, [Turn(ParentKey, 0)]);
+        WriteSession(store.Store, ChildKey, [Turn(ChildKey, 1)]);
+        Assert.Equal(2, store.Projector.ProjectIncremental().Built);
+        Assert.Equal($"exec:{ParentKey}", store.Store.GetExecution($"exec:{ChildKey}")?.ParentExecutionId);
+
+        WriteSession(store.Store, ParentKey, [Turn(ParentKey, 0), Turn(ParentKey, 2)]);
+        Assert.Equal(1, store.Projector.ProjectIncremental().Built);
+
+        StoredExecution? child = store.Store.GetExecution($"exec:{ChildKey}");
+        Assert.NotNull(child);
+        Assert.Equal($"exec:{ParentKey}", child!.ParentExecutionId);
+        Assert.Contains(
+            store.Store.ListExecutions(),
+            execution => execution.ExecutionId == $"exec:{ChildKey}" && execution.ParentExecutionId == $"exec:{ParentKey}");
+    }
+
+    [Fact]
     public void HarnessTotals_ReadNoExecutionOfARunWhoseHarnessHasNoSessions()
     {
         const string Unused = "run-of-a-harness-without-sessions";

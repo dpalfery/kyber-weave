@@ -195,6 +195,45 @@ public class RunExecutionProjectionTests
     }
 
     /// <summary>
+    /// An incremental pass in which only the parent session changes preserves the unchanged
+    /// subagent execution's parent link in <c>execution_parent</c> and <c>ListExecutions()</c>.
+    /// </summary>
+    [Fact]
+    public void ProjectIncremental_PreservesSubagentParentLinkWhenOnlyParentChanges()
+    {
+        InMemoryRelationalStore store = new();
+        IProjectionStore projections = store;
+        const string ParentKey = "sess-parent";
+        const string ChildKey = "sess-parent#agent-sub1";
+
+        WriteSession(store, ParentKey, [Turn("p-turn-1", sessionKey: ParentKey, minuteOffset: 0, inputTokens: 300, outputTokens: 30)]);
+        WriteSession(store, ChildKey, [Turn("c-turn-1", sessionKey: ChildKey, minuteOffset: 1, inputTokens: 200, outputTokens: 20)]);
+
+        CanonSessionProjectorEngine engine = NewEngine(store);
+        Assert.Equal(2, engine.ProjectIncremental().Built);
+        Assert.Equal($"exec:{ParentKey}", projections.GetExecution($"exec:{ChildKey}")?.ParentExecutionId);
+        Assert.Equal(1, store.CountRows("execution_parent"));
+
+        WriteSession(
+            store,
+            ParentKey,
+            [
+                Turn("p-turn-1", sessionKey: ParentKey, minuteOffset: 0, inputTokens: 300, outputTokens: 30),
+                Turn("p-turn-2", sessionKey: ParentKey, minuteOffset: 2, inputTokens: 400, outputTokens: 40),
+            ]);
+
+        Assert.Equal(1, engine.ProjectIncremental().Built);
+        StoredExecution? child = projections.GetExecution($"exec:{ChildKey}");
+        Assert.NotNull(child);
+        Assert.False(child!.IsRoot);
+        Assert.Equal($"exec:{ParentKey}", child.ParentExecutionId);
+        Assert.Equal(1, store.CountRows("execution_parent"));
+        Assert.Contains(
+            projections.ListExecutions(),
+            execution => execution.ExecutionId == $"exec:{ChildKey}" && execution.ParentExecutionId == $"exec:{ParentKey}");
+    }
+
+    /// <summary>
     /// A harness's totals count the executions of its runs whatever harness the execution names.
     /// </summary>
     [Fact]

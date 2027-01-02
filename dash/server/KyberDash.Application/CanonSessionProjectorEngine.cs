@@ -1212,8 +1212,21 @@ public partial class CanonSessionProjectorEngine
 
             // ReplaceExecutions upserts by execution id without removing executions that no longer
             // belong to a run, so a changed run's executions are cleared before the new set lands.
-            projections.DeleteExecutionsForRuns([.. changed.Select(static run => run.RunId)]);
-            projections.ReplaceExecutions(changed.SelectMany(run => newExecutions[run.RunId]));
+            // Clearing a parent execution cascades through execution_parent.parent_execution_id, so
+            // any unchanged child execution whose parent was cleared must have its link rewritten.
+            HashSet<string> changedRunIds = new(changed.Select(static run => run.RunId), StringComparer.Ordinal);
+            HashSet<string> clearedExecutionIds = new(
+                changed.SelectMany(run => storedExecutions[run.RunId].Select(static execution => execution.ExecutionId)),
+                StringComparer.Ordinal);
+            projections.DeleteExecutionsForRuns([.. changedRunIds]);
+            projections.ReplaceExecutions(
+            [
+                .. changed.SelectMany(run => newExecutions[run.RunId]),
+                .. executions.Where(execution =>
+                    !changedRunIds.Contains(execution.RunId)
+                    && execution.ParentExecutionId is not null
+                    && clearedExecutionIds.Contains(execution.ParentExecutionId)),
+            ]);
         }
 
         HashSet<string> liveRuns = new(runs.Select(static run => run.RunId), StringComparer.Ordinal);
