@@ -21,6 +21,8 @@ public sealed class CodeFingerprinter(IRepositoryFileLister lister, IFileSystem 
     // A review writes these itself, and no test reads them.
     private static readonly string[] WrittenByReview = [ReviewRuleSet.GeneratedFile, UserStatePaths.AnalysisCacheRelativeDirectory + "/"];
 
+    private const string Unreadable = "unreadable";
+
     /// <inheritdoc />
     public async Task<CodeFingerprint> ReadAsync(string root, CancellationToken cancellationToken = default)
     {
@@ -32,11 +34,26 @@ public sealed class CodeFingerprinter(IRepositoryFileLister lister, IFileSystem 
         _ = Parallel.ForEach(
             listed.Where(path => !WrittenByReview.Any(written => path.StartsWith(written, StringComparison.Ordinal))),
             options,
-            path => found[path] = Convert.ToHexStringLower(SHA256.HashData(files.ReadAllBytes(Path.Combine(root, path)))));
+            path => found[path] = HashOf(Path.Combine(root, path)));
 
+        // A file name can hold a line break, and never a zero.
         StringBuilder all = new();
         foreach ((string path, string hash) in found.OrderBy(one => one.Key, StringComparer.Ordinal))
-            all.Append(hash).Append(' ').Append(path).Append('\n');
+            all.Append(hash).Append(' ').Append(path).Append('\0');
         return new CodeFingerprint(Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(all.ToString()))), found);
+    }
+
+    private string HashOf(string path)
+    {
+        try
+        {
+            using Stream content = files.OpenRead(path);
+            return Convert.ToHexStringLower(SHA256.HashData(content));
+        }
+        catch (Exception ex) when (FileFailure.Is(ex))
+        {
+            // The tests run as the same user, so they cannot read it either.
+            return Unreadable;
+        }
     }
 }
