@@ -72,6 +72,27 @@ public class ReportedContextWindowProjectionTests
         Assert.Equal([0.1, 0.15, 0.6], context.Turns.Select(static turn => turn.Pressure));
     }
 
+    /// <summary>A model that reported two sizes gives none to its silent turn, which then uses the session's.</summary>
+    [Fact]
+    public void TurnWithoutASize_OfAModelThatReportedTwo_UsesTheSessionsSize()
+    {
+        InMemoryRelationalStore store = new();
+        WriteSession(
+            store,
+            SessionKey,
+            [
+                SizedTurn("turn-1", 0, 100_000, LargeModel, LargeWindow),
+                SizedTurn("turn-2", 1, 150_000, LargeModel, window: null),
+                SizedTurn("turn-3", 2, 100_000, LargeModel, 500_000),
+                SizedTurn("turn-4", 3, 160_000, SmallModel, SmallWindow),
+            ]);
+
+        StoredSessionContext context = Project(store);
+
+        Assert.Equal(SmallWindow, context.ContextLimit);
+        Assert.Equal([0.1, 0.75, 0.2, 0.8], context.Turns.Select(static turn => turn.Pressure));
+    }
+
     /// <summary>The latest-turn report pairs the turn's fullness with the size that turn was measured against.</summary>
     [Fact]
     public void LatestTurnReport_ShowsTheSizeOfThatTurn()
