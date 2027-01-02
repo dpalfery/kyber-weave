@@ -254,6 +254,21 @@ public sealed class GateRunServiceTests
         Assert.Equal([Path.GetFullPath(Path.Combine(Root, expected))], _programs.Started);
     }
 
+    /// <summary>A task gate's fix command is started the same way as its check, from the same directory.</summary>
+    [Fact]
+    public async Task ATaskGatesFixAndCheckBothStartARelativeProgramFromTheGatesDirectory()
+    {
+        string web = Path.Combine(Root, "web");
+        _files.CreateDirectory(web);
+
+        TaskGateRun run = await _service.RunTaskGatesAsync(
+            [new PlannedTaskGate("style", true, 30, ["./fix.sh"], ["./check.sh"], "web")], Root, fix: true);
+
+        Assert.Equal([Path.GetFullPath(Path.Combine(web, "fix.sh")), Path.GetFullPath(Path.Combine(web, "check.sh"))], _programs.Started);
+        Assert.Equal(["/repo/web", "/repo/web"], _programs.WorkingDirectories);
+        Assert.Empty(run.FixFailures);
+    }
+
     [Theory]
     [InlineData("node")]
     [InlineData("/opt/check")]
