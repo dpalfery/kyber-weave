@@ -144,12 +144,48 @@ internal sealed record InsertRunBounds : IStoreStatement
     }
 }
 
-/// <summary>Deletes an execution and, by cascade, its details.</summary>
-[StoreSql("DELETE FROM execution WHERE execution_id = $executionId;")]
-internal sealed record DeleteExecution : IStoreStatement
+/// <summary>Deletes the session of an execution.</summary>
+[StoreSql("DELETE FROM execution_session WHERE execution_id = $executionId;")]
+internal sealed record DeleteExecutionSession : IStoreStatement
 {
-    /// <summary>Execution to delete.</summary>
-    public required string ExecutionId { get; init => field = StoreValue.Text("execution", "execution_id", value); }
+    /// <summary>Execution to clear.</summary>
+    public required string ExecutionId { get; init => field = StoreValue.Text("execution_session", "execution_id", value); }
+
+    /// <inheritdoc />
+    public void Bind(SqliteParameterCollection parameters) =>
+        parameters.Add("$executionId", SqliteType.Text).Value = ExecutionId;
+}
+
+/// <summary>Deletes the parent link of an execution.</summary>
+[StoreSql("DELETE FROM execution_parent WHERE execution_id = $executionId;")]
+internal sealed record DeleteExecutionParent : IStoreStatement
+{
+    /// <summary>Execution to clear.</summary>
+    public required string ExecutionId { get; init => field = StoreValue.Text("execution_parent", "execution_id", value); }
+
+    /// <inheritdoc />
+    public void Bind(SqliteParameterCollection parameters) =>
+        parameters.Add("$executionId", SqliteType.Text).Value = ExecutionId;
+}
+
+/// <summary>Deletes the agent of an execution.</summary>
+[StoreSql("DELETE FROM execution_agent WHERE execution_id = $executionId;")]
+internal sealed record DeleteExecutionAgent : IStoreStatement
+{
+    /// <summary>Execution to clear.</summary>
+    public required string ExecutionId { get; init => field = StoreValue.Text("execution_agent", "execution_id", value); }
+
+    /// <inheritdoc />
+    public void Bind(SqliteParameterCollection parameters) =>
+        parameters.Add("$executionId", SqliteType.Text).Value = ExecutionId;
+}
+
+/// <summary>Deletes the start and end of an execution.</summary>
+[StoreSql("DELETE FROM execution_bounds WHERE execution_id = $executionId;")]
+internal sealed record DeleteExecutionBounds : IStoreStatement
+{
+    /// <summary>Execution to clear.</summary>
+    public required string ExecutionId { get; init => field = StoreValue.Text("execution_bounds", "execution_id", value); }
 
     /// <inheritdoc />
     public void Bind(SqliteParameterCollection parameters) =>
@@ -168,9 +204,26 @@ internal sealed record DeleteExecutionsOfRuns : IStoreStatement
         parameters.Add("$runIds", SqliteType.Text).Value = StoreValue.JsonArray(RunIds);
 }
 
-/// <summary>Stores an execution.</summary>
-[StoreSql("INSERT INTO execution (execution_id, run_id, harness_id, is_root) VALUES ($executionId, $runId, $harnessId, $isRoot);")]
-internal sealed record InsertExecution : IStoreStatement
+/// <summary>Deletes specific executions by identifier.</summary>
+[StoreSql("DELETE FROM execution WHERE execution_id IN (SELECT value FROM json_each($executionIds));")]
+internal sealed record DeleteExecutionsById : IStoreStatement
+{
+    /// <summary>Executions to delete.</summary>
+    public required IReadOnlyCollection<string> ExecutionIds { get; init => field = StoreValue.Keys(value); }
+
+    /// <inheritdoc />
+    public void Bind(SqliteParameterCollection parameters) =>
+        parameters.Add("$executionIds", SqliteType.Text).Value = StoreValue.JsonArray(ExecutionIds);
+}
+
+/// <summary>Stores an execution, or updates the one with the same id.</summary>
+[StoreSql("""
+    INSERT INTO execution (execution_id, run_id, harness_id, is_root)
+    VALUES ($executionId, $runId, $harnessId, $isRoot)
+    ON CONFLICT(execution_id) DO UPDATE SET run_id = excluded.run_id, harness_id = excluded.harness_id,
+    is_root = excluded.is_root;
+    """)]
+internal sealed record UpsertExecution : IStoreStatement
 {
     /// <summary>The execution.</summary>
     public required string ExecutionId { get; init => field = StoreValue.Text("execution", "execution_id", value); }

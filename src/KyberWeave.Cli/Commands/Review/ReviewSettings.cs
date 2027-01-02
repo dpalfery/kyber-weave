@@ -20,8 +20,8 @@ public sealed class ReviewGatesSettings : AnalysisSettings
     public string? Agent { get; set; }
 
     [CommandOption("--paths <PATH>")]
-    [Description("Changed file to gate, relative to the repository root. Repeat for several. " +
-                 "Defaults to the diff against --base plus untracked files.")]
+    [Description("Changed file to gate, relative to the repository root. Repeat for several, or separate several " +
+                 "paths with commas in one value. Defaults to the diff against --base plus untracked files.")]
     // slopwatch-ignore: SW002 CA1819: Spectre.Console.Cli binds the repeated --paths option for review gates only to string[].
     [SuppressMessage(
         "Performance", "CA1819:Properties should not return arrays",

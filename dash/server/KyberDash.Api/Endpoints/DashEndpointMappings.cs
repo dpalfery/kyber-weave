@@ -21,8 +21,6 @@ namespace KyberDash.Api.Endpoints;
 public static class DashEndpointMappings
 {
     private const int DefaultSessionContentBudget = 32_768;
-    internal const string MutationForbiddenMessage =
-        "Mutating routes accept same-machine loopback requests without browser Origin headers only";
     private const string PagingInvalidMessage =
         "limit and page must be positive whole numbers and offset a non-negative whole number";
 
@@ -671,7 +669,7 @@ public static class DashEndpointMappings
         ArgumentNullException.ThrowIfNull(query);
 
         if (!DashHttp.IsAllowedMutation(request))
-            return DashHttp.Error(StatusCodes.Status403Forbidden, MutationForbiddenMessage);
+            return DashHttp.Error(StatusCodes.Status403Forbidden, DashHttp.MutationForbiddenMessage);
 
         (bool ok, JsonElement body, IResult? failure) = await DashHttp.ReadJsonBodyAsync(request, cancellationToken).ConfigureAwait(false);
         if (!ok)
@@ -756,7 +754,7 @@ public static class DashEndpointMappings
         ArgumentNullException.ThrowIfNull(query);
 
         if (!DashHttp.IsAllowedMutation(request))
-            return DashHttp.Error(StatusCodes.Status403Forbidden, MutationForbiddenMessage);
+            return DashHttp.Error(StatusCodes.Status403Forbidden, DashHttp.MutationForbiddenMessage);
 
         cancellationToken.ThrowIfCancellationRequested();
         query.EnsureProjected();
@@ -785,7 +783,7 @@ public static class DashEndpointMappings
         ArgumentNullException.ThrowIfNull(runtime);
 
         if (!DashHttp.IsAllowedMutation(request))
-            return DashHttp.Error(StatusCodes.Status403Forbidden, MutationForbiddenMessage);
+            return DashHttp.Error(StatusCodes.Status403Forbidden, DashHttp.MutationForbiddenMessage);
 
         (bool ok, JsonElement body, IResult? failure) = await DashHttp.ReadJsonBodyAsync(request, cancellationToken).ConfigureAwait(false);
         if (!ok)
@@ -820,7 +818,7 @@ public static class DashEndpointMappings
         ArgumentNullException.ThrowIfNull(settings);
 
         if (!DashHttp.IsAllowedMutation(request))
-            return DashHttp.Error(StatusCodes.Status403Forbidden, MutationForbiddenMessage);
+            return DashHttp.Error(StatusCodes.Status403Forbidden, DashHttp.MutationForbiddenMessage);
 
         (bool ok, JsonElement patch, IResult? failure) = await DashHttp.ReadJsonBodyAsync(request, cancellationToken).ConfigureAwait(false);
         if (!ok)
@@ -864,7 +862,7 @@ public static class DashEndpointMappings
         ArgumentNullException.ThrowIfNull(jobs);
 
         if (!DashHttp.IsAllowedMutation(request))
-            return DashHttp.Error(StatusCodes.Status403Forbidden, MutationForbiddenMessage);
+            return DashHttp.Error(StatusCodes.Status403Forbidden, DashHttp.MutationForbiddenMessage);
 
         cancellationToken.ThrowIfCancellationRequested();
         JobOutcome outcome = jobs.TriggerRefresh();
@@ -877,7 +875,7 @@ public static class DashEndpointMappings
         ArgumentNullException.ThrowIfNull(jobs);
 
         if (!DashHttp.IsAllowedMutation(request))
-            return DashHttp.Error(StatusCodes.Status403Forbidden, MutationForbiddenMessage);
+            return DashHttp.Error(StatusCodes.Status403Forbidden, DashHttp.MutationForbiddenMessage);
 
         (bool ok, JsonElement body, IResult? failure) = await DashHttp.ReadJsonBodyAsync(request, cancellationToken).ConfigureAwait(false);
         if (!ok)
@@ -970,7 +968,7 @@ public static class DashEndpointMappings
         ArgumentNullException.ThrowIfNull(collector);
 
         if (!DashHttp.IsAllowedMutation(request))
-            return DashHttp.Error(StatusCodes.Status403Forbidden, MutationForbiddenMessage);
+            return DashHttp.Error(StatusCodes.Status403Forbidden, DashHttp.MutationForbiddenMessage);
 
         (bool ok, JsonElement body, IResult? failure) = await DashHttp.ReadJsonBodyAsync(request, cancellationToken).ConfigureAwait(false);
         if (!ok)
@@ -990,7 +988,7 @@ public static class DashEndpointMappings
         {
             cancellationToken.ThrowIfCancellationRequested();
             CleanReport? report = null;
-            JobOutcome outcome = jobs.RunAlone(() => report = clean.CleanDatabase(scope, collector.PauseIngestion, collector.ResumeIngestion));
+            JobOutcome outcome = jobs.RunAlone(() => report = clean.CleanDatabase(scope, collector.PauseForClean, collector.ResumeAfterClean));
             return report is null ? JobOutcomeResult(outcome) : DashHttp.NoStoreJson(StatusCodes.Status200OK, report);
         }
         catch (ArgumentException ex)

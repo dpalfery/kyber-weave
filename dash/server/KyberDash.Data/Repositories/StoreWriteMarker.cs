@@ -82,4 +82,41 @@ internal static class StoreWriteMarker
         batch.Add(new AdvanceDirtyRange());
         batch.Add(new AdvanceWriteMarker());
     }
+
+    /// <summary>
+    /// Appends the statements that advance <c>store_write_marker</c> and merge both the sessions
+    /// <paramref name="sourceId"/> held before the replace and <paramref name="dirtyKeys"/> into
+    /// the dirty projection range before <paramref name="sourceId"/> is deleted.
+    /// </summary>
+    /// <param name="batch">Batch the statements are appended to, before deleting <paramref name="sourceId"/>.</param>
+    /// <param name="sourceId">Source being replaced.</param>
+    /// <param name="dirtyKeys">Session keys the replacement batch changed; <see langword="null"/> marks the range wildcard.</param>
+    internal static void AppendReplaceSourceWriteMarkerAdvance(
+        List<IStoreStatement> batch,
+        string sourceId,
+        SortedSet<string>? dirtyKeys)
+    {
+        if (dirtyKeys is null)
+        {
+            AppendWriteMarkerAdvance(batch, dirtyKeys: null);
+            return;
+        }
+
+        if (dirtyKeys.Count > 0)
+        {
+            batch.Add(new ClearEndedDirtySessions());
+            batch.Add(new MarkSourceSessionsDirty { SourceId = sourceId });
+            batch.AddRange(dirtyKeys.Select(static key => new MarkSessionDirty { SessionId = key }));
+            batch.Add(new ClearDirtySessionsIfSourceUnlinked { SourceId = sourceId });
+            batch.Add(new AdvanceDirtyRange());
+            batch.Add(new AdvanceWriteMarker());
+            return;
+        }
+
+        batch.Add(new ClearEndedDirtySessionsIfSourceHasRecords { SourceId = sourceId });
+        batch.Add(new MarkSourceSessionsDirty { SourceId = sourceId });
+        batch.Add(new ClearDirtySessionsIfSourceUnlinked { SourceId = sourceId });
+        batch.Add(new AdvanceDirtyRangeIfSourceHasRecords { SourceId = sourceId });
+        batch.Add(new AdvanceWriteMarkerIfSourceHasRecords { SourceId = sourceId });
+    }
 }

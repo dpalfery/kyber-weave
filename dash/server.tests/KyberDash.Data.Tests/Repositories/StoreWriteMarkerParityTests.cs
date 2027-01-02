@@ -18,10 +18,10 @@ namespace KyberDash.Data.Tests.Repositories;
 /// <see cref="DirtyProjectionState"/> on both.
 /// </summary>
 /// <remarks>
-/// Only <see cref="IRelationalStoreWriter.WriteBatch"/> carrying a session or a record and
-/// <see cref="IRelationalStoreWriter.DeleteSource"/> move the marker. A write continues the stored
-/// range when the range ends at the marker it found, and restarts at that marker otherwise; a
-/// wildcard (no session rows under a range) absorbs every keyed write that continues it.
+/// <c>docs/dash/architecture.md</c> lists every write that moves the marker ("Which writes move the
+/// marker"). A record write continues the stored range when the range ends at the marker it found, and
+/// restarts at that marker otherwise; a wildcard (no session rows under a range) absorbs every keyed
+/// write that continues it.
 /// </remarks>
 public sealed class StoreWriteMarkerParityTests : IDisposable
 {
@@ -202,6 +202,184 @@ public sealed class StoreWriteMarkerParityTests : IDisposable
     [Theory]
     [InlineData("sqlite")]
     [InlineData("memory")]
+    public void ReplaceSource_MarksBothPriorAndNewSessionsDirty(string kind)
+    {
+        StoreUnderTest store = Create(kind);
+        store.Writer.WriteBatch(FileBatch("claude-code", "/t/a.jsonl", ["sess-a", "sess-b"], [Record("span-1", "sess-a"), Record("span-2", "sess-b")]));
+        store.Operational.SetProjectionDirtyState(new DirtyProjectionState(0, 1, ["sess-sentinel"], IsWildcard: false));
+
+        store.Writer.ReplaceSource(FileBatch("claude-code", "/t/a.jsonl", ["sess-c"], [Record("span-3", "sess-c")]));
+
+        Assert.Equal(2L, store.Operational.GetWriteMarker());
+        AssertDirty(store.Operational, 0, 2, ["sess-a", "sess-b", "sess-c", "sess-sentinel"]);
+    }
+
+    [Theory]
+    [InlineData("sqlite")]
+    [InlineData("memory")]
+    public void ReplaceSource_WhenSourceEmptiesOut_MarksPriorSessionsDirtyAndAdvancesMarker(string kind)
+    {
+        StoreUnderTest store = Create(kind);
+        store.Writer.WriteBatch(FileBatch("claude-code", "/t/a.jsonl", ["sess-a"], [Record("span-1", "sess-a")]));
+        store.Operational.SetProjectionDirtyState(new DirtyProjectionState(0, 1, ["sess-sentinel"], IsWildcard: false));
+
+        store.Writer.ReplaceSource(FileBatch("claude-code", "/t/a.jsonl", [], []));
+
+        Assert.Equal(2L, store.Operational.GetWriteMarker());
+        AssertDirty(store.Operational, 0, 2, ["sess-a", "sess-sentinel"]);
+    }
+
+    [Theory]
+    [InlineData("sqlite")]
+    [InlineData("memory")]
+    public void ReplaceSource_WhenSourceHadNoRecordsAndBatchIsEmpty_LeavesMarkerUnchanged(string kind)
+    {
+        StoreUnderTest store = Create(kind);
+        store.Writer.WriteBatch(FileBatch("claude-code", "/t/empty.jsonl", [], []));
+
+        store.Writer.ReplaceSource(FileBatch("claude-code", "/t/empty.jsonl", [], []));
+
+        Assert.Equal(0L, store.Operational.GetWriteMarker());
+        Assert.Null(store.Operational.GetProjectionDirtyState());
+    }
+
+    [Theory]
+    [InlineData("sqlite")]
+    [InlineData("memory")]
+    public void ReplaceSource_WhenSourceHadNoRecordsAndBatchIsEmpty_AfterAStaleRange_LeavesMarkerAndStaleDirtyStateUnchanged(string kind)
+    {
+        StoreUnderTest store = Create(kind);
+        store.Writer.WriteBatch(Batch("claude-code", sessions: ["sess-a"], records: [Record("span-1", "sess-a")]));
+        store.Writer.WriteBatch(FileBatch("claude-code", "/t/empty.jsonl", [], []));
+        store.Operational.SetProjectionDirtyState(new DirtyProjectionState(7, 9, ["sess-stale"], IsWildcard: false));
+
+        store.Writer.ReplaceSource(FileBatch("claude-code", "/t/empty.jsonl", [], []));
+
+        Assert.Equal(1L, store.Operational.GetWriteMarker());
+        AssertDirty(store.Operational, 7, 9, ["sess-stale"]);
+    }
+
+    [Theory]
+    [InlineData("sqlite")]
+    [InlineData("memory")]
+    public void ReplaceSource_WithSessionsAndZeroRecordsOnEmptySource_MarksSessionsDirtyAndAdvancesMarker(string kind)
+    {
+        StoreUnderTest store = Create(kind);
+        store.Writer.WriteBatch(FileBatch("claude-code", "/t/empty.jsonl", [], []));
+
+        store.Writer.ReplaceSource(FileBatch("claude-code", "/t/empty.jsonl", ["sess-a", "sess-b"], []));
+
+        Assert.Equal(1L, store.Operational.GetWriteMarker());
+        AssertDirty(store.Operational, 0, 1, ["sess-a", "sess-b"]);
+    }
+
+    [Theory]
+    [InlineData("sqlite")]
+    [InlineData("memory")]
+    public void ReplaceSource_WhenPriorSourceHadUnlinkedRecord_MarksWildcard(string kind)
+    {
+        StoreUnderTest store = Create(kind);
+        store.Writer.WriteBatch(FileBatch("claude-code", "/t/a.jsonl", [], [Record("span-1", null)]));
+        store.Operational.SetProjectionDirtyState(new DirtyProjectionState(0, 1, ["sess-sentinel"], IsWildcard: false));
+
+        store.Writer.ReplaceSource(FileBatch("claude-code", "/t/a.jsonl", ["sess-a"], [Record("span-2", "sess-a")]));
+
+        Assert.Equal(2L, store.Operational.GetWriteMarker());
+        AssertDirty(store.Operational, 0, 2, keys: null);
+    }
+
+    [Theory]
+    [InlineData("sqlite")]
+    [InlineData("memory")]
+    public void ReplaceSource_WhenNewBatchHasUnlinkedRecord_MarksWildcard(string kind)
+    {
+        StoreUnderTest store = Create(kind);
+        store.Writer.WriteBatch(FileBatch("claude-code", "/t/a.jsonl", ["sess-a"], [Record("span-1", "sess-a")]));
+
+        store.Writer.ReplaceSource(FileBatch("claude-code", "/t/a.jsonl", [], [Record("span-2", null)]));
+
+        Assert.Equal(2L, store.Operational.GetWriteMarker());
+        AssertDirty(store.Operational, 0, 2, keys: null);
+    }
+
+    [Theory]
+    [InlineData("sqlite")]
+    [InlineData("memory")]
+    public void ReplaceSource_AfterAWildcard_StaysWildcard(string kind)
+    {
+        StoreUnderTest store = Create(kind);
+        store.Writer.WriteBatch(FileBatch("claude-code", "/t/other.jsonl", [], [Record("span-0", null)]));
+
+        store.Writer.ReplaceSource(FileBatch("claude-code", "/t/a.jsonl", ["sess-a"], [Record("span-1", "sess-a")]));
+
+        Assert.Equal(2L, store.Operational.GetWriteMarker());
+        AssertDirty(store.Operational, 0, 2, keys: null);
+    }
+
+    [Theory]
+    [InlineData("sqlite")]
+    [InlineData("memory")]
+    public void ReplaceSource_ClaimingAnotherSourcesSpan_MarksPreviousOwnerDirty(string kind)
+    {
+        StoreUnderTest store = Create(kind);
+        store.Writer.WriteBatch(FileBatch("claude-code", "/t/other.jsonl", ["sess-other"], [Record("span-shared", "sess-other")]));
+        store.Writer.WriteBatch(FileBatch("claude-code", "/t/a.jsonl", ["sess-a"], [Record("span-1", "sess-a")]));
+        store.Operational.SetProjectionDirtyState(new DirtyProjectionState(7, 9, ["sess-stale"], IsWildcard: false));
+
+        store.Writer.ReplaceSource(FileBatch("claude-code", "/t/a.jsonl", ["sess-b"], [Record("span-shared", "sess-b")]));
+
+        Assert.Equal(3L, store.Operational.GetWriteMarker());
+        AssertDirty(store.Operational, 2, 3, ["sess-a", "sess-b", "sess-other"]);
+    }
+
+    [Theory]
+    [InlineData("sqlite")]
+    [InlineData("memory")]
+    public void ReplaceSource_AfterAStaleRange_RestartsTheRangeAtThePreviousMarker(string kind)
+    {
+        StoreUnderTest store = Create(kind);
+        store.Writer.WriteBatch(FileBatch("claude-code", "/t/a.jsonl", ["sess-a"], [Record("span-1", "sess-a")]));
+        store.Operational.SetProjectionDirtyState(new DirtyProjectionState(7, 9, ["sess-stale"], IsWildcard: false));
+
+        store.Writer.ReplaceSource(FileBatch("claude-code", "/t/a.jsonl", ["sess-b"], [Record("span-2", "sess-b")]));
+
+        Assert.Equal(2L, store.Operational.GetWriteMarker());
+        AssertDirty(store.Operational, 1, 2, ["sess-a", "sess-b"]);
+    }
+
+    [Theory]
+    [InlineData("sqlite")]
+    [InlineData("memory")]
+    public void ReplaceSource_EmptyBatchAfterAStaleRange_RestartsTheRangeAtThePreviousMarker(string kind)
+    {
+        StoreUnderTest store = Create(kind);
+        store.Writer.WriteBatch(FileBatch("claude-code", "/t/a.jsonl", ["sess-a"], [Record("span-1", "sess-a")]));
+        store.Operational.SetProjectionDirtyState(new DirtyProjectionState(7, 9, ["sess-stale"], IsWildcard: false));
+
+        store.Writer.ReplaceSource(FileBatch("claude-code", "/t/a.jsonl", [], []));
+
+        Assert.Equal(2L, store.Operational.GetWriteMarker());
+        AssertDirty(store.Operational, 1, 2, ["sess-a"]);
+    }
+
+    [Theory]
+    [InlineData("sqlite")]
+    [InlineData("memory")]
+    public void ReplaceSource_WhenPriorSourceHadLinkedAndUnlinkedRecordAndBatchIsEmpty_MarksWildcard(string kind)
+    {
+        StoreUnderTest store = Create(kind);
+        store.Writer.WriteBatch(FileBatch("claude-code", "/t/a.jsonl", ["sess-a"], [Record("span-1", "sess-a"), Record("span-2", null)]));
+        store.Operational.SetProjectionDirtyState(new DirtyProjectionState(0, 1, ["sess-sentinel"], IsWildcard: false));
+
+        store.Writer.ReplaceSource(FileBatch("claude-code", "/t/a.jsonl", [], []));
+
+        Assert.Equal(2L, store.Operational.GetWriteMarker());
+        AssertDirty(store.Operational, 0, 2, keys: null);
+    }
+
+    [Theory]
+    [InlineData("sqlite")]
+    [InlineData("memory")]
     public void WriteAfterAStaleRange_RestartsTheRangeAtThePreviousMarker(string kind)
     {
         StoreUnderTest store = Create(kind);
@@ -303,6 +481,12 @@ public sealed class StoreWriteMarkerParityTests : IDisposable
 
     private static CollectedBatch Batch(string harnessId, string[] sessions, CollectedRecord[] records) => new(
         Source: new CollectedSource(harnessId, SourceKind.Otlp, "otlp:" + harnessId),
+        Sessions: [.. sessions.Select(key => new CollectedSession(key, harnessId, key, Workspace: null, Title: null, ReportedUsage: []))],
+        Records: records,
+        Problems: []);
+
+    private static CollectedBatch FileBatch(string harnessId, string locator, string[] sessions, CollectedRecord[] records) => new(
+        Source: new CollectedSource(harnessId, SourceKind.File, locator),
         Sessions: [.. sessions.Select(key => new CollectedSession(key, harnessId, key, Workspace: null, Title: null, ReportedUsage: []))],
         Records: records,
         Problems: []);

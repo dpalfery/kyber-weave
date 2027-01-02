@@ -110,8 +110,17 @@ public sealed class ReviewGatesCommand(
             return ClientInputExitCode;
         }
 
+        List<string> pathRefusals = [];
+        IReadOnlyList<string> paths = ReviewGatesPaths.Parse(settings.Paths, pathRefusals);
+        if (pathRefusals.Count > 0)
+        {
+            WriteClientInputError(
+                $"{ReviewGateReporting.InvalidInput}: {string.Join(' ', pathRefusals)}");
+            return ClientInputExitCode;
+        }
+
         ReviewCommandResult result = await service.RunAsync(
-            Request(settings),
+            Request(settings, paths),
             new BoundedRunner(processes, IndexTimeout),
             standard.Out,
             cancellationToken).ConfigureAwait(false);
@@ -132,13 +141,13 @@ public sealed class ReviewGatesCommand(
         return result.ExitCode;
     }
 
-    private ReviewGatesRequest Request(ReviewGatesSettings settings) => new(
+    private ReviewGatesRequest Request(ReviewGatesSettings settings, IReadOnlyList<string> paths) => new(
         settings.Path,
         settings.Config,
         settings.Out,
         settings.Agent,
         settings.BaseRef,
-        settings.Paths,
+        paths,
         settings.Gate,
         settings.All,
         settings.Deadline,

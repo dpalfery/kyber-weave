@@ -124,6 +124,7 @@ public sealed partial class RunDelivery
             _homeDirectory,
             _files,
             ports.Files,
+            ports.Paths,
             ports.Cycles,
             ports.Time,
             (arguments, cancellationToken) => GitAsync(cancellationToken, arguments));

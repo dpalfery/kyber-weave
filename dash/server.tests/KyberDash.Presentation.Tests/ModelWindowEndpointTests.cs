@@ -61,7 +61,7 @@ public class ModelWindowEndpointTests
     }
 
     [Fact]
-    public async Task Refresh_FromABrowserOrigin_IsForbidden()
+    public async Task Refresh_FromAnotherWebsite_IsForbidden()
     {
         await using StartedTestHost host = await StartedTestHost.StartAsync();
         using HttpRequestMessage request = new(HttpMethod.Post, RefreshPath);

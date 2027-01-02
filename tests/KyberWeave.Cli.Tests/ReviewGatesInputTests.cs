@@ -43,6 +43,9 @@ public sealed class ReviewGatesInputTests : IDisposable
     [InlineData("--agent", "   ")]
     [InlineData("--technology", "")]
     [InlineData("--technology", "   ")]
+    [InlineData("--paths", "")]
+    [InlineData("--paths", "   ")]
+    [InlineData("--paths", "src/a.cs,,notes/b.md")]
     public void AnEmptyOperandIsRefusedNamingTheOptionBeforeAnyGateRuns(string option, string value)
     {
         string[] arguments = option == "[path]"

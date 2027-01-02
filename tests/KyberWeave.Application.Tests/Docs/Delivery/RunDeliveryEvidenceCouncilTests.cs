@@ -2,6 +2,7 @@ using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Diagnostics;
 using KyberWeave.Core.Docs.Closeout;
 using KyberWeave.Core.Docs.Delivery;
+using KyberWeave.Tests.Fakes;
 using KyberWeave.Tests.FileSystem;
 using Xunit;
 
@@ -50,6 +51,7 @@ public sealed class RunDeliveryEvidenceCouncilTests
             "/kw/home",
             new ActivePlanFiles("/kw/work/repo", config, store, null!),
             store,
+            new FakePathResolver(disk),
             null!,
             TimeProvider.System,
             (_, _) => throw new NotSupportedException("No scratch folder exists, so delivery never runs git here."));

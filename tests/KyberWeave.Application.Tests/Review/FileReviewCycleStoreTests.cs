@@ -1,3 +1,5 @@
+using KyberWeave.Application.Review;
+using KyberWeave.Core;
 using KyberWeave.Core.Review;
 using KyberWeave.Data.Review;
 using KyberWeave.Tests.Fakes;
@@ -36,6 +38,26 @@ public sealed class FileReviewCycleStoreTests
         IReadOnlyList<ReviewCycleRecord> cycles = Store().ReadFinished(Review);
 
         Assert.Equal([1, 3], cycles.Select(cycle => cycle.Number));
+    }
+
+    /// <summary>A later cycle carries what settled here. A refused result did not, and every other one is as good as before.</summary>
+    [Fact]
+    public void ARefusedResultOfACycleCountsAsNotPassedAndTheOthersStay()
+    {
+        string folder = Path.Combine(Review, "cycle-1");
+        string gates = Path.Combine(folder, ScratchLayout.GatesFileName);
+        GateResult failed = new("failed", true, 2, "broken");
+        GateResult other = new("other", true, 0, "ok");
+        SeedFile(folder, ReviewCyclePlanning.FindingsFile, "[]");
+        SeedFile(folder, ScratchLayout.GatesFileName, ReviewJson.Write(new GateReport(
+            GateReport.CurrentSchema, [new GateResult("passed", true, 0, "old"), new GateResult("skipped", true, 0, "old", NotApplicableReason: "no file"), failed, other])));
+        Assert.True(GateReportTrust.TryRecordExplicitScopeRefusal(
+            _files, new FakePathResolver(_files), new FakeProcessEnvironment(currentDirectory: "/"), gates, InvalidatedGates.Of(["passed", "skipped", "failed"])));
+
+        IReadOnlyList<GateResult> read = Assert.Single(Store().ReadFinished(Review)).Gates!.Gates;
+
+        Assert.All(read.Take(2), gate => Assert.False(gate.Passed || gate.NotApplicable));
+        Assert.Equal([failed, other], read.Skip(2));
     }
 
     [Fact]
