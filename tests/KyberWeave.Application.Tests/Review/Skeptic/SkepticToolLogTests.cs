@@ -86,5 +86,46 @@ public sealed class SkepticToolLogTests : IDisposable
         Assert.Equal(1, Log.All().Reviews);
     }
 
-    private string Start() => _services.Get<SkepticWorkFolder>().Create(_services.Root);
+    /// <summary>A start that was stopped half way leaves a folder and no state, and the review before it is still the one under way.</summary>
+    [Fact]
+    public void AFolderWithoutAStateTakesNoCalls()
+    {
+        string work = Start();
+        _services.Time.Advance(TimeSpan.FromMinutes(1));
+        string orphan = Folder.Create(_services.Root);
+
+        Assert.True(Log.Record(_services.Root, "code_read_symbol_source", failed: false));
+
+        Assert.StartsWith("No lookup of the workers was counted.", Log.Describe(orphan), StringComparison.Ordinal);
+        Assert.Contains("1× `code_read_symbol_source`", Log.Describe(work), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ReviewsThatStartInTheSameMomentGetTheirOwnFolders()
+    {
+        string other = Path.Combine(_services.Files.Root, "other");
+
+        string[] names = [.. new[] { _services.Root, _services.Root, other }.Select(root => Path.GetFileName(Folder.Create(root)))];
+
+        Assert.Equal(["20260101-000000000", "20260101-000000001", "20260101-000000002"], names);
+    }
+
+    [Fact]
+    public void AWorkerThatCallsAToolInALoopStopsBeingCounted()
+    {
+        _ = Start();
+        string file = Assert.Single(_services.Files.EnumerateFiles(UserStatePaths.SkepticStatesDirectory(_services.Environment.HomeDirectory), "*.tools.jsonl", recursive: false));
+        _services.Files.WriteAllText(file, new string('\n', 1024 * 1024));
+
+        Assert.False(Log.Record(_services.Root, "code_read_symbol_source", failed: false));
+    }
+
+    private SkepticWorkFolder Folder => _services.Get<SkepticWorkFolder>();
+
+    private string Start()
+    {
+        string work = Folder.Create(_services.Root);
+        Folder.Save(work, SkepticTestData.Reading(_services.Root));
+        return work;
+    }
 }
