@@ -25,7 +25,7 @@ public class ReportedContextWindows
             if (CanonPricing.ModelIdentityOf([record]) is { } model)
                 sizeByModel[model] = sizeByModel.TryGetValue(model, out long? known) && known != size ? null : size;
 
-            double pressure = (double)CanonPricing.MeasuredInput(record.Tokens) / size;
+            double pressure = (double)CanonPricing.TurnInput(record.Tokens) / size;
             if (pressure > fullest)
             {
                 fullest = pressure;

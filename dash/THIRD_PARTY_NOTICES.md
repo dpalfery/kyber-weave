@@ -124,3 +124,37 @@ recorded in `tray/vendor/README.md`.
 ## CodexBar
 
 The Capacity Dock's provider usage tracking — the set of provider endpoints and response shapes CodeBurn reads to show per-provider quota — was informed by CodexBar (https://github.com/steipete/CodexBar) by Peter Steinberger, an MIT-licensed macOS menubar app for tracking AI provider usage. CodeBurn's adapters are an independent implementation written for the Capacity Dock; CodexBar is credited here as prior art for the approach.
+
+---
+
+## LiteLLM model list
+
+`server/KyberDash.Data/Pricing/litellm-model-windows.json` is a trimmed copy of
+`model_prices_and_context_window.json` from LiteLLM
+(https://github.com/BerriAI/litellm). It keeps only each model name, its service
+and its largest input size. The file sits outside the `enterprise/` directory of
+that repository, so the MIT license below covers it.
+
+```
+MIT License
+
+Copyright (c) 2023 Berri AI
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```

@@ -427,6 +427,18 @@ public static partial class CanonPricing
     }
 
     /// <summary>
+    /// Input of one turn as fullness counts it: the sum of its input classes, or the total the tool reported when it
+    /// gave no classes. The session's size and the compaction warning both use this, so they agree on which turn was the
+    /// fullest. The charts show the same figure, and leave out a turn without classes.
+    /// </summary>
+    /// <param name="tokens">Tokens of the turn.</param>
+    public static long TurnInput(TokenUsage tokens)
+    {
+        long measured = MeasuredInput(tokens);
+        return measured > 0 ? measured : Math.Max(0, tokens.ReportedInput);
+    }
+
+    /// <summary>
     /// Output tokens billed and displayed for one call (providers that already include reasoning
     /// inside <paramref name="outputTokens"/> do not add <paramref name="reasoningTokens"/> on top).
     /// </summary>
@@ -1225,27 +1237,34 @@ public static partial class CanonPricing
         ArgumentNullException.ThrowIfNull(records);
         foreach (CanonicalRecord record in records)
         {
-            if (!string.Equals(record.Op, "llm.invoke", StringComparison.Ordinal))
+            if (string.Equals(record.Op, "llm.invoke", StringComparison.Ordinal) && ModelIdentityOf(record) is { } model)
+                return model;
+        }
+
+        return null;
+    }
+
+    /// <summary>Returns the first non-empty model identifier <paramref name="record"/> carries.</summary>
+    public static string? ModelIdentityOf(CanonicalRecord record)
+    {
+        ArgumentNullException.ThrowIfNull(record);
+        if (record.Raw is null)
+            return null;
+
+        foreach (string key in ModelIdentityKeys)
+        {
+            if (!record.Raw.TryGetValue(key, out JsonElement value))
                 continue;
 
-            if (record.Raw is null)
-                continue;
-
-            foreach (string key in ModelIdentityKeys)
+            if (value.ValueKind == JsonValueKind.String)
             {
-                if (!record.Raw.TryGetValue(key, out JsonElement value))
-                    continue;
-
-                if (value.ValueKind == JsonValueKind.String)
-                {
-                    string? s = value.GetString();
-                    if (!string.IsNullOrEmpty(s))
-                        return s;
-                }
-                else if (value.ValueKind == JsonValueKind.Number && value.TryGetDouble(out double d) && double.IsFinite(d))
-                {
-                    return d.ToString(CultureInfo.InvariantCulture);
-                }
+                string? s = value.GetString();
+                if (!string.IsNullOrEmpty(s))
+                    return s;
+            }
+            else if (value.ValueKind == JsonValueKind.Number && value.TryGetDouble(out double d) && double.IsFinite(d))
+            {
+                return d.ToString(CultureInfo.InvariantCulture);
             }
         }
 
@@ -1256,6 +1275,17 @@ public static partial class CanonPricing
     public static bool IsUnnamedContextWindow(string? source) =>
         string.Equals(source, "default", StringComparison.Ordinal) ||
         string.Equals(source, "absent", StringComparison.Ordinal);
+
+    /// <summary>Source of a size looked up in the public model list: shown as "looked up", never as measured.</summary>
+    public const string CatalogContextLimitSource = "catalog";
+
+    /// <summary>
+    /// True when a size was declared or looked up, not reported for the turn, so fullness computed from it is
+    /// derived and a warning from it is inferred.
+    /// </summary>
+    /// <param name="source">The stored source of the size.</param>
+    public static bool IsDerivedContextWindow(string? source) =>
+        source is "declared" or CatalogContextLimitSource;
 
     /// <summary>
     /// Derives a record group's context window: the reported window of its fullest turn wins

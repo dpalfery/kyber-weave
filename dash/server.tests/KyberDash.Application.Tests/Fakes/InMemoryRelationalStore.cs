@@ -777,6 +777,72 @@ public class InMemoryRelationalStore :
     }
 
     /// <inheritdoc />
+    public IReadOnlyList<UnsizedModel> ListUnsizedModels()
+    {
+        lock (syncRoot)
+        {
+            NoteRead(nameof(ListUnsizedModels));
+            return [.. UnsizedTurns().Select(static turn => new UnsizedModel(turn.Harness, turn.Model)).Distinct()];
+        }
+    }
+
+    /// <inheritdoc />
+    public IReadOnlyList<UnsizedModelUse> ListUnsizedModelUse(IReadOnlyCollection<string> models)
+    {
+        ArgumentNullException.ThrowIfNull(models);
+        lock (syncRoot)
+        {
+            NoteRead(nameof(ListUnsizedModelUse));
+            return
+            [
+                .. UnsizedTurns()
+                    .Where(turn => turn.SessionKey is not null && models.Contains(turn.Model, StringComparer.Ordinal))
+                    .Select(static turn => new UnsizedModelUse(turn.Harness, turn.Model, turn.SessionKey!)),
+            ];
+        }
+    }
+
+    /// <summary>Each tool, model and session, if any, with a turn that came without a context size. Caller holds <see cref="syncRoot"/>.</summary>
+    private IReadOnlyList<(string Harness, string Model, string? SessionKey)> UnsizedTurns()
+    {
+        HashSet<string> sized = [.. SpansOf("record_reported_context_window"), .. SpansOf("record_declared_context_window")];
+        HashSet<string> used = [.. SpansWithTokens("record_token_count"), .. SpansWithTokens("record_reported_total")];
+        TableMetadata recordMeta = GetTableMetadata("record");
+        TableMetadata modelMeta = GetTableMetadata("record_model");
+        TableMetadata linkMeta = GetTableMetadata("record_session_link");
+        return
+        [
+            .. from record in state.GetRows("record")
+               let span = GetString(recordMeta, record, "span_id")
+               where string.Equals(GetString(recordMeta, record, "op"), "llm.invoke", StringComparison.Ordinal)
+                   && used.Contains(span)
+                   && !sized.Contains(span)
+               let model = FindRowByKey(state, "record_model", [("span_id", span)])
+               let link = FindRowByKey(state, "record_session_link", [("span_id", span)])
+               where model is not null
+               select (
+                   Harness: GetString(recordMeta, record, "harness_id"),
+                   Model: GetString(modelMeta, model, "model_id"),
+                   SessionKey: link is null ? null : GetString(linkMeta, link, "session_key")) into turn
+               group turn by turn into once
+               orderby once.Key.Harness, once.Key.Model, once.Key.SessionKey
+               select once.Key,
+        ];
+
+        IEnumerable<string> SpansOf(string table)
+        {
+            TableMetadata meta = GetTableMetadata(table);
+            return state.GetRows(table).Select(row => GetString(meta, row, "span_id"));
+        }
+
+        IEnumerable<string> SpansWithTokens(string table)
+        {
+            TableMetadata meta = GetTableMetadata(table);
+            return state.GetRows(table).Where(row => GetInt64(meta, row, "token_count") > 0).Select(row => GetString(meta, row, "span_id"));
+        }
+    }
+
+    /// <inheritdoc />
     public IReadOnlyList<string> SessionKeysWithRecordSource(string harnessId, string sourceName, int limit)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(harnessId);

@@ -121,7 +121,6 @@ public sealed class AnalyticsReadPathTests
         Assert.True(AnalyticsService.IsSupported("status"));
         Assert.False(AnalyticsService.IsSupported("bogus"));
         Assert.Equal(400, AnalyticsService.Unsupported("bogus").StatusCode);
-        Assert.Equal("fake", bridge.GetModelCatalog().GetProperty("source").GetString());
     }
 
     /// <summary>Session figures come from typed aggregates and reported/published costs stay separate.</summary>

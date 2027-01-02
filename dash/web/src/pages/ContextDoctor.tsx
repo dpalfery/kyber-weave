@@ -418,15 +418,15 @@ export function FindingsBrowserView({
       {unknownWindowSessions !== undefined && unknownWindowSessions > 0 && (
         <p data-testid="unknown-window-banner" className="text-density-xs text-muted-foreground mt-density-hair">
           {unknownWindowSessions} session{unknownWindowSessions === 1 ? '' : 's'} with unknown context window
-          {' '}— pressure unmeasurable, not zero. Findings are suppressed for these sessions until a reported,
-          declared, or catalog window covers the model.
+          {' '}— pressure unmeasurable, not zero. Findings are suppressed for these sessions until the tool
+          reports or declares a window, or one can be looked up for the model.
         </p>
       )}
       {unknownWindowSessions === undefined && error !== null && (
         <p data-testid="unknown-window-banner" className="text-density-xs text-muted-foreground mt-density-hair">
           Sessions with unknown context window — pressure unmeasurable, not zero. How many are
           suppressed is unknown: the findings request failed, so this is not a measured zero. A window
-          can be reported, declared, or taken from the catalog.
+          can be reported, declared, or looked up in the public model list.
         </p>
       )}
 

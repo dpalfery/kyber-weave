@@ -1882,6 +1882,16 @@ public abstract class KyberBridgeEngineHelpers : KyberBridgeEngineRowBuilders
             }
         }
 
+        Dictionary<string, int> lookedUpWindowCounts = new(StringComparer.Ordinal);
+        foreach (StoredSessionContextPeak peak in projections.SessionContextPeaks())
+        {
+            if (string.Equals(peak.ContextLimitSource, CanonPricing.CatalogContextLimitSource, StringComparison.Ordinal)
+                && sessionHarnessById.TryGetValue(peak.SessionId, out string? owner))
+            {
+                lookedUpWindowCounts[owner] = lookedUpWindowCounts.GetValueOrDefault(owner) + 1;
+            }
+        }
+
         Dictionary<string, List<SourceCheckpoint>> checkpointsByHarness = new(StringComparer.Ordinal);
         foreach (SourceCheckpoint cp in operationalStore.ListSourceCheckpoints())
         {
@@ -1895,7 +1905,7 @@ public abstract class KyberBridgeEngineHelpers : KyberBridgeEngineRowBuilders
             list.Add(cp);
         }
 
-        return new HarnessAggregationContext(sessionCounts, runCounts, findingCounts, checkpointsByHarness);
+        return new HarnessAggregationContext(sessionCounts, runCounts, findingCounts, lookedUpWindowCounts, checkpointsByHarness);
     }
 
     internal static object BuildHarnessSummaryDto(HarnessRollupRow row, HarnessAggregationContext context)
@@ -1918,6 +1928,7 @@ public abstract class KyberBridgeEngineHelpers : KyberBridgeEngineRowBuilders
             findingCount,
             contextPressureMedian = row.ContextPressureMedian,
             contextPressureP95 = row.ContextPressureP95,
+            lookedUpWindowSessions = context.LookedUpWindowCounts.GetValueOrDefault(norm),
             cacheHitRate = row.CacheHitRate,
             toolYield = row.ToolYield,
             delegationOverhead = row.DelegationOverhead,
@@ -2418,6 +2429,7 @@ public abstract class KyberBridgeEngineHelpers : KyberBridgeEngineRowBuilders
         Dictionary<string, int> SessionCounts,
         Dictionary<string, int> RunCounts,
         Dictionary<string, int> FindingCounts,
+        Dictionary<string, int> LookedUpWindowCounts,
         Dictionary<string, List<SourceCheckpoint>> CheckpointsByHarness);
 
     internal sealed record RunSessionFigures(
@@ -4303,10 +4315,6 @@ public abstract class KyberBridgeEngineSections : KyberBridgeEngineSessionSectio
         }, CamelCaseJsonOptions);
     }
 
-    /// <summary>Returns the current model pricing catalog snapshot.</summary>
-    /// <returns>Model catalog snapshot payload.</returns>
-    public JsonElement GetModelCatalog() => pricing.GetModelCatalogSnapshot();
-
     /// <summary>
     /// Returns the content-free stored-fields inventory for a session, or <see langword="null"/>
     /// if missing.
@@ -5695,7 +5703,7 @@ internal sealed class ReportBuilder
                 if (context.PeakPressure is double peak)
                 {
                     peakPressures.Add(peak);
-                    if (string.Equals(context.ContextLimitSource, "declared", StringComparison.Ordinal)
+                    if (CanonPricing.IsDerivedContextWindow(context.ContextLimitSource)
                         || context.HasDerivedCounts)
                     {
                         anyDerivedPressure = true;

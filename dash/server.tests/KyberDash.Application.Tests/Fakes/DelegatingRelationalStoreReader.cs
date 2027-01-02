@@ -172,4 +172,10 @@ internal abstract class DelegatingRelationalStoreReader : IRelationalStoreReader
     /// <inheritdoc />
     public virtual SessionKwSkillLoadPageResult SessionKwSkillLoads(string sessionKey, int page, int limit, string order = "desc") =>
         inner.SessionKwSkillLoads(sessionKey, page, limit, order);
+
+    /// <inheritdoc />
+    public virtual IReadOnlyList<UnsizedModel> ListUnsizedModels() => inner.ListUnsizedModels();
+
+    /// <inheritdoc />
+    public virtual IReadOnlyList<UnsizedModelUse> ListUnsizedModelUse(IReadOnlyCollection<string> models) => inner.ListUnsizedModelUse(models);
 }

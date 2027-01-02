@@ -13,6 +13,7 @@ internal sealed class RelationalStoreReader : IRelationalStoreReader
     private readonly ISessionSectionReader sessionSections;
     private readonly ISessionToolReader sessionTools;
     private readonly ISessionFigureReader sessionFigures;
+    private readonly IModelUsageReader modelUsage;
 
     /// <summary>Creates the reader.</summary>
     /// <param name="recordDetails">Reads record details.</param>
@@ -21,13 +22,15 @@ internal sealed class RelationalStoreReader : IRelationalStoreReader
     /// <param name="sessionSections">Reads one page of a session section.</param>
     /// <param name="sessionTools">Reads tool and skill use.</param>
     /// <param name="sessionFigures">Reads session figures.</param>
+    /// <param name="modelUsage">Reads which models ran without a context size.</param>
     public RelationalStoreReader(
         IRecordDetailReader recordDetails,
         ISessionRecordReader sessionRecords,
         IStoredFieldsReader storedFields,
         ISessionSectionReader sessionSections,
         ISessionToolReader sessionTools,
-        ISessionFigureReader sessionFigures)
+        ISessionFigureReader sessionFigures,
+        IModelUsageReader modelUsage)
     {
         ArgumentNullException.ThrowIfNull(recordDetails);
         ArgumentNullException.ThrowIfNull(sessionRecords);
@@ -35,12 +38,14 @@ internal sealed class RelationalStoreReader : IRelationalStoreReader
         ArgumentNullException.ThrowIfNull(sessionSections);
         ArgumentNullException.ThrowIfNull(sessionTools);
         ArgumentNullException.ThrowIfNull(sessionFigures);
+        ArgumentNullException.ThrowIfNull(modelUsage);
         this.recordDetails = recordDetails;
         this.sessionRecords = sessionRecords;
         this.storedFields = storedFields;
         this.sessionSections = sessionSections;
         this.sessionTools = sessionTools;
         this.sessionFigures = sessionFigures;
+        this.modelUsage = modelUsage;
     }
 
     /// <inheritdoc />
@@ -228,4 +233,12 @@ internal sealed class RelationalStoreReader : IRelationalStoreReader
     /// <inheritdoc />
     public IReadOnlyList<CollectedRecord> SessionTimelineRecords(string sessionKey) =>
         sessionRecords.SessionTimelineRecords(sessionKey);
+
+    /// <inheritdoc />
+    public IReadOnlyList<UnsizedModel> ListUnsizedModels() =>
+        modelUsage.ListUnsizedModels();
+
+    /// <inheritdoc />
+    public IReadOnlyList<UnsizedModelUse> ListUnsizedModelUse(IReadOnlyCollection<string> models) =>
+        modelUsage.ListUnsizedModelUse(models);
 }

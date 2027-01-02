@@ -18,6 +18,7 @@ decided-by:
   - adr/0009-multi-signal-ingestion-span-shaped-record
   - adr/0010-keywords-prefix-coverage-and-oov-idf
   - adr/0011-asad-only-context-view-and-payload-contract
+  - adr/0103-kyberdash-looks-up-a-context-size-last-in-a-public-model-list
   - adr/0012-progressive-disclosure-6-level-diagnostic-spine
   - adr/0013-telemetry-grounded-finding-contracts-and-waste-ranking
   - adr/0014-unclipped-turn-inspection-and-copy-out-protocol
@@ -54,6 +55,14 @@ sections:
       - tauri
 code-refs:
   - ReportedContextWindows
+  - SessionContextWindows
+  - ModelWindowLookup
+  - ModelWindowList
+  - IModelWindowSource
+  - LiteLlmModelWindowSource
+  - IModelWindowRepository
+  - ModelWindowRepository
+  - ModelWindowService
   - DashEndpointMappings
   - KyberBridgeEngine
   - DashboardQueryService
@@ -397,9 +406,10 @@ for the state directory.
 **Relational store and pricing.** `StoreLifecycle` and `SqliteStoreDatabase` each
 require an explicit `IRelationalStoreFileSystem`; neither defaults to
 `PhysicalRelationalStoreFileSystem.Instance`. The live `PricingRepository`
-(`dash/server/KyberDash.Data/Repositories/PricingRepository.cs`) requires an `IOperationalStore`
-and registers itself as the process pricing provider when constructed; the duplicate
-parameterless `KyberDash.Application.Repositories.PricingRepository` was deleted.
+(`dash/server/KyberDash.Data/Repositories/PricingRepository.cs`) takes no store and registers itself as the process
+pricing provider when constructed; the duplicate `KyberDash.Application.Repositories.PricingRepository` was deleted.
+Pricing holds no model-window state: the public model list has its own
+[repository and service](#context-size-per-turn).
 
 **Orchestration engines stay concrete.** `CanonSessionProjectorEngine` and `CanonRollupsEngine`
 take interfaces in their constructors; `KyberBridgeEngine` takes those two engines as concrete
@@ -1469,8 +1479,9 @@ receives what it needs through its constructor and no component inherits from an
 | `SessionSectionReader` | `ISessionSectionReader` | One page of a session section |
 | `SessionToolReader` | `ISessionToolReader` | Tool and skill use |
 | `SessionFigureReader` | `ISessionFigureReader` | List, summary, report and turn figures |
+| `ModelUsageReader` | `IModelUsageReader` | The models that ran without a size from the tool, and the sessions they ran in |
 
-`IRelationalStoreReader` is the sum of the six reader contracts; `RelationalStoreReader` passes each
+`IRelationalStoreReader` is the sum of the seven reader contracts; `RelationalStoreReader` passes each
 call to the reader that owns it. A new consumer takes the smallest contract that serves it.
 `IStoreDatabase` resolves through `StoreLifecycle`, so no component can reach a store that has not
 been opened. `StoreCompositionTests` fails when a store class inherits from another product class.
@@ -1638,7 +1649,7 @@ page gets a new named read instead of borrowing a broad one. On a small store th
 on a store where one session holds half a gigabyte of captured text it is the difference between
 a page that paints and a request that materializes the corpus before discarding most of it.
 
-The contract lives in the six reader interfaces `IRelationalStoreReader` combines
+The contract lives in the seven reader interfaces `IRelationalStoreReader` combines
 (`dash/server/KyberDash.Contracts/Repositories/`), whose XML docs state
 each read's scope and content policy. Three invariants hold over it:
 
@@ -1682,7 +1693,7 @@ back.
 | `GET /api/kyber/analytics/*` | `Sessions(harnessId?)` for the grouped, search and outcome answers, `CountRecords()` and `Harnesses()` for `status` and `catalog`, `SessionSummaryFigures` for `inspect`, and the projection store's findings and harness comparison; the list, section and turn figures are not read | No |
 | `/api/kyber/runs`, `/run/{id}` | `SessionListFigures` for the per-session figures those views price, `SessionTurnFigures` for a run's turn list, plus the projection store's runs, executions, findings and scorecard | No |
 | `/api/kyber/findings`, `/finding/{id}`, `/meta` | `Sessions()` for the `/findings` harness filter and the `/meta` session count, `CountRecords()` on `/meta`, and the projection store's findings | No |
-| `/api/kyber/compare*`, `/problems`, `/quarantine*`, `/jobs`, `/settings`, `/version`, `/capture`, `/model-catalog`, `/predictions`, `/calibration`, `/review*`, `/api/events` | The projection store, the operational store or the model pricing repository only — no relational-reader read. `/api/events` reads no store: it forwards the collector's store-changed event | No |
+| `/api/kyber/compare*`, `/problems`, `/quarantine*`, `/jobs`, `/settings`, `/version`, `/capture`, `/predictions`, `/calibration`, `/review*`, `/api/events` | The projection store, the operational store or the model pricing repository only — no relational-reader read. `/model-catalog` reads `IModelWindowService` alone. `/api/events` reads no store: it forwards the collector's store-changed event | No |
 
 **How the boundary is held.** `AnalyticsReadPathTests.EveryOtherPathLeavesContentUnread` sweeps
 29 request paths over an instrumented fake and fails on the first materialized content byte — a path
@@ -2551,10 +2562,29 @@ read from are in the [field register](field-register.md) and the [telemetry inve
   the size and the declared size when it has none of its own (`TwinDeduplicator.WithDonorSkills`). Some tools write their size
   only to their own files. The merge happens only for a tool stored under one name from both sources; see
   [sessions seen under two names](#sessions-seen-under-two-names).
-- **A tool that reports none has no size.** The report gives neither a size nor a fullness for the session, and no
-  compaction warning fires ([ADR 0030](../adr/0030-kyberdash-declared-context-window-provenance.md) decision 6). The
-  stored turns and the charts answer still hold figures worked out from the default of 200,000, next to
-  `contextLimitSource: default`, so a reader must check the source before it shows them.
+- **A tool that reports none may get a looked-up size.** The order is reported, declared, looked up, unknown
+  ([ADR 0103](../adr/0103-kyberdash-looks-up-a-context-size-last-in-a-public-model-list.md) holds the rules and the
+  reasons). An unknown size gives no fullness in the report or on the page, and no compaction warning. The stored turns
+  and the charts answer still hold figures worked out from the default of 200,000, next to
+  `contextLimitSource: default`, so a reader must check the source before it shows them. The parts are below.
+
+#### Looked-up size
+
+| Part | What it does |
+|---|---|
+| `SessionContextWindows` (`dash/server/KyberDash.Domain/SessionContextWindows.cs`) | The one place a session's size, its source and each turn's size come from. The projection (`CanonSessionProjectorEngine`) and the compaction finding (`CanonFindings`) call it, and the rollups read the size and source the projection stored, so one session gets one size everywhere. With any reported or declared size it answers with those; otherwise it asks the lookup for every turn that sent input, and gives the fullest turn's size with the source `catalog` only when every turn has one. |
+| `ModelWindowLookup` (`dash/server/KyberDash.Domain/ModelWindowLookup.cs`) | Answers the size for a tool and a model, or unknown. It maps the tool to its services (Claude Code to `anthropic`; Codex to `openai` and `chatgpt`; every other tool, Copilot included, to none), and matches a name after upper-casing, reading `.` between digits as `-` and dropping a prefix equal to one of the services. A tool with two services gets a size only when both have the model and agree. It is built from the list's rows and keeps no state. |
+| `ModelWindowList` (`dash/server/KyberDash.Domain/ModelWindowList.cs`) | Parses and checks a list document: a JSON object, each row with a service (`litellm_provider`) and a positive `max_input_tokens`, plain names only, sizes up to `LargestWindow`, and between `MinimumEntries` and `MaximumEntries` usable rows. The shipped copy has the upstream format cut down to those two fields, so one parser reads both. |
+| `IModelWindowSource`, `LiteLlmModelWindowSource` (`dash/server/KyberDash.Data/Pricing/LiteLlmModelWindowSource.cs`) | The network seam. `FetchAsync` asks `ListAddress` only, follows no redirect, and ends at `DownloadTimeout` or after `MaxDocumentBytes`. It returns the rows or one failure code: `Unreachable`, `TimedOut`, `TooLarge` or `Unusable`. |
+| `IModelWindowRepository`, `ModelWindowRepository` (`dash/server/KyberDash.Data/Repositories/ModelWindowRepository.cs`) | Keeps the downloaded list in the existing `model_context_window_catalog` tables (the list is one unit named `litellm`; each row keeps its service in `vendor`; no table changed). `Load` returns the newer of the shipped copy (`BundledAt`) and the stored list. The shipped copy is the embedded resource `litellm-model-windows.json`. |
+| `ModelWindowService` (`dash/server/KyberDash.Application/Services/ModelWindowService.cs`) | `GetStatus` returns the list in use and the models without a size. `RefreshAsync` first asks `IJobSchedulerService.RunAlone` whether a job may run, so a refused refresh downloads nothing. After the download it runs as the only job: `ICanonProjectionService.RebuildSessions` holds the projection back, queues the sessions that used a model whose looked-up size changed, stores the list and rebuilds them. Telemetry keeps arriving meanwhile, and a stop part-way leaves the queued sessions for the next pass. The unchanged-list case rebuilds nothing. |
+
+A session whose captured text was deleted and that gets no new records is not rebuilt by a refresh.
+
+The harness answer (`/api/kyber/harnesses`, `/api/kyber/harness/:id`) carries `lookedUpWindowSessions`, the count of its
+sessions with a looked-up size, and the page shows it next to fullness. The stored basis stays `measured` or `derived`,
+because `derived` also covers locally counted text and cannot say "looked up"; a looked-up size is derived through
+`CanonPricing.IsDerivedContextWindow`.
 
 ### Telemetry-Grounded Finding Contracts and Waste Ranking (ADR 0013)
 
@@ -2831,7 +2861,7 @@ read-only: it renders the ingest coverage payload from `GET /api/kyber/coverage`
 window, per-source ingest activity, per-reason quarantine counts, checkpoint statuses), with
 close and retry controls that re-read the same route; it starts no job and writes nothing.
 **Maintenance** holds every operator action, each an `/api/kyber/*` call: pause/resume,
-manual refresh, folder import, the shared settings, the model context-window catalog
+manual refresh, folder import, the shared settings, the public model list
 refresh, and the confirmed wipe with its optional import window. Neither coverage nor
 maintenance is embedded in Context Doctor any more, and neither panel adds engine behaviour —
 both ask the same routes the tray already asks
@@ -3005,12 +3035,14 @@ The web dashboard server wires HTTP requests directly to `KyberBridgeEngine`:
 | `/api/kyber/report` | `GET` | `ContextReport` | The versioned context report for the query scope (`harness`, `session`, `run`, `limit` 1..200 default `50`, `days` positive integer default `7`; HTTP 400 on invalid `days` or `limit`), excluding `gemini` and unprojected sessions and emitting `kyberdashVersion`, `scope`, `coverage` (`storePath`, `harnesses`, `refresh`, `quarantineCount`, `problemCount`, `hints`), `findings`, `harnesses[].dimensions`, `latestSession`, and non-blended `cost[]`; the same document `kyberdash report` prints. |
 | `/api/kyber/settings` | `GET`, `PUT` | `SettingsView` | The seven shared settings as JSON booleans and numbers: `folderImportScheduled`, `jobsPaused`, `refreshCadenceMinutes`, `receiverHosted`, `dashboardPort`, `textDeletionEnabled`, `textRetentionDays` ([ADR 0033](../adr/0033-kyberdash-surfaces-are-display-layers.md)). A `PUT` is partial; an unknown key or a value of the wrong type is refused whole (400), leaving every setting as it was. |
 | `/api/kyber/jobs` | `GET` | `{ refresh, paused, storeGeneration, hostedElsewhere }` | What the job host is actually doing — state, last success, last failure, next due, whether it is paused, and whether another process holds `jobs.lock`. The flat host status is mapped here once, so both surfaces read the same shape. |
+| `/api/kyber/model-catalog` | `GET` | `{ rowCount, lastRefreshAt, unknownModels: [{ harness, model }] }` | The public model list in use ([looked-up size](#looked-up-size)): the models it has a size for, when it was downloaded (`null` while the shipped copy is the one in use, also when an older download is stored), and the models that ran without any known size. Read only; `cache-control: no-store`. |
+| `/api/kyber/model-catalog/refresh` | `POST` | `200 { rowCount, lastRefreshAt, vendorsUpdated, vendorsFailed: [{ vendor, reason }], derivedRebuildCount, notRebuiltCount, unknownModels }` · `403 { error }` · `409 { outcome }` · `500 { outcome, reason }` | Downloads the list on request ([ADR 0103](../adr/0103-kyberdash-looks-up-a-context-size-last-in-a-public-model-list.md)). It takes no body. 200 also covers a download that failed: `vendorsFailed` names the list (`litellm`) and one reason (`unreachable`, `timed_out`, `too_large` or `unusable`), and the stored list is as it was. `derivedRebuildCount` is the sessions rebuilt; `notRebuiltCount` is the other changed sessions, which may still show the old size: they could not be rebuilt, their text was deleted, or two tools use their id. 403, before any work, for a request from another machine or with an `Origin` header, which a browser adds to every `POST`, also from the dashboard's own page; 409, before the download, when a job is already running or another process hosts the jobs, and after it when a job started meanwhile (a pause of the jobs does not refuse it: a person asked for it); 500 with an `outcome` only when the job was cancelled. An error of the store answers a plain 500, as on every route, and its cause is in the log. The new list can then already be stored: `/api/kyber/model-catalog` says which one is in use, and the sessions it changes stay queued for the next pass. |
 | `/api/kyber/capture` | `GET`, `POST` | `GET`: `{ ok, receiverHosted, jobsPaused, otlpEndpoint, contentCapture, platform, receiver: { hosted, liveness, detail }, harnesses, check, stateDirectory }` · `POST`: `{ ok, receiverHosted }` | Harness OpenTelemetry collection ([ADR 0031](../adr/0031-kyberdash-capture-command-owns-harness-telemetry-keys.md)). `GET` is read-only: per-harness state, install detection, files with expected and present keys, warnings and manual steps. It never probes the receiver: `liveness` is always `unknown`. `POST` takes a JSON object with the boolean `receiverHosted`, the boolean `contentCapture` (the Factory prompt-text consent), or both, and stores them; it ignores any other key and changes no harness config file. 200 result; 400 for an empty or malformed body, a body that names neither, or a value that is not a boolean; 403 for a request from another machine or with an `Origin` header, which a browser adds to every `POST`, also from the dashboard's own page; 413 for a body over 1 MiB. The per-harness enable, disable and dry run that ADR 0031 describes are not in the C# engine: the web Settings drawer still sends `{ action, harness, dryRun }`, with `removeUnreceiptedKeys: true` when it turns a harness off, and then `expectedPreviewEvents` in the confirmed write. The browser adds an `Origin` header, so that request is answered with 403; the same body without the header is answered with 400. |
 | `/api/kyber/refresh` | `POST` | `200 { outcome, failedUnits }` · `403 { error }` · `409 { outcome }` · `500 { outcome, reason }` | Run a refresh: the plugin-captured counters, the projection and, if the operator turned it on, the deletion of old text ([§2a](runbook.md#2a-local-harness-source-refresh) of the runbook). It takes no body and imports no folder history. It answers when the refresh has finished: 200 with `succeeded` or `partial`; 403, before any work, for a request from another machine or with an `Origin` header, which a browser adds to every `POST`, also from the dashboard's own page; 409 when the jobs are paused, a job is already running or another process hosts the jobs; 500 when the refresh failed. |
 | `/api/kyber/clean` | `POST` | `CleanReport` | User-initiated database clean ([ADR 0032](../adr/0032-kyberdash-user-initiated-clean.md)). Body carries exactly one scope (`all: true` or a non-empty `harnesses` list), explicit `confirm: true`, and the optional `reingestWeeks` window (1–52; absent or null means no re-ingest, which is the default). 200 with the wipe counts and re-ingest summary, whose `failedUnits` counts the sources the import could not read; 400 invalid body/scope; 403 for a request from another machine or with an `Origin` header, which a browser adds to every `POST`, also from the dashboard's own page; 404 non-POST; 409 while another job runs or another process hosts the jobs; 413 body over 1 MiB; 500 bounded failure. |
 | `/api/kyber/import-history` | `POST` | `200 { outcome, failedUnits }` · `400 { error }` · `403 { error }` · `409 { outcome }` · `413 { error }` · `500 { outcome, reason }` | One-off folder history import ([§2c](../dash/runbook.md#2c-import-folder-history-kyber-import-history) of the runbook). The **request body** is `{ weeks?, harness? \| harnesses? }`: `weeks` is a whole number from 1 to 52 and defaults to 1, and the singular and plural harness keys are mutually exclusive (either may be omitted, meaning every readable harness). A family name stands for its members with local files. Never reads or changes `settings.folder_import.scheduled`. It answers when the import has finished: 200 with `succeeded` or `partial`; 400 for a payload it cannot read, a window out of range or a harness with no local history; 403, before the body is read, for a request from another machine or with an `Origin` header, which a browser adds to every `POST`, also from the dashboard's own page; 409 when a job is already running or another process hosts the jobs; 413 for a body over 1 MiB; 500 when the import failed. |
 
-The other routes that take a `POST` or `PUT`, except the analytics reads, refuse the same requests with 403 `{ error }`: predictions, review, the model catalog refresh and settings.
+The other routes that take a `POST` or `PUT`, except the analytics reads, refuse the same requests with 403 `{ error }`: predictions, review, the public model list refresh and settings.
 
 All `/api/kyber/*` responses are JSON (`content-type: application/json; charset=utf-8`). Many also send `cache-control: no-store`: every answer built with `DashHttp.NoStoreJson`, which includes a refused or failed job and a failed analytics operation. The plain error envelope (`DashHttp.Error`) and the reads answered through `DashHttp.FromNullableJson`, such as quarantine detail, do not. Unrecognized `/api/kyber/*` routes return HTTP 404 JSON (guaranteed never to fall through to SPA HTML), and so does a method that a route does not serve. `GET /api/kyber/context` and `GET /api/kyber/schema` are gone — deleted with no live caller ([ADR 0041](../adr/0041-kyberdash-retire-legacy-context-schema-routes.md)) — and answer this generic 404 like any unknown path.
 

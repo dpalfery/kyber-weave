@@ -171,7 +171,7 @@ function MaintenanceContent() {
       >
         <h3 className={GROUP_HEADING}>Catalog and store</h3>
         <p className={HELPER_TEXT}>
-          The model-window catalog supplies the context windows findings are measured against.
+          Context sizes that the tools do not report are looked up in the public model list.
           Wiping the store deletes telemetry and cannot be undone; the dialog states the scope and
           asks for confirmation first.
         </p>

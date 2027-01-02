@@ -102,6 +102,7 @@ public sealed class ServiceCollectionStoreWiringTests
         Assert.Same(hostReader, provider.GetRequiredService<IStoredFieldsReader>());
         Assert.Same(hostReader, provider.GetRequiredService<ISessionSectionReader>());
         Assert.Same(hostReader, provider.GetRequiredService<ISessionFigureReader>());
+        Assert.Same(hostReader, provider.GetRequiredService<IModelUsageReader>());
         Assert.Same(hostToolReader, provider.GetRequiredService<ISessionToolReader>());
     }
 
