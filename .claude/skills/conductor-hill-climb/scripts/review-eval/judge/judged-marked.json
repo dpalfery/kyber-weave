@@ -1,0 +1,612 @@
+[
+ {
+  "id": "C001",
+  "mark": "10",
+  "review": "kw-253-run100",
+  "gap": false,
+  "claim": "`dash/src/providers/claude.ts:397`: Two distinct Claude invocations with equal counters within 60 seconds are merged even when their message IDs differ and a new user request intervenes. One invocation and its cost disappear.",
+  "case": "kw-253",
+  "judges": {
+   "a": {
+    "true": "yes",
+    "happens": "yes",
+    "by_design": "no",
+    "severity": "critical",
+    "belongs": "yes",
+    "area": "bugs",
+    "why": "`isContiguousPair` (dash/src/providers/claude.ts:415-436) compares session, model, four counters and a 60 s gap, never `message.id`, and user lines are skipped (:311), so an intervening request does not separate the calls and the second is not pushed (:397-403). It needs an exact counter coincidence, such as a repeated or retried request, so it is rare. Plan D2 chose counter matching, but that does not excuse silently losing an invocation and its cost."
+   },
+   "b": {
+    "true": "yes",
+    "happens": "yes",
+    "by_design": "no",
+    "severity": "major",
+    "belongs": "yes",
+    "area": "bugs",
+    "why": "`isContiguousPair` (dash/src/providers/claude.ts:412-440) compares session, model, four counters and a 60 s gap, never `message.id`, and user lines are skipped at claude.ts:312, so claude.ts:397 folds the second call away. This reaches ingest through synth/provider.ts:146 and refresh/source-reader.ts:258 whenever a transcript holds such calls, though matching cache counters across distinct requests should be uncommon; plan D2's counter matching cannot excuse silently losing usage."
+   },
+   "c": {
+    "true": "yes",
+    "happens": "yes",
+    "by_design": "no",
+    "severity": "major",
+    "belongs": "yes",
+    "area": "bugs",
+    "why": "`isContiguousPair` (claude.ts:412-437) compares only session, model, four counters and a 60 s gap, and the loop skips user lines (claude.ts:310-312), so a later invocation with equal counters is folded into `prevCall` at claude.ts:397-403 and its tokens are dropped. Claude transcripts reach this through refresh/source-reader.ts:258 and claude.ts:594, though an exact match across distinct requests should be rare. Plan D2 chose counter matching to unite request/response halves, which does not excuse silently losing a separate invocation."
+   },
+   "final": {
+    "true": "yes",
+    "happens": "yes",
+    "by_design": "no",
+    "severity": "major",
+    "belongs": "yes",
+    "area": "bugs",
+    "why": "`isContiguousPair` (claude.ts:412-437) compares only session, model, four counters and a 60 s gap, and the loop skips user lines (claude.ts:310-312), so a later invocation with equal counters is folded into `prevCall` at claude.ts:397-403 and its tokens are dropped. Claude transcripts reach this through refresh/source-reader.ts:258 and claude.ts:594, though an exact match across distinct requests should be rare. Plan D2 chose counter matching to unite request/response halves, which does not excuse silently losing a separate invocation."
+   }
+  }
+ },
+ {
+  "id": "C002",
+  "mark": "6",
+  "review": "kw-253-run62",
+  "gap": false,
+  "claim": "`dash/src/canon/twin-dedupe.ts:19-22`: The source comment directly contradicts the implementation by saying two file rows are always kept.",
+  "case": "kw-253",
+  "judges": {
+   "a": {
+    "true": "yes",
+    "happens": "yes",
+    "by_design": "no",
+    "severity": "minor",
+    "belongs": "yes",
+    "area": "maintainability",
+    "why": "The header comment in dash/src/canon/twin-dedupe.ts:17-21 says two file rows with identical counters \"are always kept\", but `collapseCluster` now drops all but the earliest file row when there is no OTLP row (:212-228). The change updated the function's doc comment and left this one stale."
+   },
+   "b": {
+    "true": "yes",
+    "happens": "yes",
+    "by_design": "no",
+    "severity": "minor",
+    "belongs": "yes",
+    "area": "maintainability",
+    "why": "dash/src/canon/twin-dedupe.ts:19-22 says two file rows \"are always kept\", but the `otels.length === 0` branch (lines 216-231) drops every file row after the first in a proximity cluster. The change added that behaviour and left the header comment stale."
+   },
+   "c": null,
+   "final": {
+    "true": "yes",
+    "happens": "yes",
+    "by_design": "no",
+    "severity": "minor",
+    "belongs": "yes",
+    "area": "maintainability",
+    "why": "The header comment in dash/src/canon/twin-dedupe.ts:17-21 says two file rows with identical counters \"are always kept\", but `collapseCluster` now drops all but the earliest file row when there is no OTLP row (:212-228). The change updated the function's doc comment and left this one stale."
+   }
+  }
+ },
+ {
+  "id": "C003",
+  "mark": "4",
+  "review": "kw-266-run100",
+  "gap": false,
+  "claim": "`dash/src/cli/doctor.ts:351`: With `sessions.db` present, no transcript candidates, and no rate, doctor still says it holds no sessions. The rate hint is only added when candidates exist, contrary to plan T2.",
+  "case": "kw-266",
+  "judges": {
+   "a": {
+    "true": "yes",
+    "happens": "yes",
+    "by_design": "no",
+    "severity": "minor",
+    "belongs": "yes",
+    "area": "plan",
+    "why": "The rate hint is added only in the candidates-found branch (dash/src/cli/doctor.ts:354-364), so zero transcripts falls to emptyVerdict, which reports the transcripts dir or sessions.db as \"exists but holds no sessions\" (doctor.ts:280-282); `kyberdash doctor` on a host with sessions.db and no transcript JSON reaches this, contrary to plan T2/A3. The impact is limited because discovery reads only transcripts (devin.ts:586-618), so setting a rate would not make any session appear."
+   },
+   "b": {
+    "true": "yes",
+    "happens": "yes",
+    "by_design": "no",
+    "severity": "minor",
+    "belongs": "yes",
+    "area": "plan",
+    "why": "The rate hint is added only when candidatesFound > 0 (dash/src/cli/doctor.ts:354-364). With no .json transcripts, or only hidden ones (devin.ts discoverSessions), and sessions.db present, emptyVerdict reports a probe path that 'exists but holds no sessions' (doctor.ts:272-274), although plan T2 asks for the missing rate to be named when sessions.db or transcripts exist. The impact is limited because there are no discovered sessions to price in that state."
+   },
+   "c": null,
+   "final": {
+    "true": "yes",
+    "happens": "yes",
+    "by_design": "no",
+    "severity": "minor",
+    "belongs": "yes",
+    "area": "plan",
+    "why": "The rate hint is added only in the candidates-found branch (dash/src/cli/doctor.ts:354-364), so zero transcripts falls to emptyVerdict, which reports the transcripts dir or sessions.db as \"exists but holds no sessions\" (doctor.ts:280-282); `kyberdash doctor` on a host with sessions.db and no transcript JSON reaches this, contrary to plan T2/A3. The impact is limited because discovery reads only transcripts (devin.ts:586-618), so setting a rate would not make any session appear."
+   }
+  }
+ },
+ {
+  "id": "C004",
+  "mark": "7b",
+  "review": "kw-404-run100",
+  "gap": false,
+  "claim": "`dash/web/src/components/SessionInspectorDrawer.tsx:2511`: The selected turn's billing header can appear twice.",
+  "case": "kw-404",
+  "judges": {
+   "a": {
+    "true": "yes",
+    "happens": "yes",
+    "by_design": "no",
+    "severity": "minor",
+    "belongs": "yes",
+    "area": "bugs",
+    "why": "bridge.ts adds the selected turn's own system_prompt parts to sharedContext, and SessionInspectorDrawer.tsx:2511-2524 folds the billing header and `continue`s before the own-occurrence suppression at 2526. The latest header therefore shows in both the System prompt block and shared context, and twice in Copy Turn. It happens whenever a Claude Code turn carries the header block, and the new test uses `parts: []`, so it does not cover this."
+   },
+   "b": {
+    "true": "yes",
+    "happens": "yes",
+    "by_design": "no",
+    "severity": "minor",
+    "belongs": "yes",
+    "area": "bugs",
+    "why": "`resolveSharedDisplay` folds billing-header parts and `continue`s before the own-occurrence suppression (SessionInspectorDrawer.tsx:2511-2524), so the selected turn's header shows in the shared card and again in its System prompt block, and Copy Turn carries it twice. Claude request bodies yield one part per system block (claude-code.ts:76-80), and the new test uses `parts: []`, so it does not cover this."
+   },
+   "c": null,
+   "final": {
+    "true": "yes",
+    "happens": "yes",
+    "by_design": "no",
+    "severity": "minor",
+    "belongs": "yes",
+    "area": "bugs",
+    "why": "bridge.ts adds the selected turn's own system_prompt parts to sharedContext, and SessionInspectorDrawer.tsx:2511-2524 folds the billing header and `continue`s before the own-occurrence suppression at 2526. The latest header therefore shows in both the System prompt block and shared context, and twice in Copy Turn. It happens whenever a Claude Code turn carries the header block, and the new test uses `parts: []`, so it does not cover this."
+   }
+  }
+ },
+ {
+  "id": "C005",
+  "mark": "7a",
+  "review": "kw-404-run100",
+  "gap": false,
+  "claim": "`dash/web/src/components/SessionInspectorDrawer.tsx:2511`: Any system-prompt part beginning with the billing-header prefix is folded wholesale. If it also contains prompt text, earlier prompt text disappears from inspection and Copy Turn, contrary to ADR 0014's full-content contract.",
+  "case": "kw-404",
+  "judges": {
+   "a": {
+    "true": "yes",
+    "happens": "no",
+    "by_design": "no",
+    "severity": "minor",
+    "belongs": "yes",
+    "area": "bugs",
+    "why": "SessionInspectorDrawer.tsx:2511-2521 tests only the prefix and keeps only the latest matching part, so earlier mixed text would drop from shared context and Copy Turn. I found no producer of such a part: claude-code.ts:76-80 keeps each system block as a separate part, and Claude Code sends the header as its own block, as far as I know (no captured request in the tree that I searched shows it). Only a `system` sent as one string (claude-code.ts:74-75) that starts with the header and continues with prompt text would trigger it."
+   },
+   "b": {
+    "true": "yes",
+    "happens": "no",
+    "by_design": "no",
+    "severity": "minor",
+    "belongs": "yes",
+    "area": "bugs",
+    "why": "The code folds on `startsWith` alone and keeps only the latest part (SessionInspectorDrawer.tsx:2511-2521), so differing prompt text in an earlier combined part would drop from shared context and Copy Turn, against the comment \"Real prompt text is never folded\". I found no producer of such a combined part: array `system` blocks are stored separately (claude-code.ts:76-80), and although a string `system` would stay whole (lines 74-75), nothing in the tree shows Claude Code sending the header that way."
+   },
+   "c": null,
+   "final": {
+    "true": "yes",
+    "happens": "no",
+    "by_design": "no",
+    "severity": "minor",
+    "belongs": "yes",
+    "area": "bugs",
+    "why": "SessionInspectorDrawer.tsx:2511-2521 tests only the prefix and keeps only the latest matching part, so earlier mixed text would drop from shared context and Copy Turn. I found no producer of such a part: claude-code.ts:76-80 keeps each system block as a separate part, and Claude Code sends the header as its own block, as far as I know (no captured request in the tree that I searched shows it). Only a `system` sent as one string (claude-code.ts:74-75) that starts with the header and continues with prompt text would trigger it."
+   }
+  }
+ },
+ {
+  "id": "C006",
+  "mark": "8",
+  "review": "kw-409-run100",
+  "gap": false,
+  "claim": "`products/kyber-utilities/statusline/commandcode/statusbar.ts:84-101`: The bar is unbounded, although the host truncates at the terminal edge. With the supplied fixture's repository, branch and model names, an 80-column row cuts off tokens and turn, the requested segments.",
+  "case": "kw-409",
+  "judges": {
+   "a": {
+    "true": "yes",
+    "happens": "yes",
+    "by_design": "no",
+    "severity": "major",
+    "belongs": "yes",
+    "area": "bugs",
+    "why": "statusbar.ts:84-103 and :147-160 join every segment with no width limit, while the file's header (:8-9) says the host truncates at the terminal edge. With the fixture's names, the badge, repo, branch and model alone take about 104 columns, so at 80 columns tokens and turn are lost; the header's 'one compact segment' does not choose that loss."
+   },
+   "b": {
+    "true": "yes",
+    "happens": "yes",
+    "by_design": "no",
+    "severity": "minor",
+    "belongs": "yes",
+    "area": "bugs",
+    "why": "statusBarSegments and renderStatusBar (statusbar.ts:67-175) apply no width limit, and the header (lines 8-10) says the host truncates with `…`. With the fixture's names the badge, repo, branch and model already take about 104 columns, so at 80 the tokens and turn are lost, along with part of the model; the comment's \"one compact segment\" does not choose leaving the length unbounded."
+   },
+   "c": {
+    "true": "yes",
+    "happens": "yes",
+    "by_design": "no",
+    "severity": "minor",
+    "belongs": "yes",
+    "area": "bugs",
+    "why": "renderStatusBar joins every segment with no width limit (commandcode/statusbar.ts:148-162), and with the fixture's names the model segment already ends past column 100, so tokens and turn fall off an 80-column row that the file says the host truncates (lines 8-10). The comment there, 'keeps one compact segment and never a multi-line bar', rules out wrapping but does not choose to lose those segments."
+   },
+   "final": {
+    "true": "yes",
+    "happens": "yes",
+    "by_design": "no",
+    "severity": "minor",
+    "belongs": "yes",
+    "area": "bugs",
+    "why": "renderStatusBar joins every segment with no width limit (commandcode/statusbar.ts:148-162), and with the fixture's names the model segment already ends past column 100, so tokens and turn fall off an 80-column row that the file says the host truncates (lines 8-10). The comment there, 'keeps one compact segment and never a multi-line bar', rules out wrapping but does not choose to lose those segments."
+   }
+  }
+ },
+ {
+  "id": "C007",
+  "mark": "11",
+  "review": "kw-536-run62",
+  "gap": false,
+  "claim": "`dash/src/otel/receiver.test.ts:1483`, `:1624-1627`: The diff adds an indentation level to the existing log-isolation test and an extra blank line before the new decoder suite. Neither matches the surrounding test layout.",
+  "case": "kw-536",
+  "judges": {
+   "a": {
+    "true": "yes",
+    "happens": "yes",
+    "by_design": "no",
+    "severity": "nitpick",
+    "belongs": "yes",
+    "area": "maintainability",
+    "why": "`it('leaves the log path untouched by the metrics path'` is indented 4 spaces while its sibling `it` blocks use 2 (dash/src/otel/receiver.test.ts:1483). There are also two blank lines before `describe('decodeOtlpMetricsProtobuf'` (receiver.test.ts:1624-1626). Both are cosmetic and come from the diff."
+   },
+   "b": {
+    "true": "yes",
+    "happens": "yes",
+    "by_design": "no",
+    "severity": "nitpick",
+    "belongs": "yes",
+    "area": "standards",
+    "why": "`dash/src/otel/receiver.test.ts:1483` indents the existing `it('leaves the log path untouched…')` by four spaces instead of two, and lines 1624-1625 leave two blank lines before the new `describe`. `docs/standards/typescript/README.md:109` asks authors to follow nearby two-space formatting; the effect is cosmetic only."
+   },
+   "c": {
+    "true": "yes",
+    "happens": "yes",
+    "by_design": "no",
+    "severity": "nitpick",
+    "belongs": "yes",
+    "area": "maintainability",
+    "why": "`it('leaves the log path untouched by the metrics path'` is indented 4 spaces at dash/src/otel/receiver.test.ts:1483, while its sibling tests use 2. There are two consecutive blank lines before `describe('decodeOtlpMetricsProtobuf'` near :1624-1627. Both are cosmetic only."
+   },
+   "final": {
+    "true": "yes",
+    "happens": "yes",
+    "by_design": "no",
+    "severity": "nitpick",
+    "belongs": "yes",
+    "area": "maintainability",
+    "why": "`it('leaves the log path untouched by the metrics path'` is indented 4 spaces at dash/src/otel/receiver.test.ts:1483, while its sibling tests use 2. There are two consecutive blank lines before `describe('decodeOtlpMetricsProtobuf'` near :1624-1627. Both are cosmetic only."
+   }
+  }
+ },
+ {
+  "id": "C008",
+  "mark": "1",
+  "review": "kw-536-run100",
+  "gap": false,
+  "claim": "`dash/src/otel/receiver.ts:1389`: `pbMessage(message, 5)` treats a gauge field with the wrong wire type as absent. A caller can send such a malformed metric; it becomes `kind: 'unknown'` with no points, yet the endpoint acknowledges it rather than rejecting the batch. This violates the TypeScript standard's Types at boundaries rule.",
+  "case": "kw-536",
+  "judges": {
+   "a": {
+    "true": "yes",
+    "happens": "yes",
+    "by_design": "no",
+    "severity": "minor",
+    "belongs": "yes",
+    "area": "bugs",
+    "why": "`pbBytes` returns undefined for a non-length-delimited value (dash/src/otel/receiver.ts:1079-1082, 1099-1102), so a wrong-wire-type field 5 with no other data field falls through to `kind: 'unknown'` with no points (receiver.ts:1473-1481) and the POST is answered 200. Any HTTP client can send this; protobuf parsers commonly skip such fields, but no plan or comment chose that here, and the header says malformed payloads are rejected (receiver.ts:17)."
+   },
+   "b": {
+    "true": "yes",
+    "happens": "yes",
+    "by_design": "no",
+    "severity": "nitpick",
+    "belongs": "yes",
+    "area": "bugs",
+    "why": "`pbBytes` returns undefined for a value that is not length-delimited, so at `dash/src/otel/receiver.ts:1389` a wrong-wire-type gauge falls through to `kind: 'unknown'` with no points and the dispatch answers 200; any local client can send this. Only a malformed sender would, and skipping a mismatched field is usual protobuf decoder behaviour, though no plan or comment chose it for wrong wire types."
+   },
+   "c": {
+    "true": "yes",
+    "happens": "yes",
+    "by_design": "no",
+    "severity": "nitpick",
+    "belongs": "yes",
+    "area": "bugs",
+    "why": "`pbBytes` returns undefined for a non-length-delimited value (dash/src/otel/receiver.ts, pbBytes and pbMessage ~1070-1102), so a wrong-wire-type field 5 falls through to kind `'unknown'` with no points (:1389), and dispatch answers 200. Only a malformed or hostile sender produces this, and skipping a mismatched field as unknown is usual protobuf parser behaviour, so the cited standards breach is weak."
+   },
+   "final": {
+    "true": "yes",
+    "happens": "yes",
+    "by_design": "no",
+    "severity": "nitpick",
+    "belongs": "yes",
+    "area": "bugs",
+    "why": "`pbBytes` returns undefined for a non-length-delimited value (dash/src/otel/receiver.ts, pbBytes and pbMessage ~1070-1102), so a wrong-wire-type field 5 falls through to kind `'unknown'` with no points (:1389), and dispatch answers 200. Only a malformed or hostile sender produces this, and skipping a mismatched field as unknown is usual protobuf parser behaviour, so the cited standards breach is weak."
+   }
+  }
+ },
+ {
+  "id": "C009",
+  "mark": "9",
+  "review": "kw-577-run100",
+  "gap": false,
+  "claim": "`src/KyberWeave.Core/RunStart/RunStartRunner.cs:323`: Git quotes porcelain paths containing characters such as non-ASCII bytes. The parser retains those quotes, so `Directory.Exists` fails and resuming an existing worktree falls through to a Git error.",
+  "case": "kw-577",
+  "judges": {
+   "a": {
+    "true": "no",
+    "happens": null,
+    "by_design": null,
+    "severity": null,
+    "belongs": null,
+    "area": "bugs",
+    "why": "`WorktreeHolding` (src/KyberWeave.Core/RunStart/RunStartRunner.cs:311-328) reads `git worktree list --porcelain`, and git prints the `worktree <path>` line raw. It does not C-quote that path for non-ASCII bytes; quoting applies to output such as `status --porcelain` paths and the worktree lock reason. So there are no quotes to retain. This rests on knowledge of git's source; I did not run git."
+   },
+   "b": {
+    "true": "no",
+    "happens": null,
+    "by_design": null,
+    "severity": null,
+    "belongs": null,
+    "area": "bugs",
+    "why": "`git worktree list --porcelain` prints the `worktree <path>` value raw; it C-quotes only the lock or prune reason, and `core.quotePath` quoting applies to commands such as `status`, not to this path. So `WorktreeHolding` (RunStartRunner.cs:311-330) gets non-ASCII paths unquoted. This rests on git's documented behaviour; I did not run git here."
+   },
+   "c": null,
+   "final": {
+    "true": "no",
+    "happens": null,
+    "by_design": null,
+    "severity": null,
+    "belongs": null,
+    "area": "bugs",
+    "why": "`WorktreeHolding` (src/KyberWeave.Core/RunStart/RunStartRunner.cs:311-328) reads `git worktree list --porcelain`, and git prints the `worktree <path>` line raw. It does not C-quote that path for non-ASCII bytes; quoting applies to output such as `status --porcelain` paths and the worktree lock reason. So there are no quotes to retain. This rests on knowledge of git's source; I did not run git."
+   }
+  }
+ },
+ {
+  "id": "C010",
+  "mark": "3",
+  "review": "kw-577-run100",
+  "gap": false,
+  "claim": "`src/KyberWeave.Core/Doctor/McpLiveProbe.cs:254`: The suggested shell command interpolates the repository path inside double quotes without escaping shell substitutions. A path containing `$(...)` executes that substitution when the user copies the fix. This violates review rule R13.",
+  "case": "kw-577",
+  "judges": {
+   "a": {
+    "true": "yes",
+    "happens": "yes",
+    "by_design": "no",
+    "severity": "minor",
+    "belongs": "yes",
+    "area": "security",
+    "why": "McpLiveProbe.cs:254 (`docs init \"{root}\"`) and :260 (`--repo-root \"{root}\"`) interpolate the repository path into double quotes, where a POSIX shell still expands `$(...)`. It takes a checkout under such a directory name and a user pasting the fix, so it is contrived, but it goes against R13's rule not to pass values by string interpolation."
+   },
+   "b": {
+    "true": "yes",
+    "happens": "yes",
+    "by_design": "no",
+    "severity": "minor",
+    "belongs": "yes",
+    "area": "security",
+    "why": "McpLiveProbe.cs:254 (and :260) put `root` inside double quotes unescaped in a command offered for the user to run, so a POSIX shell would expand `$(...)` in a directory name; this change added both lines, and R13 says never to pass values by string interpolation. It is rated minor because it needs a hostile checkout directory name and the user pasting the command."
+   },
+   "c": null,
+   "final": {
+    "true": "yes",
+    "happens": "yes",
+    "by_design": "no",
+    "severity": "minor",
+    "belongs": "yes",
+    "area": "security",
+    "why": "McpLiveProbe.cs:254 (`docs init \"{root}\"`) and :260 (`--repo-root \"{root}\"`) interpolate the repository path into double quotes, where a POSIX shell still expands `$(...)`. It takes a checkout under such a directory name and a user pasting the fix, so it is contrived, but it goes against R13's rule not to pass values by string interpolation."
+   }
+  }
+ },
+ {
+  "id": "C011",
+  "mark": "2",
+  "review": "kw-669-run62",
+  "gap": false,
+  "claim": "`tests/KyberWeave.Application.Tests/Arbiter/ArbiterInstallServiceSeamsTests.cs:961`: The new test introduces a `/kw/work/...` path literal instead of deriving it from the fake filesystem root, contrary to the cross-platform fixture rule in `docs/standards/test/test.standards.md:83-84`.",
+  "case": "kw-669",
+  "judges": {
+   "a": {
+    "true": "yes",
+    "happens": "yes",
+    "by_design": "no",
+    "severity": "nitpick",
+    "belongs": "yes",
+    "area": "standards",
+    "why": "ArbiterInstallServiceSeamsTests.cs:961, in a test this change adds, declares `\"/kw/work/repo/.kyber-weave/kyber-weave.yml\"`, which docs/standards/test/test.standards.md:83-84 forbids. The practical effect is negligible: the string is only passed to a fake config resolver and checked as absent from the error message, and the same class already uses `/kw/work` and `/kw/home` (lines 27-28, 449)."
+   },
+   "b": {
+    "true": "yes",
+    "happens": "yes",
+    "by_design": "no",
+    "severity": "nitpick",
+    "belongs": "yes",
+    "area": "standards",
+    "why": "The added test declares `\"/kw/work/repo/.kyber-weave/kyber-weave.yml\"` at ArbiterInstallServiceSeamsTests.cs:961, which docs/standards/test/test.standards.md:83-84 forbids. The practical effect is negligible: the string only goes to a fake config resolver and a `DoesNotContain` assertion, and the file already uses the same convention (lines 27, 449, 910, 936)."
+   },
+   "c": null,
+   "final": {
+    "true": "yes",
+    "happens": "yes",
+    "by_design": "no",
+    "severity": "nitpick",
+    "belongs": "yes",
+    "area": "standards",
+    "why": "ArbiterInstallServiceSeamsTests.cs:961, in a test this change adds, declares `\"/kw/work/repo/.kyber-weave/kyber-weave.yml\"`, which docs/standards/test/test.standards.md:83-84 forbids. The practical effect is negligible: the string is only passed to a fake config resolver and checked as absent from the error message, and the same class already uses `/kw/work` and `/kw/home` (lines 27-28, 449)."
+   }
+  }
+ },
+ {
+  "id": "C012",
+  "mark": "5",
+  "review": "kw-87-run100",
+  "gap": true,
+  "claim": "`PlanInventoryValidator.Validate`: no test proves the case of reference-style links.",
+  "case": "kw-87",
+  "judges": {
+   "a": {
+    "true": "yes",
+    "happens": "yes",
+    "by_design": "no",
+    "severity": "minor",
+    "belongs": "yes",
+    "area": "tests",
+    "why": "None of the four tests in PlanInventoryValidatorTests.cs:61-117 uses a reference-style link. The extractor matches only `](...)` (DocumentLoader.cs:341), so a plan listed only through `[x]: path` would be reported as unlisted with an Error."
+   },
+   "b": {
+    "true": "yes",
+    "happens": "yes",
+    "by_design": "no",
+    "severity": "minor",
+    "belongs": "yes",
+    "area": "tests",
+    "why": "None of the four tests in PlanInventoryValidatorTests.cs uses a reference-style link. The gap hides a real limit: `LinkPattern` matches only `](...)` (DocumentLoader.cs:341), so a plan linked as `[x][ref]` would be reported as unlisted."
+   },
+   "c": null,
+   "final": {
+    "true": "yes",
+    "happens": "yes",
+    "by_design": "no",
+    "severity": "minor",
+    "belongs": "yes",
+    "area": "tests",
+    "why": "None of the four tests in PlanInventoryValidatorTests.cs:61-117 uses a reference-style link. The extractor matches only `](...)` (DocumentLoader.cs:341), so a plan listed only through `[x]: path` would be reported as unlisted with an Error."
+   }
+  }
+ },
+ {
+  "id": "C013",
+  "mark": "5",
+  "review": "kw-87-run100",
+  "gap": true,
+  "claim": "`PlanInventoryValidator.Validate`: no test proves the case of a custom registry path.",
+  "case": "kw-87",
+  "judges": {
+   "a": {
+    "true": "yes",
+    "happens": "yes",
+    "by_design": "no",
+    "severity": "minor",
+    "belongs": "yes",
+    "area": "tests",
+    "why": "The only helper builds the validator with KyberWeaveConfig.ProductDefaults (PlanInventoryValidatorTests.cs:49-50), so no test overrides `plan-index` through config-reg. The remarks promise that a host keeping plans elsewhere is checked there (PlanInventoryValidator.cs:28-29)."
+   },
+   "b": {
+    "true": "yes",
+    "happens": "yes",
+    "by_design": "no",
+    "severity": "minor",
+    "belongs": "yes",
+    "area": "tests",
+    "why": "Every test validates with `KyberWeaveConfig.ProductDefaults` (PlanInventoryValidatorTests.cs:50), so no `config-reg` override of `plan-index` is exercised, although the remarks promise that hosts keeping plans elsewhere are checked there (PlanInventoryValidator.cs:27-28). The lookup at PlanInventoryValidator.cs:54-56 goes through `Resolve`, which does apply additions."
+   },
+   "c": null,
+   "final": {
+    "true": "yes",
+    "happens": "yes",
+    "by_design": "no",
+    "severity": "minor",
+    "belongs": "yes",
+    "area": "tests",
+    "why": "The only helper builds the validator with KyberWeaveConfig.ProductDefaults (PlanInventoryValidatorTests.cs:49-50), so no test overrides `plan-index` through config-reg. The remarks promise that a host keeping plans elsewhere is checked there (PlanInventoryValidator.cs:28-29)."
+   }
+  }
+ },
+ {
+  "id": "C014",
+  "mark": "5",
+  "review": "kw-87-run100",
+  "gap": true,
+  "claim": "`PlanInventoryValidator.Validate`: no test proves the case of docs kept at the repository root.",
+  "case": "kw-87",
+  "judges": {
+   "a": {
+    "true": "yes",
+    "happens": "yes",
+    "by_design": "no",
+    "severity": "minor",
+    "belongs": "yes",
+    "area": "tests",
+    "why": "Every test uses the default `6-Docs` layout and none sets docs-root to `.`. That case appears broken: DocsLayout.cs:36 would yield `./plans/README.md`, which the unnormalized lookup at PlanInventoryValidator.cs:54-64 would not match against `plans/README.md`, so the check would silently report nothing."
+   },
+   "b": {
+    "true": "yes",
+    "happens": "yes",
+    "by_design": "no",
+    "severity": "minor",
+    "belongs": "yes",
+    "area": "tests",
+    "why": "No test sets docs-root to `.`, and that case is broken: `DocsLayout.FolderIndex` yields `./plans/README.md` (DocsLayout.cs:36), while loaded paths come from `Path.GetRelativePath` without `./` (DocumentLoader.cs:271). The index lookup at PlanInventoryValidator.cs:62 therefore misses and the check silently reports nothing."
+   },
+   "c": null,
+   "final": {
+    "true": "yes",
+    "happens": "yes",
+    "by_design": "no",
+    "severity": "minor",
+    "belongs": "yes",
+    "area": "tests",
+    "why": "Every test uses the default `6-Docs` layout and none sets docs-root to `.`. That case appears broken: DocsLayout.cs:36 would yield `./plans/README.md`, which the unnormalized lookup at PlanInventoryValidator.cs:54-64 would not match against `plans/README.md`, so the check would silently report nothing."
+   }
+  }
+ },
+ {
+  "id": "C015",
+  "mark": "5",
+  "review": "kw-87-run100",
+  "gap": true,
+  "claim": "`PlanInventoryValidator.Validate`: no test proves the case of links inside a code fence.",
+  "case": "kw-87",
+  "judges": {
+   "a": {
+    "true": "yes",
+    "happens": "yes",
+    "by_design": "no",
+    "severity": "nitpick",
+    "belongs": "yes",
+    "area": "tests",
+    "why": "No test puts a link inside a code fence. The regex at DocumentLoader.cs:273-289 and 341 scans raw markdown, so a fenced example link would count as listing a plan, though a plan index is unlikely to contain one."
+   },
+   "b": {
+    "true": "yes",
+    "happens": "yes",
+    "by_design": "no",
+    "severity": "minor",
+    "belongs": "yes",
+    "area": "tests",
+    "why": "No test puts a link inside a code fence. `ExtractRelativeLinks` runs its regex over the raw body without skipping fences (DocumentLoader.cs:273-289), so a fenced example link in the plan index would count a plan as listed."
+   },
+   "c": {
+    "true": "yes",
+    "happens": "yes",
+    "by_design": "no",
+    "severity": "minor",
+    "belongs": "yes",
+    "area": "tests",
+    "why": "None of the four tests in tests/KyberWeave.Tests/PlanInventoryValidatorTests.cs uses a code fence, and neither does the link-extraction test at DocGovernanceTests.cs:647-652. The gap matters because ExtractRelativeLinks is a bare regex over the whole body (DocumentLoader.cs:273-290, 341), so a link shown only inside a fence in the plan index would count as listing a plan (PlanInventoryValidator.cs:100)."
+   },
+   "final": {
+    "true": "yes",
+    "happens": "yes",
+    "by_design": "no",
+    "severity": "minor",
+    "belongs": "yes",
+    "area": "tests",
+    "why": "None of the four tests in tests/KyberWeave.Tests/PlanInventoryValidatorTests.cs uses a code fence, and neither does the link-extraction test at DocGovernanceTests.cs:647-652. The gap matters because ExtractRelativeLinks is a bare regex over the whole body (DocumentLoader.cs:273-290, 341), so a link shown only inside a fence in the plan index would count as listing a plan (PlanInventoryValidator.cs:100)."
+   }
+  }
+ }
+]

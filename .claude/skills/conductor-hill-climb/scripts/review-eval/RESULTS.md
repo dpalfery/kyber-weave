@@ -426,3 +426,238 @@ Set before the other eight runs. `skeptic` with the skill at the commit of this 
 - 20 of the 33 real findings are minor in use, though reported as critical or major.
 - All ten fetched the declared standards, all five plans were opened, and nine of ten saw every changed line; kw-253 missed 130 of 811.
 - Total 215.1 units for the ten. Findings are in `judged-round16.json`.
+
+# The new judge against the owner's marks, 2026-12-31
+
+`judge/judge.py` on the 15 claims behind the owner's 12 marks. Judge: `claude-sonnet-5.6` in Copilot CLI 1.0.130-12, because Copilot does not offer Opus here. The instructions were committed before the first run and not changed after it. Every answer is in `judge/judged-marked.json`.
+
+**Result: failed. 6 of 12 marks match; 10 were needed.** No mark was swapped between "wrong" and "worth fixing". No score from this judge can be trusted yet.
+
+| Mark | Owner | Judge | Why they differ |
+|---|---|---|---|
+| 1 malformed metric accepted | worth fixing | nitpick | Two judges to one: only a broken sender does this |
+| 2 fixed path in a test | nitpick | nitpick | |
+| 3 unescaped path in a suggested command | worth fixing | worth fixing | |
+| 4 missing hint in the health check | worth fixing | worth fixing | |
+| 5 four missing test cases | nitpick | worth fixing, all four | The judge says three of the cases hide a real fault in the code |
+| 6 comment contradicts the code | worth fixing | worth fixing | |
+| 7a prompt text lost | worth fixing | cannot happen | The judge found nothing that sends the header and prompt text as one part |
+| 7b header shown twice | nitpick | worth fixing | It happens on ordinary turns. The known-bug list has it as a bug too |
+| 8 status bar cut off | by design | worth fixing | The file says the host cuts the row and that the bar stays compact. The judge says that does not choose to lose the last segments |
+| 9 quoted git paths | wrong | wrong | |
+| 10 two calls merged | by design | worth fixing | The judge followed the design's rule that a decision never excuses lost data |
+| 11 indentation | nitpick | nitpick | |
+
+- **It reads the code well and weighs badly.** On whether a claim is true it agrees with the owner on all 12, but only one of the 12 is wrong, so this says little about finding wrong claims.
+- **Two misses follow a written rule that the mark goes against**: 10 (lost data is never by design) and 7a (an input must be shown to happen). Counting both as matches gives 8 of 12, still a fail.
+- The two judges agreed on every claim for true, can happen, by design and belongs. On severity they agreed on 10 of 14 (71%; 85% needed), so severity fails without the marks too.
+- **Price: 262.3 units ($2.62) for 15 claims, about $0.17 a claim** for two judges and a third where needed. The newest reviewer has 62 findings and about 104 missing test cases, so about 170 claims and $30. These claims came about two to an agent; full batches should cost less.
+- Splitting one review gave 11 claims, the number counted by hand. The two matching agents agreed on all 15 claims, with only one real match among them. Together with a model check these cost 51.6 units.
+
+Next, by the design: correct the instructions and test them on **other** findings, which need new marks from the owner. Correcting them until these 12 match would prove nothing.
+
+# Against Kilo's first reviews, 2026-12-31
+
+The owner stopped the judge and chose a simpler test: run our reviewer on the commit Kilo first reviewed, and treat what Kilo found and we did not as the feedback. Repeat until we are close to Kilo.
+
+Five merged pull requests (844, 847, 849, 859, 872), `skeptic`, `gpt-6.1-terra`, one run each. Kilo's first reviews hold 58 findings; the author fixed or accepted 57, which is the list. A match is the same failure in the same place, compared by hand by the lead, who also wrote the instructions. The changes are in `cases-kilo1.json`; each finding, and the rounds that caught it, are in `kilo-round1.json`.
+
+| | Round 1: the skill as merged | Round 2: three additions |
+|---|---|---|
+| Kilo's accepted findings also found | 10 of 57 (18%) | 9 of 57 (16%) |
+| Of those Kilo marked warning or critical | 6 of 27 | 5 of 27 |
+| Code / tests / documents | 7 of 30 / 2 of 15 / 1 of 12 | 6 of 30 / 2 of 15 / 1 of 12 |
+| Lines reported | 50 | 63 |
+| Cost for each review | $0.29 | $0.34 |
+
+**Round 2 did not help.** The additions were: walk each changed function through its failures, check every changed statement in a document against the code, and ask what broken code would still pass each test. The reviewer wrote more, but not more of what Kilo found. The two rounds together found 12 of 57, so luck between runs is as large as the effect of the text. The additions stay in the skill for now, unproven.
+
+- **Kilo is not a complete list either.** Of the findings only we made, six were checked. Four are real: a failed re-import after a clean reported as success (872, fixed later), the receiver left paused when pausing fails (872), and two that are still in `main` on this date: updating a parent session drops its unchanged child's parent link, and a harness that reports zero cache reads shows no cache hit rate (859). Two follow a decision in the code or its tests. The rest were not checked.
+- **The setup shortened REVIEW.md in both rounds.** It left out "Unbounded work", among others, which covers at least three of Kilo's findings. Runs prepared from now on get the whole file.
+- 848, 837, 846 and 860 are kept unread by the reviewer, to confirm an improvement on changes it was not tuned on.
+
+## Round 3: who wrote the code, and the whole REVIEW.md
+
+The owner's instruction was added to the skill: the code was written by a junior developer or a weak model, assume it has bugs, review every touched file, and do not stop until every outcome is checked. The reviewer also got the whole REVIEW.md for the first time. Same five changes, model and matching by hand.
+
+| | Round 1 | Round 2 | Round 3 |
+|---|---|---|---|
+| Kilo's accepted findings also found | 10 of 57 | 9 of 57 | 10 of 57 |
+| Of those Kilo marked warning or critical | 6 of 27 | 5 of 27 | 6 of 27 |
+| Code / tests / documents | 7 / 2 / 1 | 6 / 2 / 1 | 7 / 2 / 1 |
+| Lines reported | 50 | 63 | 56 |
+| Cost for each review | $0.29 | $0.34 | $0.45 |
+
+**The instruction did not bring it closer to Kilo.** Two of the ten matches are loose: the missing test for a gate path that cannot be resolved (847) and the missing test for empty context peaks (859). One match is new, the reused process id (844). All three rounds together found 13 of 57, so running the same reviewer again does not add much either. The whole REVIEW.md did not help with unbounded work: none of those findings was made.
+
+- **It reads the place and misses the problem.** Of the 47 misses, 38 were at a line the reviewer had opened in the file itself, and the other 9 were in the diff, which it read in full each time.
+- **It does not do what the instruction asks.** On 849, 859 and 872 it lists files it did not finish. It opened 11 of the 30 changed files on 872 and 16 of 26 on 859.
+- **It thinks little.** Every run used Copilot's default effort for this model, `medium`, and wrote 6,700 to 14,700 tokens. Kilo's comments say it runs `muse-ember-1.1`, which Copilot does not offer. On 844 its last re-check, of a small update, wrote 19,900 tokens. The tokens of Kilo's first reviews are not known.
+- **Too many false alarms.** The 23 critical and major findings outside the test gaps and the placement and seam rules that Kilo did not make were checked against the code by the lead: 10 are real, 9 follow a written decision or need a state nobody could show, and 4 are not settled. The nine: 844 `ParentProcessWatch.cs:52`; 847 `GateRunService.cs:510`; 849 `ArbiterHostConfig.cs:61`, `HookCommand.cs:700`, `ArbiterPromptHooks.cs:203`, `ProjectDispatchHookProbe.cs:278` and `:418`; 872 `DashEndpointMappings.cs:992` and `CleanService.cs:278`.
+- **Real and still in `main` on this date**, beside the two above: the receiver stays paused when the flush inside the pause fails (`CleanService.cs`), and neither clean dialog says what a clean keeps, although 872 says both do.
+
+The three rounds used 541.1 units ($5.41). The next thing to try is more thinking effort with the same text, before a stronger model or separate passes for code, tests and documents.
+
+## Round 4: maximum effort, and one pass each for code, tests and documents
+
+Same five changes and model. Each change got three reviews: the whole skill plus `pass-code.md`, `pass-tests.md` or `pass-docs.md`, at effort `max`. The findings of the three are joined and matched by hand.
+
+| | Round 3 | Round 4 |
+|---|---|---|
+| Kilo's accepted findings also found | 10 of 57 | 32 of 57 |
+| Of those Kilo marked warning or critical | 6 of 27 | 15 of 27 |
+| Code | 7 of 30 | 13 of 30 |
+| Tests | 2 of 15 | 8 of 15 |
+| Documents | 1 of 12 | 11 of 12 |
+| Lines reported | 56 | 401 |
+| Cost for each review | $0.45 | $4.85 |
+
+**This is the first change that brought it closer to Kilo.** Two matches are loose: the process-id parser test without a case that must succeed (844), found as a missing overflow case, and the earlier-work text without a size limit (849), found as a wrong statement in a document. Three findings of earlier rounds were missed this time (one each of 849, 859 and 872).
+
+- **Both changes seem to help, on little evidence.** One pass at maximum effort was finished for two changes only, 844 and 847: 9 of 22, against 6 in round 3 and 13 with three passes. The owner stopped the other three: from now on one run for each change of the instructions, with no comparison runs.
+- **Most of the extra lines are true.** Of 24 drawn at random, eight from each pass, and checked against the code: 14 are real and useful, 5 are true but nitpicks, 3 are false and 2 are not settled. Two of the false ones and both unsettled ones are from the code pass. With so few, the shares are rough.
+- **The same false alarms came back.** 844 `ParentProcessWatch.cs:52` and 872 `DashEndpointMappings.cs:992` were already judged false in round 3.
+- **The code pass looks away from the change.** 79 of its 144 findings are not within ten lines of a changed one. On 859 that is 27 of 45, while it found 2 of Kilo's 8 code findings there.
+- **It costs too much.** $4.85 is above the owner's $3.00. The passes used 2,422.6 units, the two finished comparison runs 348.6. A first start was stopped before any report, after 553.5 units.
+
+Next: `pass-code.md` now asks for the changed functions first, with an answer for each, and leaves out what cannot happen in normal use. Its questions follow the kinds of problem round 4 missed, so a better score on these five changes proves little until the unseen 837, 846, 848 and 860 confirm it.
+
+## Round 5: the code pass with stricter instructions, no better
+
+Only the code pass was run again, once on each of the five changes, with the same model and effort. `pass-code.md` (commit `f09617936`) asked for the changed functions before anything older, one written line for each of them, a normal use that makes each finding happen, and a search for a decision behind it.
+
+| Code pass alone | Round 4 | Round 5 |
+|---|---|---|
+| Kilo's 30 accepted code findings also found | 12 | 8 |
+| Of those Kilo marked warning or critical, of 17 | 6 | 6 |
+| Lines reported | 144 | 106 |
+| Findings not within ten lines of a change | 79 (55%) | 56 (53%) |
+| Cost for each review | $2.00 | $2.31 |
+
+Round 4 found 13 with the other passes included: the documents pass found the thirteenth.
+
+- **The instruction was not followed.** The share of findings away from the change stayed the same, and on 859 the reviewer says that its walk through the outcomes is incomplete for every file.
+- **It saw one of Kilo's findings and did not report it.** On 844 its list says that an `AggregateException` can leave the shutdown callback. Kilo's finding is what follows from that: the forced exit never runs.
+- **The known false alarm on 872 `DashEndpointMappings.cs:992` came back**, although the instruction asks for a normal use and a decision.
+- One run each: part of the difference of four can be chance. It is no sign of an improvement.
+
+As of round 5, fifteen of the 30 code findings have not been found in any round (12 after round 10). The instructions of round 4 are restored. Rewording has not moved the code score in rounds 2, 3 and 5; effort and separate passes did. The model is not the next thing to change (owner, 2026-12-31): the wording and the approach are. [WORKFLOW-DRAFT.md](WORKFLOW-DRAFT.md) takes the skill apart and proposes the next version.
+
+## Round 6: one changed file at a time in a session that stays open, tried on one change
+
+The owner's idea: a reviewer gets a list and works through it in one session, so that the instructions are loaded once and it has one thing in front of it. The new kind `walk` does this with at most four sessions at once: each changed file by itself, then four questions about where the changes meet (`walk.md` and `walk-<part>.md`). Model and effort as in round 4. It was tried on 844 only (8 files, 11 accepted Kilo findings), twice, with a change of the design in between.
+
+| 844 | Round 4 | First version | Second version |
+|---|---|---|---|
+| Kilo's findings also reported | 7 | 7 | 5 |
+| Noticed, but not reported as a finding there | not counted | 1 | 5 |
+| Findings reported | 60 | 91 | 38 |
+| Old problems and not proven | | 60 | 36 |
+| Cost | $3.06 | $8.27 | $3.80 |
+| Sessions for 12 items | | 12 | 9 |
+
+- **No better than round 4, and dearer** on this change: 2.7 times the price for the first version, a quarter more for the second. One run each: a difference of two findings can be chance.
+- **The first version never looped.** One file alone filled a session to between 140,000 and 220,000 tokens, in 14 to 40 steps. Every item therefore started a new session and loaded the instructions again.
+- **The second version looped three times.** It hands over each change inside the text of its file, allows four reading steps for an item, and passes on what was already reported. The model kept to about four steps, but opened 26 to 60 files and searches in them. One item still took about 75,000 tokens.
+- **The list was cut the wrong way.** In the second version 92% of the file text that was opened belongs to files opened for two or more items: `Program.cs` for 11 of the 12, its test for 10. The files of one change need the same surroundings, so a list of files reads them again and again. A list of checks over the same files would read them once.
+- **The model sees more than it reports.** In the second version only the Ctrl-C handler that goes around the guarded `Cancel()` was not noticed at all. The throwing shutdown callback, never found before, the cleanup that can throw and the Windows home folder are under "not proven"; the process-id parser test was dropped; the too-broad sentence was reported for the other document only. The rule to name who makes a problem happen, and the rule to report a problem once, held them back.
+- The clean exit code of the forced exit was reported for the first time.
+
+The other four changes were not run: at this price for each file they would have cost about $35. The two runs used 1,206.3 units ($12.06). In `kilo-round1.json`, round 6 stands for the first version.
+
+Next, if the owner agrees: one session for each part that reads the files once, in chunks of up to 50,000 tokens, and then loops over the checks. A suspicion with a clear line and a clear consequence is reported, and "not proven" is only for what the code could not settle.
+
+## Round 7: the short text, tried on one change
+
+The owner asked to keep the flow and cut the prose. `flow.md` has the sceptical opening, the paragraph about the junior developer and a small drawing of the flow: 132 words, against about 1,200 in round 6 and 1,845 in the live skill. The kind `flow` gives it to one session each for code, tests and documents, and then to one for where the changes meet. Only the paths, the matching rules and the list of files are added. Same model and effort, 844 only, one run.
+
+| 844 | Round 4 | Round 6, second version | Round 7 |
+|---|---|---|---|
+| Kilo's 11 findings also reported | 7 | 5 | 8 |
+| Of the 4 that Kilo marked as warning | 2 | 3 | 4 |
+| Findings reported | 60 | 38 | 141 |
+| Cost | $3.06 | $3.80 | $5.65 |
+
+- **The best score on this change so far, with the least text.** The throwing shutdown callback is reported for the first time. Missed: the Ctrl-C handler, the parser test without a case that must succeed, and the Windows home folder. One run: a difference of one or two findings can be chance.
+- **It reviews whole files, not the change.** 104 of the 141 findings are not within ten lines of a changed line, and 56 of those are from the documents session. That session took 102 steps and cost $1.85, the one for where the changes meet $1.48. Every session had its memory shortened.
+- **Few of the findings are false.** Of 18 drawn at random and checked against the code (6 near the change, 12 away from it), 17 hold and 1 does not: a comment beside the code chooses that behaviour. About five of the 17 are nitpicks.
+- **The severities are too high.** 50 of 141 are Critical, among them wrong sentences in a document.
+- **The documents are wrong in many places.** Three of five sampled statements are still in `main` on this date: the `cursor-hook` command that does not exist, the model catalog refresh that refreshes nothing, and the comparison of two named runs.
+
+The run used 565.4 units ($5.65). Next, if the owner agrees: one more line that keeps the review on what the change did, and a run on a change this text has not been tried on.
+
+## The four tracks, as built before round 8 ran them
+
+The owner asked for the docs tools on the documents, a track that compares the code with the plan, use of the code graph, and a narrower review. Until now the kind `flow` had none of those tools; the live agent has two docs tools and no code graph. Every tool was first tried without a model on the test changes. Round 7's version of the text and the flow is in commit 343c559fb.
+
+- **Staying on the change loses nothing.** All 57 accepted findings of Kilo are within three lines of a changed line, 51 of them on one. `flow.md` now says to report only what the change did or made wrong. This replaces, for this pass, the earlier rule that an old problem in a touched file counts.
+- **The session for where the changes meet is gone.** In round 7 none of the 8 matches came only from it, and it cost $1.48. The plan track takes its place, so there are still four.
+- **The code graph gives the callers.** `code_list_callers_of_symbol` and `code_show_impact_of_changing_symbol` answer in about a second or two with file and line. Measured on 865 against the source: about 98% of the direct calls to uniquely named product methods are in the graph, and 13 of 24,831 ordinary calls from product code point into test code, which cannot be true. The gap is types named as a type argument: 3 of 617 uses in a service registration, 109 of 2,915 in any generic call and 126 of 515 in `typeof` are there, so 47 of 371 registered types look unused. CodeGraph keeps the references it could not connect in its `unresolved_refs` table, and our lookup does not show them. A link made by text, such as an environment variable, is not a call and is not in the graph. The text therefore also asks for a search.
+- **The docs question tool is the main check for contradictions.** Asked whether captured text is purged after 14 days, it returned the document that says it is not, which is one of Kilo's findings on 872. Two broader questions got a passage with a confidence of 0.00, so the questions have to be narrow.
+- **The conflict list is useful only when cut to the changed lines.** It stops at 500 entries for the whole repository. On 844, 847, 849 and 872 one entry was on a changed line, and it pairs the two table rows behind one of Kilo's findings on 847. It points at none of the other ten document findings checked. The runner now hands over just those entries. The live agent has no shell and cannot do this cut itself.
+- **A change without documents still gets the documents track**, because its job includes what the change made wrong elsewhere.
+- **Less text around a changed document.** Ten lines on each side in place of sixty, and no whole file above 40,000 characters. The index of archived plans alone was 70,000 tokens for one added line.
+
+None of the five test changes has a plan; 847 and 849 have decision records. 865 has one and is prepared as a case, with 6 Kilo findings on its first commit. Kilo's findings there have not been checked yet.
+
+## Round 8: the four tracks, tried on 877
+
+The owner chose 877 in place of 847: Kilo had just reviewed it, and no version of the text had seen it. One run, same model at max effort, $1.80 cap for each session. The docs and code tools were a local build of 877 and 878 (at commit 35111a9a7) together, so the installed version played no part. All 14 findings of Kilo were checked against the code before the run ended, and all 14 hold.
+
+| 877 | Kilo | Ours |
+|---|---|---|
+| Kilo's 14 findings reported | 14 | 11 |
+| Of its 6 warnings | 6 | 5 |
+| Findings reported | 14 | 83, about 59 different ones |
+| Cost | not known | $4.40 |
+
+- **Missed:** the sentence that calls the embedding pairs the best ones; an option in front of the command, which ends the command check (a neighbouring case, a malformed command word, is reported at the same place); the unguarded casts in a static initializer.
+- **Counted although the match is looser:** the rename setting is reported at the test of the git arguments and not at the call, and the npm README without the frozen handover files.
+- **It stays on the change.** 81 of 83 are within three lines of a changed line. In round 7 it was 37 of 141 within ten.
+- **Few are false.** Of 18 drawn at random from those that are not Kilo's and not Critical, none was shown to be false; one, a test in the wrong project, is arguable. Seven of the 18 are nitpicks. Of the Critical ones the candidate limit that hides an exact repeat could not be made to happen in 24 tries: with one source the exact pair always keeps a place.
+- **It found real problems that Kilo did not.** Made to happen with the local build: a document that git treats as binary, a file removed and written again without `git add`, a file name with a backslash, and a repeat in the text before the first `##` all pass the new check; `-5` and `+5` count as the same statement; wrapping an old repeat anew fails the check. The runbook still tells the reader to run `kyberdash kyber capture disable`, which does not exist.
+- **It says the same thing several times.** About 24 of the 83 repeat another one, because the tracks do not see each other's findings.
+- **The severities are too high.** 16 are Critical, among them file names with a different case on Windows.
+- **What each track added to the 11 matches:** plan 3 that no other track had ($1.59), tests 3 ($1.25), docs 1 ($0.67), code none ($0.89). One change only.
+
+## Round 9: the settler, on the saved findings of 877
+
+The last step of the new version, alone: one session gets the 83 findings of round 8 without their severity and without who found them. It joins repeats, drops what it can disprove with a copied line, and rates the rest. One run, 2027-01-01.
+
+| 877 | Before | After |
+|---|---|---|
+| Findings | 83 | 58 |
+| Matches with Kilo's 14 | 11 | 11 |
+| Critical / Major / Minor | 16 / 56 / 11 | 10 / 32 / 16 |
+| Cost of this step | | $0.93, 12 minutes |
+
+- **It joins well.** 24 findings went into another one and one was dropped, against about 24 repeats counted by hand. Every place that was reported is still named.
+- **One join is wrong.** The untracked file that proves nothing in a test (a match with Kilo) went into the finding about a file that is removed and written again. It is left only as a part of that fix, so the match is counted but weak.
+- **One drop, and it is a repeat.** The rewrapped duplicate was dropped as chosen on purpose, with a code comment as the proof, while the same finding from another track stayed.
+- **The severities are still too high.** Ten are Critical. Two of them were raised by the settler: statements under five tokens, and an old store that is rebuilt. A page that shows zero rows is Critical too.
+
+## Rounds 10 and 11: the whole new version on 847, at two efforts
+
+One call to `kw-skeptic` in Copilot, as a caller would make it: the parent starts four workers side by side and then the settler. Same model. Round 10 is at effort `max`, round 11 at `high` with the same text for the workers. One run each, 2027-01-01.
+
+| 847 | Round 4 | Round 10, max | Round 11, high | Kilo |
+|---|---|---|---|---|
+| Kilo's 11 findings also reported | 6 | 8 | 3 | 11 |
+| Of its 2 warnings | 2 | 2 | 1 | 2 |
+| Findings reported | | 26, from 52 | 11, from 14 | 11 |
+| Critical / Major / Minor | | 3 / 6 / 17 | 1 / 5 / 5 | |
+| Tokens written | | 346,000 | 39,000 | not known |
+| Time | | 37.8 min | 5.7 min | 10.4 min |
+| Cost | $3.73 | $4.83 | $0.89 | not known |
+
+- **The design works.** In both runs the parent started every worker itself, each in a fresh context with the model and effort of the call, and the script joined the answers. No worker had to be started again.
+- **The best score on this change so far is round 10.** A program path on another drive and an old setting that is not a list were never found before. Missed in round 10: two tests that only try one form of a path. A third, the name that already ends in `.exe`, is reported as a problem in the code and not as the missing test, and is not counted.
+- **The effort decides both the time and the score.** The time of a session is the number of tokens it writes, divided by about 76 a second; tools and waiting are about 3%. At `high` a worker stops after about two minutes and 15 steps. At `max` the slowest needed 24 minutes.
+- **The last half of the time at max found nothing that Kilo has.** All eight matches were written down in the first 11.4 minutes. After that the workers mostly reworded what they had and added rare cases. In round 8 three matches came after minute 12, so this is not settled.
+- **Too many rare cases.** All four Critical findings of the two runs need an unusual setup, such as a linked folder or a path on another drive. The settler may drop what nobody here has, and dropped nothing in either run.
+- **The parent loads the old skill first.** The description of `kw-code-skeptic` fits the request, so Copilot loads it before anything else. A line that forbids it did not help and was taken out. It costs about $0.06, the workers never see it, and it ends when the new version takes over the name.
+- **The tools are used.** Round 10 made 578 look-ups in the code graph and 131 in the documents, next to 391 searches and opened files. Eight look-ups of a whole type failed: the docs tool cannot read the answer when the code graph gives a list of members. That bug gets its own pull request.
+
+Spent so far: 8,335.7 units.
+
+After these rounds Kilo reviewed the new version itself (pull request 882, 35 findings). The script is now stricter about the proof for a dropped finding, and the checklists say where a tool stops. Rounds 9 to 11 ran on the text and script from before that.

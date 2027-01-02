@@ -166,7 +166,8 @@ internal static class DocsTestCommands
             factories,
             provider.GetRequiredService<IManagedGlossaryFactory>(),
             provider.GetRequiredService<IDocumentSourceFactory>(),
-            provider.GetRequiredService<IKyberWeaveConfigRepository>());
+            provider.GetRequiredService<IKyberWeaveConfigRepository>(),
+            provider.GetRequiredService<IGitChangeReader>());
     }
 
     public static DocsReviewImportCommand ReviewImport(IDocsAnalysisCommandService service, IAnsiConsole? console = null) =>

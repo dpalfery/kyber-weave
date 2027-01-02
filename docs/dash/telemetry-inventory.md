@@ -48,7 +48,7 @@ That view is reached from the **Sessions** rail, not a Context tab.
 rebuilt from canonical records. For a turn present in both OTLP and a dot-folder source,
 counters come from OTLP; file-derived parts are used only when the OTLP record has no parts.
 Values are never summed across the two sources. `KyberBridgeEngine` reads `canon.db` only;
-`AGENTDASH_DB` / `KYBER_DB` cannot expose a legacy Python `sessions.db`.
+no setting points it at a legacy Python `sessions.db`.
 
 ## Token figures, the per-turn chart and their labels
 
@@ -118,7 +118,7 @@ files; its telemetry is unaffected.
 | Factory (Droid) file source | The Factory transcripts under `~/.factory/sessions`, with the counters read from the companion `<session-id>.settings.json` (`tokenUsage`: input, output, cache creation, cache read, thinking) and the session's `model`. The same transcript adds the session's tool calls, its active duration and its title. The session total is stored once as session usage; per-call and per-turn tokens are not measured. Cost is calculated from published rates in the bundled rate table. Read by the refresh, and — for the sessions the plugin captured — by the **live counter pass** on every job-host tick. | Factory records usage at session level, not per message, and documents no per-request token source for built-in models, so no per-call figure is shown. A child session's counters come from the child's **own** companion file; the parent's `childInclusiveTokenUsageBySessionId` map is the parent's aggregate view of its children and is never a token source. |
 | Kilo Code | Local shared-runtime SQLite store (`~/.local/share/kilo/kilo.db`) and legacy store (`.../globalStorage/kilocode.kilo-code`) ingested by the C# SQLite source reader (one unit per conversation, parser contract `4`) under harnesses `kilo-shared-runtime` and `kilo-vscode-legacy` (`KILO_PARSER_CONTRACT_VERSION` 4). `kiloReader` (`dash/src/synth/readers/kilo.ts`) is the content half of the same store: one turn per token-bearing assistant message, `nativeRecordId` equal to the Kilo `message.id`, paired to the parser's calls by `pairingId` rather than by position. Flat token fallbacks (`tokens_input`, `tokens_output`, `tokens_reasoning`, `tokens_cache_read`, `tokens_cache_write`) validated via `finiteOrUndefined`; `type: 'markdown'` parts recognized as substantive output. Zero-record checkpoints re-parsed on contract invalidation. When stored `parserContractVersion` differs from the descriptor, `recordCount` is rebuilt from live records attributed to that source plus records created in the pass; revision-token and `lastStatus` changes accumulate `(previous?.recordCount ?? 0) + created`. | Parsed from native SQLite tables (`session`, `message`, `part`); flat token counters and markdown part types supported, and the content buckets in [Kilo Code OTLP surface](#kilo-code-capture-plugin-and-why-not-otlp) come from `message` and `part` rows. Its OTel surface is now documented and is **not ingested**: Kilo emits no model spans, usage or content. In the design the Settings drawer row installs and removes the capture plugin (Enable and Disable); today nothing does ([issue 700](https://github.com/dpalfery/kyber-weave/issues/700)). Usage collection is gated on folder import, which is scheduled off by default. |
 | Devin | File-source ingest reads CLI transcripts under `~/.local/share/devin/cli/transcripts/` and the Devin CLI `sessions.db` `message_nodes` conversations, one unit per session, read by the C# SQLite source reader. Discovery and parse do not require `devin.acuUsdRate`; a missing or non-finite rate still yields token/tool calls with `costIsCalculated: true` (cost not measured; `costUSD: 0` is never a measured zero). Doctor names the missing rate when sessions exist. | Set `devin.acuUsdRate` in `~/.kyberdash/config.json` to price ACU usage; until then cost is unpriced, not absent. |
-| Warp | SQLite history under the Group Containers path is read by the C# SQLite source reader: a read-only open, with immutable and cache-copy fallbacks under `<state>/sqlite-ro`, one unit per conversation. Warp exports one token total per model, so there is no input/output split. Readable source bytes produce records even when copyfile(2) returns EPERM/EACCES; a true source EACCES/EPERM is surfaced to doctor as `permission-denied` (Full Disk Access on darwin) instead of empty sessions. Cache-dir write failures are not classified as source TCC denials. | Owner grants Full Disk Access (macOS) when the source path is TCC-denied; no fabricated rows. Token counters are shown only where the exchange reports them, otherwise not measured; cost is calculated from published rates at read time. |
+| Warp | SQLite history under the Group Containers path is read by the C# SQLite source reader: a read-only open, with immutable and cache-copy fallbacks under `<state>/sqlite-ro`, one unit per conversation. Warp exports one token total per model, so there is no input/output split. Readable source bytes produce records even when copyfile(2) returns EPERM/EACCES; a source that cannot be read, and a cache copy that cannot be written, are each recorded by the import as `SQLITE_SOURCE_UNREADABLE` with the reason, instead of empty sessions. | Owner grants Full Disk Access (macOS) when the source path is TCC-denied; no fabricated rows. Token counters are shown only where the exchange reports them, otherwise not measured; cost is calculated from published rates at read time. |
 
 ## Per-harness OTel collection matrix
 
@@ -867,7 +867,7 @@ The transcript is read on every parse, through the shared capped reader (`readSe
 `MAX_SESSION_FILE_BYTES`). The reader reads the whole file before it checks the cap (todo
 [readsessionfile-stat-before-cap](../todo/readsessionfile-stat-before-cap.md)). A transcript over
 the cap is treated as absent: its calls get no tool or
-skill activity, and the skip is logged only under `KYBERDASH_VERBOSE=1`. The provider attaches
+skill activity. The provider attaches
 activity to shallow copies of the cached calls and clears the transcript-derived fields (`tools`,
 `toolSequence`, `skills`) on every call with a pairing id before any lookup. The session cache
 therefore never holds transcript-derived data, and a transcript that has since vanished, grown past
@@ -1156,7 +1156,7 @@ per-server schema bands.
 5. `GET /api/kyber/findings` has no `harness` query. HarnessDetail filters findings in
    `fetchFindings` on the client; unstamped legacy finding rows are visible on every tab.
 6. Kilo Code collection has not been exercised against the owner's live store. Run
-   `KYBERDASH_VERBOSE=1 kyberdash kyber import-history --db /tmp/kilo-check.db --state-dir /tmp/kilo-check
+   `kyberdash kyber import-history --db /tmp/kilo-check.db --state-dir /tmp/kilo-check
    --harness kilo-shared-runtime --weeks 16` against a **temporary** store, confirm records for the
    2026-07 to 2026-10 sessions, then open a Kilo session's Context view and confirm
    conversation and tool-result content. The kilo.db reader, the parser contract `4` bump and

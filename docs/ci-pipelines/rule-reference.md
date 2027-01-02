@@ -174,6 +174,7 @@ its `tasks.yml` into the archive is caught rather than kept as dead weight.
 | `KW-DOC-ANALYSIS-004` | Operational Error | Malformed, nested, unknown, or cross-boundary ignore markup. |
 | `KW-DOC-ANALYSIS-005` | Warning | CodeGraph unavailable; document relationships and bounded lexical search continue. |
 | `KW-DOC-ANALYSIS-006` | Warning / Operational Error | Embeddings unavailable: warning in `prefer`, error in `required`. |
+| `KW-DOC-ANALYSIS-007` | Operational Error | The lines changed since `--base` cannot be read from git: unknown ref, shallow checkout, or no git. |
 
 ### Review and managed glossary
 

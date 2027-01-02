@@ -14,6 +14,9 @@ JB = os.environ.get("KW_JB", str(pathlib.Path.home() / ".dotnet/tools/jb"))
 SLOPWATCH = os.environ.get("KW_SLOPWATCH", "slopwatch")
 SLOP_SCAN = os.environ.get("KW_SLOP_SCAN", "")
 HERE = pathlib.Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parents[3] / "kw-skeptic"))
+from skeptic import added_lines, header_path, hunk_rows, matches, repository_rules, unquote  # noqa: E402,F401  the new reviewer's own script
+
 TRIGGERS = json.loads((HERE / "triggers.json").read_text())
 TESTS = r"(^|/)[^/]*([Tt]ests?|__tests__)/|\.(spec|test)\.\w+$|_test\.\w+$"
 CODE = r"\.(cs|ts|tsx|js|jsx|mjs|java|kt|go|rs|py|sql|vue|svelte)$"
@@ -30,62 +33,6 @@ PossibleLossOfFraction IntDivisionByZero NonReadonlyMemberInGetHashCode VirtualM
 EntityFramework.NPlusOne.Usage EntityFramework.UnsupportedServerSideFunctionCall CheckNamespace UnusedMember.Global
 UnusedMember.Local UnusedParameter.Local UnusedVariable NotAccessedVariable.Local""".split())
 SCRIPT = (".ts", ".tsx", ".js", ".jsx", ".mjs")
-
-
-def unquote(name):
-    """A path as Git writes it in a diff: in quotes, with escaped bytes, when it has unusual characters."""
-    if len(name) > 1 and name.startswith('"') and name.endswith('"'):
-        return name[1:-1].encode().decode("unicode_escape").encode("latin-1").decode("utf-8", "replace")
-    return name
-
-
-def header_path(row):
-    """The file a "--- " or "+++ " header names, with or without Git's a/ or b/, or None for /dev/null."""
-    name = unquote(row[4:].split("\t")[0])
-    if name == "/dev/null":
-        return None
-    return name[2:] if name.startswith(("a/", "b/")) else name
-
-
-def hunk_rows(diff):
-    """Each row inside a hunk as (file, whether the file is new, its line after the change, row). A deleted file is None.
-
-    A hunk is as long as its "@@" line says. That tells the header of the next file from a removed or
-    added row that looks like one, also in a plain "diff -u" patch.
-    """
-    name, new, line, old_left, new_left = None, False, 0, 0, 0
-    for row in diff.splitlines():
-        if old_left > 0 or new_left > 0:
-            yield name, new, line, row
-            if not row.startswith("\\"):
-                old_left -= not row.startswith("+")
-                new_left -= not row.startswith("-")
-                line += not row.startswith("-")
-        elif row.startswith("--- "):
-            new = header_path(row) is None
-        elif row.startswith("+++ "):
-            name = header_path(row)
-        elif hunk := re.match(r"@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@", row):
-            old_left, line, new_left = int(hunk[1] or 1), int(hunk[2]), int(hunk[3] or 1)
-
-
-def added_lines(diff):
-    """File name to the set of line numbers the change adds."""
-    files = {}
-    for name, _, line, row in hunk_rows(diff):
-        if name:
-            lines = files.setdefault(name, set())
-            if row.startswith("+"):
-                lines.add(line)
-    return files
-
-
-def matches(name, patterns):
-    """True when a file matches one of the patterns; a pattern without a folder matches the name alone."""
-    path = pathlib.PurePosixPath(name)
-    path = path.with_suffix(path.suffix.lower())  # "Program.CS" is as much C# as "Program.cs"
-    name = path.as_posix()
-    return any(fnmatch.fnmatch(name if "/" in p else path.name, p.replace("**/", "*")) for p in patterns)
 
 
 def questions(tree, files):
@@ -107,33 +54,6 @@ def questions(tree, files):
         if rule[1] == "*" or (not rule[2] or rule[2] in packages) and any(matches(f, rule[1].split(", ")) for f in files):
             chosen[path.stem] = body.strip()
     return chosen
-
-
-def repository_rules(text, files):
-    """The parts of a REVIEW.md that fit the changed files.
-
-    Reads the table under "By technology" (name, file patterns in backticks, section numbers) and, when the
-    file has one, a "Questions by technology" section with a heading for each technology in that table.
-    """
-    parts = [(p.splitlines()[0], p) for p in re.split(r"(?m)^(?=#{2,4} )", text) if p.startswith("#")]
-    table = next((p for head, p in parts if head.strip("# ").lower() == "by technology"), "")
-    names, wanted = [], {1, 3, 10, 11}
-    rows = re.findall(r"(?m)^\| *([\w-]+) *\|([^|]+)\|([^|]+)\|", table)
-    for row in rows:
-        if any(matches(f, re.findall(r"`([^`]+)`", row[1])) for f in files):
-            names.append(row[0])
-            wanted |= {int(n) for n in re.findall(r"\d+", re.sub(r"\(.*?\)", "", row[2]))}
-    if not rows:  # no table: every numbered section may apply
-        wanted = set(range(1, 100))
-    keep, inside = [], False
-    for head, part in parts:
-        level, title = len(head) - len(head.lstrip("#")), head.strip("# ").lower()
-        if level <= 3:
-            inside = title == "questions by technology"
-        number = re.match(r"(\d+)\.", title)
-        if title in ("ground rules", "what not to flag", "scope discipline", "severity overrides") or number and int(number[1]) in wanted or level == 4 and inside and title in names:
-            keep.append(part)
-    return "".join(keep), names
 
 
 def ready_checks(diff, hits):

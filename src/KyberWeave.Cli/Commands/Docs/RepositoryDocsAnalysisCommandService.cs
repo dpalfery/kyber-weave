@@ -19,24 +19,27 @@ internal sealed class RepositoryDocsAnalysisCommandService : IDocsAnalysisComman
     private readonly IManagedGlossaryFactory _glossaries;
     private readonly IDocumentSourceFactory _documents;
     private readonly IKyberWeaveConfigRepository _configs;
+    private readonly IGitChangeReader _changes;
 
     public RepositoryDocsAnalysisCommandService(
         DocsAnalysisCompositionFactories factories,
         IManagedGlossaryFactory glossaries,
         IDocumentSourceFactory documents,
-        IKyberWeaveConfigRepository configs)
+        IKyberWeaveConfigRepository configs,
+        IGitChangeReader changes)
     {
         _factories = factories ?? throw new ArgumentNullException(nameof(factories));
         _glossaries = glossaries ?? throw new ArgumentNullException(nameof(glossaries));
         _documents = documents ?? throw new ArgumentNullException(nameof(documents));
         _configs = configs ?? throw new ArgumentNullException(nameof(configs));
+        _changes = changes ?? throw new ArgumentNullException(nameof(changes));
     }
 
     public async Task<DocumentationAnalysisResult> AnalyzeAsync(
         DocsIntegrityCheckSettings settings,
         CancellationToken cancellationToken = default)
     {
-        using AnalysisExecution execution = await RunAnalysisAsync(settings, cancellationToken).ConfigureAwait(false);
+        using AnalysisExecution execution = await RunAnalysisAsync(settings, settings.Base, cancellationToken).ConfigureAwait(false);
         return execution.Result;
     }
 
@@ -44,7 +47,7 @@ internal sealed class RepositoryDocsAnalysisCommandService : IDocsAnalysisComman
         DocsReviewExportSettings settings,
         CancellationToken cancellationToken = default)
     {
-        using AnalysisExecution execution = await RunAnalysisAsync(settings, cancellationToken).ConfigureAwait(false);
+        using AnalysisExecution execution = await RunAnalysisAsync(settings, null, cancellationToken).ConfigureAwait(false);
         ThrowIfOperational(execution.Result.Diagnostics);
         IAnalysisPersistence persistence = execution.Runtime.Persistence ?? UnavailableAnalysisPersistence.Instance;
         ReviewExportResult exported = new DocumentationReviewExchange(
@@ -61,7 +64,7 @@ internal sealed class RepositoryDocsAnalysisCommandService : IDocsAnalysisComman
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(json);
-        using AnalysisExecution execution = await RunAnalysisAsync(settings, cancellationToken).ConfigureAwait(false);
+        using AnalysisExecution execution = await RunAnalysisAsync(settings, null, cancellationToken).ConfigureAwait(false);
         ThrowIfOperational(execution.Result.Diagnostics);
         IAnalysisPersistence persistence = execution.Runtime.Persistence ?? UnavailableAnalysisPersistence.Instance;
         ReviewImportResult imported = new DocumentationReviewExchange(
@@ -76,7 +79,7 @@ internal sealed class RepositoryDocsAnalysisCommandService : IDocsAnalysisComman
         DocsGlossarySettings settings,
         CancellationToken cancellationToken = default)
     {
-        using AnalysisExecution execution = await RunAnalysisAsync(settings, cancellationToken).ConfigureAwait(false);
+        using AnalysisExecution execution = await RunAnalysisAsync(settings, null, cancellationToken).ConfigureAwait(false);
         ThrowIfOperational(execution.Result.Diagnostics);
         IReadOnlyList<GlossaryProposal> proposals = Proposals(execution.Result.Candidates);
         IManagedGlossary service = _glossaries.Open(execution.Runtime.RepositoryRoot, execution.Runtime.Config);
@@ -92,6 +95,7 @@ internal sealed class RepositoryDocsAnalysisCommandService : IDocsAnalysisComman
         Justification = "Ownership transfers to AnalysisExecution on success and the catch path disposes on failure.")]
     private async Task<AnalysisExecution> RunAnalysisAsync(
         DocsSettings settings,
+        string? baseRef,
         CancellationToken cancellationToken)
     {
         DiagnosticReport compositionDiagnostics = new DiagnosticReport();
@@ -110,6 +114,10 @@ internal sealed class RepositoryDocsAnalysisCommandService : IDocsAnalysisComman
 
         try
         {
+            ChangedLineScope? scope = baseRef is null
+                ? null
+                : await ChangedLineScope.ReadAsync(_changes, runtime.RepositoryRoot, baseRef, cancellationToken)
+                    .ConfigureAwait(false);
             DocumentSet documents = _documents.Create(runtime.RepositoryRoot, runtime.Ontology).Load();
             DocGraphProjection graph = DocGraphProjectionBuilder.Build(
                 documents,
@@ -121,6 +129,7 @@ internal sealed class RepositoryDocsAnalysisCommandService : IDocsAnalysisComman
                 graph,
                 runtime.Config.DocsAnalysis,
                 glossary.AnalysisGlossary,
+                scope,
                 cancellationToken).ConfigureAwait(false);
             analyzed.Diagnostics.AddRange(compositionDiagnostics.Items);
             return new AnalysisExecution(runtime, analyzed);

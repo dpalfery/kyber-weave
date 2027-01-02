@@ -12,7 +12,7 @@ namespace KyberWeave.Core.Docs.Analysis.Claims;
 /// <summary>Extracts graph-analysis claims from supported Markdown block structures.</summary>
 public sealed partial class ClaimExtractor
 {
-    private static readonly MarkdownPipeline Pipeline = new MarkdownPipelineBuilder()
+    internal static readonly MarkdownPipeline Pipeline = new MarkdownPipelineBuilder()
         .UsePipeTables()
         .UsePreciseSourceLocation()
         .Build();

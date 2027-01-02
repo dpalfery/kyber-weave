@@ -9,6 +9,12 @@ public sealed class DocsIntegrityCheckSettings : DocsSettings
     [Description("Finding severity that returns nonzero: none | warning | error.")]
     [DefaultValue("none")]
     public string FailOn { get; set; } = "none";
+
+    /// <summary>Limits the report to what the change since this ref wrote. Null reports the whole corpus.</summary>
+    [CommandOption("--base <REF>")]
+    [Description(
+        "Report only repeated and conflicting claims on lines changed since this git ref. Without it, the whole corpus is reported.")]
+    public string? Base { get; set; }
 }
 
 public sealed class DocsReviewExportSettings : DocsSettings

@@ -5,13 +5,25 @@ doc-type: todo
 component: KyberSquad
 status: draft
 owner: dpalfery
-last-reviewed: 2026-12-30
+last-reviewed: 2027-01-01
 ---
 
 # Build a judge that scores the whole Code Skeptic review
 
-**Next action: the owner answers the three questions and makes twelve marks on eleven sample findings, then the judge is built.**
-The design is written. No judge code exists, no judge has run, and there are no scores.
+**The owner stopped the judge on 2026-12-31.** It matched 6 of their 12 marks where 10 were needed, and a judge that checks a
+reviewer was not worth its cost. No review was scored with it.
+
+**Next action: get closer to Kilo.** Our reviewer now runs on the commit Kilo first reviewed, and what only Kilo found is the
+feedback. Three rounds on five pull requests found 9 or 10 of Kilo's 57 accepted findings. Round 4, with maximum effort and
+separate passes for code, tests and documents, found 32. The code pass is the weak one (13 of 30). Stricter
+instructions did not help it (round 5), and a session that loops over the changed files cost
+more on 844 and found no more (round 6). A text of 132 words with the same flow found the most
+on 844, 8 of 11, but reported 141 findings for $5.65 (round 7). Four tracks (code, tests, documents, plan) with the docs and code graph tools, kept to the change, found 11 of 14 on 877,
+a change no version had seen, for $4.40 (round 8). A new version stands beside the current one: one call to the agent `kw-skeptic`, which starts
+`kw-skeptic-worker` five times, explained in `REVIEWER-DESIGN.md`. On 847 it found 8 of 11 for $4.83
+in 38 minutes at the highest effort, and 3 of 11 for $0.89 in 6 minutes one setting lower (rounds 10 and 11). The next step is to get the score of
+the first at close to the time of the second. Then confirm on the unseen pull requests 837, 846, 848 and 860, and bring the cost from $4.85 to under $3.00.
+`RESULTS.md` has the rounds, and `kilo-round1.json` lists every finding. The rest of this file describes the judge and is kept as a record.
 
 The Code Skeptic is a low-cost, single-agent code reviewer (skill `kw-code-skeptic`, added in
 [pull request 829](https://github.com/dpalfery/kyber-weave/pull/829)). Its old judge scored almost only bugs, and called
@@ -20,13 +32,17 @@ standards, plan, security, maintainability and bugs.
 
 ## Continue on another machine
 
-Check out the branch `claude/docs/code-skeptic-judge`, or `main` once its pull request is merged. Everything needed is in
+Check out the branch `claude/feat/code-skeptic-agent`, or `main` once it is merged. Everything needed is in
 `.claude/skills/conductor-hill-climb/scripts/review-eval/`:
 
 | File | What it is |
 |---|---|
-| `judge/DESIGN.md` | The proposed judge, its trust rules and its costs |
-| `judge/calibration.html` | The sheet for the owner to mark: open it in a browser, then copy the answers |
+| `judge/DESIGN.md` | The judge's design, its trust rules and its costs |
+| `judge/judge.py` | The judge; its header says how to run it. `judge-test.py` holds its tests |
+| `judge/split.md`, `judge/judge.md`, `judge/match.md` | What the splitting, judging and matching agents are told |
+| `judge/marked-claims.json`, `judge/judged-marked.json` | The claims behind the owner's marks, and every judge's answer to them |
+| `judge/calibration.html` | The sheet the owner marked |
+| `judge/marks.json` | The owner's twelve marks, made 2026-12-31, by finding number and answer code |
 | `judge/reviews/` | 30 saved reviews, already paid for: `kw-<change>-run<n>.md` |
 | `judge/old-instructions.md` | What the old judge was told, for comparison only |
 | `cases-round13.json` | The ten changes with their 38 known bugs, 21 of them serious |
@@ -51,21 +67,23 @@ echo "The ten changes are in $work/cases"
 
 Each run makes a fresh folder on purpose: an old one stays tied to the checkout that made it and fails from any other.
 
-## Decisions waiting for the owner
+## Decided by the owner, 2026-12-31
 
-1. Does "under 10% false" also count findings that are true but cannot happen, are by design, or do not belong to the change? Recommended: yes, each shown apart.
-2. Pay for listing what should have been found, a guessed $40 to $80 for the ten changes? Recommended: yes, one change first to get the real price.
-3. Judge the newest reviewer first (at least $28 to $38), or all 30 reviews (at least $85 to $115)? Recommended: the newest first.
+1. "Under 10% false" also counts findings that are true but cannot happen, are by design, or do not belong to the change, each shown apart.
+2. Listing what should have been found is paid for, one change first to get the real price.
+3. The newest reviewer is judged first.
 
-"Build it" accepts all three recommendations.
+## Decision the judge was waiting for
 
-## Steps after the yes
+Does an approved plan excuse lost data? The design says never, but the owner marked such a finding "by design" (mark 10).
 
-1. Save the owner's twelve marks beside the sheet.
-2. Build the judge in `judge/`: one agent splits the findings into claims once, two blind judges answer the same list, a third for disagreements, and matching to the known lists as a separate step.
-3. Run it on the eleven marked findings, using the split on the sheet. It must match at least 10 of the 12 marks (`judge/DESIGN.md` says what happens when a mark is "Can't tell") and must not swap "wrong" and "worth fixing". Record the real price.
+## Steps
+
+1. Done: the owner's twelve marks are in `judge/marks.json`.
+2. Done: the judge in `judge/`. One agent splits the findings into claims once, two blind judges answer the same list, a third for disagreements, and matching to the known lists as a separate step.
+3. Done, and failed: 6 of 12 marks, at about $0.17 a claim. Correct the instructions, have the owner mark about twelve other findings, and test again. It must match at least 10 of 12 (`judge/DESIGN.md` says what happens when a mark is "Can't tell") and must not swap "wrong" and "worth fixing".
 4. Label one change, report the price, then label the other nine.
-5. Judge the newest reviewer (`run100`), then the other two if agreed.
+5. Judge the newest reviewer (`run100`, about $30), then the other two if agreed.
 6. Record the scores, the agreement between judges and the cost in `RESULTS.md`, and commit.
 
 ## Rules the owner has set
