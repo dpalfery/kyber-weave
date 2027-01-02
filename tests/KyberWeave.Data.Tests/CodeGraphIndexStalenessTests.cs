@@ -38,12 +38,12 @@ public sealed class CodeGraphIndexStalenessTests
 
     private void GitAnswers(string head, string? differing, string untracked = "")
     {
-        _git.Script("git", Ok(head + "\n"), "-c", "core.fsmonitor=false", "rev-parse", "HEAD");
+        _git.Script("git", Ok(head + "\n"), "rev-parse", "HEAD");
         _git.Script(
             "git",
             differing is null ? new ProcessRunResult(128, "fatal", TimedOut: false) { StandardOutput = "fatal", StandardError = "fatal" } : Ok(differing),
-            "-c", "core.fsmonitor=false", "diff", "--name-only", "--no-renames", Built);
-        _git.Script("git", Ok(untracked), "-c", "core.fsmonitor=false", "ls-files", "--others", "--exclude-standard");
+            "diff", "--name-only", "--no-renames", Built);
+        _git.Script("git", Ok(untracked), "ls-files", "--others", "--exclude-standard");
     }
 
     private static ProcessRunResult Ok(string output) =>
@@ -66,7 +66,7 @@ public sealed class CodeGraphIndexStalenessTests
     [Fact]
     public async Task GitCannotAnswer_SaysNothing()
     {
-        _git.Script("git", new ProcessRunResult(128, "fatal", TimedOut: false) { StandardOutput = string.Empty, StandardError = "fatal" }, "-c", "core.fsmonitor=false", "rev-parse", "HEAD");
+        _git.Script("git", new ProcessRunResult(128, "fatal", TimedOut: false) { StandardOutput = string.Empty, StandardError = "fatal" }, "rev-parse", "HEAD");
 
         Assert.Null(await Rule.DescribeAsync(Root, Built, Indexed("src/A.cs"), CancellationToken.None));
     }
@@ -82,7 +82,7 @@ public sealed class CodeGraphIndexStalenessTests
     [Fact]
     public async Task GitTimesOut_SaysNothing()
     {
-        _git.ScriptTimeout("git", "-c", "core.fsmonitor=false", "rev-parse", "HEAD");
+        _git.ScriptTimeout("git", "rev-parse", "HEAD");
 
         Assert.Null(await Rule.DescribeAsync(Root, Built, Indexed("src/A.cs"), CancellationToken.None));
     }
@@ -95,19 +95,6 @@ public sealed class CodeGraphIndexStalenessTests
         string? description = await Rule.DescribeAsync(Root, Built, Indexed("src/A.cs"), CancellationToken.None);
 
         Assert.Equal("the index was built at commit 22222222, which this checkout does not contain", description);
-        Assert.All(_git.Calls, call => Assert.Equal(["-c", "core.fsmonitor=false"], call.Arguments.Take(2)));
-    }
-
-    [Fact]
-    public void SynchronousDescribe_PassesFsMonitorFalseToEveryGitCall()
-    {
-        GitAnswers(Head, differing: null);
-        CodeGraphIndexStaleness syncRule = new(_files, _git, _git.Run);
-
-        string? description = syncRule.Describe(Root, Built, Indexed("src/A.cs"));
-
-        Assert.Equal("the index was built at commit 22222222, which this checkout does not contain", description);
-        Assert.All(_git.Calls, call => Assert.Equal(["-c", "core.fsmonitor=false"], call.Arguments.Take(2)));
     }
 
     [Fact]

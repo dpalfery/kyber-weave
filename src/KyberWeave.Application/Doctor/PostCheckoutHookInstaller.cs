@@ -257,8 +257,6 @@ public sealed class PostCheckoutHookInstaller(
             RedirectStandardError = true,
             WorkingDirectory = root
         };
-        startInfo.ArgumentList.Add("-c");
-        startInfo.ArgumentList.Add("core.fsmonitor=false");
         foreach (string argument in arguments)
             startInfo.ArgumentList.Add(argument);
 

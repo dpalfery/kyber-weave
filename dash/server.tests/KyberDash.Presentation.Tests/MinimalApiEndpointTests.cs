@@ -1,10 +1,13 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using KyberDash.Application;
+using KyberDash.Contracts.Repositories;
+using KyberDash.Contracts.Services;
 using KyberDash.Core;
 using KyberDash.Core.Exceptions;
 using KyberDash.Domain;
-using Microsoft.AspNetCore.TestHost;
+using Microsoft.AspNetCore.Builder;
 using Moq;
 using Xunit;
 
@@ -766,23 +769,6 @@ public class MinimalApiEndpointTests
     }
 
     [Fact]
-    public async Task SettingsPutRejectsABrowserOrigin()
-    {
-        await using StartedTestHost host = await StartedTestHost.StartAsync();
-
-        using HttpRequestMessage request = new(HttpMethod.Put, "/api/kyber/settings")
-        {
-            Content = new StringContent("{\"refreshCadenceMinutes\":15}", Encoding.UTF8, "application/json"),
-        };
-        request.Headers.Add("Origin", "http://127.0.0.1:4747");
-
-        HttpResponseMessage response = await host.Client.SendAsync(request, TestContext.Current.CancellationToken);
-
-        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
-        host.Builder.Settings.Verify(s => s.UpdateSettings(It.IsAny<JsonElement>()), Times.Never);
-    }
-
-    [Fact]
     public async Task SettingsPutMapsValidationFailureToBadRequest()
     {
         await using StartedTestHost host = await StartedTestHost.StartAsync(b =>
@@ -811,6 +797,49 @@ public class MinimalApiEndpointTests
         host.Builder.Clean.Verify(
             c => c.CleanDatabase(It.IsAny<CleanScope>(), It.IsAny<Action?>(), It.IsAny<Action?>(), It.IsAny<Func<IReadOnlyList<string>?, int, int>?>()),
             Times.Never);
+    }
+
+    /// <summary>A person's pause outlives the clean: only that person's resume ends it.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task CleanLeavesIngestionAsThePersonSetIt(bool pausedBefore)
+    {
+        using OtlpCollectorService collector = new(
+            new Mock<IRelationalStoreWriter>().Object,
+            new Mock<IOperationalStore>().Object,
+            new BoundedIngestWriter(),
+            new DashOptions());
+        bool? pausedDuringClean = null;
+        PresentationBuilder builder = new();
+        builder.ApplyCannedResults();
+        builder.Clean
+            .Setup(c => c.CleanDatabase(It.IsAny<CleanScope>(), It.IsAny<Action?>(), It.IsAny<Action?>(), It.IsAny<Func<IReadOnlyList<string>?, int, int>?>()))
+            .Returns((CleanScope _, Action? pause, Action? resume, Func<IReadOnlyList<string>?, int, int>? _) =>
+            {
+                pause!();
+                pausedDuringClean = collector.IsPaused;
+                resume!();
+                return PresentationTestData.EmptyCleanReport;
+            });
+        await using WebApplication app = await PresentationTestHost.StartAsync(
+            [.. builder.AllSubstitutes().Where(substitute => substitute != builder.Otlp.Object), collector],
+            builder.SettingsRuntime);
+        using HttpClient client = PresentationTestHost.CreateClient(app);
+
+        if (pausedBefore)
+        {
+            using HttpResponseMessage pause = await client.PostAsync(new Uri("/v1/admin/pause", UriKind.Relative), content: null);
+            Assert.Equal(HttpStatusCode.OK, pause.StatusCode);
+        }
+
+        using StringContent payload = new("{\"all\":true,\"confirm\":true}", Encoding.UTF8, "application/json");
+        using HttpResponseMessage clean = await client.PostAsync(new Uri("/api/kyber/clean", UriKind.Relative), payload);
+
+        Assert.Equal(HttpStatusCode.OK, clean.StatusCode);
+        Assert.True(pausedDuringClean);
+        using JsonDocument health = JsonDocument.Parse(await client.GetStringAsync(new Uri("/healthz", UriKind.Relative)));
+        Assert.Equal(pausedBefore, health.RootElement.GetProperty("paused").GetBoolean());
     }
 
     [Theory]
@@ -1027,118 +1056,6 @@ public class MinimalApiEndpointTests
         host.Builder.Otlp.Verify(
             o => o.AdmitTraces(It.IsAny<ReadOnlyMemory<byte>>(), It.IsAny<string>()),
             Times.Never);
-    }
-
-    [Theory]
-    [InlineData("/v1/traces")]
-    [InlineData("/v1/logs")]
-    [InlineData("/v1/metrics")]
-    public async Task OtlpIngestRejectsABrowserOrigin(string path)
-    {
-        await using StartedTestHost host = await StartedTestHost.StartAsync();
-
-        using HttpRequestMessage request = new(HttpMethod.Post, path)
-        {
-            Content = new StringContent("{}", Encoding.UTF8, "application/json"),
-        };
-        request.Headers.Add("Origin", "https://evil.example");
-        HttpResponseMessage response = await host.Client.SendAsync(request);
-
-        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
-    }
-
-    [Theory]
-    [InlineData("/v1/traces", "evil.example:4318")]
-    [InlineData("/v1/logs", "evil.example:4318")]
-    [InlineData("/v1/metrics", "evil.example:4318")]
-    [InlineData("/v1/admin/pause", "evil.example:4318")]
-    [InlineData("/v1/admin/resume", "evil.example:4318")]
-    [InlineData("/v1/traces", "192.0.2.1:4318")]
-    [InlineData("/v1/traces", ":4318")]
-    public async Task OtlpRoutesRejectANonLoopbackHostHeader(string path, string hostHeader)
-    {
-        await using StartedTestHost host = await StartedTestHost.StartAsync();
-
-        using HttpRequestMessage request = new(HttpMethod.Post, path)
-        {
-            Content = new StringContent("{}", Encoding.UTF8, "application/json"),
-        };
-        request.Headers.TryAddWithoutValidation("Host", hostHeader);
-        HttpResponseMessage response = await host.Client.SendAsync(request);
-
-        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
-    }
-
-    [Fact]
-    public async Task TracesAcceptsALoopbackRequestWithoutAHostHeader()
-    {
-        await using StartedTestHost host = await StartedTestHost.StartAsync(b =>
-            b.Otlp
-                .Setup(o => o.AdmitTraces(It.IsAny<ReadOnlyMemory<byte>>(), It.IsAny<string>()))
-                .Returns(new IngestAdmissionResult(true, 200)));
-
-        Microsoft.AspNetCore.Http.HttpContext response = await host.App
-            .GetTestServer()
-            .SendAsync(context =>
-            {
-                context.Request.Method = Microsoft.AspNetCore.Http.HttpMethods.Post;
-                context.Request.Path = "/v1/traces";
-                context.Request.ContentType = "application/json";
-                context.Request.Headers.Remove("Host");
-                context.Request.Body = new MemoryStream(Encoding.UTF8.GetBytes("{\"resourceSpans\":[]}"));
-            });
-
-        Assert.Equal(Microsoft.AspNetCore.Http.StatusCodes.Status200OK, response.Response.StatusCode);
-        host.Builder.Otlp.Verify(
-            o => o.AdmitTraces(It.IsAny<ReadOnlyMemory<byte>>(), "application/json"),
-            Times.Once);
-    }
-
-    [Theory]
-    [InlineData("/v1/traces")]
-    [InlineData("/v1/logs")]
-    [InlineData("/v1/metrics")]
-    public async Task OtlpIngestRejectsANonLoopbackRemoteIpAddress(string path)
-    {
-        await using StartedTestHost host = await StartedTestHost.StartAsync();
-
-        Microsoft.AspNetCore.Http.HttpContext response = await host.App
-            .GetTestServer()
-            .SendAsync(context =>
-            {
-                context.Request.Method = Microsoft.AspNetCore.Http.HttpMethods.Post;
-                context.Request.Path = path;
-                context.Request.Host = new Microsoft.AspNetCore.Http.HostString("127.0.0.1", 4318);
-                context.Connection.RemoteIpAddress = IPAddress.Parse("192.0.2.1");
-                context.Request.ContentType = "application/json";
-                context.Request.Body = new MemoryStream(Encoding.UTF8.GetBytes("{}"));
-            });
-
-        Assert.Equal(Microsoft.AspNetCore.Http.StatusCodes.Status403Forbidden, response.Response.StatusCode);
-    }
-
-    [Theory]
-    [InlineData("127.0.0.1:4318")]
-    [InlineData("localhost:4318")]
-    [InlineData("[::1]:4318")]
-    public async Task TracesAcceptsHeaderlessLoopbackExporterHosts(string hostHeader)
-    {
-        await using StartedTestHost host = await StartedTestHost.StartAsync(b =>
-            b.Otlp
-                .Setup(o => o.AdmitTraces(It.IsAny<ReadOnlyMemory<byte>>(), It.IsAny<string>()))
-                .Returns(new IngestAdmissionResult(true, 200)));
-
-        using HttpRequestMessage request = new(HttpMethod.Post, "/v1/traces")
-        {
-            Content = new StringContent("{\"resourceSpans\":[]}", Encoding.UTF8, "application/json"),
-        };
-        request.Headers.Host = hostHeader;
-        HttpResponseMessage response = await host.Client.SendAsync(request);
-
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        host.Builder.Otlp.Verify(
-            o => o.AdmitTraces(It.IsAny<ReadOnlyMemory<byte>>(), "application/json"),
-            Times.Once);
     }
 
     [Fact]

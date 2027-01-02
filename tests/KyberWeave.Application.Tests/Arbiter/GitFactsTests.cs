@@ -27,8 +27,6 @@ public sealed class GitFactsTests
                 "git",
                 new ProcessRunResult(0, string.Empty, false),
                 "-c",
-                "core.fsmonitor=false",
-                "-c",
                 "core.quotePath=false",
                 "diff",
                 "--unified=0",
@@ -41,14 +39,12 @@ public sealed class GitFactsTests
             .Script(
                 "git",
                 new ProcessRunResult(0, string.Concat(untracked.Select(path => path + "\0")), false),
-                "-c",
-                "core.fsmonitor=false",
                 "ls-files",
                 "--others",
                 "--exclude-standard",
                 "--full-name",
                 "-z")
-            .Script("git", new ProcessRunResult(0, Root + "\n", false), "-c", "core.fsmonitor=false", "rev-parse", "--show-toplevel");
+            .Script("git", new ProcessRunResult(0, Root + "\n", false), "rev-parse", "--show-toplevel");
     }
 
     [Fact]
@@ -57,8 +53,6 @@ public sealed class GitFactsTests
         _ = _git.Script(
             "git",
             new ProcessRunResult(0, "R  new.txt\0old.txt\0 M keep.txt\0", false),
-            "-c",
-            "core.fsmonitor=false",
             "status",
             "--porcelain=v1",
             "-z",
@@ -70,7 +64,6 @@ public sealed class GitFactsTests
         Assert.Equal(" M", statuses["keep.txt"]);
         Assert.DoesNotContain("old.txt", statuses.Keys);
         Assert.Equal(Root, _git.Calls[0].WorkingDirectory);
-        Assert.Equal(["-c", "core.fsmonitor=false"], _git.Calls[0].Arguments.Take(2));
     }
 
     [Fact]
@@ -112,23 +105,5 @@ public sealed class GitFactsTests
         ScriptEmptyDiffAndUntracked("huge.md");
 
         Assert.Null(Facts().GetChangeSet(Root, "HEAD"));
-    }
-
-    [Fact]
-    public async Task GetRootAsyncPrependsFsMonitorFalse()
-    {
-        _ = _git.Script(
-            "git",
-            new ProcessRunResult(0, Root + "\n", false),
-            "-c",
-            "core.fsmonitor=false",
-            "rev-parse",
-            "--show-toplevel");
-
-        string? root = await Facts().GetRootAsync(Root);
-
-        Assert.Equal(Root, root);
-        ProcessRunRequest call = Assert.Single(_git.Calls);
-        Assert.Equal(["-c", "core.fsmonitor=false"], call.Arguments.Take(2));
     }
 }

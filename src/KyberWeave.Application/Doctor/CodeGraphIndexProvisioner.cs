@@ -540,7 +540,7 @@ public sealed class CodeGraphIndexProvisioner(
         try
         {
             ProcessResult result = await executor.RunAsync(
-                StartInfo("git", root, "-c", "core.fsmonitor=false", "restore", "--source=HEAD", "--staged", "--worktree", "--", path),
+                StartInfo("git", root, "restore", "--source=HEAD", "--staged", "--worktree", "--", path),
                 string.Empty,
                 timeout,
                 cancellationToken).ConfigureAwait(false);
@@ -561,7 +561,7 @@ public sealed class CodeGraphIndexProvisioner(
         try
         {
             ProcessResult result = await executor.RunAsync(
-                StartInfo("git", root, "-c", "core.fsmonitor=false", "status", "--porcelain", "-uno"),
+                StartInfo("git", root, "status", "--porcelain", "-uno"),
                 string.Empty,
                 timeout,
                 cancellationToken).ConfigureAwait(false);

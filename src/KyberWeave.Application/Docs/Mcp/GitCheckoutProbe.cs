@@ -195,7 +195,7 @@ public sealed class GitCheckoutProbe(IFileSystem files, IProcessRunner process, 
         ProcessRunRequest request = new()
         {
             Program = "git",
-            Arguments = ["-c", "core.fsmonitor=false", .. arguments],
+            Arguments = arguments,
             WorkingDirectory = root,
             Timeout = GitTimeout,
             StandardInput = string.Empty,

@@ -161,6 +161,19 @@ internal sealed class ProjectionStore : IProjectionStore
         transactions.Execute([new DeleteExecutionsOfRuns { RunIds = runIds }]);
     }
 
+    /// <inheritdoc />
+    public void DeleteExecutions(IReadOnlyCollection<string> executionIds)
+    {
+        ArgumentNullException.ThrowIfNull(executionIds);
+        foreach (string executionId in executionIds)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(executionId, nameof(executionIds));
+            _ = StoreValue.Text("execution", "execution_id", executionId);
+        }
+
+        transactions.Execute([new DeleteExecutionsById { ExecutionIds = executionIds }]);
+    }
+
     public void ReplaceHarnessRollups(IEnumerable<StoredHarnessRollup> rollups)
     {
         ArgumentNullException.ThrowIfNull(rollups);

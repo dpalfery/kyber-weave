@@ -9,7 +9,7 @@ namespace KyberWeave.Application.Tests.Docs.Mcp;
 /// <summary>The worktree identity over a scripted process seam: git's answers and failures are scripted, so nothing starts.</summary>
 public sealed class GitWorktreeIdentityTests
 {
-    private static readonly string[] Argv = ["-c", "core.fsmonitor=false", "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir"];
+    private static readonly string[] Argv = ["rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir"];
 
     private readonly ScriptedProcessRunner _git = new();
 
@@ -30,7 +30,6 @@ public sealed class GitWorktreeIdentityTests
         Assert.Null(roots.Failure);
         ProcessRunRequest call = Assert.Single(_git.Calls);
         Assert.Equal("/repo/sub", call.WorkingDirectory);
-        Assert.Equal(["-c", "core.fsmonitor=false"], call.Arguments.Take(2));
         Assert.Equal(TimeSpan.FromSeconds(5), call.Timeout);
     }
 

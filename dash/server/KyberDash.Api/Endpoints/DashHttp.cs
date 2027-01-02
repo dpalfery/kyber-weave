@@ -22,42 +22,51 @@ internal static class DashHttp
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
+    /// <summary>The one answer to a request <see cref="IsAllowedMutation"/> refuses.</summary>
+    public const string MutationForbiddenMessage =
+        "Only this machine may change anything here, through 127.0.0.1 or localhost, and a browser only at the address its page was loaded from";
+
+    private static readonly string[] LocalHosts = ["127.0.0.1", "localhost", "[::1]"];
+
     /// <summary>
-    /// Returns <see langword="true"/> when the request may mutate state: it arrived on loopback,
-    /// targets a loopback <c>Host</c> when present, and carries no <c>Origin</c> header, so it
-    /// cannot be a browser page making a cross-site write or DNS-rebinding call.
+    /// Whether the request may change something: it comes from this machine, it asks for this machine by a local name,
+    /// and a browser page sent it only to the address the page was loaded from.
     /// </summary>
+    /// <remarks>
+    /// A browser sets <c>Host</c> and <c>Origin</c> itself, so a page cannot forge them: they name the same address only
+    /// when the page calls its own server. That alone does not stop a website whose own name resolves to 127.0.0.1,
+    /// because both headers then carry that name, so <c>Host</c> has to be a local one too. A local program sends no
+    /// <c>Origin</c>.
+    /// </remarks>
     public static bool IsAllowedMutation(HttpRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        if (request.Headers.ContainsKey("Origin"))
+
+        if (!IsFromThisMachine(request) || !LocalHosts.Contains(request.Host.Host, StringComparer.OrdinalIgnoreCase))
             return false;
 
-        if (!IsAllowedLoopbackHost(request.Host))
-            return false;
-
-        IPAddress? remote = request.HttpContext.Connection.RemoteIpAddress;
-        return remote is null || IPAddress.IsLoopback(remote);
+        return !request.Headers.TryGetValue("Origin", out Microsoft.Extensions.Primitives.StringValues origin)
+            || string.Equals(origin.ToString(), $"{request.Scheme}://{request.Host.Value}", StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// Returns <see langword="true"/> when <paramref name="host"/> is absent or names a loopback
-    /// authority (<c>localhost</c>, <c>127.0.0.1</c>, or <c>::1</c>).
-    /// </summary>
-    public static bool IsAllowedLoopbackHost(HostString host)
+    /// <summary>The one answer to a request <see cref="IsAllowedTelemetry"/> refuses.</summary>
+    public const string TelemetryForbiddenMessage = "Only a program on this machine may send telemetry here, not a browser page";
+
+    /// <summary>Whether the request may add telemetry: it comes from this machine, and no browser page sent it.</summary>
+    /// <remarks>
+    /// A browser adds <c>Origin</c> to every <c>POST</c>, also when a website points its own name at 127.0.0.1, and an
+    /// exporter sends none. <c>Host</c> is not asked, because an exporter in a container names this machine
+    /// <c>host.docker.internal</c>, and a refusal would lose its records.
+    /// </remarks>
+    public static bool IsAllowedTelemetry(HttpRequest request)
     {
-        if (!host.HasValue)
-            return true;
+        ArgumentNullException.ThrowIfNull(request);
 
-        string hostName = host.Host;
-        if (string.IsNullOrWhiteSpace(hostName))
-            return false;
-
-        if (string.Equals(hostName, "localhost", StringComparison.OrdinalIgnoreCase))
-            return true;
-
-        return IPAddress.TryParse(hostName, out IPAddress? address) && IPAddress.IsLoopback(address);
+        return IsFromThisMachine(request) && !request.Headers.ContainsKey("Origin");
     }
+
+    private static bool IsFromThisMachine(HttpRequest request) =>
+        request.HttpContext.Connection.RemoteIpAddress is not { } remote || IPAddress.IsLoopback(remote);
 
     /// <summary>Writes the standard <c>{"error":"…"}</c> body with <paramref name="statusCode"/>.</summary>
     public static IResult Error(int statusCode, string message)

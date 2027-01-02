@@ -1127,7 +1127,11 @@ public partial class CanonSessionProjectorEngine
             members.Add(new RunMember(projection, session));
         }
 
-        HashSet<string> projectedSessionIds = new(stored.Select(static projection => projection.SessionId), StringComparer.Ordinal);
+        // Only a session that gets an execution in this pass can be a parent: a stored header alone (an excluded
+        // harness, or no session row) has no execution row for a child's link to point at.
+        HashSet<string> sessionsWithExecution = new(
+            membersByRun.Values.SelectMany(static members => members).Select(static member => member.Projection.SessionId),
+            StringComparer.Ordinal);
 
         List<StoredRun> runs = new(membersByRun.Count);
         List<StoredExecution> executions = [];
@@ -1171,7 +1175,7 @@ public partial class CanonSessionProjectorEngine
             foreach (RunMember member in members)
             {
                 string? parentExecutionId = member.Projection.ParentSessionId is not null
-                    && projectedSessionIds.Contains(member.Projection.ParentSessionId)
+                    && sessionsWithExecution.Contains(member.Projection.ParentSessionId)
                     ? $"exec:{member.Projection.ParentSessionId}"
                     : null;
                 executions.Add(new StoredExecution(
@@ -1210,10 +1214,23 @@ public partial class CanonSessionProjectorEngine
         {
             projections.ReplaceRuns(changed);
 
-            // ReplaceExecutions upserts by execution id without removing executions that no longer
-            // belong to a run, so a changed run's executions are cleared before the new set lands.
-            projections.DeleteExecutionsForRuns([.. changed.Select(static run => run.RunId)]);
-            projections.ReplaceExecutions(changed.SelectMany(run => newExecutions[run.RunId]));
+            // ReplaceExecutions upserts surviving executions in place (preserving child
+            // execution_parent links); only executions that no longer belong to a changed run
+            // are deleted, so unchanged child runs are never rewritten or cascade-cleared.
+            List<StoredExecution> changedExecutions = [.. changed.SelectMany(run => newExecutions[run.RunId])];
+            HashSet<string> survivingIds = new(changedExecutions.Select(static execution => execution.ExecutionId), StringComparer.Ordinal);
+            List<string> removedExecutionIds =
+            [
+                .. changed.SelectMany(run => storedExecutions[run.RunId])
+                    .Where(execution => !survivingIds.Contains(execution.ExecutionId))
+                    .Select(static execution => execution.ExecutionId),
+            ];
+            if (removedExecutionIds.Count > 0)
+            {
+                projections.DeleteExecutions(removedExecutionIds);
+            }
+
+            projections.ReplaceExecutions(changedExecutions);
         }
 
         HashSet<string> liveRuns = new(runs.Select(static run => run.RunId), StringComparer.Ordinal);

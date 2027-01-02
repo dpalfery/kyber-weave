@@ -31,7 +31,7 @@ public sealed class AnalysisCacheSafetyTests
         ProcessStartInfo call = Assert.Single(git.Calls);
         Assert.Equal("git", call.FileName);
         Assert.Equal(Root, call.WorkingDirectory);
-        Assert.Equal(["-c", "core.fsmonitor=false", "ls-files", "--cached", "--", ".kyber-weave/cache"], call.ArgumentList);
+        Assert.Equal(["ls-files", "--cached", "--", ".kyber-weave/cache"], call.ArgumentList);
         Assert.Equal(TimeSpan.FromSeconds(60), Assert.Single(git.Timeouts));
     }
 
@@ -100,7 +100,7 @@ public sealed class AnalysisCacheSafetyTests
         _ = git.Script(
             "git",
             new ProcessRunResult(0, string.Empty, TimedOut: false) { StandardOutput = string.Empty, StandardError = string.Empty },
-            "-c", "core.fsmonitor=false", "ls-files", "--cached", "--", ".kyber-weave/cache");
+            "ls-files", "--cached", "--", ".kyber-weave/cache");
 
         Assert.True(await SafetyAsync(git).IsSafeAsync(Root));
         Assert.Single(git.Calls);
@@ -118,7 +118,7 @@ public sealed class AnalysisCacheSafetyTests
                 StandardOutput = ".kyber-weave/cache/docs-analysis.sqlite3\n",
                 StandardError = string.Empty
             },
-            "-c", "core.fsmonitor=false", "ls-files", "--cached", "--", ".kyber-weave/cache");
+            "ls-files", "--cached", "--", ".kyber-weave/cache");
 
         Assert.False(await SafetyAsync(git).IsSafeAsync(Root));
     }
@@ -131,7 +131,7 @@ public sealed class AnalysisCacheSafetyTests
         _ = git.Throws(
             "git",
             new TimeoutException(),
-            "-c", "core.fsmonitor=false", "ls-files", "--cached", "--", ".kyber-weave/cache");
+            "ls-files", "--cached", "--", ".kyber-weave/cache");
 
         Assert.False(await SafetyAsync(git).IsSafeAsync(Root));
     }

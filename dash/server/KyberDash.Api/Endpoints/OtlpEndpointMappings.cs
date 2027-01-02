@@ -11,6 +11,13 @@ namespace KyberDash.Api.Endpoints;
 /// resume admin routes, and the three signal export paths.
 /// </summary>
 /// <remarks>
+/// Pause and resume follow <see cref="DashHttp.IsAllowedMutation"/>, the rule of the dashboard's own routes. The
+/// collector's own port serves no page, so a browser gets through only when the dashboard shares that port, and that
+/// page may already wipe the store.
+/// <para/>
+/// The signal paths follow <see cref="DashHttp.IsAllowedTelemetry"/>: no browser page may send records, and an exporter
+/// may name this machine as it likes.
+/// <para/>
 /// The receiver accepts Protobuf and JSON alike. Decoding is the collector's job, so a malformed
 /// payload surfaces as <see cref="OtlpDecodeException"/> here and becomes a 400, and an oversize
 /// one as <see cref="OtlpPayloadTooLargeException"/> and becomes a 413.
@@ -51,7 +58,7 @@ public static class OtlpEndpointMappings
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(collector);
         if (!DashHttp.IsAllowedMutation(request))
-            return DashHttp.Error(StatusCodes.Status403Forbidden, "admin routes accept loopback requests with a loopback Host and without browser Origin headers only");
+            return DashHttp.Error(StatusCodes.Status403Forbidden, DashHttp.MutationForbiddenMessage);
 
         collector.PauseIngestion();
         return Results.Json(new { paused = collector.IsPaused });
@@ -62,7 +69,7 @@ public static class OtlpEndpointMappings
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(collector);
         if (!DashHttp.IsAllowedMutation(request))
-            return DashHttp.Error(StatusCodes.Status403Forbidden, "admin routes accept loopback requests with a loopback Host and without browser Origin headers only");
+            return DashHttp.Error(StatusCodes.Status403Forbidden, DashHttp.MutationForbiddenMessage);
 
         collector.ResumeIngestion();
         return Results.Json(new { paused = collector.IsPaused });
@@ -79,14 +86,14 @@ public static class OtlpEndpointMappings
         ArgumentNullException.ThrowIfNull(collector);
         ArgumentNullException.ThrowIfNull(runtime);
 
-        if (!DashHttp.IsAllowedMutation(context.Request))
-            return DashHttp.Error(StatusCodes.Status403Forbidden, "OTLP ingest routes accept loopback requests with a loopback Host and without browser Origin headers only");
+        if (!DashHttp.IsAllowedTelemetry(context.Request))
+            return DashHttp.Error(StatusCodes.Status403Forbidden, DashHttp.TelemetryForbiddenMessage);
 
         if (collector.IsPaused)
         {
             return DashHttp.JsonWithHeaders(
                 StatusCodes.Status503ServiceUnavailable,
-                new { error = new { code = "OTLP_PAUSED", message = "receiver paused for a database clean; retry" } },
+                new { error = new { code = "OTLP_PAUSED", message = "receiver paused; retry" } },
                 new Dictionary<string, string>(StringComparer.Ordinal) { ["Retry-After"] = "5" });
         }
 

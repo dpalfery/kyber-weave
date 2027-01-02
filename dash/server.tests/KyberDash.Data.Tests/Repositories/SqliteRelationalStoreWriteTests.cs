@@ -340,6 +340,7 @@ public class SqliteRelationalStoreWriteTests
             new StoredExecution("exec-root", "run-1", "claude-code", true, "sess-1", null, null, null, null)
         ]);
         store.DeleteExecutionsForRuns(["run-old"]);
+        store.DeleteExecutions(["exec-old"]);
         store.ReplaceHarnessRollups(
         [
             new StoredHarnessRollup(
@@ -388,7 +389,7 @@ public class SqliteRelationalStoreWriteTests
                 CalibrationScore: 0.93));
         store.DeletePrediction("pred-old");
 
-        Assert.Equal(14, database.ExecutedSql.Count);
+        Assert.Equal(15, database.ExecutedSql.Count);
         foreach (string raw in database.ExecutedSql)
         {
             string sql = NormalizeLineEndings(raw);
@@ -415,7 +416,7 @@ public class SqliteRelationalStoreWriteTests
         Assert.True(lastExecutionInsert >= 0);
         Assert.True(firstParentInsert > lastExecutionInsert);
 
-        string deleteFindingsSql = NormalizeLineEndings(database.ExecutedSql[11]);
+        string deleteFindingsSql = NormalizeLineEndings(database.ExecutedSql[12]);
         Assert.Contains("DELETE FROM finding WHERE finding_id IN (SELECT finding_id FROM finding_session WHERE session_id =", deleteFindingsSql, StringComparison.Ordinal);
 
         Assert.False(Directory.Exists(rootDir));
@@ -488,6 +489,7 @@ public class SqliteRelationalStoreWriteTests
         AssertRefusesJson(
             () => store.ReplacePrediction(new StoredPrediction("p-1", "f-1", "run-1", 10, 0.5, jsonText, "2026-11-19T00:00:00Z")),
             database);
+        AssertRefusesJson(() => store.DeleteExecutions([jsonText]), database);
 
         Assert.Empty(database.ExecutedSql);
         Assert.False(Directory.Exists(rootDir));
@@ -835,4 +837,128 @@ public class SqliteRelationalStoreWriteTests
             SchemaUnmeasurableReason: "no tool definitions",
             TimelineSubagentSpanIds: null,
             TimelineAuxiliarySpanIds: null);
+
+    [Fact]
+    public void ReplaceExecutions_OnExistingParentPreservesChildParentLink()
+    {
+        using TempDirectory directory = new();
+        RecordingStoreDatabase database = new(directory.Combine("parent-link.db"));
+        TestStore store = database.OpenStore();
+
+        store.WriteBatch(new CollectedBatch(
+            Source: new CollectedSource("claude-code", SourceKind.File, "/tmp/parent-link.jsonl"),
+            Sessions:
+            [
+                new CollectedSession("sess-parent", "claude-code", "nat-parent", null, "Parent", []),
+                new CollectedSession("sess-child", "claude-code", "nat-child", null, "Child", []),
+            ],
+            Records: [],
+            Problems: []));
+        store.ReplaceRuns(
+        [
+            new StoredRun("run-parent", "claude-code", "derived", "session_fallback", 1),
+            new StoredRun("run-child", "claude-code", "derived", "session_fallback", 1),
+        ]);
+        StoredExecution parent = new("exec:sess-parent", "run-parent", "claude-code", IsRoot: true, SessionId: "sess-parent", StartedAtUtc: "2026-11-19T00:00:00Z", EndedAtUtc: "2026-11-19T00:01:00Z");
+        StoredExecution child = new("exec:sess-child", "run-child", "claude-code", IsRoot: false, SessionId: "sess-child", ParentExecutionId: parent.ExecutionId, StartedAtUtc: "2026-11-19T00:00:10Z", EndedAtUtc: "2026-11-19T00:00:50Z");
+        store.ReplaceExecutions([parent, child]);
+
+        store.ReplaceRuns([new StoredRun("run-parent", "claude-code", "derived", "session_fallback", 1, EndedAtUtc: "2026-11-19T00:05:00Z", StartedAtUtc: "2026-11-19T00:00:00Z")]);
+        store.ReplaceExecutions([parent with { EndedAtUtc = "2026-11-19T00:05:00Z" }]);
+
+        Assert.Equal("2026-11-19T00:05:00Z", store.GetExecution(parent.ExecutionId)?.EndedAtUtc);
+        StoredExecution? updatedChild = store.GetExecution(child.ExecutionId);
+        Assert.NotNull(updatedChild);
+        Assert.Equal(parent.ExecutionId, updatedChild!.ParentExecutionId);
+        Assert.Contains(
+            store.ListExecutions(),
+            execution => execution.ExecutionId == child.ExecutionId && execution.ParentExecutionId == parent.ExecutionId);
+    }
+
+    [Fact]
+    public void ReplaceExecutions_UpdatesCoreColumnsAndClearsNullableDetailRows()
+    {
+        using TempDirectory directory = new();
+        RecordingStoreDatabase database = new(directory.Combine("exec-upsert.db"));
+        TestStore store = database.OpenStore();
+
+        store.WriteBatch(new CollectedBatch(
+            Source: new CollectedSource("claude-code", SourceKind.File, "/tmp/exec-upsert.jsonl"),
+            Sessions: [new CollectedSession("sess-1", "claude-code", "nat-1", null, "One", [])],
+            Records: [],
+            Problems: []));
+        store.WriteBatch(new CollectedBatch(
+            Source: new CollectedSource("codex", SourceKind.File, "/tmp/exec-upsert-codex.jsonl"),
+            Sessions: [],
+            Records: [],
+            Problems: []));
+        store.ReplaceRuns(
+        [
+            new StoredRun("run-1", "claude-code", "derived", "session_fallback", 1),
+            new StoredRun("run-2", "codex", "derived", "session_fallback", 1),
+        ]);
+        store.ReplaceExecutions(
+        [
+            new StoredExecution("exec-root", "run-1", "claude-code", IsRoot: true),
+            new StoredExecution(
+                "exec-target",
+                "run-1",
+                "claude-code",
+                IsRoot: false,
+                SessionId: "sess-1",
+                ParentExecutionId: "exec-root",
+                AgentName: "research",
+                StartedAtUtc: "2026-11-19T00:00:00Z",
+                EndedAtUtc: "2026-11-19T00:01:00Z"),
+        ]);
+
+        store.ReplaceExecutions(
+        [
+            new StoredExecution(
+                "exec-target",
+                "run-2",
+                "codex",
+                IsRoot: true,
+                SessionId: null,
+                ParentExecutionId: null,
+                AgentName: null,
+                StartedAtUtc: null,
+                EndedAtUtc: null),
+        ]);
+
+        StoredExecution? updated = store.GetExecution("exec-target");
+        Assert.NotNull(updated);
+        Assert.Equal("run-2", updated!.RunId);
+        Assert.Equal("codex", updated.HarnessId);
+        Assert.True(updated.IsRoot);
+        Assert.Null(updated.SessionId);
+        Assert.Null(updated.ParentExecutionId);
+        Assert.Null(updated.AgentName);
+        Assert.Null(updated.StartedAtUtc);
+        Assert.Null(updated.EndedAtUtc);
+    }
+
+    [Fact]
+    public void DeleteExecutions_DeletesOnlySpecifiedExecutions()
+    {
+        using TempDirectory directory = new();
+        RecordingStoreDatabase database = new(directory.Combine("exec-delete.db"));
+        TestStore store = database.OpenStore();
+
+        store.WriteBatch(new CollectedBatch(
+            Source: new CollectedSource("claude-code", SourceKind.File, "/tmp/exec-del.jsonl"),
+            Sessions: [],
+            Records: [],
+            Problems: []));
+        store.ReplaceRuns([new StoredRun("run-1", "claude-code", "derived", "session_fallback", 2)]);
+        store.ReplaceExecutions(
+        [
+            new StoredExecution("exec-keep", "run-1", "claude-code", IsRoot: true),
+            new StoredExecution("exec-drop", "run-1", "claude-code", IsRoot: true),
+        ]);
+
+        store.DeleteExecutions(["exec-drop"]);
+
+        Assert.Equal(["exec-keep"], store.ListExecutions().Select(static execution => execution.ExecutionId));
+    }
 }

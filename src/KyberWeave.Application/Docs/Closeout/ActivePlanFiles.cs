@@ -177,8 +177,6 @@ internal sealed class ActivePlanFiles
             RedirectStandardError = true,
             CreateNoWindow = true
         };
-        startInfo.ArgumentList.Add("-c");
-        startInfo.ArgumentList.Add("core.fsmonitor=false");
         foreach (string argument in arguments)
             startInfo.ArgumentList.Add(argument);
         return startInfo;

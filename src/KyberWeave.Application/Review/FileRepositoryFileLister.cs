@@ -71,7 +71,7 @@ public sealed class FileRepositoryFileLister : IRepositoryFileLister
         {
             result = await _programs.RunAsync(
                 "git",
-                ["-c", "core.fsmonitor=false", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+                ["ls-files", "-z", "--cached", "--others", "--exclude-standard"],
                 repositoryRoot,
                 GitTimeout,
                 maxOutputBytes: null,

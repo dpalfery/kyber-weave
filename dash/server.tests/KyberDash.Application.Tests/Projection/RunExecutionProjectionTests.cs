@@ -195,6 +195,130 @@ public class RunExecutionProjectionTests
     }
 
     /// <summary>
+    /// An incremental pass in which only the parent session changes preserves the unchanged
+    /// subagent execution's parent link in <c>execution_parent</c> and <c>ListExecutions()</c>.
+    /// </summary>
+    [Fact]
+    public void ProjectIncremental_PreservesSubagentParentLinkWhenOnlyParentChanges()
+    {
+        InMemoryRelationalStore store = new();
+        IProjectionStore projections = store;
+        const string ParentKey = "sess-parent";
+        const string ChildKey = "sess-parent#agent-sub1";
+
+        WriteSession(store, ParentKey, [Turn("p-turn-1", sessionKey: ParentKey, minuteOffset: 0, inputTokens: 300, outputTokens: 30)]);
+        WriteSession(store, ChildKey, [Turn("c-turn-1", sessionKey: ChildKey, minuteOffset: 1, inputTokens: 200, outputTokens: 20)]);
+
+        CanonSessionProjectorEngine engine = NewEngine(store);
+        Assert.Equal(2, engine.ProjectIncremental().Built);
+        Assert.Equal($"exec:{ParentKey}", projections.GetExecution($"exec:{ChildKey}")?.ParentExecutionId);
+        Assert.Equal(1, store.CountRows("execution_parent"));
+
+        WriteSession(
+            store,
+            ParentKey,
+            [
+                Turn("p-turn-1", sessionKey: ParentKey, minuteOffset: 0, inputTokens: 300, outputTokens: 30),
+                Turn("p-turn-2", sessionKey: ParentKey, minuteOffset: 2, inputTokens: 400, outputTokens: 40),
+            ]);
+
+        Assert.Equal(1, engine.ProjectIncremental().Built);
+        StoredExecution? child = projections.GetExecution($"exec:{ChildKey}");
+        Assert.NotNull(child);
+        Assert.False(child!.IsRoot);
+        Assert.Equal($"exec:{ParentKey}", child.ParentExecutionId);
+        Assert.Equal(1, store.CountRows("execution_parent"));
+        Assert.Contains(
+            projections.ListExecutions(),
+            execution => execution.ExecutionId == $"exec:{ChildKey}" && execution.ParentExecutionId == $"exec:{ParentKey}");
+    }
+
+    /// <summary>
+    /// An incremental pass in which both the parent and child sessions change updates both
+    /// executions cleanly and preserves the child's parent link.
+    /// </summary>
+    [Fact]
+    public void ProjectIncremental_WhenBothParentAndChildChange_UpdatesBothAndPreservesLink()
+    {
+        InMemoryRelationalStore store = new();
+        IProjectionStore projections = store;
+        const string ParentKey = "sess-parent";
+        const string ChildKey = "sess-parent#agent-sub1";
+
+        WriteSession(store, ParentKey, [Turn("p-turn-1", sessionKey: ParentKey, minuteOffset: 0, inputTokens: 300, outputTokens: 30)]);
+        WriteSession(store, ChildKey, [Turn("c-turn-1", sessionKey: ChildKey, minuteOffset: 1, inputTokens: 200, outputTokens: 20)]);
+
+        CanonSessionProjectorEngine engine = NewEngine(store);
+        Assert.Equal(2, engine.ProjectIncremental().Built);
+
+        WriteSession(
+            store,
+            ParentKey,
+            [
+                Turn("p-turn-1", sessionKey: ParentKey, minuteOffset: 0, inputTokens: 300, outputTokens: 30),
+                Turn("p-turn-2", sessionKey: ParentKey, minuteOffset: 2, inputTokens: 400, outputTokens: 40),
+            ]);
+        WriteSession(
+            store,
+            ChildKey,
+            [
+                Turn("c-turn-1", sessionKey: ChildKey, minuteOffset: 1, inputTokens: 200, outputTokens: 20),
+                Turn("c-turn-2", sessionKey: ChildKey, minuteOffset: 3, inputTokens: 250, outputTokens: 25),
+            ]);
+
+        Assert.Equal(2, engine.ProjectIncremental().Built);
+        StoredExecution? parent = projections.GetExecution($"exec:{ParentKey}");
+        Assert.NotNull(parent);
+        Assert.Equal("2026-11-19T12:02:00.000Z", parent!.EndedAtUtc);
+        StoredExecution? child = projections.GetExecution($"exec:{ChildKey}");
+        Assert.NotNull(child);
+        Assert.False(child!.IsRoot);
+        Assert.Equal($"exec:{ParentKey}", child.ParentExecutionId);
+        Assert.Equal("2026-11-19T12:03:00.000Z", child.EndedAtUtc);
+        Assert.Equal(1, store.CountRows("execution_parent"));
+    }
+
+    /// <summary>
+    /// A parent whose session moves to an excluded harness keeps its header but loses its execution. The link of
+    /// its unchanged child goes with it, and later passes still succeed.
+    /// </summary>
+    [Fact]
+    public void ProjectIncremental_WhenAParentLosesItsExecution_TheUnchangedChildLosesItsLink()
+    {
+        InMemoryRelationalStore store = new();
+        IProjectionStore projections = store;
+        const string ParentKey = "sess-parent";
+        const string ChildKey = "sess-parent#agent-sub1";
+        CanonSessionProjectorEngine engine = NewEngine(store);
+        WriteSession(store, ChildKey, [Turn("c-turn-1", sessionKey: ChildKey, minuteOffset: 1, inputTokens: 200, outputTokens: 20)]);
+        WriteSession(
+            store,
+            ParentKey,
+            [Turn("p-turn-1", sessionKey: ParentKey, minuteOffset: 0, inputTokens: 300, outputTokens: 30, harnessId: "codex")],
+            harnessId: "codex");
+        _ = engine.ProjectIncremental();
+        Assert.Equal($"exec:{ParentKey}", projections.GetExecution($"exec:{ChildKey}")?.ParentExecutionId);
+
+        ((IRelationalStoreWriter)store).DeleteSource(store.Sources("codex").Single().SourceId);
+        WriteSession(
+            store,
+            ParentKey,
+            [Turn("p-turn-2", sessionKey: ParentKey, minuteOffset: 2, inputTokens: 300, outputTokens: 30, harnessId: "gemini")],
+            harnessId: "gemini");
+
+        for (int pass = 0; pass < 2; pass++)
+        {
+            _ = engine.ProjectIncremental();
+            Assert.Contains(projections.ListSessionHeaders(), static header => header.SessionId == ParentKey);
+            Assert.Null(projections.GetExecution($"exec:{ParentKey}"));
+            StoredExecution? child = projections.GetExecution($"exec:{ChildKey}");
+            Assert.NotNull(child);
+            Assert.Null(child!.ParentExecutionId);
+            Assert.False(child.IsRoot);
+        }
+    }
+
+    /// <summary>
     /// A harness's totals count the executions of its runs whatever harness the execution names.
     /// </summary>
     [Fact]

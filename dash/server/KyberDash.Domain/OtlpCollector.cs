@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Buffers.Binary;
 using System.Globalization;
 using System.Numerics;
@@ -208,7 +209,8 @@ public static partial class OtlpCollector
     }
 
     /// <summary>
-    /// Returns a copy of <paramref name="attributes"/> with account-identity keys removed.
+    /// Returns a copy of <paramref name="attributes"/> with account-identity keys removed from the
+    /// map and from nested map or array values produced by OTLP AnyValue decoding.
     /// </summary>
     public static IReadOnlyDictionary<string, JsonElement> StripIdentityAttributes(
         IReadOnlyDictionary<string, JsonElement> attributes)
@@ -218,10 +220,67 @@ public static partial class OtlpCollector
         foreach (KeyValuePair<string, JsonElement> entry in attributes)
         {
             if (!IsIdentityAttribute(entry.Key))
-                stripped[entry.Key] = entry.Value.Clone();
+                stripped[entry.Key] = RedactIdentityInNestedValue(entry.Value);
         }
 
         return stripped;
+    }
+
+    // No depth cap here: the protobuf and JSON decoders already refuse input nested too deep, and a cap would
+    // store whatever identity lies below it.
+    private static JsonElement RedactIdentityInNestedValue(JsonElement value)
+    {
+        if (!ContainsIdentityKey(value))
+            return value.Clone();
+
+        ArrayBufferWriter<byte> buffer = new();
+        using (Utf8JsonWriter writer = new(buffer))
+        {
+            WriteWithoutIdentityKeys(writer, value);
+        }
+
+        Utf8JsonReader reader = new(buffer.WrittenSpan);
+        return JsonElement.ParseValue(ref reader);
+    }
+
+    private static bool ContainsIdentityKey(JsonElement value) => value.ValueKind switch
+    {
+        JsonValueKind.Object => value.EnumerateObject()
+            .Any(property => IsIdentityAttribute(property.Name) || ContainsIdentityKey(property.Value)),
+        JsonValueKind.Array => value.EnumerateArray().Any(ContainsIdentityKey),
+        _ => false,
+    };
+
+    private static void WriteWithoutIdentityKeys(Utf8JsonWriter writer, JsonElement value)
+    {
+        switch (value.ValueKind)
+        {
+            case JsonValueKind.Object:
+                writer.WriteStartObject();
+                foreach (JsonProperty property in value.EnumerateObject())
+                {
+                    if (IsIdentityAttribute(property.Name))
+                        continue;
+
+                    writer.WritePropertyName(property.Name);
+                    WriteWithoutIdentityKeys(writer, property.Value);
+                }
+
+                writer.WriteEndObject();
+                break;
+
+            case JsonValueKind.Array:
+                writer.WriteStartArray();
+                foreach (JsonElement item in value.EnumerateArray())
+                    WriteWithoutIdentityKeys(writer, item);
+
+                writer.WriteEndArray();
+                break;
+
+            default:
+                value.WriteTo(writer);
+                break;
+        }
     }
 
     /// <summary>

@@ -395,8 +395,6 @@ public sealed class GitChangeReader(
             RedirectStandardError = true,
             WorkingDirectory = workingDirectory
         };
-        startInfo.ArgumentList.Add("-c");
-        startInfo.ArgumentList.Add("core.fsmonitor=false");
         foreach (string argument in arguments)
             startInfo.ArgumentList.Add(argument);
 
