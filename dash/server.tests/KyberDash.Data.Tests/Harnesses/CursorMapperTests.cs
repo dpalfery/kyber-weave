@@ -35,8 +35,8 @@ public class CursorMapperTests
     {
         string rawText = """
             [
-              {"bubble_key":"bubbleId:composer-1:11111111-1111-1111-1111-111111111111","input_tokens":60,"output_tokens":0,"model":null,"created_at":"2026-09-22T10:01:00.000Z","request_id":"req-1","user_text":"summarize this file","text_length":18,"bubble_type":1,"context_window":200000,"code_blocks":null},
-              {"bubble_key":"bubbleId:composer-1:22222222-2222-2222-2222-222222222222","input_tokens":120,"output_tokens":45,"model":"claude-sonnet-4-5","created_at":"2026-09-22T10:02:00.000Z","request_id":"req-1","user_text":"Here is the summary.","text_length":20,"bubble_type":2,"context_window":200000,"code_blocks":null}
+              {"bubble_key":"bubbleId:composer-1:11111111-1111-1111-1111-111111111111","input_tokens":60,"output_tokens":0,"model":null,"created_at":"2026-09-22T10:01:00.000Z","request_id":"req-1","user_text":"summarize this file","text_length":18,"bubble_type":1},
+              {"bubble_key":"bubbleId:composer-1:22222222-2222-2222-2222-222222222222","input_tokens":120,"output_tokens":45,"model":"claude-sonnet-4-5","created_at":"2026-09-22T10:02:00.000Z","request_id":"req-1","user_text":"Here is the summary.","text_length":20,"bubble_type":2}
             ]
             """;
 
@@ -88,11 +88,11 @@ public class CursorMapperTests
     {
         string rawText = """
             [
-              {"bubble_key":"bubbleId:composer-7:11111111-1111-1111-1111-111111111111","input_tokens":0,"output_tokens":0,"model":null,"created_at":"2026-09-22T10:01:00.000Z","request_id":"req-7","user_text":"first question","text_length":14,"bubble_type":1,"context_window":null,"code_blocks":null},
-              {"bubble_key":"bubbleId:composer-7:22222222-2222-2222-2222-222222222222","input_tokens":100,"output_tokens":10,"model":"claude-sonnet-4-5","created_at":"2026-09-22T10:02:00.000Z","request_id":"req-7","user_text":"step one","text_length":8,"bubble_type":2,"context_window":null,"code_blocks":null},
-              {"bubble_key":"bubbleId:composer-7:33333333-3333-3333-3333-333333333333","input_tokens":30,"output_tokens":20,"model":"claude-sonnet-4-5","created_at":"2026-09-22T10:03:00.000Z","request_id":"req-7","user_text":"step two","text_length":8,"bubble_type":2,"context_window":null,"code_blocks":null},
-              {"bubble_key":"bubbleId:composer-7:44444444-4444-4444-4444-444444444444","input_tokens":0,"output_tokens":0,"model":null,"created_at":"2026-09-22T10:04:00.000Z","request_id":"req-8","user_text":"second question","text_length":15,"bubble_type":1,"context_window":null,"code_blocks":null},
-              {"bubble_key":"bubbleId:composer-7:55555555-5555-5555-5555-555555555555","input_tokens":5,"output_tokens":6,"model":"claude-sonnet-4-5","created_at":"2026-09-22T10:05:00.000Z","request_id":"req-8","user_text":"answer","text_length":6,"bubble_type":2,"context_window":null,"code_blocks":null}
+              {"bubble_key":"bubbleId:composer-7:11111111-1111-1111-1111-111111111111","input_tokens":0,"output_tokens":0,"model":null,"created_at":"2026-09-22T10:01:00.000Z","request_id":"req-7","user_text":"first question","text_length":14,"bubble_type":1},
+              {"bubble_key":"bubbleId:composer-7:22222222-2222-2222-2222-222222222222","input_tokens":100,"output_tokens":10,"model":"claude-sonnet-4-5","created_at":"2026-09-22T10:02:00.000Z","request_id":"req-7","user_text":"step one","text_length":8,"bubble_type":2},
+              {"bubble_key":"bubbleId:composer-7:33333333-3333-3333-3333-333333333333","input_tokens":30,"output_tokens":20,"model":"claude-sonnet-4-5","created_at":"2026-09-22T10:03:00.000Z","request_id":"req-7","user_text":"step two","text_length":8,"bubble_type":2},
+              {"bubble_key":"bubbleId:composer-7:44444444-4444-4444-4444-444444444444","input_tokens":0,"output_tokens":0,"model":null,"created_at":"2026-09-22T10:04:00.000Z","request_id":"req-8","user_text":"second question","text_length":15,"bubble_type":1},
+              {"bubble_key":"bubbleId:composer-7:55555555-5555-5555-5555-555555555555","input_tokens":5,"output_tokens":6,"model":"claude-sonnet-4-5","created_at":"2026-09-22T10:05:00.000Z","request_id":"req-8","user_text":"answer","text_length":6,"bubble_type":2}
             ]
             """;
         NativeSourceUnit unit = MakeNativeUnit("/fake/state.vscdb", rawText, "cursor", "cursor-vscdb");
@@ -122,7 +122,7 @@ public class CursorMapperTests
     {
         string rawText = """
             [
-              {"bubble_key":"bubbleId:composer-9:33333333-3333-3333-3333-333333333333","input_tokens":60,"output_tokens":10,"model":null,"created_at":"2026-09-22T10:01:00.000Z","request_id":"{\"a\": 1}","user_text":"hello","text_length":5,"bubble_type":1,"context_window":200000,"code_blocks":null}
+              {"bubble_key":"bubbleId:composer-9:33333333-3333-3333-3333-333333333333","input_tokens":60,"output_tokens":10,"model":null,"created_at":"2026-09-22T10:01:00.000Z","request_id":"{\"a\": 1}","user_text":"hello","text_length":5,"bubble_type":1}
             ]
             """;
         NativeSourceUnit unit = MakeNativeUnit("/fake/state.vscdb", rawText, "cursor", "cursor-vscdb");
@@ -140,8 +140,8 @@ public class CursorMapperTests
     {
         string rawText = """
             [
-              {"bubble_key":"bubbleId:composer-2:11111111-1111-1111-1111-111111111111","input_tokens":0,"output_tokens":0,"model":null,"created_at":"2026-09-22T10:01:00.000Z","request_id":null,"user_text":"","text_length":0,"bubble_type":2,"context_window":null,"code_blocks":null},
-              {"bubble_key":"bubbleId:composer-2:22222222-2222-2222-2222-222222222222","input_tokens":0,"output_tokens":0,"model":null,"created_at":"2026-09-22T10:02:00.000Z","request_id":null,"user_text":"user_text excerpt","text_length":400,"bubble_type":2,"context_window":null,"code_blocks":null}
+              {"bubble_key":"bubbleId:composer-2:11111111-1111-1111-1111-111111111111","input_tokens":0,"output_tokens":0,"model":null,"created_at":"2026-09-22T10:01:00.000Z","request_id":null,"user_text":"","text_length":0,"bubble_type":2},
+              {"bubble_key":"bubbleId:composer-2:22222222-2222-2222-2222-222222222222","input_tokens":0,"output_tokens":0,"model":null,"created_at":"2026-09-22T10:02:00.000Z","request_id":null,"user_text":"user_text excerpt","text_length":400,"bubble_type":2}
             ]
             """;
 
@@ -168,9 +168,9 @@ public class CursorMapperTests
     {
         string rawText = """
             [
-              {"bubble_key":"bubbleId:task-call_abc\nfc_xyz:99999999-9999-9999-9999-999999999999","input_tokens":10,"output_tokens":5,"model":null,"created_at":"2026-09-22T10:01:00.000Z","request_id":null,"user_text":"tool output","text_length":11,"bubble_type":2,"context_window":null,"code_blocks":null},
-              {"bubble_key":"bubbleId:composer-3:11111111-1111-1111-1111-111111111111","input_tokens":10,"output_tokens":5,"model":null,"created_at":null,"request_id":null,"user_text":"no timestamp","text_length":12,"bubble_type":2,"context_window":null,"code_blocks":null},
-              {"bubble_key":"bubbleId:composer-3:22222222-2222-2222-2222-222222222222","input_tokens":10,"output_tokens":5,"model":null,"created_at":"2026-09-22T10:03:00.000Z","request_id":null,"user_text":"kept","text_length":4,"bubble_type":2,"context_window":null,"code_blocks":null}
+              {"bubble_key":"bubbleId:task-call_abc\nfc_xyz:99999999-9999-9999-9999-999999999999","input_tokens":10,"output_tokens":5,"model":null,"created_at":"2026-09-22T10:01:00.000Z","request_id":null,"user_text":"tool output","text_length":11,"bubble_type":2},
+              {"bubble_key":"bubbleId:composer-3:11111111-1111-1111-1111-111111111111","input_tokens":10,"output_tokens":5,"model":null,"created_at":null,"request_id":null,"user_text":"no timestamp","text_length":12,"bubble_type":2},
+              {"bubble_key":"bubbleId:composer-3:22222222-2222-2222-2222-222222222222","input_tokens":10,"output_tokens":5,"model":null,"created_at":"2026-09-22T10:03:00.000Z","request_id":null,"user_text":"kept","text_length":4,"bubble_type":2}
             ]
             """;
 
@@ -280,7 +280,7 @@ public class CursorMapperTests
     {
         string rawText = """
             [
-              {"bubble_key":"bubbleId:composer-5:11111111-1111-1111-1111-111111111111","input_tokens":0,"output_tokens":7,"model":null,"created_at":"2026-09-22T10:01:00.000Z","request_id":null,"user_text":"reply","text_length":4000,"bubble_type":2,"context_window":null,"code_blocks":null}
+              {"bubble_key":"bubbleId:composer-5:11111111-1111-1111-1111-111111111111","input_tokens":0,"output_tokens":7,"model":null,"created_at":"2026-09-22T10:01:00.000Z","request_id":null,"user_text":"reply","text_length":4000,"bubble_type":2}
             ]
             """;
         NativeSourceUnit unit = MakeNativeUnit("/fake/state.vscdb", rawText, "cursor", "cursor-vscdb");
@@ -523,8 +523,8 @@ public class CursorMapperTests
         string userDoc = "{\"こんにちは\":\"世界\"}";
         string rawText = """
             [
-              {"bubble_key":"bubbleId:composer-own:11111111-1111-1111-1111-111111111111","input_tokens":60,"output_tokens":0,"model":null,"created_at":"2026-09-22T10:01:00.000Z","request_id":"req-own","user_text":"{\"こんにちは\":\"世界\"}","text_length":18,"bubble_type":1,"context_window":200000,"code_blocks":null},
-              {"bubble_key":"bubbleId:composer-own:22222222-2222-2222-2222-222222222222","input_tokens":120,"output_tokens":45,"model":"gpt-3.5-turbo","created_at":"2026-09-22T10:02:00.000Z","request_id":"req-own","user_text":"Here is the answer.","text_length":19,"bubble_type":2,"context_window":200000,"code_blocks":null}
+              {"bubble_key":"bubbleId:composer-own:11111111-1111-1111-1111-111111111111","input_tokens":60,"output_tokens":0,"model":null,"created_at":"2026-09-22T10:01:00.000Z","request_id":"req-own","user_text":"{\"こんにちは\":\"世界\"}","text_length":18,"bubble_type":1},
+              {"bubble_key":"bubbleId:composer-own:22222222-2222-2222-2222-222222222222","input_tokens":120,"output_tokens":45,"model":"gpt-3.5-turbo","created_at":"2026-09-22T10:02:00.000Z","request_id":"req-own","user_text":"Here is the answer.","text_length":19,"bubble_type":2}
             ]
             """;
 
@@ -545,7 +545,7 @@ public class CursorMapperTests
 
     private const string OneBubble = """
         [
-          {"bubble_key":"bubbleId:composer-9:33333333-3333-3333-3333-333333333333","input_tokens":60,"output_tokens":10,"model":null,"created_at":"2026-09-22T10:01:00.000Z","request_id":null,"user_text":"hello","text_length":5,"bubble_type":1,"context_window":null,"code_blocks":null}
+          {"bubble_key":"bubbleId:composer-9:33333333-3333-3333-3333-333333333333","input_tokens":60,"output_tokens":10,"model":null,"created_at":"2026-09-22T10:01:00.000Z","request_id":null,"user_text":"hello","text_length":5,"bubble_type":1}
         ]
         """;
 

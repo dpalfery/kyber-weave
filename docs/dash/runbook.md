@@ -609,11 +609,13 @@ script written against it keeps working. Nothing re-imports on its own later eit
 next scheduled refresh reads folder sources only while
 `settings.folder_import.scheduled` is `on`.
 
-One clean pauses the OTLP receiver (loopback admin routes; export paths answer 503 +
+One clean pauses the OTLP receiver (export paths answer 503 +
 Retry-After while paused, `/healthz` stays 200 with `paused`), holds `jobs.lock`,
 wipes the scope (records, provenance,
 and the derived sessions, runs, rollups and findings), re-ingests the scope **only if a window was
-requested**, projects the derived tables, and resumes ingestion. `ingest_log`,
+requested**, projects the derived tables, and ends its own pause, also when it fails. A pause you asked for with
+`POST /v1/admin/pause`, before or during the clean, stays on until you call `POST /v1/admin/resume`. A resume you
+ask for while a clean runs takes effect when the clean ends; until then the answer still says `paused: true`. `ingest_log`,
 `refresh_run`, the shared settings (`operator_setting_*`), the store's own state (`store_state`, with the clean
 time in `store_clean_stamp`), `token_cache`, the import checkpoints
 (`source_checkpoint`) and the model-window catalog are never wiped. Neither is the diagnostic evidence: a clean, including
@@ -670,6 +672,11 @@ database leaves out, for example because its stored time is unusable, does not c
 Each database, file or session that was found but could not be read is listed under **Problems** in the dashboard. A
 folder KyberDash has no permission to list is skipped without a message. An import that
 failed outright prints its reason instead.
+
+**Cursor chats an older version imported.** The first import after the update reads each chat in Cursor's chat database again and
+replaces what was stored: it adds the model, the context size and the answers the older version left out. A scheduled import
+does this too. `CURSOR_MALFORMED_LINE` warnings the older version recorded about `code_blocks` stay under **Problems** and can
+be ignored.
 
 While the dashboard or the tray is running, its engine owns imports. The command then imports
 nothing and exits **3**: use **Import folder history** in the dashboard or the tray instead.
@@ -1553,11 +1560,12 @@ an `/api/kyber/*` call; the panel holds no scheduler of its own
   pause of the jobs does not stop it. The panel also lists
   the models that ran without any known size.
 
-  **A browser page is refused.** The route answers 403 to any request that carries an `Origin`
-  header, and a browser adds one to every `POST`, the dashboard's own page included. The button
-  then shows "KyberDash refused the refresh: it refuses a request that comes from another machine or
-  has an Origin header, and a browser page always sends that header", and nothing changes. The route
-  works from a local program that sends no such header (port 4747, unless `--port`, `KYBER_DASH_PORT` or the dashboard port setting changes it):
+  **Open the page at `127.0.0.1` or `localhost`.** This button, and every other one that changes
+  something, works only on this machine, with the page open at one of these addresses. Through any
+  other name, or from another website, the answer is 403 and nothing changes
+  ([the rule](architecture.md#who-may-change-something)). The button then shows "KyberDash refused the
+  refresh: it accepts a change only from this machine. Open this page at 127.0.0.1 or localhost and try again."
+  A local program can ask too (port 4747, unless `--port`, `KYBER_DASH_PORT` or the dashboard port setting changes it):
 
   ```bash
   curl -X POST http://127.0.0.1:4747/api/kyber/model-catalog/refresh

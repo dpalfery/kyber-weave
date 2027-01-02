@@ -194,3 +194,31 @@ for (const [harnessId, contracts] of CONTRACTS_BY_HARNESS) {
     expect(await numericUnmeasurable.count()).toBe(0)
   })
 }
+
+test('a button that changes something works on the dashboard page, and another website is refused', async ({ page }) => {
+  await page.goto(server!.url)
+  await page.getByTestId('dashboard-tools-maintenance-button').click()
+  const pause = page.getByTestId('maintenance-pause-button')
+  const pausedFact = page.getByTestId('maintenance-jobs-paused')
+  await expect(pausedFact).toContainText('not paused')
+  await pause.click()
+  await expect(pause).toHaveText('Resume scheduled jobs')
+  await pause.click()
+  await expect(pausedFact).toContainText('not paused')
+
+  const otherWebsite = 'http://another-website.test/'
+  await page.route(otherWebsite, (route) => route.fulfill({ contentType: 'text/html', body: '<title>Another website</title>' }))
+  await page.goto(otherWebsite)
+  // A form, because the browser itself stops a script on a website from calling this machine.
+  const answer = page.waitForResponse(`${server!.url}/api/kyber/refresh`)
+  await page.evaluate((url) => {
+    const form = document.createElement('form')
+    form.method = 'post'
+    form.action = url
+    document.body.append(form)
+    form.submit()
+  }, `${server!.url}/api/kyber/refresh`)
+  const refused = await answer
+  expect(await refused.request().headerValue('origin')).toBe('http://another-website.test')
+  expect(refused.status()).toBe(403)
+})
