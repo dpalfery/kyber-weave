@@ -24,8 +24,9 @@ fullness. Decision 4 of ADR 0030, no model catalog, stays in force.
 
 ## Context
 
-ADR 0030 ranks a reported size first, but until now a size a tool wrote to its own files was read and then dropped.
-The store kept none, so a session whose tool did report its size still showed an unknown window. The size can also
+ADR 0030 ranks a reported size first, but until now no importer stored a size that a tool wrote to its own files:
+some read it and dropped it, others did not read it. A session whose tool did report its size still showed an unknown
+window. The size can also
 change inside one session: a session that moves from a 200K model to a 983K one has no single size, and one size for
 the whole session gives a percentage that no turn had.
 
