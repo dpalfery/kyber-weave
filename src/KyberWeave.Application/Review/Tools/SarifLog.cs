@@ -1,15 +1,15 @@
 namespace KyberWeave.Application.Review.Tools;
 
-/// <summary>The parts of a SARIF 2.1.0 file that a review reads. Every one of them can be missing.</summary>
+/// <summary>The parts of a SARIF 2.1.0 file that a review reads. Every one of them can be missing, and a list can hold empty entries.</summary>
 /// <param name="Version">The version of the format.</param>
 /// <param name="Runs">What each tool reported.</param>
-internal sealed record SarifLog(string? Version, IReadOnlyList<SarifRun>? Runs);
+internal sealed record SarifLog(string? Version, IReadOnlyList<SarifRun?>? Runs);
 
 /// <summary>One run of a tool.</summary>
 internal sealed record SarifRun(
     SarifTool? Tool,
-    IReadOnlyList<SarifResult>? Results,
-    IReadOnlyList<SarifInvocation>? Invocations,
+    IReadOnlyList<SarifResult?>? Results,
+    IReadOnlyList<SarifInvocation?>? Invocations,
     IReadOnlyDictionary<string, SarifFile>? OriginalUriBaseIds,
     IReadOnlyList<SarifArtifact>? Artifacts);
 
@@ -32,8 +32,11 @@ internal sealed record SarifResult(
     SarifRule? Rule,
     string? Kind,
     SarifMessage? Message,
-    IReadOnlyList<SarifLocation>? Locations,
-    IReadOnlyList<object>? Suppressions);
+    IReadOnlyList<SarifLocation?>? Locations,
+    IReadOnlyList<SarifSuppression?>? Suppressions);
+
+/// <summary>A request to hide a result. Without a status it is accepted.</summary>
+internal sealed record SarifSuppression(string? Status);
 
 /// <summary>What the tool says.</summary>
 internal sealed record SarifMessage(string? Text);

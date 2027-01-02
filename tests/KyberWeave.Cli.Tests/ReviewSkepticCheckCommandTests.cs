@@ -135,6 +135,31 @@ public sealed class ReviewSkepticCheckCommandTests : IDisposable
     }
 
     [Fact]
+    public void AnAnalysisToolReportsWhatIsNew()
+    {
+        _services.Write(".kyber-weave/review-rules.json", """{ "rules": [] }""");
+        _services.Write(".kyber-weave/kyber-weave.yml", "review:\n  skeptic:\n    tools:\n      - id: lint\n        run: [lint, \"{report}\"]\n        findings: [Dead]\n");
+        _services.Processes
+            .Script("git", new ProcessRunResult(0, "/repo/.git\n", false), "rev-parse", "--absolute-git-dir")
+            .Script("git", new ProcessRunResult(0, string.Empty, false), "read-tree", "base123:./")
+            .Script("git", new ProcessRunResult(0, string.Empty, false), "checkout-index", "--all", "--quiet")
+            .Script("lint", request =>
+            {
+                const string one = """{"ruleId":"Dead","message":{"text":"`New` is not used"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"src/Contracts/Rows.cs"},"region":{"startLine":2}}}]}""";
+                string results = request.WorkingDirectory!.EndsWith("after", StringComparison.Ordinal) ? one : string.Empty;
+                _services.Files.WriteAllText(request.Arguments[0], """{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"Lint"}},"results":[RESULTS]}]}""".Replace("RESULTS", results, StringComparison.Ordinal));
+                return new ProcessRunResult(0, string.Empty, false);
+            });
+        _services.ScriptPatch(OneLineAdded);
+
+        CapturedConsoleExecution<int> run = Run();
+
+        Assert.StartsWith("STATUS: COMPLETE", run.Output, StringComparison.Ordinal);
+        Assert.Contains("FINDINGS: 0 critical, 0 major, 1 minor, 0 nitpick", run.Output, StringComparison.Ordinal);
+        Assert.Contains("- **Minor** — analysis tool — `src/Contracts/Rows.cs:2`: `New` is not used. Proof: rule `Dead` of `lint`", run.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void WithoutAChangeNothingIsReviewed()
     {
         _services.ScriptPatch(string.Empty);

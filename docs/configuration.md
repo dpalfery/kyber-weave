@@ -899,7 +899,7 @@ copy of the code before the change and on a copy after it, and only what is new 
 | Key | Default | Effect |
 |---|---|---|
 | `id` | required | A short name, which the report uses |
-| `run` | required | The command, as a list of arguments. It runs in the root of the copy. Write `{report}` where the tool takes the file for its report, or `{report-folder}` when it writes several |
+| `run` | required | The command, as a list of arguments. It runs in the root of the copy. Write `{report}` where the tool takes the file for its report, or `{report-folder}` when it writes several. Use only one of the two. In a folder, only files whose names end in `.sarif` count |
 | `include` | every change | Globs. The tool runs only when a changed file matches one |
 | `findings` | `[]` | The rules whose new results are findings, each Minor. New results of other rules are only counted, in one line of the report |
 | `exit-codes` | `[0]` | How the tool ends when it worked. Many linters end with another code when they find something, so list that one too |
@@ -937,8 +937,8 @@ review:
 What to know before adding one:
 
 - **The copy holds only files that git knows or would add.** There is no `node_modules`, no build output and no `.git`, so the
-  command must restore what it needs. Files that are links are left out too, because a link can lead out of the repository. A
-  script loses its permission to run, so call it as `bash scripts/lint.sh`.
+  command must restore what it needs. Files that are links are left out too, because a link can lead out of the repository. In
+  the copy after the change a script has no permission to run, so call it as `bash scripts/lint.sh`.
 - **A tool that did not do its work is never a pass.** When it is missing, ends with another exit code, takes too long or writes no
   complete report, the review is `INCOMPLETE` and says why.
 - **No tool runs with `--pull-request`.** Most of them build the project, and a build can run any code in it. The report says so.

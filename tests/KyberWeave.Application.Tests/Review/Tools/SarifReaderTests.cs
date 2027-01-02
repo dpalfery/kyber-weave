@@ -25,6 +25,8 @@ public sealed class SarifReaderTests
     [Theory]
     [InlineData("file:///usr/lib/sdk/Generated.cs")]
     [InlineData("https://example.com/a.js")]
+    [InlineData("https://example.com/kw-tool-1/after/src/A.cs")]
+    [InlineData("file:///var/other-kw-tool-1/after/src/A.cs")]
     public void AFileOutsideTheCopyIsLeftOut(string address) =>
         Assert.Empty(Read(Result($$$"""{"artifactLocation":{"uri":"{{{address}}}"}}""")).Results);
 
@@ -41,8 +43,17 @@ public sealed class SarifReaderTests
     [InlineData(""" "kind":"fail" """, 1)]
     [InlineData(""" "suppressions":[{"kind":"inSource"}] """, 0)]
     [InlineData(""" "suppressions":[] """, 1)]
+    [InlineData(""" "suppressions":[{"kind":"external","status":"accepted"}] """, 0)]
+    [InlineData(""" "suppressions":[{"kind":"external","status":"rejected"}] """, 1)]
+    [InlineData(""" "suppressions":[{"kind":"inSource"},{"kind":"external","status":"underReview"}] """, 1)]
     public void OnlyWhatTheToolStandsByCounts(string extra, int results) =>
         Assert.Equal(results, Read($$"""{"ruleId":"R","message":{"text":"bad"},{{extra}}}""").Results.Count);
+
+    [Theory]
+    [InlineData("""{"ruleId":"R","message":{"text":"bad"},"locations":[null]}""")]
+    [InlineData("""{"ruleId":"R","message":{"text":"bad"},"locations":[{"physicalLocation":{"region":{"startLine":-3}}}]}""")]
+    public void AResultWithoutAUsablePlaceIsAboutTheWholeProject(string result) =>
+        Assert.Equal(new ToolResult(string.Empty, 0, "R", "bad"), Assert.Single(Read(result).Results));
 
     [Fact]
     public void AMessageSaysTheSameInBothCopiesAndAResultCountsOnce()
@@ -61,6 +72,10 @@ public sealed class SarifReaderTests
     [InlineData("""{"version":"2.1.0","runs":{}}""", "not complete")]
     [InlineData("""{"version":"1.0.0","runs":[]}""", "not in SARIF 2.1.0")]
     [InlineData("{}", "not in SARIF 2.1.0")]
+    [InlineData("""{"version":"2.1.0","runs":[]}""", "holds no run")]
+    [InlineData("""{"version":"2.1.0","runs":[null]}""", "holds no run")]
+    [InlineData("""{"version":"2.1.0","runs":[{"results":[null]}]}""", "has an empty entry")]
+    [InlineData("""{"version":"2.1.0","runs":[{"results":[],"invocations":[null]}]}""", "has an empty entry")]
     [InlineData("""{"version":"2.1.0","runs":[{"results":[],"invocations":[{"executionSuccessful":false}]}]}""", "did not run to the end")]
     public void AReportThatSaysNothingAboutTheCodeIsRefused(string report, string why)
     {

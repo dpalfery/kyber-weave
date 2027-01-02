@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Globalization;
 using KyberWeave.Application.Review.Tools;
 using KyberWeave.Core.Configuration;
+using KyberWeave.Core.Processes;
 using KyberWeave.Core.Review;
 using KyberWeave.Domain.Processes;
 using KyberWeave.Domain.Review.Rules;
@@ -93,6 +94,54 @@ public sealed class ToolFactsTests : IDisposable
         Assert.Equal("*\n", _services.Files.ReadAllText(Path.Combine(_services.Root, ".kyber-weave", "cache", ".gitignore")));
     }
 
+    [Theory]
+    [InlineData("nothing", 1)]
+    [InlineData("the command", 2)]
+    [InlineData("the commit", 2)]
+    [InlineData("an empty result", 2)]
+    [InlineData("a result without a message", 2)]
+    [InlineData("no kept file", 2)]
+    public async Task WhatIsKeptCountsOnlyForTheSameCommandAndCommit(string changed, int runs)
+    {
+        _before = Results(("src/A.cs", 2, "Dead", "'x' is not used"));
+        _after = Results(("src/A.cs", 4, "Dead", "'y' is not used"));
+        Works();
+        await RunAsync(Lint);
+        int first = Runs();
+
+        string path = Path.Combine(_services.Root, ".kyber-weave", "cache", "analysis-tools", "lint.json");
+        string text = _services.Files.ReadAllText(path);
+        string other = changed switch
+        {
+            "the commit" => text.Replace("base123", "base122", StringComparison.Ordinal),
+            "an empty result" => text.Replace("\"Results\":[", "\"Results\":[null,", StringComparison.Ordinal),
+            "a result without a message" => text.Replace("\"Message\":", "\"Said\":", StringComparison.Ordinal),
+            "no kept file" => "{",
+            _ => text
+        };
+        Assert.Equal(changed is "nothing" or "the command", other == text);
+        _services.Files.WriteAllText(path, other);
+        SkepticFacts second = await RunAsync(changed == "the command" ? Lint with { Run = [.. Lint.Run, "--strict"] } : Lint);
+
+        Assert.Equal(runs, Runs() - first);
+        Assert.Single(second.Findings);
+        Assert.Empty(second.Missing);
+    }
+
+    [Fact]
+    public async Task ResultsThatCannotBeKeptStillCount()
+    {
+        _before = Results();
+        _after = Results(("src/A.cs", 4, "Dead", "'x' is not used"));
+        Works();
+        _services.Files.FailWhen(operation => operation is { Name: "WriteAllTextAtomic", Path: { } path } && path.EndsWith("lint.json", StringComparison.Ordinal), new IOException("the disk is full"));
+
+        SkepticFacts facts = await RunAsync(Lint);
+
+        Assert.Single(facts.Findings);
+        Assert.Empty(facts.Missing);
+    }
+
     [Fact]
     public async Task AToolThatFindsNothingSaysSoWithoutAskingAboutTheCodeBefore()
     {
@@ -112,7 +161,10 @@ public sealed class ToolFactsTests : IDisposable
         { "slow", "it was not done after 60 seconds" },
         { "fails", "it ended with exit code 2 (no licence)" },
         { "silent", "it wrote no report (all good)" },
-        { "broken", "its report is not complete" }
+        { "broken", "its report is not complete" },
+        { "loud", "it wrote more output than a review reads" },
+        { "unreadable", "its report could not be read (locked)" },
+        { "linked", "it wrote no report" }
     };
 
     [Theory]
@@ -133,6 +185,21 @@ public sealed class ToolFactsTests : IDisposable
             case "broken":
                 _after = "{";
                 Works();
+                break;
+            case "loud":
+                _services.Processes.Throws("lint", new OutputLimitExceededException());
+                break;
+            case "unreadable":
+                Works();
+                _services.Files.FailWhen(operation => operation is { Name: "ReadAllText", Path: { } path } && path.EndsWith("report.sarif", StringComparison.Ordinal), new IOException("locked"));
+                break;
+            case "linked":
+                _services.Write("elsewhere.sarif", Results(("src/A.cs", 4, "Dead", "'x' is not used")));
+                _services.Processes.Script("lint", request =>
+                {
+                    _services.Files.CreateFileLink(request.Arguments[0]["--out=".Length..], Path.Combine(_services.Root, "elsewhere.sarif"));
+                    return new ProcessRunResult(0, string.Empty, false);
+                });
                 break;
             default:
                 _services.Processes.Script("lint", how == "fails" ? new ProcessRunResult(2, "start\nno licence\n\n", false) : new ProcessRunResult(0, "all good\n", false));
@@ -173,6 +240,23 @@ public sealed class ToolFactsTests : IDisposable
     {
         _after = Results();
         _services.Processes.ScriptOpenEnd("lint", request => Write(request));
+
+        SkepticFacts facts = await RunAsync(Lint);
+
+        Assert.Equal(["`lint` finished its report but did not end by itself, so it was stopped.", "`lint` found nothing new."], facts.Notes);
+        Assert.Empty(facts.Missing);
+    }
+
+    /// <summary>A tool can keep its report locked until it is stopped, and then nobody could read it before.</summary>
+    [Fact]
+    public async Task ACompleteReportCountsAlsoWhenTheTimeRanOut()
+    {
+        _after = Results();
+        _services.Processes.Script("lint", request =>
+        {
+            Write(request);
+            return new ProcessRunResult(-1, string.Empty, TimedOut: true);
+        });
 
         SkepticFacts facts = await RunAsync(Lint);
 

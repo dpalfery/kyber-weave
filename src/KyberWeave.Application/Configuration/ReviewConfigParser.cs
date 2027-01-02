@@ -40,8 +40,11 @@ public static class ReviewConfigParser
     private static readonly string[] SkepticKeys =
     [
         "minimum-severity", "require-test-proof", "test-command", "coverage", "deliberate-mistakes", "mistake-test-projects", "max-cost-usd",
-        "rule-sources"
+        "rule-sources", "tools"
     ];
+
+    /// <summary>Keys the typed reader maps on one of the <c>review.skeptic.tools</c>. Any other key is ignored and reported.</summary>
+    private static readonly string[] ToolKeys = ["id", "run", "include", "findings", "exit-codes", "timeout-seconds"];
 
     /// <summary>Merges the parsed <c>review:</c> section over the defaults.</summary>
     /// <param name="defaults">The configuration a host gets when a key is absent.</param>
@@ -398,7 +401,7 @@ public static class ReviewConfigParser
         if (include.Exists(string.IsNullOrWhiteSpace))
             throw new YamlException($"{gateWhere} has an empty include pattern. Name a glob such as \"**/*.cs\".");
 
-        return [.. include];
+        return [.. include.Select(static glob => glob.Trim())];
     }
 
     /// <summary>
@@ -637,7 +640,11 @@ public static class ReviewConfigParser
         }
 
         if (ChildOf(review, "skeptic") is YamlMappingNode skeptic)
+        {
             AddUnknownKeys(skeptic, SkepticKeys, "review.skeptic", warnings);
+            foreach (YamlMappingNode tool in (ChildOf(skeptic, "tools") as YamlSequenceNode)?.Children.OfType<YamlMappingNode>() ?? [])
+                AddUnknownKeys(tool, ToolKeys, $"review.skeptic.tools '{ScalarOf(ChildOf(tool, "id"))}'", warnings);
+        }
 
         if (ChildOf(review, "task-gates") is YamlMappingNode taskGates)
         {

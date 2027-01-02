@@ -1,9 +1,10 @@
 using KyberWeave.Contracts.Repositories;
+using KyberWeave.Domain.Files;
 using KyberWeave.Domain.Processes;
 
 namespace KyberWeave.Application.Review.Tools;
 
-/// <summary>Copies the files of a commit to a folder. The repository, its files and its index stay as they are.</summary>
+/// <summary>Copies the files of a commit to a folder, without links. The repository, its files and its index stay as they are.</summary>
 /// <param name="disk">Makes the folder.</param>
 /// <param name="programs">Starts git.</param>
 public sealed class CommitCopy(IWritableFileSystem disk, IProcessRunner programs)
@@ -32,7 +33,21 @@ public sealed class CommitCopy(IWritableFileSystem disk, IProcessRunner programs
             (_, problem) = await GitAsync(folder, own, ["checkout-index", "--all", "--quiet"], cancellationToken).ConfigureAwait(false);
         }
 
+        if (problem is null)
+            RemoveLinks(folder);
         return problem;
+    }
+
+    // The copy of the changed code has no links either, and a tool would report the difference as new.
+    private void RemoveLinks(string folder)
+    {
+        foreach (FileSystemEntry entry in disk.EnumerateEntries(folder).ToArray())
+        {
+            if (entry.IsLink)
+                disk.DeleteTreeNoFollow(entry.Path);
+            else if (entry.IsDirectory)
+                RemoveLinks(entry.Path);
+        }
     }
 
     private async Task<(string? Output, string? Problem)> GitAsync(

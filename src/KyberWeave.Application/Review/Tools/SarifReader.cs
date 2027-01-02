@@ -25,8 +25,12 @@ internal static class SarifReader
         if (logs.Any(log => log!.Version?.StartsWith("2.", StringComparison.Ordinal) != true || log.Runs is null))
             return (null, "its report is not in SARIF 2.1.0");
 
-        SarifRun[] runs = [.. logs.SelectMany(log => log!.Runs!)];
-        if (runs.Any(run => run.Invocations?.Any(one => one.ExecutionSuccessful == false) == true))
+        SarifRun[] runs = [.. logs.SelectMany(log => log!.Runs!).OfType<SarifRun>()];
+        if (runs.Length == 0)
+            return (null, "its report holds no run of a tool");
+        if (runs.Any(run => run.Results?.Contains(null) == true || run.Invocations?.Contains(null) == true))
+            return (null, "its report has an empty entry");
+        if (runs.Any(run => run.Invocations?.Any(one => one!.ExecutionSuccessful == false) == true))
             return (null, "it says in its report that it did not run to the end");
 
         SarifDriver? driver = runs.Select(run => run.Tool?.Driver).FirstOrDefault(one => one is not null);
@@ -51,11 +55,12 @@ internal static class SarifReader
     private static IEnumerable<ToolResult> ResultsOf(SarifRun run, string copy)
     {
         // The message can name a file, and the two copies have different paths.
-        Regex pathInCopy = new($@"\S*{Regex.Escape(copy)}/", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
-        foreach (SarifResult result in run.Results ?? [])
+        Regex pathInCopy = new($@"\S*{Regex.Escape(copy)}/", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
+        foreach (SarifResult result in (run.Results ?? []).OfType<SarifResult>())
         {
             // Without a kind, a result is a failure. The other kinds say that a rule was met, or did not apply.
-            if (result.Suppressions is { Count: > 0 } || result.Kind is not (null or "fail"))
+            bool isSuppressed = result.Suppressions is { Count: > 0 } asked && asked.All(one => one?.Status is null or "accepted");
+            if (isSuppressed || result.Kind is not (null or "fail"))
                 continue;
 
             SarifPhysicalLocation? place = result.Locations is [{ } first, ..] ? first.PhysicalLocation : null;
@@ -64,7 +69,7 @@ internal static class SarifReader
 
             string rule = result.RuleId ?? result.Rule?.Id ?? run.Tool?.Driver?.Rules?.ElementAtOrDefault(result.RuleIndex ?? -1)?.Id ?? "without a name";
             string message = pathInCopy.Replace((result.Message?.Text ?? string.Empty).Replace('\\', '/'), string.Empty);
-            yield return new ToolResult(path, place?.Region?.StartLine ?? 0, rule, string.Join(' ', message.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)));
+            yield return new ToolResult(path, Math.Max(0, place?.Region?.StartLine ?? 0), rule, string.Join(' ', message.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)));
         }
     }
 
@@ -85,13 +90,16 @@ internal static class SarifReader
         }
 
         bool isAbsolute = Uri.TryCreate(address, UriKind.Absolute, out Uri? whole);
-        string path = (isAbsolute ? whole!.IsFile ? whole.LocalPath : address : Uri.UnescapeDataString(address)).Replace('\\', '/');
+        if (isAbsolute && !whole!.IsFile)
+            return null;
 
         // A system can spell the way to its temporary folder in two ways, so only the end of it is compared.
-        int start = path.IndexOf($"{copy}/", StringComparison.Ordinal);
-        return start >= 0 ? path[(start + copy.Length + 1)..]
+        string path = $"/{(isAbsolute ? whole!.LocalPath : Uri.UnescapeDataString(address)).Replace('\\', '/')}";
+        string inCopy = $"/{copy}/";
+        int start = path.IndexOf(inCopy, StringComparison.Ordinal);
+        return start >= 0 ? path[(start + inCopy.Length)..]
             : isAbsolute ? null
-            : path.StartsWith("./", StringComparison.Ordinal) ? path[2..] : path.TrimStart('/');
+            : path.StartsWith("/./", StringComparison.Ordinal) ? path[3..] : path.TrimStart('/');
     }
 
     private static bool IsAbsolute(string address) => Uri.TryCreate(address, UriKind.Absolute, out _);

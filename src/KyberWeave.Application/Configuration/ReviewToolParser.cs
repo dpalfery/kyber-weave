@@ -1,9 +1,10 @@
+using System.Text.RegularExpressions;
 using YamlDotNet.Core;
 
 namespace KyberWeave.Core.Configuration;
 
 /// <summary>Reads the analysis tools a project names under <c>review.skeptic.tools</c>.</summary>
-internal static class ReviewToolParser
+internal static partial class ReviewToolParser
 {
     private const string Where = "review.skeptic.tools";
 
@@ -26,8 +27,16 @@ internal static class ReviewToolParser
         string where = $"{Where} '{id}'";
         if (tool.Run is not { Count: > 0 } run || run.Exists(string.IsNullOrWhiteSpace))
             throw new YamlException($"{where} needs a run command, as a list without empty entries.");
-        if (!run.Skip(1).Any(part => part.Contains(ReviewTool.ReportFile, StringComparison.Ordinal) || part.Contains(ReviewTool.ReportFolder, StringComparison.Ordinal)))
+        if (run[0].IndexOfAny(['{', '}']) >= 0)
+            throw new YamlException($"{where} has a brace in its program name '{run[0]}'. Write {ReviewTool.ReportFile} or {ReviewTool.ReportFolder} in an argument after it.");
+
+        string[] tokens = [.. run.Skip(1).SelectMany(part => Token().Matches(part)).Select(token => token.Value).Distinct(StringComparer.Ordinal)];
+        if (tokens.FirstOrDefault(token => token is not (ReviewTool.ReportFile or ReviewTool.ReportFolder)) is { } unknown)
+            throw new YamlException($"{where} has unknown token '{unknown}' in run. Known tokens are {ReviewTool.ReportFile} and {ReviewTool.ReportFolder}.");
+        if (tokens.Length == 0)
             throw new YamlException($"{where} must say where its report goes: write {ReviewTool.ReportFile} or {ReviewTool.ReportFolder} in an argument of run.");
+        if (tokens.Length > 1)
+            throw new YamlException($"{where} names both {ReviewTool.ReportFile} and {ReviewTool.ReportFolder}. Write only one of them, because a review must know whether one report is all.");
         if (tool.TimeoutSeconds is <= 0)
             throw new YamlException($"{where} timeout-seconds must be greater than zero.");
         if (tool.ExitCodes is { Count: 0 })
@@ -41,7 +50,11 @@ internal static class ReviewToolParser
             Include = ReviewConfigParser.ParseInclude(tool.Include, where),
             TimeoutSeconds = tool.TimeoutSeconds ?? defaults.TimeoutSeconds,
             ExitCodes = tool.ExitCodes ?? defaults.ExitCodes,
-            Findings = tool.Findings ?? defaults.Findings
+            Findings = tool.Findings is null ? defaults.Findings : [.. tool.Findings.Select(rule => rule.Trim())]
         };
     }
+
+    // A shell writes ${name}, and other scripts have more than one word between their braces.
+    [GeneratedRegex(@"(?<!\$)\{[a-z][a-z-]*\}", RegexOptions.CultureInvariant)]
+    private static partial Regex Token();
 }

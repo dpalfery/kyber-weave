@@ -4,6 +4,7 @@ using KyberWeave.Application.Review.Skeptic;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.FileSystem;
+using KyberWeave.Core.Processes;
 using KyberWeave.Domain.Processes;
 using KyberWeave.Domain.Review.Skeptic;
 
@@ -15,6 +16,8 @@ namespace KyberWeave.Application.Review.Tools;
 /// <param name="time">Measures how long a finished report has been left alone.</param>
 public sealed class AnalysisToolRunner(IWritableFileSystem disk, IProcessRunner programs, TimeProvider time)
 {
+    private const long MostBytes = 100 * 1024 * 1024;
+
     private static readonly TimeSpan BetweenLooks = TimeSpan.FromSeconds(1);
 
     /// <summary>How long a tool may take to end once its report is complete.</summary>
@@ -41,14 +44,16 @@ public sealed class AnalysisToolRunner(IWritableFileSystem disk, IProcessRunner 
             Arguments = command[1..],
             WorkingDirectory = copy,
             AddedEnvironment = RepositoryCopy.Variables,
-            Timeout = TimeSpan.FromSeconds(tool.TimeoutSeconds)
+            Timeout = TimeSpan.FromSeconds(tool.TimeoutSeconds),
+            MaxOutputBytes = MostBytes
         };
 
+        // Only one file can show that a tool is done. With a folder, another report may still come.
+        bool isOneFile = tool.Run.Any(part => part.Contains(ReviewTool.ReportFile, StringComparison.Ordinal));
         ProcessRunResult? result;
         try
         {
-            // Only one file can show that a tool is done. With a folder, another report may still come.
-            result = tool.Run.Any(part => part.Contains(ReviewTool.ReportFile, StringComparison.Ordinal))
+            result = isOneFile
                 ? await UntilWrittenAsync(request, report, cancellationToken).ConfigureAwait(false)
                 : await programs.RunAsync(request, cancellationToken).ConfigureAwait(false);
         }
@@ -56,19 +61,47 @@ public sealed class AnalysisToolRunner(IWritableFileSystem disk, IProcessRunner 
         {
             return new ToolRun(null, $"the program '{command[0]}' was not found");
         }
+        catch (OutputLimitExceededException)
+        {
+            return new ToolRun(null, "it wrote more output than a review reads");
+        }
 
+        // A tool can keep its report locked for as long as it stays open, so the last look is after its end.
+        if (result is { TimedOut: true } && isOneFile && IsComplete(report))
+            result = null;
         if (result is { TimedOut: true })
             return new ToolRun(null, string.Create(CultureInfo.InvariantCulture, $"it was not done after {tool.TimeoutSeconds} seconds"));
         if (result is not null && !tool.ExitCodes.Contains(result.ExitCode))
             return new ToolRun(null, string.Create(CultureInfo.InvariantCulture, $"it ended with exit code {result.ExitCode}{LastLine(result)}"));
 
-        string[] reports = [.. disk.EnumerateFiles(folder, "*.sarif", recursive: true).Order(StringComparer.Ordinal).Select(disk.ReadAllText)];
+        (string[] reports, string? unread) = Read(disk.EnumerateFiles(folder, "*.sarif", recursive: true, followLinks: false));
+        if (unread is not null)
+            return new ToolRun(null, unread);
         if (reports.Length == 0)
-            return new ToolRun(null, $"it wrote no report{LastLine(result!)}");
+            return new ToolRun(null, $"it wrote no report{(result is null ? string.Empty : LastLine(result))}");
 
         (ToolReading? reading, string? problem) = SarifReader.Read(reports, $"{Path.GetFileName(Path.GetDirectoryName(copy))}/{Path.GetFileName(copy)}");
         return new ToolRun(reading, problem, WasStopped: result is null);
     }
+
+    /// <summary>Reads the reports, or says why not. A link is no report, because it can lead to any file.</summary>
+    private (string[] Reports, string? Problem) Read(IEnumerable<string> files)
+    {
+        try
+        {
+            string[] paths = [.. files.Where(path => disk.GetLinkTarget(path) is null).Order(StringComparer.Ordinal)];
+            return paths.Sum(disk.GetLength) > MostBytes
+                ? ([], "its report is larger than 100 MB")
+                : ([.. paths.Select(disk.ReadAllText)], null);
+        }
+        catch (Exception ex) when (FileFailure.Is(ex))
+        {
+            return ([], $"its report could not be read ({ex.Message})");
+        }
+    }
+
+    private bool IsComplete(string report) =>
+        disk.FileExists(report) && Read([report]) is { Reports: [{ } only] } && SarifReader.IsComplete(only);
 
     /// <summary>Waits for the tool to end, but stops one that only stays open after its report is complete.</summary>
     /// <returns>How it ended, or null when it was stopped.</returns>
@@ -107,7 +140,7 @@ public sealed class AnalysisToolRunner(IWritableFileSystem disk, IProcessRunner 
                 (long Length, DateTime Written) now = (disk.GetLength(report), disk.GetLastWriteTimeUtc(report));
                 if (now == last && time.GetUtcNow() - since < TimeToEnd)
                     continue;
-                if (now == last && SarifReader.IsComplete(disk.ReadAllText(report)))
+                if (now == last && IsComplete(report))
                     return;
 
                 last = now;

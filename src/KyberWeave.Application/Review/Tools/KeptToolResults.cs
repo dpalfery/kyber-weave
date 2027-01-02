@@ -22,7 +22,8 @@ public sealed class KeptToolResults(IWritableFileSystem disk)
         {
             string path = PathOf(root, tool);
             return disk.FileExists(path)
-                && JsonSerializer.Deserialize<Kept>(disk.ReadAllText(path)) is { Reading: { Results: not null } reading } kept
+                && JsonSerializer.Deserialize<Kept>(disk.ReadAllText(path)) is { Reading: { Results: { } results } reading } kept
+                && results.All(one => one is { Path: not null, Rule: not null, Message: not null })
                 && kept.Commit == commit && reading.Tool == version && (kept.Command ?? []).SequenceEqual(tool.Run, StringComparer.Ordinal)
                     ? reading
                     : null;
@@ -33,17 +34,24 @@ public sealed class KeptToolResults(IWritableFileSystem disk)
         }
     }
 
-    /// <summary>Keeps a reading, in place of the one before.</summary>
+    /// <summary>Keeps a reading, in place of the one before. When that fails, the next review asks the tool again.</summary>
     /// <param name="root">The repository root.</param>
     /// <param name="tool">The tool.</param>
     /// <param name="commit">The commit.</param>
     /// <param name="reading">What the tool reported about it.</param>
     internal void Keep(string root, ReviewTool tool, string commit, ToolReading reading)
     {
-        SkepticWorkFolder.KeepCacheOutOfGit(disk, root);
-        string path = PathOf(root, tool);
-        disk.CreateDirectory(Path.GetDirectoryName(path)!);
-        disk.WriteAllTextAtomic(path, JsonSerializer.Serialize(new Kept(commit, tool.Run, reading)));
+        try
+        {
+            SkepticWorkFolder.KeepCacheOutOfGit(disk, root);
+            string path = PathOf(root, tool);
+            disk.CreateDirectory(Path.GetDirectoryName(path)!);
+            disk.WriteAllTextAtomic(path, JsonSerializer.Serialize(new Kept(commit, tool.Run, reading)));
+        }
+        // slopwatch-ignore: SW003 the results are already known, and keeping them only saves time in the next review
+        catch (Exception ex) when (FileFailure.Is(ex))
+        {
+        }
     }
 
     private static string PathOf(string root, ReviewTool tool) => Path.Combine(root, UserStatePaths.AnalysisToolsRelativeDirectory, $"{tool.Id}.json");

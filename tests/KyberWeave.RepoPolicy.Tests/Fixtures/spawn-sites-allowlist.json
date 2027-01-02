@@ -206,6 +206,12 @@
       "bound": "Fake: the start information is handed to a scripted process runner that records the request and starts nothing."
     },
     {
+      "file": "tests/KyberWeave.Data.Tests/Processes/ScriptedProcessRunnerRequestTests.cs",
+      "text": "InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => runner.Run(new ProcessStartInfo(\"probe\"), string.Empty));",
+      "count": 1,
+      "bound": "Fake: the start information is handed to the scripted process runner under test, which refuses it and starts nothing."
+    },
+    {
       "file": "tests/KyberWeave.Integration.Tests/SquadPresetCliTests.cs",
       "text": "ProcessStartInfo startInfo = new(host)",
       "count": 1,

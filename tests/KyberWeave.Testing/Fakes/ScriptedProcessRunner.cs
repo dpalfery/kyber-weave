@@ -142,9 +142,12 @@ public sealed class ScriptedProcessRunner : IProcessRunner
     /// <returns>The exit code and both output streams.</returns>
     public ProcessResult Run(ProcessStartInfo startInfo, string standardInput)
     {
-        ProcessRunResult result = RunAsync(
-            ProcessRunnerAsyncViews.FromStartInfo(startInfo, standardInput, timeout: null),
-            CancellationToken.None).GetAwaiter().GetResult();
+        ProcessRunRequest request = ProcessRunnerAsyncViews.FromStartInfo(startInfo, standardInput, timeout: null);
+        Task<ProcessRunResult> run = RunAsync(request, CancellationToken.None);
+        if (!run.IsCompleted)
+            throw new InvalidOperationException($"'{request.Program}' stays open, and nothing can cancel a synchronous run. Use {nameof(RunAsync)}.");
+
+        ProcessRunResult result = run.GetAwaiter().GetResult();
         return new ProcessResult(result.ExitCode, result.StandardOutput, result.StandardError);
     }
 

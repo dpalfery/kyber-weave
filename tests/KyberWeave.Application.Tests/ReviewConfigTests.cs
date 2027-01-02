@@ -402,6 +402,33 @@ public class ReviewConfigTests
         Assert.Equal(["A1", "B2"], read[1].Findings);
     }
 
+    [Fact]
+    public void SpacesAroundARuleOrAPatternAreNotPartOfIt()
+    {
+        ReviewTool read = Assert.Single(KyberWeaveConfigAssembler.FromYaml(
+            "review:\n  skeptic:\n    tools: [{ id: a, run: [a, \"{report}\"], findings: [\" A1 \"], include: [\" **/*.cs\"] }]\n").Review.Skeptic.Tools);
+
+        Assert.Equal(("A1", "**/*.cs"), (Assert.Single(read.Findings), Assert.Single(read.Include)));
+    }
+
+    /// <summary>A script has braces of its own, and only a word in braces looks like a token.</summary>
+    [Fact]
+    public void AScriptMayUseBraces()
+    {
+        const string script = "a \"${name}\" | awk '{ print $1 }' > \"$0\"";
+
+        ReviewTool read = Assert.Single(KyberWeaveConfigAssembler.FromYaml(
+            $"review:\n  skeptic:\n    tools:\n      - id: a\n        run:\n          - bash\n          - -c\n          - |-\n            {script}\n          - \"{{report}}\"\n").Review.Skeptic.Tools);
+
+        Assert.Equal(script, read.Run[2]);
+    }
+
+    [Fact]
+    public void AMisspelledKeyOfAnAnalysisToolIsReported() =>
+        Assert.Equal(
+            ["review.skeptic.tools 'a' has unknown key 'exit-code'; it is ignored."],
+            ReviewConfigParser.UnknownKeyWarnings("review:\n  skeptic:\n    tools: [{ id: a, run: [a], exit-code: [1], timeout-seconds: 5, exit-codes: [0], include: [b], findings: [c] }]\n"));
+
     [Theory]
     [InlineData("max-cost-usd: 0", "max-cost-usd")]
     [InlineData("test-command: []", "test-command")]
@@ -415,6 +442,9 @@ public class ReviewConfigTests
     [InlineData("tools: [{ id: a }]", "review.skeptic.tools 'a' needs a run command")]
     [InlineData("tools: [{ id: a, run: [a, \"\", \"{report}\"] }]", "review.skeptic.tools 'a' needs a run command")]
     [InlineData("tools: [{ id: a, run: [a, b] }]", "where its report goes")]
+    [InlineData("tools: [{ id: a, run: [a, \"{report}\", \"{report-folder}\"] }]", "only one of them")]
+    [InlineData("tools: [{ id: a, run: [\"{report}a\", \"{report}\"] }]", "brace in its program name")]
+    [InlineData("tools: [{ id: a, run: [a, \"{report}\", \"{changed}\"] }]", "unknown token '{changed}'")]
     [InlineData("tools: [{ id: a, run: [a, \"{report}\"], timeout-seconds: 0 }]", "timeout-seconds")]
     [InlineData("tools: [{ id: a, run: [a, \"{report}\"], exit-codes: [] }]", "exit-codes")]
     [InlineData("tools: [{ id: a, run: [a, \"{report}\"], findings: [\"\"] }]", "findings")]
