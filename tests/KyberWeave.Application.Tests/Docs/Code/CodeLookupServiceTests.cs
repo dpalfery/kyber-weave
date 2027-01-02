@@ -1839,9 +1839,9 @@ public sealed class CodeLookupServiceTests
     }
 
     [Theory]
-    [InlineData(99, "… 51 more callers of this definition; raise limit.")]
-    [InlineData(100, "… 50 more callers of this definition; 100 is the most this tool lists.")]
-    [InlineData(500, "… 50 more callers of this definition; 100 is the most this tool lists.")]
+    [InlineData(99, "NS::Writer: 150 linked callers; at most 99 are listed above, 51 more past limit; raise limit.")]
+    [InlineData(100, "NS::Writer: 150 linked callers; at most 100 are listed above, 50 more past limit; 100 is the most this tool lists.")]
+    [InlineData(500, "NS::Writer: 150 linked callers; at most 100 are listed above, 50 more past limit; 100 is the most this tool lists.")]
     public async Task CallersPastTheLargestLimitAreNotBlamedOnTheLimitGiven(int limit, string expected)
     {
         string callers = string.Join(',', Enumerable.Range(1, 150).Select(index => string.Create(
@@ -1915,7 +1915,7 @@ public sealed class CodeLookupServiceTests
 
         Assert.Contains("method Build", response, StringComparison.Ordinal);
         Assert.DoesNotContain("method Checks", response, StringComparison.Ordinal);
-        Assert.Contains("… 1 more callers of this definition; raise limit.", response, StringComparison.Ordinal);
+        Assert.Contains("NS::Writer: 2 linked callers; at most 1 are listed above, 1 more past limit; raise limit.", response, StringComparison.Ordinal);
         Assert.Contains("no other source line names 'Writer'", response, StringComparison.Ordinal);
     }
 
@@ -2012,7 +2012,8 @@ public sealed class CodeLookupServiceTests
                  })
         {
             Assert.Contains("method Build — src/Factory.cs:8", response, StringComparison.Ordinal);
-            Assert.Contains("\nsrc/Factory.cs:1  new Writer();  (also lines 2, 4)\n" + Searched + "3 more line(s)", response, StringComparison.Ordinal);
+            Assert.Contains("\nsrc/Factory.cs:1  new Writer();  (also lines 2, 4)\n", response, StringComparison.Ordinal);
+            Assert.Contains(Searched + "3 more line(s)", response, StringComparison.Ordinal);
         }
     }
 
@@ -2073,8 +2074,9 @@ public sealed class CodeLookupServiceTests
 
         string[] narrowed = file is null ? ["--", "Writer"] : ["-f", file, "--", "Writer"];
         Assert.Equal([["callers", "-j", "-l", "100000", .. narrowed], ["callers", "-j", "-l", "1", .. narrowed]], cli.Calls);
+        Assert.Contains("method Build — src/Factory.cs:8", response, StringComparison.Ordinal);
         Assert.Contains(
-            "method Build — src/Factory.cs:8\n… 89999 more callers of this definition; raise limit.\n",
+            "NS::Writer: 90000 linked callers; at most 1 are listed above, 89999 more past limit; raise limit.",
             response,
             StringComparison.Ordinal);
         Assert.Contains("src/Other.cs:4  new Writer();", response, StringComparison.Ordinal);
@@ -2096,6 +2098,52 @@ public sealed class CodeLookupServiceTests
         Assert.Equal("query", cli.Arguments[0]);
         AssertToolFailure(response);
         Assert.EndsWith("fix: search the source for the name instead.", response, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task CallersCapsTheOtherLineNumbersInOneFileSoLaterFilesStillShow()
+    {
+        FakeProcessRunner runner = ProcessRunner(Mentions(
+            [
+                .. Enumerable.Range(1, 5_000).Select(line => ("src/Big.cs", line, "new Writer();")),
+                ("src/Other.cs", 1, "new Writer();"),
+            ]));
+
+        string response = await Service(Fake(callers: NoCallers), runner: runner)
+            .CallersAsync("Writer", null, 20, CodeLookupService.MaxCharBudget);
+
+        Assert.Contains("src/Big.cs:", response, StringComparison.Ordinal);
+        Assert.Contains("src/Other.cs:", response, StringComparison.Ordinal);
+        Assert.Contains("and 4989 more)", response, StringComparison.Ordinal);
+        Assert.DoesNotContain("\n… ", response, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task CallersKeepsTheTrueHiddenCallerCountWhenABudgetIsSmall()
+    {
+        string callers = string.Join(',', Enumerable.Range(1, 30).Select(index => string.Create(
+            CultureInfo.InvariantCulture,
+            $$"""{ "name": "Build{{index}}", "kind": "method", "filePath": "src/Factory.cs", "startLine": {{index}} }""")));
+        string json = $$"""
+            { "symbol": "Writer", "ambiguous": false, "definitions": [ { "definition": { "name": "Writer", "kind": "class", "qualifiedName": "NS::Writer", "filePath": "src/Writer.cs", "startLine": 3 }, "callers": [ {{callers}} ], "total": 30, "truncated": false } ] }
+            """;
+
+        string response = await Service(Fake(callers: json), runner: ProcessRunner(string.Empty))
+            .CallersAsync("Writer", null, 20, CodeLookupService.MinCharBudget);
+
+        Assert.True(response.Length <= CodeLookupService.MinCharBudget, $"response was {response.Length} characters");
+        Assert.Contains("30 linked callers", response, StringComparison.Ordinal);
+        Assert.Contains("10 more past limit", response, StringComparison.Ordinal);
+        Assert.EndsWith(Searched + "no other source line names 'Writer'.", response, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task CallersDoesNotEmitACountLineWhenNoCallerIsPastTheLimit()
+    {
+        string response = await Service(Fake(callers: UnlinkedCallers), runner: ProcessRunner(string.Empty))
+            .CallersAsync("Writer", null, 20, CodeLookupService.DefaultCharBudget);
+
+        Assert.DoesNotContain("linked caller", response, StringComparison.Ordinal);
     }
 
     [Fact]
