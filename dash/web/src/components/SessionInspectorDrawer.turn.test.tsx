@@ -217,6 +217,7 @@ describe('SessionInspectorDrawer: the span inspector consumes result.tokens', ()
       cacheRead: null,
       cacheCreation: 0,
       output: 20,
+      reasoning: -5,
       reportedInput: null,
       reportedOutput: 20,
     }))
@@ -262,6 +263,20 @@ describe('SessionInspectorDrawer: the span inspector consumes result.tokens', ()
     expect(ofNextSpan.length).toBeGreaterThan(0)
     expect(ofNextSpan.filter((text) => text.includes('111'))).toEqual([])
   })
+
+  it('does not show a span’s old answer while it is read again', async () => {
+    const router = stubHeldFetch()
+    const view = render(spanNode('span-a'))
+    await waitFor(() => expect(router.calls).toContain(spanRoute('span-a')))
+    router.fail(spanRoute('span-a'))
+    await screen.findByTestId('span-tokens-error')
+
+    view.rerender(spanNode('span-b'))
+    view.rerender(spanNode('span-a'))
+
+    await waitFor(() => expect(router.calls.filter((call) => call === spanRoute('span-a'))).toHaveLength(2))
+    expect(screen.queryByTestId('span-tokens-error')).toBeNull()
+  })
 })
 
 describe('SessionInspectorDrawer: the keyed whole-turn route reads output-only figures', () => {
@@ -299,7 +314,7 @@ describe('SessionInspectorDrawer: the keyed whole-turn route reads output-only f
     expect(screen.getByTestId('turn-total-reported').textContent).toMatch(/not recorded/)
   })
 
-  it('shows a reported total only when the per-turn route sent one', async () => {
+  it.each(['1e999', -100])('shows a reported total only when the per-turn route sent one, and skips the unusable figure %s', async (unusable) => {
     const router = stubHeldFetch()
     renderDrawer({ contentRequest: { sessionId: SESSION_ID, turnIndex: 6, full: true } })
 
@@ -308,7 +323,7 @@ describe('SessionInspectorDrawer: the keyed whole-turn route reads output-only f
       input: 50,
       output: 20,
       tokens: 70,
-      fresh: '1e999',
+      fresh: unusable,
       fresh_input: 50,
       cache_read: 0,
       cache_creation: 0,

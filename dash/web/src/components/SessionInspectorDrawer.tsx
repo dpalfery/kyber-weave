@@ -2127,6 +2127,8 @@ function SpanInspector({ node }: { node: SessionTimelineNode }) {
       })
     return () => {
       cancelled = true
+      // Coming back to this span reads it again, so its old answer must not show meanwhile.
+      setAnswer(null)
     }
   }, [spanId])
 
@@ -2564,18 +2566,16 @@ export interface TurnFullContentTurn {
   model?: string | null
 }
 
-/** First finite token figure, or null when every candidate is absent. Measured zero stays 0. */
+/** First usable token count (finite, not negative), or null when there is none. Measured zero stays 0. */
 function firstMeasuredToken(...values: unknown[]): number | null {
   for (const value of values) {
-    if (typeof value === 'number' && Number.isFinite(value)) return value
+    if (typeof value === 'number' && Number.isFinite(value) && value >= 0) return value
   }
   return null
 }
 
 function spanTokenValue(tokens: KyberSpanTokenFigures | null, key: keyof KyberSpanTokenFigures): number | null {
-  if (tokens === null) return null
-  const value = tokens[key]
-  return typeof value === 'number' && Number.isFinite(value) ? value : null
+  return firstMeasuredToken(tokens?.[key])
 }
 
 /**
