@@ -417,7 +417,7 @@ public class HarnessSourceRegistryTests
         string relative = "Library/Application Support/Cursor/User/globalStorage/state.vscdb";
         SqliteRig rig = new(relative, new CursorSqliteConversationSource());
         rig.Files.AddFile(Combine(HomeRoot, ".cursor/projects/my-proj/agent-transcripts/ca-1.jsonl"), "{}", BaselineUtc);
-        rig.Database.AddRow("cursor-composers", Row(("composer_id", "comp-1"), ("bubble_count", 1L), ("max_rowid", 5L)));
+        rig.Database.AddRow("cursor-composers", Row(("composer_id", "comp-1"), ("bubble_count", 1L), ("max_rowid", 5L), ("context_reading", null)));
         rig.Database.AddRow(
             "cursor-bubbles",
             Row(
@@ -430,8 +430,12 @@ public class HarnessSourceRegistryTests
                 ("user_text", "hi"),
                 ("text_length", 2L),
                 ("bubble_type", 1L),
-                ("context_window", null),
-                ("code_blocks", null)));
+                ("simulated", null),
+                ("opening_context_limit", null),
+                ("opening_context_used", null),
+                ("subagent_model", null),
+                ("conversation_context_limit", null),
+                ("conversation_context_used", null)));
 
         SourceDiscoveryResult result = rig.Registry.DiscoverForHarness("cursor", rig.Context());
 
@@ -440,7 +444,8 @@ public class HarnessSourceRegistryTests
         Assert.EndsWith("ca-1.jsonl", agent.SourceKey, StringComparison.Ordinal);
         Assert.Equal(HarnessSourceRegistry.NoEstimatedTokensParserContractVersion, agent.ParserContractVersion);
         SourceUnit unit = Assert.Single(result.Sources, static s => s.Format == "cursor-vscdb");
-        rig.AssertUnit(unit, "cursor", "cursor", "cursor-vscdb-reader", "cursor-vscdb", "comp-1");
+        Assert.Equal("5", HarnessSourceRegistry.CursorMessageModelParserContractVersion);
+        rig.AssertUnit(unit, "cursor", "cursor", "cursor-vscdb-reader", "cursor-vscdb", "comp-1", HarnessSourceRegistry.CursorMessageModelParserContractVersion);
         Assert.Contains("bubbleId:comp-1:b1", rig.ReadExport("cursor", unit), StringComparison.Ordinal);
         Assert.Equal("{}", rig.Registry.GetReader("cursor")!.Read(agent, rig.Files)!.RawText);
     }
@@ -508,14 +513,21 @@ public class HarnessSourceRegistryTests
             return Assert.Single(result.Sources);
         }
 
-        public void AssertUnit(SourceUnit unit, string harnessId, string providerId, string parserId, string format, string conversationId)
+        public void AssertUnit(
+            SourceUnit unit,
+            string harnessId,
+            string providerId,
+            string parserId,
+            string format,
+            string conversationId,
+            string contractVersion = HarnessSourceRegistry.SqliteRowExportParserContractVersion)
         {
             Assert.Equal(harnessId, unit.HarnessId);
             Assert.Equal(providerId, unit.ProviderId);
             Assert.Equal(parserId, unit.ParserId);
             Assert.Equal(format, unit.Format);
             Assert.Equal("4", HarnessSourceRegistry.SqliteRowExportParserContractVersion);
-            Assert.Equal(HarnessSourceRegistry.SqliteRowExportParserContractVersion, unit.ParserContractVersion);
+            Assert.Equal(contractVersion, unit.ParserContractVersion);
             Assert.Equal(databasePath + "#" + conversationId, unit.SourceKey);
         }
 

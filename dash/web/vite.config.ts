@@ -21,7 +21,9 @@ export default defineConfig({
   server: {
     port: 5173,
     // During frontend dev, run `codeburn web` (CLI api on 4747) and `npm run dev`
-    // here; this proxies the data calls to the CLI.
-    proxy: { '/api': 'http://127.0.0.1:4747' },
+    // here; this proxies the data calls to the CLI. The plain string form would
+    // rewrite the Host header but not the Origin, and the API refuses a change
+    // when the two differ.
+    proxy: { '/api': { target: 'http://127.0.0.1:4747', changeOrigin: false } },
   },
 })
