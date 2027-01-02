@@ -124,9 +124,10 @@ public class CanonRecordHydrationTests
             },
         };
 
-        ContextWindowResult window = CanonPricing.ContextLimitOf([CanonRecordHydration.Hydrate(record)]);
+        CanonicalRecord hydrated = CanonRecordHydration.Hydrate(record);
 
-        Assert.Equal(new ContextWindowResult(272_000, "reported"), window);
+        Assert.Equal(272_000, hydrated.Raw![CanonPricing.ReportedContextLimitKey].GetInt64());
+        Assert.Equal(new ContextWindowResult(272_000, "reported"), CanonPricing.ContextLimitOf([hydrated]));
     }
 
     [Fact]
