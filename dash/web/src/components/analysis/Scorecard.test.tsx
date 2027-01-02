@@ -495,6 +495,27 @@ describe('Pages Smoke Rendering: Context Doctor, HarnessDetail, RunDetail', () =
     expect(html).toContain('context size looked up, not reported, for 3 sessions')
   })
 
+  it.each([
+    ['derived', 'Derived across runs'],
+    ['measured', 'Measured across runs'],
+    [undefined, 'Across runs'],
+  ] as const)('labels the fullness of a harness by what is known about it (%s)', (basis, expected) => {
+    const html = renderStaticWithQuery(
+      <HarnessDetail
+        harnessId="claude-code"
+        initialHarness={{
+          harness: 'claude-code',
+          sampleCount: 8,
+          contextPressureMedian: 0.72,
+          measurability: basis === undefined ? {} : { context_pressure_median: basis },
+        }}
+        initialRuns={[]}
+      />,
+    )
+
+    expect(html).toContain(expected)
+  })
+
   it('renders RunDetail page (Level 3)', () => {
     const mockRunDetail: KyberRunDetail = {
       runId: 'run-999',

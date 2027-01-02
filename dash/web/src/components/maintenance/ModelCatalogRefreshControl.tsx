@@ -37,11 +37,15 @@ function refreshLine(result: ModelCatalogRefreshResult): string {
     const why = FAILURE_TEXT.get(failed.reason ?? '') ?? 'the download failed'
     return `Not refreshed: ${why}. The stored list was left as it was.`
   }
-  if (result.derivedRebuildCount === null || result.notRebuiltCount === null) {
-    return 'List updated. The server did not say how many sessions were recalculated.'
-  }
-  const left = result.notRebuiltCount === 0 ? '' : ` ${plural(result.notRebuiltCount, 'session')} could not be, and may show the old size.`
-  return `List updated. ${plural(result.derivedRebuildCount, 'session')} recalculated.${left}`
+  const { derivedRebuildCount: done, notRebuiltCount: left } = result
+  return [
+    'List updated.',
+    done === null ? 'The server did not say how many sessions were recalculated.' : `${plural(done, 'session')} recalculated.`,
+    left === null && 'The server did not say how many could not be recalculated.',
+    left !== null && left > 0 && `${plural(left, 'session')} could not be recalculated, and may show the old size.`,
+  ]
+    .filter(Boolean)
+    .join(' ')
 }
 
 function refusalLine(error: unknown): string {
@@ -49,7 +53,7 @@ function refusalLine(error: unknown): string {
     return `${jobRefusalLine(error.refusal)} The stored list was left as it was.`
   }
   return error instanceof KyberApiError && error.status === 403
-    ? 'KyberDash refused the refresh: it accepts one only from a program on its own machine, not from a browser page or another machine. The stored list was left as it was.'
+    ? 'KyberDash refused the refresh: it refuses a request that comes from another machine or has an Origin header, and a browser page always sends that header. The stored list was left as it was.'
     : 'The refresh failed. See the KyberDash log for the cause.'
 }
 
@@ -75,6 +79,8 @@ export function ModelCatalogRefreshControl() {
       setOutcome(refreshLine(result))
     } catch (error) {
       setOutcome(refusalLine(error))
+      // A refresh can break off after it has stored the new list.
+      void queryClient.invalidateQueries({ queryKey: STATUS_KEY })
     } finally {
       setInFlight(false)
     }
@@ -99,9 +105,11 @@ export function ModelCatalogRefreshControl() {
           {listLine(status)}
         </p>
       )}
-      {isError && status === undefined && (
-        <p data-testid="model-catalog-list" className={`${HELPER_TEXT} mt-density-hair`}>
-          The state of the list could not be read.
+      {isError && (
+        <p data-testid="model-catalog-list-error" className={`${HELPER_TEXT} mt-density-hair`}>
+          {status === undefined
+            ? 'The state of the list could not be read.'
+            : 'The state of the list could not be read again, so what is shown here may be out of date.'}
         </p>
       )}
       {outcome !== null && (

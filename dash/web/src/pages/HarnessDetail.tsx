@@ -89,8 +89,9 @@ export function HarnessDetail({
   // Construct honest 6-dimension scorecard for this harness (no composite score per D3!)
   const scorecardData: ScorecardData = useMemo(() => {
     const hasPressure = typeof harness?.contextPressureMedian === 'number'
+    const pressureTag = harness?.measurability?.context_pressure_median
     const pressureBasis =
-      harness?.measurability?.context_pressure_median === 'derived' ? 'Derived across runs' : 'Measured across runs'
+      pressureTag === 'derived' ? 'Derived across runs' : pressureTag === 'measured' ? 'Measured across runs' : 'Across runs'
     const hasCache = typeof harness?.cacheHitRate === 'number'
     const hasYield = typeof harness?.toolYield === 'number'
     const hasDelegation = typeof harness?.delegationOverhead === 'number'

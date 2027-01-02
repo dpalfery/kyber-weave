@@ -195,16 +195,19 @@ describe('Refresh model windows control', () => {
     expect(within(panel).queryByTestId('model-catalog-unknown')).toBeNull()
   })
 
-  it('says how many sessions may still show the old size', async () => {
+  it.each([
+    [1, '1 session could not be recalculated, and may show the old size.'],
+    [undefined, 'The server did not say how many could not be recalculated.'],
+  ])('says how many sessions may still show the old size (%s)', async (notRebuiltCount, left) => {
     stubRefresh(
-      answer({ ...STATUS, vendorsUpdated: ['litellm'], vendorsFailed: [], derivedRebuildCount: 9, notRebuiltCount: 1 }),
+      answer({ ...STATUS, vendorsUpdated: ['litellm'], vendorsFailed: [], derivedRebuildCount: 9, notRebuiltCount }),
     )
 
     const panel = await openMaintenance()
     fireEvent.click(within(panel).getByTestId('model-catalog-refresh-button'))
 
     expect((await within(panel).findByTestId('model-catalog-refresh-status')).textContent).toBe(
-      'List updated. 9 sessions recalculated. 1 session could not be, and may show the old size.',
+      `List updated. 9 sessions recalculated. ${left}`,
     )
   })
 
@@ -212,7 +215,7 @@ describe('Refresh model windows control', () => {
     stubToolsFetch((path) => {
       if (path.endsWith('/api/kyber/model-catalog')) return answer({ ...STATUS, rowCount: undefined })
       return path.includes('/api/kyber/model-catalog/refresh')
-        ? answer({ ...STATUS, rowCount: -1, vendorsUpdated: ['litellm'], vendorsFailed: [] })
+        ? answer({ ...STATUS, rowCount: -1, vendorsUpdated: ['litellm'], vendorsFailed: [], notRebuiltCount: 0 })
         : undefined
     })
 
@@ -250,7 +253,7 @@ describe('Refresh model windows control', () => {
     expect(within(panel).getByTestId('model-catalog-list').textContent).toContain('5 models listed')
   })
 
-  it('says that the state could not be read only while there is none to show', async () => {
+  it('says that the state could not be read until there is one to show', async () => {
     stubRefresh(answer({ ...STATUS, rowCount: 5, vendorsUpdated: ['litellm'], vendorsFailed: [], derivedRebuildCount: 0, notRebuiltCount: 0 }))
     const readable = vi.mocked(fetch).getMockImplementation()!
     vi.mocked(fetch).mockImplementation(async (input, init) =>
@@ -260,11 +263,32 @@ describe('Refresh model windows control', () => {
     )
 
     const panel = await openMaintenance()
-    expect((await within(panel).findByTestId('model-catalog-list')).textContent).toBe('The state of the list could not be read.')
+    expect((await within(panel).findByTestId('model-catalog-list-error')).textContent).toBe('The state of the list could not be read.')
+    expect(within(panel).queryByTestId('model-catalog-list')).toBeNull()
     fireEvent.click(within(panel).getByTestId('model-catalog-refresh-button'))
     await within(panel).findByTestId('model-catalog-refresh-status')
 
     expect(within(panel).getByTestId('model-catalog-list').textContent).toContain('5 models listed')
+    expect(within(panel).queryByTestId('model-catalog-list-error')).toBeNull()
+  })
+
+  it('says that the list shown may be out of date when a later read fails', async () => {
+    let reads = 0
+    stubToolsFetch((path) => {
+      if (path.includes('/api/kyber/model-catalog/refresh')) return { ok: false, status: 500, json: async () => ({}) } as Response
+      if (!path.endsWith('/api/kyber/model-catalog')) return undefined
+      reads += 1
+      return reads === 1 ? answer(STATUS) : ({ ok: false, status: 500, json: async () => ({}) } as Response)
+    })
+
+    const panel = await openMaintenance()
+    await within(panel).findByTestId('model-catalog-list')
+    fireEvent.click(within(panel).getByTestId('model-catalog-refresh-button'))
+
+    expect((await within(panel).findByTestId('model-catalog-list-error')).textContent).toBe(
+      'The state of the list could not be read again, so what is shown here may be out of date.',
+    )
+    expect(within(panel).getByTestId('model-catalog-list').textContent).toContain('4 models listed')
   })
 
   it.each([
@@ -285,7 +309,7 @@ describe('Refresh model windows control', () => {
     [409, 'Another job is already running. Try again when it finishes. The stored list was left as it was.'],
     [
       403,
-      'KyberDash refused the refresh: it accepts one only from a program on its own machine, not from a browser page or another machine. The stored list was left as it was.',
+      'KyberDash refused the refresh: it refuses a request that comes from another machine or has an Origin header, and a browser page always sends that header. The stored list was left as it was.',
     ],
   ])('says why the refresh was refused (%i)', async (status, expected) => {
     stubRefresh({ ok: false, status, json: async () => ({ outcome: 'busy' }) } as Response)
@@ -296,14 +320,22 @@ describe('Refresh model windows control', () => {
     expect((await within(panel).findByTestId('model-catalog-refresh-status')).textContent).toBe(expected)
   })
 
-  it('does not claim the list is unchanged when the refresh itself broke', async () => {
-    stubRefresh({ ok: false, status: 500, json: async () => ({}) } as Response)
+  it('shows the list that is stored now when the refresh itself broke', async () => {
+    let isStored = false
+    stubToolsFetch((path) => {
+      if (path.endsWith('/api/kyber/model-catalog')) return answer({ ...STATUS, rowCount: isStored ? 5 : 4 })
+      if (!path.includes('/api/kyber/model-catalog/refresh')) return undefined
+      isStored = true
+      return { ok: false, status: 500, json: async () => ({}) } as Response
+    })
 
     const panel = await openMaintenance()
+    await within(panel).findByTestId('model-catalog-list')
     fireEvent.click(within(panel).getByTestId('model-catalog-refresh-button'))
 
     expect((await within(panel).findByTestId('model-catalog-refresh-status')).textContent).toBe(
       'The refresh failed. See the KyberDash log for the cause.',
     )
+    await waitFor(() => expect(within(panel).getByTestId('model-catalog-list').textContent).toContain('5 models listed'))
   })
 })
