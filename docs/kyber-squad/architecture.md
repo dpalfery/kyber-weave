@@ -227,8 +227,8 @@ Kyber-Squad treats `products/kyber-squad/` as the immutable, canonical source of
   scratch folder, extracts it, and loads it. The scratch folder is removed on every path. A refused pack
   leaves the previous archive at the output path, and so does a failed write: each archive goes to a
   temporary file beside its target and replaces it only when complete.
-- **Links inside `products/kyber-squad/`**: A linked file is refused, as above, wherever it points. A linked
-  folder is not followed, so nothing behind it reaches an archive.
+- **Links inside `products/kyber-squad/`**: A linked file that would be packed is refused, wherever it
+  points. A linked folder is not followed, so nothing behind it reaches an archive.
 - **Domain Models and IR Construction**: Markdown files parse into `SquadAgent` and `SquadSkill`
   domain models; frontmatter fields validate against strict schemas (e.g. `model-profile`,
   `capability-profile`, `tools`, `delegates-to`); concrete `AgentIR` / `SkillIR` representations
