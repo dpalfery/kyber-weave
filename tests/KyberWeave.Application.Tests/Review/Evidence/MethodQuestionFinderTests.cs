@@ -97,6 +97,16 @@ public sealed class MethodQuestionFinderTests : ISourceIndex, IDisposable
         Assert.Contains("11 of 60 changed methods", Assert.Single(_notes), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task AFileThatCannotBeReadIsNamedAndStopsNothing()
+    {
+        _services.Files.FailWhen(operation => operation.Path?.EndsWith("A.cs", StringComparison.Ordinal) == true && operation.Name == "ReadAllBytes", new IOException("locked"));
+
+        Assert.Empty(await AskAsync("src/A.cs", "class A\n{\n    void B()\n    {\n        int.Parse(a[0]);\n    }\n}\n", 5));
+
+        Assert.Equal("`src/A.cs` could not be read, so nobody was asked about its methods.", Assert.Single(_notes));
+    }
+
     Task<SourceIndexReading> ISourceIndex.ReadAsync(string root, CancellationToken cancellationToken) => Task.FromResult(new SourceIndexReading(_indexed, null));
 
     private static IndexedSource Indexed(string text) =>

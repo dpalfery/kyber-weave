@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using KyberWeave.Application.Review.Rules;
 using KyberWeave.Application.Review.Skeptic;
 using KyberWeave.Contracts.Repositories;
+using KyberWeave.Core.FileSystem;
 using KyberWeave.Domain.Review.Evidence;
 using KyberWeave.Domain.Review.Rules;
 using KyberWeave.Domain.Review.Skeptic;
@@ -40,7 +41,7 @@ public sealed partial class MethodQuestionFinder(IFileSystem files, ISourceIndex
         IReadOnlyDictionary<string, IndexedSource> indexed = code.All(file => MethodReader.Parses(file.Path))
             ? new Dictionary<string, IndexedSource>(StringComparer.Ordinal)
             : (await index.ReadAsync(root, cancellationToken).ConfigureAwait(false)).Files;
-        MethodQuestions[] all = [.. code.SelectMany(file => Of(root, listed, file, indexed))];
+        MethodQuestions[] all = [.. code.SelectMany(file => Of(root, listed, file, indexed, notes))];
 
         List<MethodQuestions> asked = [];
         foreach (MethodQuestions one in all.OrderByDescending(one => one.Letters.Length))
@@ -54,18 +55,23 @@ public sealed partial class MethodQuestionFinder(IFileSystem files, ISourceIndex
         return [.. all.Where(asked.Contains)];
     }
 
-    private IEnumerable<MethodQuestions> Of(string root, IReadOnlyList<string> listed, ReviewChangedFile file, IReadOnlyDictionary<string, IndexedSource> indexed)
+    private IEnumerable<MethodQuestions> Of(
+        string root, IReadOnlyList<string> listed, ReviewChangedFile file, IReadOnlyDictionary<string, IndexedSource> indexed, List<string> notes)
     {
-        string path = Path.Combine(root, file.Path);
+        if (Read(Path.Combine(root, file.Path)) is not ({ } bytes, { } text))
+        {
+            notes.Add($"`{file.Path}` could not be read, so nobody was asked about its methods.");
+            yield break;
+        }
+
         IReadOnlyList<SourceSpan> spans = [];
         if (!MethodReader.Parses(file.Path))
         {
-            if (!indexed.TryGetValue(file.Path, out IndexedSource? source) || !IndexedOutline.IsCurrent(files.ReadAllBytes(path), source))
+            if (!indexed.TryGetValue(file.Path, out IndexedSource? source) || !IndexedOutline.IsCurrent(bytes, source))
                 yield break;
             spans = source.Methods;
         }
 
-        string text = files.ReadAllText(path);
         string[] lines = IndexedOutline.CodeOnly(file.Path, text.ReplaceLineEndings("\n")).Split('\n');
         IReadOnlyList<SourceName> unrecorded = recordings.Compare(root, RecordedFieldCheck.FieldsIn(text), listed.Where(RecordedFieldCheck.IsRecording), isChosen: false)?.NeverRecorded ?? [];
         foreach (MethodFacts method in MethodReader.Read(file.Path, text, spans))
@@ -93,6 +99,18 @@ public sealed partial class MethodQuestionFinder(IFileSystem files, ISourceIndex
                     .. hasPromise ? new[] { $"it ends on the lines {string.Join(", ", method.WaysOut.Select(way => way.Line).Distinct().Select(line => line.ToString(CultureInfo.InvariantCulture)))}" } : []
                 ]);
             }
+        }
+    }
+
+    private (byte[]? Bytes, string? Text) Read(string path)
+    {
+        try
+        {
+            return (files.ReadAllBytes(path), files.ReadAllText(path));
+        }
+        catch (Exception ex) when (FileFailure.Is(ex))
+        {
+            return (null, null);
         }
     }
 
