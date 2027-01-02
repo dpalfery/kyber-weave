@@ -146,6 +146,39 @@ public sealed class DeliberateMistakeRunnerTests : IDisposable
         Assert.Empty(_services.Processes.Calls);
     }
 
+    /// <summary>A reference is a path, so the project of the same name in another folder is another project.</summary>
+    [Theory]
+    [InlineData(@"..\..\src\Shop\Shop.csproj", 2)]
+    [InlineData("../../SRC/Shop/./Shop.csproj", 2)]
+    [InlineData(@"..\..\old\Shop\Shop.csproj", 0)]
+    [InlineData(@"$(Sources)\Shop.csproj", 0)]
+    public async Task AReferenceLeadsToTheProjectAtItsPath(string reference, int tried)
+    {
+        _services.Write("old/Shop/Shop.csproj", "<Project />");
+        _services.Write("tests/Shop.Tests/Shop.Tests.csproj", $"<Project><ItemGroup><ProjectReference Include=\"{reference}\" /></ItemGroup></Project>");
+
+        Assert.Equal(tried, (await RunAsync(new ReviewSkeptic(), files: [.. Files, "old/Shop/Shop.csproj"])).Tried);
+    }
+
+    [Fact]
+    public async Task APropertyInAReferenceIsNoProblemWhenOneProjectHasTheName()
+    {
+        _services.Write("tests/Shop.Tests/Shop.Tests.csproj", """<Project><ItemGroup><ProjectReference Include="$(Sources)\Shop.csproj" /></ItemGroup></Project>""");
+
+        Assert.Equal(2, (await RunAsync(new ReviewSkeptic())).Tried);
+    }
+
+    [Fact]
+    public async Task AProjectFileThatCannotBeReadIsNamedAndTheOthersCount()
+    {
+        _services.Write("src/Broken/Broken.csproj", "<Project>");
+
+        MistakeResult result = await RunAsync(new ReviewSkeptic(), files: [.. Files, "src/Broken/Broken.csproj"]);
+
+        Assert.Equal(2, result.Tried);
+        Assert.Contains("`src/Broken/Broken.csproj` could not be read", Assert.Single(result.Notes), StringComparison.Ordinal);
+    }
+
     /// <summary>The numbers say which mistake is which, also when one of them cannot be made.</summary>
     [Fact]
     public async Task OnlyTheNamedMistakesAreTriedAndTheResultSaysWhichWereNoticed()

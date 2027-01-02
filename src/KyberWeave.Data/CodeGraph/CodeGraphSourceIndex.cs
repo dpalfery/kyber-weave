@@ -70,9 +70,17 @@ public sealed class CodeGraphSourceIndex(IFileSystem files, IProcessRunner proce
             return Unreadable($"the code index could not be read ({ex.Message})");
         }
 
-        return result.ExitCode == 0
-            ? new SourceIndexReading(Parse(result.StandardOutput), null)
-            : Unreadable($"the code index could not be read ({result.StandardError.Trim()})");
+        if (result.ExitCode != 0)
+            return Unreadable($"the code index could not be read ({result.StandardError.Trim()})");
+
+        try
+        {
+            return new SourceIndexReading(Parse(result.StandardOutput), null);
+        }
+        catch (Exception ex) when (ex is FormatException or OverflowException)
+        {
+            return Unreadable($"the code index holds a row that cannot be read ({ex.Message})");
+        }
     }
 
     private static SourceIndexReading Unreadable(string problem) => new(new Dictionary<string, IndexedSource>(StringComparer.Ordinal), problem);

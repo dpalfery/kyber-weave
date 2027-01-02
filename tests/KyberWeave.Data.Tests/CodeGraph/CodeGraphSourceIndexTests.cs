@@ -71,6 +71,18 @@ public sealed class CodeGraphSourceIndexTests
         Assert.Equal("there is no code index. Run `codegraph init`", (await new CodeGraphSourceIndex(_files, _sqlite).ReadAsync("/other", TestContext.Current.CancellationToken)).Problem);
     }
 
+    [Theory]
+    [InlineData("T", "three", "class")]
+    [InlineData("M", "4", "")]
+    [InlineData("M", "4", "99999999999")]
+    public async Task ARowThatCannotBeReadIsAProblemAndNoCrash(string kind, string line, string detail)
+    {
+        SourceIndexReading reading = await ReadAsync(Row("F", "a.ts", "0", "h", ""), Row(kind, "a.ts", line, "save", detail));
+
+        Assert.Empty(reading.Files);
+        Assert.StartsWith("the code index holds a row that cannot be read", reading.Problem, StringComparison.Ordinal);
+    }
+
     private static string Row(params string[] fields) => string.Join('\u001f', fields);
 
     private Task<SourceIndexReading> ReadAsync(params string[] rows)
