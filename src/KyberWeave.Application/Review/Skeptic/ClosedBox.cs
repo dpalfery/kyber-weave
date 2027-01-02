@@ -180,7 +180,8 @@ public sealed class ClosedBox(IWritableFileSystem disk, IProcessRunner programs,
         "--bind", box, box,
         "--dev", "/dev",
         "--proc", "/proc",
-        "--unshare-net", "--unshare-pid", "--die-with-parent", "--new-session",
+        // Not --die-with-parent: Linux means the thread that started the box, and .NET ends an idle one while the script still runs.
+        "--unshare-net", "--unshare-pid", "--new-session",
         "--chdir", folder
     ];
 

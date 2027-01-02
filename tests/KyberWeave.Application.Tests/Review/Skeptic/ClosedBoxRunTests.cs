@@ -36,6 +36,7 @@ public sealed class ClosedBoxRunTests : IDisposable
         Assert.DoesNotContain("/home", shown);
         Assert.Contains("--unshare-net", arguments);
         Assert.Contains("--unshare-pid", arguments);
+        Assert.DoesNotContain("--die-with-parent", arguments);
     }
 
     [Fact]

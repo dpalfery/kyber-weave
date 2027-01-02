@@ -2,6 +2,7 @@ using System.Net.Sockets;
 using KyberWeave.Application.Review.Skeptic;
 using KyberWeave.Data.Hooks;
 using KyberWeave.Data.Host;
+using KyberWeave.Domain.Processes;
 using KyberWeave.Domain.Review.Skeptic;
 using Xunit;
 
@@ -85,6 +86,38 @@ public sealed class ClosedBoxTests : IDisposable
 
         ScriptRun run = Assert.Single(runs);
         Assert.Equal(("SHOWN: 5", true), (run.Output, run.HasRun));
+    }
+
+    /// <summary>A model can write a script that never ends, so stopping the review must stop it too.</summary>
+    [Fact]
+    public async Task ACancelledScriptDoesNotGoOn()
+    {
+        ClosedBox box = await BoxAsync();
+        string name = $"{Path.GetFileName(_root)}.py";
+        using CancellationTokenSource stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+
+        Task run = box.RunAsync(_root, [], [(name, "import time\nwhile True: time.sleep(0.1)\n")], stop.Token);
+        Assert.True(await BecomesAsync(isRunning: true), "The script never started.");
+        await stop.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run);
+        Assert.True(await BecomesAsync(isRunning: false), "The script still runs.");
+
+        async Task<bool> BecomesAsync(bool isRunning)
+        {
+            for (int attempt = 0; attempt < 100; attempt++)
+            {
+                ProcessRunResult all = await new KernelProcessRunner().RunAsync(
+                    new ProcessRunRequest { Program = "ps", Arguments = ["-axww", "-o", "args"] }, TestContext.Current.CancellationToken);
+                Assert.Equal(0, all.ExitCode);
+                if (all.Output.Contains(name, StringComparison.Ordinal) == isRunning)
+                    return true;
+                // slopwatch-ignore: SW004 short poll of the system's process list, which has no event for a program that starts or ends
+                await Task.Delay(100, TestContext.Current.CancellationToken);
+            }
+
+            return false;
+        }
     }
 
     private async Task<ClosedBox> BoxAsync()
