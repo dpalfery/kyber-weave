@@ -309,7 +309,7 @@ describe('Refresh model windows control', () => {
     [409, 'Another job is already running. Try again when it finishes. The stored list was left as it was.'],
     [
       403,
-      'KyberDash refused the refresh: it refuses a request that comes from another machine or has an Origin header, and a browser page always sends that header. The stored list was left as it was.',
+      'KyberDash refused the refresh: it accepts a change only from this machine, on the page it serves at 127.0.0.1 or localhost. The stored list was left as it was.',
     ],
   ])('says why the refresh was refused (%i)', async (status, expected) => {
     stubRefresh({ ok: false, status, json: async () => ({ outcome: 'busy' }) } as Response)

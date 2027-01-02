@@ -22,18 +22,35 @@ internal static class DashHttp
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
+    /// <summary>The one answer to a request <see cref="IsAllowedMutation"/> refuses.</summary>
+    public const string MutationForbiddenMessage =
+        "Only this machine may change anything here, through 127.0.0.1 or localhost, and a browser only from the page this server serves";
+
+    private static readonly string[] LocalHosts = ["127.0.0.1", "localhost", "[::1]"];
+
     /// <summary>
-    /// Returns <see langword="true"/> when the request may mutate state: it arrived on loopback and
-    /// carries no <c>Origin</c> header, so it cannot be a browser page making a cross-site write.
+    /// Whether the request may change something: it comes from this machine, it asks for this machine by a local name,
+    /// and a browser page sent it only if this server served that page.
     /// </summary>
+    /// <remarks>
+    /// A browser sets <c>Host</c> and <c>Origin</c> itself, so a page cannot forge them: they name the same address only
+    /// when the page calls its own server. That alone does not stop a website whose own name resolves to 127.0.0.1,
+    /// because both headers then carry that name, so <c>Host</c> has to be a local one too. A local program sends no
+    /// <c>Origin</c>.
+    /// </remarks>
     public static bool IsAllowedMutation(HttpRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        if (request.Headers.ContainsKey("Origin"))
-            return false;
 
         IPAddress? remote = request.HttpContext.Connection.RemoteIpAddress;
-        return remote is null || IPAddress.IsLoopback(remote);
+        if (remote is not null && !IPAddress.IsLoopback(remote))
+            return false;
+
+        if (!LocalHosts.Contains(request.Host.Host, StringComparer.OrdinalIgnoreCase))
+            return false;
+
+        return !request.Headers.TryGetValue("Origin", out Microsoft.Extensions.Primitives.StringValues origin)
+            || string.Equals(origin.ToString(), $"{request.Scheme}://{request.Host.Value}", StringComparison.Ordinal);
     }
 
     /// <summary>Writes the standard <c>{"error":"…"}</c> body with <paramref name="statusCode"/>.</summary>

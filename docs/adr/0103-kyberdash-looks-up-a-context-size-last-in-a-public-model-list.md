@@ -111,9 +111,9 @@ The rule did not hold:
   later in the refresh, the new list can already be stored, and the next pass rebuilds the sessions it changes.
 - A local model, or one reached through a router, stays unknown. The maintenance panel lists the models that have no
   known size.
-- The refresh route refuses a request that carries an `Origin` header, as every route that changes something does.
-  A browser adds that header to every `POST`, so the button on the dashboard page is refused and the page says so. The
-  route works for a local program such as `curl`. Whether the server may accept its own page is not decided here.
+- The refresh route follows the rule of every route that changes something: only this machine may ask, and a browser
+  only from the page KyberDash serves ([the rule](../dash/architecture.md#who-may-change-something)). The button on the
+  dashboard page works, and so does a local program such as `curl`; another website is refused.
 - A session whose captured text was deleted and that gets no new records is not rebuilt by a refresh, so its size
   stays as it was until it does. A session whose id two tools use is not rebuilt either. The refresh counts both as not
   rebuilt.

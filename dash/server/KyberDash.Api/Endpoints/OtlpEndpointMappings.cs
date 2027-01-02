@@ -11,6 +11,10 @@ namespace KyberDash.Api.Endpoints;
 /// resume admin routes, and the three signal export paths.
 /// </summary>
 /// <remarks>
+/// Pause and resume follow <see cref="DashHttp.IsAllowedMutation"/> like every route that changes something. The
+/// collector's own port serves no page, so a browser gets through only when the dashboard shares that port, and that
+/// page may already wipe the store.
+/// <para/>
 /// The receiver accepts Protobuf and JSON alike. Decoding is the collector's job, so a malformed
 /// payload surfaces as <see cref="OtlpDecodeException"/> here and becomes a 400, and an oversize
 /// one as <see cref="OtlpPayloadTooLargeException"/> and becomes a 413.
@@ -51,7 +55,7 @@ public static class OtlpEndpointMappings
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(collector);
         if (!DashHttp.IsAllowedMutation(request))
-            return DashHttp.Error(StatusCodes.Status403Forbidden, "admin routes accept loopback requests without browser Origin headers only");
+            return DashHttp.Error(StatusCodes.Status403Forbidden, DashHttp.MutationForbiddenMessage);
 
         collector.PauseIngestion();
         return Results.Json(new { paused = collector.IsPaused });
@@ -62,7 +66,7 @@ public static class OtlpEndpointMappings
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(collector);
         if (!DashHttp.IsAllowedMutation(request))
-            return DashHttp.Error(StatusCodes.Status403Forbidden, "admin routes accept loopback requests without browser Origin headers only");
+            return DashHttp.Error(StatusCodes.Status403Forbidden, DashHttp.MutationForbiddenMessage);
 
         collector.ResumeIngestion();
         return Results.Json(new { paused = collector.IsPaused });
