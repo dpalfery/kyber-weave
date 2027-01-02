@@ -163,10 +163,12 @@ public class LmStudioLoadedModelsTests
                 token.ThrowIfCancellationRequested();
             },
         };
-        using LmStudioLoadedModels models = new(LmStudioAddress, new ManualClock(Now) { TimersAreDue = true }, handler);
+        ManualClock clock = new(Now) { TimersAreDue = true };
+        using LmStudioLoadedModels models = new(LmStudioAddress, clock, handler);
 
         Assert.Null(models.Find(Model, Now));
         _ = Assert.Single(handler.Requests);
+        Assert.Equal([TimeSpan.FromSeconds(1)], clock.Limits);
     }
 
     /// <summary>Two turns that arrive together share one request: the second waits for the first one's answer.</summary>
@@ -266,10 +268,16 @@ public class LmStudioLoadedModelsTests
         /// <summary>Whether every timer runs out at once instead of never.</summary>
         public bool TimersAreDue { get; init; }
 
+        /// <summary>How long each timer was asked to run.</summary>
+        public ConcurrentQueue<TimeSpan> Limits { get; } = [];
+
         public override DateTimeOffset GetUtcNow() => Current;
 
-        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period) =>
-            System.CreateTimer(callback, state, TimersAreDue ? TimeSpan.Zero : Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            Limits.Enqueue(dueTime);
+            return System.CreateTimer(callback, state, TimersAreDue ? TimeSpan.Zero : Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+        }
     }
 
     private sealed class ScriptedHandler(params (string Path, HttpStatusCode Status, string Body)[] answers) : HttpMessageHandler
