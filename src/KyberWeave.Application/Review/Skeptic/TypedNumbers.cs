@@ -5,7 +5,6 @@ using KyberWeave.Application.Review.Evidence;
 using KyberWeave.Application.Review.Rules;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Configuration;
-using KyberWeave.Core.FileSystem;
 using KyberWeave.Domain.Review.Skeptic;
 
 namespace KyberWeave.Application.Review.Skeptic;
@@ -88,18 +87,8 @@ public sealed partial class TypedNumbers(IFileSystem files)
         return constants.ToLookup(one => one.Value, one => (one.Name, one.Path, one.Line, one.IsOpen), StringComparer.Ordinal);
     }
 
-    private string Read(string path)
-    {
-        try
-        {
-            return files.ReadAllText(path);
-        }
-        // slopwatch-ignore: SW003 a file that cannot be read has no constants to offer, and the rule check of the same review names it
-        catch (Exception ex) when (FileFailure.Is(ex))
-        {
-            return string.Empty;
-        }
-    }
+    // A file that cannot be read has no constants to offer, and the rule check of the same review names it.
+    private string Read(string path) => GuardedFiles.TextOf(files, path) ?? string.Empty;
 
     /// <summary>Whether other files may use a constant. The same number behind a closed one is most often chance.</summary>
     private static bool IsOpen(string path, string modifiers) => SourceLanguage.Of(path) switch

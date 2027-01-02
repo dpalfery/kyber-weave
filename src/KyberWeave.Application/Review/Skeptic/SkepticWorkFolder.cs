@@ -38,10 +38,7 @@ public sealed class SkepticWorkFolder(IWritableFileSystem files, IProcessEnviron
         files.CreateDirectory(all);
         string oldest = NameOf(clock.GetUtcNow() - Kept);
         foreach (string old in files.EnumerateDirectories(all).Where(folder => string.CompareOrdinal(Path.GetFileName(folder), oldest) < 0).ToArray())
-        {
-            files.DeleteTreeNoFollow(old);
-            files.DeleteFile(StateOf(old));
-        }
+            TryEach(() => files.DeleteTreeNoFollow(old), () => files.DeleteFile(StateOf(old)));
 
         // Two reviews can start in the same moment, also in two checkouts, and the files in the home folder have only this name.
         DateTimeOffset started = clock.GetUtcNow();
@@ -67,16 +64,17 @@ public sealed class SkepticWorkFolder(IWritableFileSystem files, IProcessEnviron
 
     /// <summary>Removes what it can of a review that could not start. It never fails, so the reason for that is what the caller sees.</summary>
     /// <param name="work">The folder of the review.</param>
-    internal void Discard(string work)
+    internal void Discard(string work) => TryEach(() => files.DeleteTreeNoFollow(work), () => files.DeleteFile(StateOf(work)), () => log.Discard(work));
+
+    private static void TryEach(params Action[] steps)
     {
-        Action[] steps = [() => files.DeleteTreeNoFollow(work), () => files.DeleteFile(StateOf(work)), () => log.Discard(work)];
         foreach (Action step in steps)
         {
             try
             {
                 step();
             }
-            // slopwatch-ignore: SW003 a later review removes what is left when it is old, and the failure of the start matters more
+            // slopwatch-ignore: SW003 a later review removes what is left when it is old, and neither a start nor the reason it failed may be lost over it
             catch (Exception ex) when (FileFailure.Is(ex))
             {
                 // The other steps still run.

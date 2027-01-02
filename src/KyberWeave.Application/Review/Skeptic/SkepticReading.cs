@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using KyberWeave.Application.Review.Rules;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Configuration;
 using KyberWeave.Core.Review;
@@ -70,7 +71,7 @@ public sealed partial class SkepticReading(SkepticWorkFolder folder, ProofCheck 
             if (left.Count > 0)
                 missing.Add($"{ReviewSkepticOutcome.Unfinished}: `{job.Name}` left out {string.Join(", ", left)}");
             if (job.Part == SkepticPart.Promises)
-                AddPromises(state, listed, answer, reports, proven);
+                AddPromises(state, listed, answer, reports, proven, missing);
             if (job.Part == SkepticPart.Code)
             {
                 AddPairs(state, answer, reports, judged);
@@ -97,7 +98,7 @@ public sealed partial class SkepticReading(SkepticWorkFolder folder, ProofCheck 
     internal static string PairId(int at) => string.Create(CultureInfo.InvariantCulture, $"S{at + 1}");
 
     private void AddPromises(
-        SkepticReviewState state, IReadOnlyList<string> listed, WorkerAnswer answer, List<SkepticFinding> reports, List<SkepticFinding> proven)
+        SkepticReviewState state, IReadOnlyList<string> listed, WorkerAnswer answer, List<SkepticFinding> reports, List<SkepticFinding> proven, List<string> missing)
     {
         List<(SkepticPromise Promise, string Place, string Test)> kept = [];
         foreach (SkepticPromise promise in state.Promises)
@@ -125,8 +126,15 @@ public sealed partial class SkepticReading(SkepticWorkFolder folder, ProofCheck 
         if (state.Settings.MinimumSeverity < ReviewFixLevel.Minor || !listed.Any(TestFiles.Holds))
             return;
 
-        HashSet<string> tests = ExistingTests(state.Root, listed, [.. kept.Select(one => one.Test)]);
+        (HashSet<string> tests, string[] unread) = FindTests(state.Root, listed, [.. kept.Select(one => one.Test)]);
         (SkepticPromise Promise, string Place, string Test)[] untested = [.. kept.Where(one => !tests.Contains(one.Test) && !ChangeExcerpts.IsText(one.Place.Split(':')[0]))];
+        string[] open = unread.Length == 0 ? [] : [.. untested.Select(one => one.Test).Where(NamesATest).Distinct(StringComparer.Ordinal)];
+        if (open.Length > 0)
+        {
+            missing.Add($"{ReviewSkepticOutcome.Unfinished}: nobody knows whether these tests exist: {FileNames.Short(open)}, because {FileNames.Short(unread)} could not be read");
+            untested = [.. untested.Where(one => !NamesATest(one.Test))];
+        }
+
         if (untested.Length == 0)
             return;
 
@@ -141,7 +149,7 @@ public sealed partial class SkepticReading(SkepticWorkFolder folder, ProofCheck 
             Details =
             [
                 .. untested.Select(one => $"`{one.Place}`: {one.Promise.Text}"
-                    + (one.Test.Length == 0 || Is(one.Test, "none") ? string.Empty : $" (the worker named `{one.Test}`, and no such test exists)"))
+                    + (NamesATest(one.Test) ? $" (the worker named `{one.Test}`, and no such test exists)" : string.Empty))
             ]
         });
     }
@@ -179,15 +187,16 @@ public sealed partial class SkepticReading(SkepticWorkFolder folder, ProofCheck 
         }
     }
 
-    /// <summary>The named tests that exist. A name can come with its class, or be a sentence.</summary>
-    private HashSet<string> ExistingTests(string root, IReadOnlyList<string> listed, IReadOnlyList<string> named)
+    /// <summary>The named tests that exist, and the test files that could not be read. A name can come with its class, or be a sentence.</summary>
+    private (HashSet<string> Found, string[] Unread) FindTests(string root, IReadOnlyList<string> listed, IReadOnlyList<string> named)
     {
-        string[] wanted = [.. named.Where(name => name.Length > 0 && !Is(name, "none")).Distinct(StringComparer.Ordinal)];
+        string[] wanted = [.. named.Where(NamesATest).Distinct(StringComparer.Ordinal)];
         if (wanted.Length == 0)
-            return [];
+            return ([], []);
 
-        string[] texts = [.. listed.Where(TestFiles.Holds).AsParallel().Select(path => files.ReadAllText(Path.Combine(root, path)))];
-        return
+        (string Path, string? Text)[] read = [.. listed.Where(TestFiles.Holds).AsParallel().AsOrdered().Select(path => (path, GuardedFiles.TextOf(files, Path.Combine(root, path))))];
+        string[] texts = [.. read.Select(one => one.Text).OfType<string>()];
+        HashSet<string> found =
         [
             .. wanted.Where(name =>
             {
@@ -195,7 +204,11 @@ public sealed partial class SkepticReading(SkepticWorkFolder folder, ProofCheck 
                 return texts.Any(text => text.Contains(name, StringComparison.Ordinal) || (method.Length > 3 && text.Contains($"{method}(", StringComparison.Ordinal)));
             })
         ];
+        return (found, [.. read.Where(one => one.Text is null).Select(one => one.Path)]);
     }
+
+    /// <summary>Whether a worker named a test, and did not say that there is none.</summary>
+    private static bool NamesATest(string test) => test.Length > 0 && !Is(test, "none");
 
     private static NumberedLine? Own(WorkerAnswer answer, string number) => answer.Numbered.LastOrDefault(line => line.Numbers.Contains(number, StringComparer.Ordinal));
 

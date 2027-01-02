@@ -126,8 +126,9 @@ public sealed class SkepticSteps(
     {
         SkepticJob job = state.Jobs[0];
         WorkerAnswer answer = reading.Answer(work, job);
-        IReadOnlyList<ScriptRun> runs = await proving.RunAsync(work, state, job, listed, cancellationToken).ConfigureAwait(false);
-        SkepticReviewState ran = state with { Runs = runs };
+        List<string> notes = [.. state.Notes];
+        IReadOnlyList<ScriptRun> runs = await proving.RunAsync(work, state, job, listed, notes, cancellationToken).ConfigureAwait(false);
+        SkepticReviewState ran = state with { Runs = runs, Notes = notes };
         ScriptRun[] failed = [.. runs.Where(run => !run.HasRun)];
         string[] silent = [.. job.Items.Where(id => !runs.Any(run => SkepticProving.IdOf(run) == id) && !SaysWhyNot(id))];
         if (!job.IsRepeated && failed.Length + silent.Length > 0)

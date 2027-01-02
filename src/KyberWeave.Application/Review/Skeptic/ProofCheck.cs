@@ -28,10 +28,10 @@ public sealed partial class ProofCheck(IFileSystem files)
             return (finding, $"`{finding.Place}` is not a place in this project");
 
         string proof = finding.Proof ?? string.Empty;
-        if (finding.Kind == SkepticKind.Structure && !IsWritten(root, listed, ruleSources, proof))
+        if (finding.Kind == SkepticKind.Structure && FindRuleProblem(root, listed, ruleSources, proof) is { } problem)
         {
             // Without a written rule a team has decided nothing that the change could break.
-            return (finding.Severity < ReviewFixLevel.Minor ? finding with { Severity = ReviewFixLevel.Minor } : finding, "no rule of this project says so in these words");
+            return (finding.Severity < ReviewFixLevel.Minor ? finding with { Severity = ReviewFixLevel.Minor } : finding, problem);
         }
 
         if (proof.Length < ShortestProof)
@@ -41,7 +41,7 @@ public sealed partial class ProofCheck(IFileSystem files)
         return (finding, null);
     }
 
-    /// <summary>Whether a text names a file of the project, and a line that the file has.</summary>
+    /// <summary>Whether a text names a file of the project, and a line that the file has. In a file that cannot be read, every line counts.</summary>
     /// <param name="root">The repository root.</param>
     /// <param name="listed">The repository's files.</param>
     /// <param name="place">The place, such as <c>src/A.cs:12</c>.</param>
@@ -53,7 +53,8 @@ public sealed partial class ProofCheck(IFileSystem files)
             return false;
 
         return !found.Groups["line"].Success
-            || (int.TryParse(found.Groups["line"].Value, out int line) && line >= 1 && line <= Lines(Path.Combine(root, path)));
+            || (int.TryParse(found.Groups["line"].Value, out int line) && line >= 1
+                && (GuardedFiles.TextOf(files, Path.Combine(root, path)) is not { } text || line <= text.AsSpan().Count('\n') + 1));
     }
 
     /// <summary>Whether a file holds a quoted line, apart from the spaces in it.</summary>
@@ -66,20 +67,30 @@ public sealed partial class ProofCheck(IFileSystem files)
         string path = Place().Match(place).Groups["path"].Value;
         string wanted = Plain(quote);
         return wanted.Length >= ShortestQuote && listed.Contains(path, StringComparer.Ordinal)
-            && Plain(files.ReadAllText(Path.Combine(root, path))).Contains(wanted, StringComparison.Ordinal);
+            && GuardedFiles.TextOf(files, Path.Combine(root, path)) is { } text && Plain(text).Contains(wanted, StringComparison.Ordinal);
     }
 
-    /// <summary>Whether one of the project's rule files holds a quote from the proof.</summary>
-    private bool IsWritten(string root, IReadOnlyList<string> listed, IReadOnlyList<string> ruleSources, string proof)
+    /// <summary>Why no quote in the proof is a rule of the project, or null when one is.</summary>
+    private string? FindRuleProblem(string root, IReadOnlyList<string> listed, IReadOnlyList<string> ruleSources, string proof)
     {
+        const string notWritten = "no rule of this project says so in these words";
         string[] quotes = [.. Quotes().Matches(proof).Select(quote => Plain(quote.Groups["text"].Value)).Where(quote => quote.Length >= ShortestQuote)];
-        return quotes.Length > 0 && listed.Where(path => path == ReviewRuleSet.WrittenFile || path == ReviewRuleSet.GeneratedFile || RuleFile().IsMatch(path) || RuleSourceList.Holds(ruleSources, path))
-            .Any(path => Plain(files.ReadAllText(Path.Combine(root, path))) is var text && quotes.Any(quote => text.Contains(quote, StringComparison.OrdinalIgnoreCase)));
+        if (quotes.Length == 0)
+            return notWritten;
+
+        bool isAllRead = true;
+        foreach (string path in listed.Where(path => path == ReviewRuleSet.WrittenFile || path == ReviewRuleSet.GeneratedFile || RuleFile().IsMatch(path) || RuleSourceList.Holds(ruleSources, path)))
+        {
+            string? text = GuardedFiles.TextOf(files, Path.Combine(root, path));
+            isAllRead &= text is not null;
+            if (text is not null && Plain(text) is var plain && quotes.Any(quote => plain.Contains(quote, StringComparison.OrdinalIgnoreCase)))
+                return null;
+        }
+
+        return isAllRead ? notWritten : "a file that can hold this rule could not be read";
     }
 
     private static IEnumerable<string> PlacesIn(string text) => Place().Matches(text).Select(place => place.Value);
-
-    private int Lines(string path) => files.ReadAllText(path).AsSpan().Count('\n') + 1;
 
     // Markdown and quoting marks differ between a file and a quote from it.
     private static string Plain(string text) => Ignored().Replace(text, " ").Trim();

@@ -104,21 +104,7 @@ public sealed class ToolFacts(IWritableFileSystem disk, CommitCopy commits, Anal
         }
         finally
         {
-            if (box is not null)
-                Remove(tool, box, notes);
-        }
-    }
-
-    /// <summary>A tool that is still ending can hold a file open, and that is no reason to lose what the review knows.</summary>
-    private void Remove(ReviewTool tool, string box, List<string> notes)
-    {
-        try
-        {
-            disk.DeleteTreeNoFollow(box);
-        }
-        catch (Exception ex) when (FileFailure.Is(ex))
-        {
-            notes.Add($"The temporary folder `{box}` of `{tool.Id}` could not be deleted ({ex.Message}).");
+            GuardedFiles.RemoveTemporary(disk, box, $"`{tool.Id}`", notes);
         }
     }
 

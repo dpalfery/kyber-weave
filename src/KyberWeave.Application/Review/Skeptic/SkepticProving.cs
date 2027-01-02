@@ -34,10 +34,11 @@ public sealed class SkepticProving(ClosedBox box, IFileSystem files)
     /// <param name="state">The review.</param>
     /// <param name="job">The assignment that asked for them.</param>
     /// <param name="listed">The repository's files.</param>
+    /// <param name="notes">Receives what a reader must know about the runs.</param>
     /// <param name="cancellationToken">Cancels the run.</param>
     /// <returns>What every script did, the ones that ran before included.</returns>
     internal async Task<IReadOnlyList<ScriptRun>> RunAsync(
-        string work, SkepticReviewState state, SkepticJob job, IReadOnlyList<string> listed, CancellationToken cancellationToken)
+        string work, SkepticReviewState state, SkepticJob job, IReadOnlyList<string> listed, List<string> notes, CancellationToken cancellationToken)
     {
         ScriptRun[] done = [.. state.Runs.Where(run => run.HasRun)];
         List<(string Name, string Text)> scripts = [];
@@ -53,7 +54,7 @@ public sealed class SkepticProving(ClosedBox box, IFileSystem files)
                 unread.Add(new ScriptRun(name, "it is empty or a link, it could not be read, or it is larger than 1 MB", HasRun: false));
         }
 
-        return scripts.Count == 0 ? [.. done, .. unread] : [.. done, .. unread, .. await box.RunAsync(state.Root, listed, scripts, cancellationToken).ConfigureAwait(false)];
+        return scripts.Count == 0 ? [.. done, .. unread] : [.. done, .. unread, .. await box.RunAsync(state.Root, listed, scripts, notes, cancellationToken).ConfigureAwait(false)];
     }
 
     /// <summary>Whether an answer names a script.</summary>

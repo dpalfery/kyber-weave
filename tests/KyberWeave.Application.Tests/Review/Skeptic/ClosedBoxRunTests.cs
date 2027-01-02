@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using KyberWeave.Application.Review.Skeptic;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Processes;
@@ -50,7 +51,7 @@ public sealed class ClosedBoxRunTests : IDisposable
         HeldRunner runner = new(_services.Processes, started, ended);
         ClosedBox box = new(_services.Files, runner, _services.Environment);
 
-        Task<IReadOnlyList<ScriptRun>> run = box.RunAsync(_services.Root, ["src/a.txt"], [("F001.py", "code")], TestContext.Current.CancellationToken);
+        Task<IReadOnlyList<ScriptRun>> run = box.RunAsync(_services.Root, ["src/a.txt"], [("F001.py", "code")], [], TestContext.Current.CancellationToken);
         bool isPooled;
         bool hasEnded;
         try
@@ -129,6 +130,26 @@ public sealed class ClosedBoxRunTests : IDisposable
         Assert.StartsWith("it ended with exit code 1: SHOWN: it", run.Output, StringComparison.Ordinal);
     }
 
+    /// <summary>What a script showed stays shown, whatever happens to the one after it.</summary>
+    [Fact]
+    public async Task AScriptThatCannotStartCostsNoEarlierResult()
+    {
+        Exception[] failures = [new FileNotFoundException("gone"), new DirectoryNotFoundException("gone"), new Win32Exception(13, "gone")];
+        Exception failure = failures[0];
+        Script(request => request.Arguments[^1] == "F002.py" ? throw failure : "SHOWN: it");
+
+        foreach (Exception one in failures)
+        {
+            failure = one;
+
+            IReadOnlyList<ScriptRun> runs = await RunAsync(["src/a.txt"], "F001.py", "F002.py", "F003.py");
+
+            Assert.Equal([("F001.py", true), ("F002.py", false), ("F003.py", false)], runs.Select(run => (run.Script, run.HasRun)));
+            Assert.Equal("SHOWN: it", runs[0].Output);
+            Assert.EndsWith("(gone)", runs[1].Output, StringComparison.Ordinal);
+        }
+    }
+
     [Fact]
     public async Task AScriptThatPrintsTooMuchDoesNotEndTheReview()
     {
@@ -143,7 +164,7 @@ public sealed class ClosedBoxRunTests : IDisposable
     private void Script(Func<ProcessRunRequest, string> run) => _services.Processes.Script("bwrap", request => new ProcessRunResult(0, run(request), false));
 
     private Task<IReadOnlyList<ScriptRun>> RunAsync(string[] files, params string[] scripts) => _services.Get<ClosedBox>().RunAsync(
-        _services.Root, files, [.. scripts.Select(name => (name, "code"))], TestContext.Current.CancellationToken);
+        _services.Root, files, [.. scripts.Select(name => (name, "code"))], [], TestContext.Current.CancellationToken);
 
     /// <summary>A program that ends when the test says so.</summary>
     private sealed class HeldRunner(IProcessRunner path, TaskCompletionSource<Thread> started, TaskCompletionSource<ProcessRunResult> ended) : IProcessRunner

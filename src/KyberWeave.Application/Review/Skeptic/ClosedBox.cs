@@ -59,21 +59,32 @@ public sealed class ClosedBox(IWritableFileSystem disk, IProcessRunner programs,
         if (probe is null)
             return "this system has no sandbox that this check can use";
 
-        ProcessRunResult result = await programs.RunAsync(probe with { Timeout = TimeSpan.FromSeconds(20) }, cancellationToken).ConfigureAwait(false);
-        return result is { ExitCode: 0, TimedOut: false } ? null : $"the system's sandbox did not start ({Last(result.Output)})";
+        try
+        {
+            ProcessRunResult result = await programs.RunAsync(probe with { Timeout = TimeSpan.FromSeconds(20) }, cancellationToken).ConfigureAwait(false);
+            return result is { ExitCode: 0, TimedOut: false } ? null : $"the system's sandbox did not start ({Last(result.Output)})";
+        }
+        catch (Exception ex) when (GuardedFiles.ReasonOf(ex) is { } reason)
+        {
+            return $"the system's sandbox did not start, because {reason}";
+        }
     }
 
     /// <summary>Runs the scripts one after the other, in one copy of the code.</summary>
     /// <param name="root">The repository root.</param>
     /// <param name="files">The repository's files.</param>
     /// <param name="scripts">The scripts: their names, which end in .cs, .py or .mjs, and their text.</param>
+    /// <param name="notes">Receives a box that could not be removed.</param>
     /// <param name="cancellationToken">Cancels the run.</param>
     internal async Task<IReadOnlyList<ScriptRun>> RunAsync(
-        string root, IReadOnlyList<string> files, IReadOnlyList<(string Name, string Text)> scripts, CancellationToken cancellationToken)
+        string root, IReadOnlyList<string> files, IReadOnlyList<(string Name, string Text)> scripts, List<string> notes, CancellationToken cancellationToken)
     {
-        string box = disk.CreateTemporaryDirectory("kw-box-");
+        string? box = null;
+        List<ScriptRun> runs = [];
         try
         {
+            box = disk.CreateTemporaryDirectory("kw-box-");
+
             // The scripts stand beside the copy, so that the copy's own build settings do not apply to them.
             string folder = Path.Combine(box, "proof");
             disk.CreateDirectory(folder);
@@ -85,14 +96,17 @@ public sealed class ClosedBox(IWritableFileSystem disk, IProcessRunner programs,
             foreach ((string name, string text) in scripts)
                 disk.WriteAllText(Path.Combine(folder, name), text);
 
-            List<ScriptRun> runs = [];
             foreach ((string name, _) in scripts)
                 runs.Add(await RunAsync(box, folder, name, cancellationToken).ConfigureAwait(false));
             return runs;
         }
+        catch (Exception ex) when (GuardedFiles.ReasonOf(ex) is { } reason)
+        {
+            return [.. runs, .. scripts.Skip(runs.Count).Select(script => new ScriptRun(script.Name, reason, HasRun: false))];
+        }
         finally
         {
-            disk.DeleteTreeNoFollow(box);
+            GuardedFiles.RemoveTemporary(disk, box, "the scripts", notes);
         }
     }
 

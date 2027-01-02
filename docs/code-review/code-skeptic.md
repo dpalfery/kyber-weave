@@ -71,6 +71,10 @@ flowchart TD
 command that comes after them, until the report is there. An answer that leaves something out is asked for once more, and
 what is still missing then makes the review `INCOMPLETE`. A change to the code while the review runs stops it.
 
+A file that another program holds does not stop a review that is under way. What cannot be checked because of it changes no
+verdict: a report stays when the file that would disprove it cannot be read, and the review is `INCOMPLETE` when a test that a
+worker named can stand in such a file. A temporary folder that cannot be deleted is named in the report.
+
 ## What code checks
 
 | Check | Command | What it finds |

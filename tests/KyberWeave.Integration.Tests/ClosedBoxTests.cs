@@ -57,6 +57,7 @@ public sealed class ClosedBoxTests : IDisposable
             _root,
             ["src/a.txt"],
             [("F001.py", $"try:\n    print('SHOWN:', {code})\nexcept Exception as problem:\n    print('NOT SHOWN:', type(problem).__name__, problem)\n")],
+            [],
             TestContext.Current.CancellationToken);
 
         ScriptRun run = Assert.Single(runs);
@@ -83,6 +84,7 @@ public sealed class ClosedBoxTests : IDisposable
             _root,
             ["src/Lib.csproj", "src/Sum.cs"],
             [("F001.cs", "#:project ../copy/src/Lib.csproj\nSystem.Console.WriteLine($\"SHOWN: {Lib.Sum.Of(2, 3)}\");\n")],
+            [],
             TestContext.Current.CancellationToken);
 
         ScriptRun run = Assert.Single(runs);
@@ -97,7 +99,7 @@ public sealed class ClosedBoxTests : IDisposable
         string name = $"{Path.GetFileName(_root)}.py";
         using CancellationTokenSource stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
 
-        Task run = box.RunAsync(_root, [], [(name, "import time\nwhile True: time.sleep(0.1)\n")], stop.Token);
+        Task run = box.RunAsync(_root, [], [(name, "import time\nwhile True: time.sleep(0.1)\n")], [], stop.Token);
         bool hasStarted;
         try
         {

@@ -2,7 +2,6 @@ using System.Collections.Concurrent;
 using System.Text;
 using KyberWeave.Application.Review.Evidence;
 using KyberWeave.Contracts.Repositories;
-using KyberWeave.Core.FileSystem;
 using KyberWeave.Domain.Review.Evidence;
 using KyberWeave.Domain.Review.Skeptic;
 
@@ -74,18 +73,8 @@ public sealed class RepeatedLineFinder(IFileSystem files)
         return leads;
     }
 
-    private string Read(string path)
-    {
-        try
-        {
-            return files.ReadAllText(path);
-        }
-        // slopwatch-ignore: SW003 a file that cannot be read has no lines to compare, and the rule check of the same review names it
-        catch (Exception ex) when (FileFailure.Is(ex))
-        {
-            return string.Empty;
-        }
-    }
+    // A file that cannot be read has no lines to compare, and the rule check of the same review names it.
+    private string Read(string path) => GuardedFiles.TextOf(files, path) ?? string.Empty;
 
     /// <summary>Every run of new lines inside one method that is long enough to compare.</summary>
     private static IEnumerable<Block> BlocksOf(ChangedSource source)
