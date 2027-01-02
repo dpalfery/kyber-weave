@@ -86,10 +86,10 @@ uses it is in the [architecture](architecture.md#context-size-per-turn); the sto
 | Cursor | `contextWindow` of an answer bubble from the turn's own model; the last one of the turn. Not seen in a real store: see below | reported |
 | Antigravity CLI, status line | `context_window.context_window_size` | declared |
 | OpenCode, telemetry | `opencode.model.context_limit`, stored if it arrives; the plugin does not send it today | reported |
-| OpenCode on LM Studio, telemetry | The size the model is loaded with, read from the LM Studio server at ingest for a turn under five minutes old; it replaces `opencode.model.context_limit` | reported |
+| OpenCode on LM Studio, telemetry | The size the model is loaded with, read from the LM Studio server at ingest for a turn dated at most five minutes from now; it replaces `opencode.model.context_limit` | reported |
 
-**LM Studio read.** It applies only to a turn whose `opencode.model.provider` is `lmstudio` or `lm-studio`
-([ADR 0102](../adr/0102-kyberdash-reads-the-loaded-context-size-from-lm-studio-at-ingest.md)). The server is asked at
+**LM Studio read.** It applies only to a model call whose `opencode.model.provider` is `lmstudio` or `lm-studio`, in any
+letter case ([ADR 0102](../adr/0102-kyberdash-reads-the-loaded-context-size-from-lm-studio-at-ingest.md)). The server is asked at
 `/api/v1/models`, and at `/api/v0/models` only when the first answers 404. The turn's model must equal a loaded
 instance id, or a model key whose loaded instances all have one size.
 
@@ -98,8 +98,8 @@ instance id, or a model key whose loaded instances all have one size.
 | `/api/v1/models` | `models[].key`, `models[].loaded_instances[].id`, `.config.context_length` | `lm-studio:loaded_instances.config.context_length` |
 | `/api/v0/models` | `data[].id`, `.state`, `.loaded_context_length` | `lm-studio:loaded_context_length` |
 
-A model that is not loaded, two sizes, no match, or any failure of the call gives no size. The address is set in the
-[runbook](runbook.md#lm-studio-address). How the read fits ingest is in the
+A model that is not loaded, two sizes, no match, or any failure of the call gives no size, and the turn keeps what the
+tool sent. The address is set in the [runbook](runbook.md#lm-studio-address). How the read fits ingest is in the
 [architecture](architecture.md#context-size-per-turn).
 
 Tools with no size:

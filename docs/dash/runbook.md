@@ -187,8 +187,8 @@ dashboard: stop it before you start `kyberdash web`.
 
 `kyberdash-api` reads the environment variable `KYBERDASH_LM_STUDIO_URL` when it starts. It is the address of the
 local LM Studio server, asked for the size a model is loaded with ([ADR 0102](../adr/0102-kyberdash-reads-the-loaded-context-size-from-lm-studio-at-ingest.md)).
-The default is `http://localhost:1234`. The value must be http or https and hold no user name or password. A bad
-value stops the start with a message that does not repeat it. No token is sent. What the read does is in the
+The default is `http://localhost:1234`. The value must be http or https and hold only a host and a port: no user name,
+password, path or query. A bad value stops the start with a message that does not repeat it. No token is sent. What the read does is in the
 [architecture](architecture.md#context-size-per-turn).
 
 ### 1a. Enabling Claude Code content on the sender
@@ -1944,8 +1944,9 @@ listing are sent. It lives in `~/.kyberdash/opencode-plugin.json` (`{ "version":
 
 **Confirm it works.** Run one turn in OpenCode, then open the session in the dashboard. Usage, cost and
 the request list should show the turn. Under consent, the Context view shows the system prompt and tool
-definitions, and the Skills view shows the listing. The plugin sends no context window, so the window
-follows KyberDash's model-window catalog or its declared-window rules, and the view labels which. A green
+definitions, and the Skills view shows the listing. The plugin sends no context window. A live turn
+on LM Studio shows the size the model is loaded with; any other turn's window follows KyberDash's model-window
+catalog or its declared-window rules. The view labels which. A green
 `capture enable` is still not capture: confirm with a turn, then with the live gate in §1b.
 
 **Engine check.** `kyberdash engine ensure --if-running` replaces a live engine of another version and

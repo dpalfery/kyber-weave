@@ -35,12 +35,12 @@ Goal: a new turn that ran on a local LM Studio model keeps the context size the 
 
 | ID | Decision | Options considered | Why |
 | --- | --- | --- | --- |
-| D1 | Ask LM Studio only for a turn whose `opencode.model.provider` is `lmstudio` or `lm-studio`. | Match any turn by model name. | A remote service can serve the same model name with another size. |
-| D2 | Read during live telemetry ingest, and only for a turn that ended within the last five minutes. | Read at projection time, or for every turn. | The size exists only while the model is loaded. A late or replayed turn could get the size of a later load. |
+| D1 | Ask LM Studio only for a model call whose `opencode.model.provider` is `lmstudio` or `lm-studio`, in any letter case. | Match any turn by model name. | A remote service can serve the same model name with another size. |
+| D2 | Read during live telemetry ingest, and only for a turn dated at most five minutes from now, by its end or, without one, its start. | Read at projection time, or for every turn. | The size exists only while the model is loaded. A late or replayed turn could get the size of a later load. |
 | D3 | Match the turn's model to a loaded instance id, then to a model key whose loaded instances all have one size. The names must be equal. No match, two sizes, or a loaded copy whose size cannot be read gives no size. | Take the first loaded instance. | A wrong size is worse than an unknown one. Stored OpenCode turns carry the same name LM Studio lists. |
 | D4 | Ask `/api/v1/models`, and `/api/v0/models` only when the first answers 404. | Only one of them. | Older LM Studio versions have only the second. |
 | D5 | One second for each request, 4 MiB at most, no redirects, no proxy. The answer, or the failure, is kept for 15 seconds. | A call per turn. | Ingest runs on one background loop. A server that is off must not slow each batch. |
-| D6 | The address comes from `KYBERDASH_LM_STUDIO_URL`. It must be http or https and hold no user name or password. A bad value stops the start with a message that does not repeat it. | A dashboard setting. | It follows the other process settings. A credential in an address would otherwise reach a log. |
+| D6 | The address comes from `KYBERDASH_LM_STUDIO_URL`. It must be http or https and hold only a host and a port. A bad value stops the start with a message that does not repeat it. | A dashboard setting. | It follows the other process settings. A credential in an address would otherwise reach a log. |
 | D7 | The size is stored in `record_reported_context_window` with the source `lm-studio:loaded_instances.config.context_length`, or `lm-studio:loaded_context_length` from the older list, and replaces a size the tool sent. | A new table or rank. | ADR 0101 stores the source as text for this reason. The server that runs the model knows its size best. |
 | D8 | No token is sent. An LM Studio that asks for one leaves the size unknown. | A token setting. | Nobody asked for it, and a token needs a place to live. |
 
@@ -113,4 +113,4 @@ model had 753,705 of a possible 1,048,576.
   few seconds the plugin waits before it sends.
 - An OpenCode provider named `lmstudio` that points at another machine is asked about at the configured address.
   The model is normally not loaded there, so the size stays unknown.
-- Only OpenCode names its provider, so a local run from another tool keeps an unknown size.
+- Only OpenCode names its provider, so a local run from another tool keeps what that tool sent, or an unknown size.
