@@ -6,7 +6,7 @@ component: KyberDash
 source-root: dash
 status: current
 owner: dpalfery
-last-reviewed: 2027-01-01
+last-reviewed: 2027-01-02
 decided-by:
   - adr/0084-kyberdash-csharp-engine
   - adr/0020-kyberdash-one-time-fork
@@ -425,7 +425,7 @@ in this slice; both are deferred rather than overlooked.
 |---|---|---|
 | Provider parsers & readers | `dash/server/KyberDash.Domain/CanonSynth.cs` (`ParsedProviderCall`, `ReaderTurn`) and `dash/server/KyberDash.Data/Repositories/TranscriptReaderRepository.cs` | Produces parsed `ParsedProviderCall` and `ReaderTurn` models with native record and deduplication keys. |
 | `CanonSynth` | `dash/server/KyberDash.Domain/CanonSynth.cs` | Consumes parsed calls; emits canonical records with a declared measurability map. Preserves cross-provider deduplication keys rather than adding a parallel mechanism (R3). Implements child `tool.invoke` span extraction, 64 KiB result truncation, and structured error status (contracts below). |
-| `OtlpCollector` & `OtlpCollectorService` | `dash/server/KyberDash.Domain/OtlpCollector.cs`, `OtlpCollectorService.cs` | HTTP listener on the OTLP-standard port 4318 at `POST /v1/traces`, `POST /v1/logs`, and `POST /v1/metrics`. Decodes OTLP JSON and protobuf to span, log, and metric shapes. Each decoded log gets a unique `OtlpCollector.DeriveLogId` (correlation identity, timestamp, and payload digest) so duplicate deliveries of the same class do not collide. A log is mapped by `OtlpLogMapper.Map` (`dash/server/KyberDash.Data/Harnesses/Otlp/OtlpLogMapper.cs`) into `CollectedBatch` rows via `IRelationalStoreWriter.WriteBatch` or a standalone `CollectedProblem` via `IRelationalStoreWriter.WriteProblem`, and is never a parallel canonical record; the retired TypeScript engine enriched a correlated span-shaped record with it, and the C# engine does not. The session key reads `session_id`, falling back to `session.id`, in both JSON and protobuf decoders. |
+| `OtlpCollector` & `OtlpCollectorService` | `dash/server/KyberDash.Domain/OtlpCollector.cs`, `OtlpCollectorService.cs` | HTTP listener on the OTLP-standard port 4318 at `POST /v1/traces`, `POST /v1/logs`, and `POST /v1/metrics`. Decodes OTLP JSON and protobuf to span, log, and metric shapes. `OtlpCollector.StripIdentityAttributes` drops account-identity keys from every attribute map at decode and from nested map or array values inside an attribute (key-value lists and arrays of AnyValue), at every depth the decoders accept; non-identity fields are kept. Each decoded log gets a unique `OtlpCollector.DeriveLogId` (correlation identity, timestamp, and payload digest) so duplicate deliveries of the same class do not collide. A log is mapped by `OtlpLogMapper.Map` (`dash/server/KyberDash.Data/Harnesses/Otlp/OtlpLogMapper.cs`) into `CollectedBatch` rows via `IRelationalStoreWriter.WriteBatch` or a standalone `CollectedProblem` via `IRelationalStoreWriter.WriteProblem`, and is never a parallel canonical record; the retired TypeScript engine enriched a correlated span-shaped record with it, and the C# engine does not. The session key reads `session_id`, falling back to `session.id`, in both JSON and protobuf decoders. |
 | `BoundedIngestWriter` | `dash/server/KyberDash.Application/BoundedIngestWriter.cs` | Implements `IBoundedIngestWriter` (`KyberDash.Contracts.Services`), the queue contract `OtlpCollectorService` depends on. Batches writes behind bounded admission (R2.5): the accepted backlog enforces configurable span/log and memory bounds; an oversize batch is permanently rejected (`413`) and a full backlog is shed transiently (`503` + `Retry-After`). Request bodies are capped at 64 MiB (`OtlpCollector.DefaultMaxBodyBytes`). |
 
 ### Collection-mechanism hierarchy and completeness contract
@@ -1083,7 +1083,8 @@ absent, never a fabricated zero.
 attributes and `resource_json` the resource attributes, and the store writes both **verbatim** —
 it redacts nothing. The receiver is what decides, at the decode seam and before anything is
 stored: it strips account identity from the metric **resource** and from the metric **point's own
-attributes**, exactly as it does for spans and logs. So `resource_json` carries the exporter's
+attributes**, and from nested map or array values inside those attribute maps, exactly as it does
+for spans and logs. So `resource_json` carries the exporter's
 resource attributes (`service.name`, `service.version`, `os.type`, …), `attributes_json` carries
 the point's own attributes, and neither carries `user.id`, `user.email` or `organization.id` —
 Factory's native export puts those identity keys on every data point (the vocabulary table below
