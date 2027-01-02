@@ -50,16 +50,17 @@ public static class GateProgramsProbe
         string currentOs = operatingSystem == OperatingSystemKind.Windows ? "windows" : "unix";
         List<GateCommand> applicable = [.. commands.Where(command => command.Run.Count > 0 && (command.Os is null || command.Os == currentOs))];
 
-        List<string> missing =
+        // A relative path names a different file in each directory; a bare name is the same program everywhere.
+        List<IGrouping<(string Program, string Directory), GateCommand>> missing =
         [
             .. applicable
                 .Where(command => !IsPresent(repositoryRoot, command, programs))
-                // A relative path names a different file in each directory; a bare name is the same program everywhere.
                 .GroupBy(command => (
                     Program: command.Run[0],
-                    Directory: IsRelativePath(command.Run[0]) ? command.WorkingDirectory ?? string.Empty : string.Empty))
-                .Select(group => Describe(group.Key.Program, group, group.Key.Directory)),
+                    Directory: IsRelativePath(command.Run[0]) ? command.WorkingDirectory ?? string.Empty : string.Empty)),
         ];
+        string missingNames = Missing(byPath: false);
+        string missingPaths = Missing(byPath: true);
 
         // dotnet reads the manifest from the directory a gate starts in, so one tool can be restored in one and not another.
         List<IGrouping<(string Directory, string Tool), GateCommand>> tools = Find(programs, "dotnet") is null
@@ -75,8 +76,13 @@ public static class GateProgramsProbe
             tool.Key.Tool, Path.Combine(repositoryRoot, tool.Key.Directory), programs, cancellationToken))).ConfigureAwait(false);
 
         List<string> problems = [];
-        if (missing.Count > 0)
-            problems.Add($"review gates start programs this machine does not have: {string.Join(", ", missing)}; install each and put it on PATH");
+        if (missingNames.Length > 0)
+            problems.Add($"review gates start programs this machine does not have: {missingNames}; install each and put it on PATH");
+        if (missingPaths.Length > 0)
+            problems.Add(
+                $"review gates start files that are not there or cannot be run: {missingPaths}; correct each path in the gate, " +
+                "and write a relative one from the gate's working-directory (the repository root when it declares none); " +
+                "if the path is right, on Unix, make the file executable");
         List<IGrouping<string, IGrouping<(string Directory, string Tool), GateCommand>>> unrestored =
             [.. In(ToolState.NotRestored).GroupBy(tool => tool.Key.Directory, StringComparer.Ordinal)];
         problems.AddRange(unrestored.Select(directory =>
@@ -91,6 +97,10 @@ public static class GateProgramsProbe
         return problems.Count == 0
             ? []
             : [new DoctorCheck(CheckId, true, "warning: " + string.Join(". ", problems), restoreFromRoot ? RestoreCommand : null)];
+
+        string Missing(bool byPath) => string.Join(", ", missing
+            .Where(program => ProcessRunner.ContainsDirectorySeparator(program.Key.Program) == byPath)
+            .Select(program => Describe(program.Key.Program, program, program.Key.Directory)));
 
         IEnumerable<IGrouping<(string Directory, string Tool), GateCommand>> In(ToolState state) =>
             tools.Where((_, index) => states[index] == state);
