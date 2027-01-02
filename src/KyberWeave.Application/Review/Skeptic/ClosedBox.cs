@@ -1,4 +1,6 @@
+using System.Globalization;
 using KyberWeave.Contracts.Repositories;
+using KyberWeave.Core.Processes;
 using KyberWeave.Domain.Host;
 using KyberWeave.Domain.Processes;
 using KyberWeave.Domain.Review.Skeptic;
@@ -24,6 +26,24 @@ public sealed class ClosedBox(IWritableFileSystem disk, IProcessRunner programs,
     private static readonly TimeSpan Limit = TimeSpan.FromMinutes(5);
 
     private static readonly string[] Shown = ["SHOWN:", "NOT SHOWN:"];
+
+    // What a compiler or an interpreter needs of the system. Everything else stays hidden, such as shared folders, other disks and databases.
+    private static readonly string[] MacSystem =
+    [
+        "/usr", "/bin", "/sbin", "/opt", "/System", "/Applications", "/Library/Apple", "/Library/Developer", "/Library/Frameworks",
+        "/Library/Preferences/com.apple.dt.Xcode.plist",
+        "/private/etc", "/private/var/db/dyld", "/private/var/db/timezone", "/private/var/db/xcode_select_link", "/private/var/select",
+        "/dev/null", "/dev/zero", "/dev/random", "/dev/urandom", "/dev/fd", "/dev/dtracehelper"
+    ];
+
+    // Package managers keep the data of installed servers here, inside the folders above.
+    private static readonly string[] MacData = ["/opt/homebrew/var", "/usr/local/var"];
+
+    private static readonly string[] LinuxSystem =
+    [
+        "/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/opt", "/nix",
+        "/etc/alternatives", "/etc/dotnet", "/etc/ld.so.cache", "/etc/ld.so.conf", "/etc/ld.so.conf.d", "/etc/localtime", "/etc/os-release", "/etc/pki", "/etc/ssl"
+    ];
 
     /// <summary>Whether a script can run here.</summary>
     /// <param name="cancellationToken">Cancels the run.</param>
@@ -61,13 +81,13 @@ public sealed class ClosedBox(IWritableFileSystem disk, IProcessRunner programs,
             disk.CreateDirectory(Path.Combine(box, "tmp"));
             RepositoryCopy.Make(disk, root, files, Path.Combine(box, "copy"));
 
-            List<ScriptRun> runs = [];
+            // A script can put a link where the next one would be written, so this program writes nothing after the first one ran.
             foreach ((string name, string text) in scripts)
-            {
                 disk.WriteAllText(Path.Combine(folder, name), text);
-                runs.Add(await RunAsync(box, folder, name, cancellationToken).ConfigureAwait(false));
-            }
 
+            List<ScriptRun> runs = [];
+            foreach ((string name, _) in scripts)
+                runs.Add(await RunAsync(box, folder, name, cancellationToken).ConfigureAwait(false));
             return runs;
         }
         finally
@@ -92,26 +112,37 @@ public sealed class ClosedBox(IWritableFileSystem disk, IProcessRunner programs,
         string tool = Path.GetDirectoryName(disk.GetFinalLinkTarget(program) ?? program)!;
         string packages = environment.GetVariable("NUGET_PACKAGES") ?? Path.Combine(environment.HomeDirectory, ".nuget", "packages");
         bool isMac = environment.OperatingSystem == OperatingSystemKind.MacOS;
-        ProcessRunResult result = await programs.RunAsync(
-            new ProcessRunRequest
-            {
-                Program = isMac ? MacSandbox : LinuxSandbox,
-                Arguments = [.. isMac ? MacArguments(box, [tool, packages]) : LinuxArguments(box, folder, [tool, packages]), program, .. command[1..]],
-                WorkingDirectory = folder,
-                Environment = Variables(box, tool, packages),
-                Timeout = Limit,
-                MaxOutputBytes = MostOutput
-            },
-            cancellationToken).ConfigureAwait(false);
+        ProcessRunResult result;
+        try
+        {
+            result = await programs.RunAsync(
+                new ProcessRunRequest
+                {
+                    Program = isMac ? MacSandbox : LinuxSandbox,
+                    Arguments = [.. isMac ? MacArguments(box, [tool, packages]) : LinuxArguments(box, folder, [tool, packages]), program, .. command[1..]],
+                    WorkingDirectory = folder,
+                    Environment = Variables(box, tool, packages),
+                    Timeout = Limit,
+                    MaxOutputBytes = MostOutput
+                },
+                cancellationToken).ConfigureAwait(false);
+        }
+        catch (OutputLimitExceededException)
+        {
+            return new ScriptRun(name, $"it printed more than {MostOutput / 1024} KB and was stopped", HasRun: false);
+        }
+
         if (result.TimedOut)
             return new ScriptRun(name, $"it was not done after {Limit.TotalMinutes:0} minutes", HasRun: false);
+        if (result.ExitCode != 0)
+            return new ScriptRun(name, string.Create(CultureInfo.InvariantCulture, $"it ended with exit code {result.ExitCode}: {Last(result.Output)}"), HasRun: false);
 
         string? said = result.Output.ReplaceLineEndings("\n").Split('\n').Select(line => line.Trim())
             .FirstOrDefault(line => Shown.Any(word => line.StartsWith(word, StringComparison.Ordinal)));
         return said is null ? new ScriptRun(name, Last(result.Output), HasRun: false) : new ScriptRun(name, said, HasRun: true);
     }
 
-    /// <summary>Everything is forbidden, then reading the system and writing into the box is allowed. The last rule that fits wins.</summary>
+    /// <summary>Everything is forbidden, then reading parts of the system and writing into the box is allowed. The last rule that fits wins.</summary>
     private string[] MacArguments(string box, string[] readable)
     {
         string home = environment.HomeDirectory;
@@ -119,14 +150,14 @@ public sealed class ClosedBox(IWritableFileSystem disk, IProcessRunner programs,
             (version 1)
             (deny default)
             (allow process*) (allow signal (target same-sandbox)) (allow sysctl*) (allow mach*) (allow ipc*) (allow system*)
-            (allow file-read*)
-            (deny file-read* {string.Join(' ', Paths(home))})
+            (allow file-read* (literal "/") {string.Join(' ', MacSystem.SelectMany(Paths))})
+            (deny file-read* {string.Join(' ', Paths(home))} {string.Join(' ', MacData.SelectMany(Paths))})
             (allow file-read-metadata)
             (allow file-read* {string.Join(' ', readable.SelectMany(Paths))})
             (allow file-read* file-write* {string.Join(' ', Paths(box))})
             (allow file-write* (literal "/dev/null") (literal "/dev/tty"))
             (deny network*)
-            (allow network* (local unix)) (allow network* (remote unix))
+            (allow network* {string.Join(' ', Paths(box))})
             """;
         return ["-p", profile];
 
@@ -140,10 +171,10 @@ public sealed class ClosedBox(IWritableFileSystem disk, IProcessRunner programs,
         }
     }
 
-    /// <summary>The whole system can be read, an empty folder hides the home folder, and only the box can be written.</summary>
+    /// <summary>The box starts empty. Parts of the system can be read, an empty folder hides a home folder inside them, and only the box can be written.</summary>
     private string[] LinuxArguments(string box, string folder, string[] readable) =>
     [
-        "--ro-bind", "/", "/",
+        .. LinuxSystem.SelectMany(path => new[] { "--ro-bind-try", path, path }),
         "--tmpfs", environment.HomeDirectory,
         .. readable.Where(disk.DirectoryExists).SelectMany(path => new[] { "--ro-bind", path, path }),
         "--bind", box, box,

@@ -697,6 +697,20 @@ jobs:
           npm install --global @colbymchenry/codegraph@1.6.7
           codegraph --version
 
+      # ClosedBoxTests proves what a script in the review's sandbox can reach. Ubuntu keeps an ordinary
+      # program from making the user namespace that bubblewrap needs, so this job's runner allows it.
+      - name: Install the sandbox of the code skeptic
+        if: steps.verdict.outputs.skip != 'true'
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y bubblewrap
+          if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
+          bwrap --version
+
       # ProseRuleGradingTests asks Jev whether the shipped prose states each catalog rule
       # (docs/standards/test/README.md#prose-rules). It runs only when the secret is set: a fork's
       # pull request gets no secrets, so KW_PROSE_GRADE is empty and the test skips with its reason.
@@ -712,6 +726,8 @@ jobs:
           KW_PROSE_GRADE_MODEL: typesafe/jev-1.14
           # The real-CodeGraph test fails rather than skips when it is set and the CLI is missing.
           KW_REQUIRE_CODEGRAPH: "1"
+          # So does the sandbox test, when the sandbox is missing or does not start.
+          KW_REQUIRE_SANDBOX: "1"
         run: >
           dotnet test tests/KyberWeave.Integration.Tests/KyberWeave.Integration.Tests.csproj
           -c ${{ env.CONFIGURATION }}

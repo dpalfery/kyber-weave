@@ -22,7 +22,8 @@ public sealed class SkepticStarter(
     SkepticWorkFolder folder,
     SkepticSteps steps)
 {
-    // Measured with the worker model of this repository: $2.69 for 0.67 MB of assignments, settling included.
+    // Measured with the worker model of this repository: $2.69 for 0.67 MB of assignments. That is the whole bill, so it
+    // also holds settling and what the workers read on their own, such as change.md.
     private const decimal DollarsPerCharacter = 4m / 1_000_000m;
 
     /// <summary>Starts a review.</summary>
@@ -47,6 +48,20 @@ public sealed class SkepticStarter(
             return Blocked(result.Problem!);
 
         string work = folder.Create(root);
+        try
+        {
+            return await HandOutAsync(root, request, found, intent, work, cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            folder.Discard(work);
+            throw;
+        }
+    }
+
+    private async Task<ReviewCommandResult> HandOutAsync(
+        string root, SkepticStartRequest request, SkepticFacts found, string? intent, string work, CancellationToken cancellationToken)
+    {
         string? commit = request.Review.PullRequest ? found.Change.BaseCommit : null;
         SkepticBrief brief = await briefing.CollectAsync(found, work, intent, commit, cancellationToken).ConfigureAwait(false);
         folder.Write(work, "change.md", string.Join("\n\n", excerpts.Of(root, found.Change, int.MaxValue).Select(one => $"## {one.Title}\n\n{one.Text}")));
@@ -79,11 +94,11 @@ public sealed class SkepticStarter(
         return new ReviewCommandResult(1, Epilogue: SkepticReportWriter.Lines(new SkepticReport(SkepticStatus.Blocked, [code + problem], [])));
     }
 
-    /// <summary>Leaves out the last assignments, which are the least important ones, until the rest fits the limit.</summary>
+    /// <summary>Leaves out the last assignments, which are the least important ones, until the rest fits the limit. That can be all of them.</summary>
     private static IReadOnlyList<WrittenJob> Affordable(IReadOnlyList<WrittenJob> jobs, decimal limit, List<string> missing)
     {
         int kept = jobs.Count;
-        while (kept > 1 && jobs.Take(kept).Sum(job => (decimal)job.Job.Size) * DollarsPerCharacter > limit)
+        while (kept > 0 && jobs.Take(kept).Sum(job => (decimal)job.Job.Size) * DollarsPerCharacter > limit)
             kept--;
         missing.AddRange(jobs.Skip(kept).Select(job => string.Create(
             CultureInfo.InvariantCulture,

@@ -1,8 +1,8 @@
 using System.Text.RegularExpressions;
 using KyberWeave.Application.Review.Rules;
 using KyberWeave.Contracts.Repositories;
+using KyberWeave.Core.FileSystem;
 using KyberWeave.Core.Review;
-using KyberWeave.Domain.Review.Rules;
 
 namespace KyberWeave.Application.Review.Skeptic;
 
@@ -22,17 +22,13 @@ public sealed partial class TestProjectMap(IFileSystem files)
     /// <param name="root">The repository root.</param>
     /// <param name="listed">The repository's files.</param>
     /// <param name="wanted">The test projects to use, as globs; empty takes every test project that is not an integration test.</param>
-    internal IReadOnlyDictionary<string, IReadOnlyList<string>> Reach(string root, IReadOnlyList<string> listed, IReadOnlyList<string> wanted)
+    /// <param name="notes">Receives the project files that could not be read.</param>
+    internal IReadOnlyDictionary<string, IReadOnlyList<string>> Reach(string root, IReadOnlyList<string> listed, IReadOnlyList<string> wanted, List<string> notes)
     {
-        ProjectFileOutliner outliner = new();
-        Dictionary<string, string> byName = new(StringComparer.OrdinalIgnoreCase);
+        string[] projects = [.. listed.Where(IsProject)];
         Dictionary<string, string[]> references = new(StringComparer.Ordinal);
-        foreach (string project in listed.Where(IsProject))
-        {
-            SourceOutline outline = outliner.Outline(files.ReadAllText(Path.Combine(root, project)));
-            byName[Path.GetFileNameWithoutExtension(project)] = project;
-            references[project] = [.. outline.Projects.Select(one => one.Text)];
-        }
+        foreach (string project in projects)
+            references[project] = [.. ReferencesOf(root, project, notes).Select(reference => Resolve(project, reference, projects)).OfType<string>()];
 
         Regex[] patterns = [.. wanted.Select(PathGlob.Compile)];
         IEnumerable<string> tests = references.Keys.Where(project => patterns.Length > 0
@@ -46,7 +42,7 @@ public sealed partial class TestProjectMap(IFileSystem files)
             Queue<string> waiting = new([test]);
             while (waiting.TryDequeue(out string? project))
             {
-                foreach (string next in references[project].Select(name => byName.GetValueOrDefault(name)).OfType<string>().Where(seen.Add))
+                foreach (string next in references[project].Where(seen.Add))
                 {
                     waiting.Enqueue(next);
                     if (!reach.TryGetValue(next, out List<string>? mine))
@@ -57,6 +53,42 @@ public sealed partial class TestProjectMap(IFileSystem files)
         }
 
         return reach.ToDictionary(one => one.Key, one => (IReadOnlyList<string>)one.Value, StringComparer.Ordinal);
+    }
+
+    private IReadOnlyList<string> ReferencesOf(string root, string project, List<string> notes)
+    {
+        try
+        {
+            return ProjectFileOutliner.ProjectPaths(files.ReadAllText(Path.Combine(root, project)));
+        }
+        catch (Exception ex) when (ex is InvalidDataException || FileFailure.Is(ex))
+        {
+            notes.Add($"`{project}` could not be read, so nobody knows which projects it references: {ex.Message}");
+            return [];
+        }
+    }
+
+    /// <summary>The project that a reference leads to. Two projects can have the same name, so its path decides.</summary>
+    private static string? Resolve(string project, string reference, string[] projects)
+    {
+        List<string> parts = [.. project.Split('/')[..^1]];
+        foreach (string part in reference.Trim().Replace('\\', '/').Split('/'))
+        {
+            if (part == ".." && parts.Count > 0)
+                parts.RemoveAt(parts.Count - 1);
+            else if (part != ".")
+                parts.Add(part);
+        }
+
+        string path = string.Join('/', parts);
+        if (Array.Find(projects, one => string.Equals(one, path, StringComparison.OrdinalIgnoreCase)) is { } exact)
+            return exact;
+
+        // Only a build knows what a property in a path stands for. The name is enough when one project has it.
+        string[] named = reference.Contains("$(", StringComparison.Ordinal)
+            ? [.. projects.Where(one => string.Equals(one.Split('/')[^1], parts[^1], StringComparison.OrdinalIgnoreCase))]
+            : [];
+        return named.Length == 1 ? named[0] : null;
     }
 
     private static bool IsProject(string path) => path.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase);

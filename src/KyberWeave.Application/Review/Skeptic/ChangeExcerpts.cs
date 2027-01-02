@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using KyberWeave.Contracts.Repositories;
+using KyberWeave.Core.FileSystem;
 using KyberWeave.Domain.Review.Rules;
 
 namespace KyberWeave.Application.Review.Skeptic;
@@ -32,7 +33,12 @@ public sealed partial class ChangeExcerpts(IFileSystem files)
     {
         foreach (ReviewChangedFile file in change.Files.Where(file => file.Hunks.Count > 0 && !MadeByATool().IsMatch(file.Path)))
         {
-            string[] source = file.Kind == ReviewChangeKind.Deleted ? [] : files.ReadAllText(Path.Combine(root, file.Path)).ReplaceLineEndings("\n").Split('\n');
+            if ((file.Kind == ReviewChangeKind.Deleted ? [] : Read(Path.Combine(root, file.Path))) is not { } source)
+            {
+                yield return ($"{file.Path} (it could not be read, so only the changed lines are here)", file, ShowOnly(file.Hunks));
+                continue;
+            }
+
             int around = IsText(file.Path) ? AroundText : AroundCode;
             List<List<ReviewChangeHunk>> pieces = Cut(source, file.Hunks, longest, around);
             for (int piece = 0; piece < pieces.Count; piece++)
@@ -83,6 +89,25 @@ public sealed partial class ChangeExcerpts(IFileSystem files)
             return source.Take(LastShown(hunk)).Skip(first - 1).Concat(hunk.Removed).Sum(line => line.Length + NumberWidth);
         }
     }
+
+    private string[]? Read(string path)
+    {
+        try
+        {
+            return files.ReadAllText(path).ReplaceLineEndings("\n").Split('\n');
+        }
+        catch (Exception ex) when (FileFailure.Is(ex))
+        {
+            return null;
+        }
+    }
+
+    /// <summary>The changed lines as git gave them, without the lines around them.</summary>
+    private static string ShowOnly(IReadOnlyList<ReviewChangeHunk> hunks) => string.Join("\n...\n", hunks.Select(hunk => string.Join('\n',
+    [
+        .. hunk.Removed.Select(line => $"-      {line}"),
+        .. hunk.Added.Select((line, at) => string.Create(CultureInfo.InvariantCulture, $"+{hunk.NewStart + at,5} {line}"))
+    ])));
 
     private static bool IsShort(string[] source) => source.Length <= WholeLines && source.Sum(line => line.Length) <= WholeCharacters;
 

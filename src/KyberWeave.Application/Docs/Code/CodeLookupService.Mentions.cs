@@ -50,7 +50,7 @@ public sealed partial class CodeLookupService
         }
 
         if (all.Count == 0)
-            return provenance + "\n" + $"No line in any file, tracked or new, holds '{Clip(wanted, MaxSummaryNameLength)}'.";
+            return provenance + "\n" + $"No line in any text file, tracked or new, holds '{Clip(wanted, MaxSummaryNameLength)}'. Binary files and files that git ignores were not searched.";
 
         // A document or a setting is never linked by the index, so it must not look like a use that the index missed.
         HashSet<string> languages = new(SymbolMentionScanner.Extensions(index?.Definitions.Select(one => one.FilePath) ?? []), StringComparer.OrdinalIgnoreCase);

@@ -1,4 +1,6 @@
+using KyberWeave.Core.Configuration;
 using KyberWeave.Domain.Review.Rules;
+using KyberWeave.Domain.Review.Skeptic;
 
 namespace KyberWeave.Application.Tests.Review.Skeptic;
 
@@ -16,4 +18,9 @@ internal static class SkepticTestData
                 ReviewChangeKind.Modified,
                 [new ReviewChangeHunk(file.First, file.First, [], [.. Enumerable.Repeat("added", file.Last - file.First + 1)])]))
         ]);
+
+    /// <summary>A review whose workers are reading.</summary>
+    /// <param name="root">The repository root.</param>
+    internal static SkepticReviewState Reading(string root) => new(
+        root, new SkepticRequest(root, null, null, false), "code", new ReviewSkeptic(), SkepticStage.Reading, [new SkepticJob("code1", SkepticPart.Code, ["src/A.cs"], 1)]);
 }

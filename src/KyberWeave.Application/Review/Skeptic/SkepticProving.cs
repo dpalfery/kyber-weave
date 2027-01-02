@@ -42,15 +42,24 @@ public sealed class SkepticProving(ClosedBox box, IFileSystem files)
     {
         ScriptRun[] done = [.. state.Runs.Where(run => run.HasRun)];
         List<(string Name, string Text)> scripts = [];
+        List<ScriptRun> unread = [];
         foreach (string id in job.Items.Where(id => !done.Any(run => IdOf(run) == id)))
         {
             string? name = Endings.Select(ending => id + ending).FirstOrDefault(file => files.FileExists(Path.Combine(work, SkepticAssignments.ScriptFolder, file)));
-            if (name is not null && Read(Path.Combine(work, SkepticAssignments.ScriptFolder, name)) is { } text)
+            if (name is null)
+                continue;
+            if (Read(Path.Combine(work, SkepticAssignments.ScriptFolder, name)) is { } text)
                 scripts.Add((name, text));
+            else
+                unread.Add(new ScriptRun(name, "it could not be read, or it is larger than 1 MB", HasRun: false));
         }
 
-        return scripts.Count == 0 ? done : [.. done, .. await box.RunAsync(state.Root, listed, scripts, cancellationToken).ConfigureAwait(false)];
+        return scripts.Count == 0 ? [.. done, .. unread] : [.. done, .. unread, .. await box.RunAsync(state.Root, listed, scripts, cancellationToken).ConfigureAwait(false)];
     }
+
+    /// <summary>Whether an answer names a script.</summary>
+    /// <param name="text">A part of the answer.</param>
+    internal static bool IsScript(string text) => Endings.Any(ending => text.EndsWith(ending, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Moves each finding to where its script puts it: shown goes to the findings, not shown to the opinions.</summary>
     /// <param name="state">The review, with the runs in it.</param>
@@ -89,7 +98,7 @@ public sealed class SkepticProving(ClosedBox box, IFileSystem files)
     {
         try
         {
-            return files.ReadAllText(path);
+            return files.GetLength(path) <= SkepticWorkFolder.LongestAnswer ? files.ReadAllText(path) : null;
         }
         catch (Exception ex) when (FileFailure.Is(ex))
         {

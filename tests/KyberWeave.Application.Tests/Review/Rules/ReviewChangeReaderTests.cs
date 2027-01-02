@@ -42,6 +42,21 @@ public sealed class ReviewChangeReaderTests : IDisposable
             () => _services.Get<IReviewChangeReader>().ReadAsync(_services.Root, "origin/HEAD", TestContext.Current.CancellationToken));
     }
 
+    [Theory]
+    [InlineData(true, "new.cs,old.cs")]
+    [InlineData(false, "new.cs")]
+    public async Task ANewFileWhereAMovedOneStoodIsPartOfTheChange(bool isThere, string expected)
+    {
+        _services.Write("new.cs", "class A;\nclass B;\n");
+        if (isThere)
+            _services.Write("old.cs", "class C;\n");
+        _services.ScriptPatch("diff --git a/old.cs b/new.cs\nsimilarity index 90%\nrename from old.cs\nrename to new.cs\n--- a/old.cs\n+++ b/new.cs\n@@ -1,0 +2 @@\n+class B;\n", "old.cs");
+
+        ReviewedChange change = await _services.Get<IReviewChangeReader>().ReadAsync(_services.Root, "origin/HEAD", TestContext.Current.CancellationToken);
+
+        Assert.Equal(expected.Split(','), change.Files.Select(file => file.Path));
+    }
+
     private async Task<ReviewChangedFile> ReadAsync(string text)
     {
         _services.Write("new.txt", text);

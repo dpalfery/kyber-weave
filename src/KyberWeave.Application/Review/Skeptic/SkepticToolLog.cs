@@ -22,6 +22,9 @@ public sealed class SkepticToolLog(IWritableFileSystem files, IProcessEnvironmen
 
     private const string Ending = ".tools.jsonl";
 
+    // About ten thousand calls.
+    private const long LongestLog = 1024 * 1024;
+
     private static readonly TimeSpan LongestReview = TimeSpan.FromHours(24);
     private static readonly TimeSpan Kept = TimeSpan.FromDays(180);
 
@@ -41,7 +44,8 @@ public sealed class SkepticToolLog(IWritableFileSystem files, IProcessEnvironmen
 
     /// <summary>Starts the count of a new review, and removes counts that are old.</summary>
     /// <param name="work">The folder of the review.</param>
-    internal void Open(string work)
+    /// <returns>False when another review already has this name.</returns>
+    internal bool TryOpen(string work)
     {
         string path = PathOf(work);
         string folder = Path.GetDirectoryName(path)!;
@@ -49,8 +53,12 @@ public sealed class SkepticToolLog(IWritableFileSystem files, IProcessEnvironmen
         string oldest = SkepticWorkFolder.NameOf(clock.GetUtcNow() - Kept);
         foreach (string old in files.EnumerateFiles(folder, $"*{Ending}", recursive: false).Where(one => string.CompareOrdinal(Path.GetFileName(one), oldest) < 0).ToArray())
             files.DeleteFile(old);
-        files.WriteAllText(path, string.Empty);
+        return files.TryCreateNewFile(path);
     }
+
+    /// <summary>Removes the count of a review that could not start.</summary>
+    /// <param name="work">The folder of the review.</param>
+    internal void Discard(string work) => files.DeleteFile(PathOf(work));
 
     /// <summary>Counts one call for the review under way in a repository. Without one it does nothing.</summary>
     /// <param name="root">The folder the call was about.</param>
@@ -69,13 +77,10 @@ public sealed class SkepticToolLog(IWritableFileSystem files, IProcessEnvironmen
 
             string earliest = SkepticWorkFolder.NameOf(clock.GetUtcNow() - LongestReview);
             string? work = files.EnumerateDirectories(all)
-                .Where(folder => string.CompareOrdinal(Path.GetFileName(folder), earliest) >= 0 && !files.FileExists(Path.Combine(folder, ReportFile)))
+                .Where(folder => string.CompareOrdinal(Path.GetFileName(folder), earliest) >= 0
+                    && files.FileExists(StateOf(environment, folder)) && !files.FileExists(Path.Combine(folder, ReportFile)))
                 .MaxBy(Path.GetFileName, StringComparer.Ordinal);
-            if (work is null || !files.FileExists(PathOf(work)))
-                return false;
-
-            Add(work, tool, failed);
-            return true;
+            return work is not null && files.FileExists(PathOf(work)) && Add(work, tool, failed);
         }
         catch (Exception ex) when (FileFailure.Is(ex))
         {
@@ -87,10 +92,16 @@ public sealed class SkepticToolLog(IWritableFileSystem files, IProcessEnvironmen
     /// <param name="work">The folder of the review.</param>
     /// <param name="tool">The name of the tool.</param>
     /// <param name="failed">Whether it gave no answer.</param>
-    internal void Add(string work, string tool, bool failed)
+    /// <returns>Whether it was counted. A worker that calls a tool in a loop must not fill the disk.</returns>
+    internal bool Add(string work, string tool, bool failed)
     {
-        using Stream stream = files.OpenAppendShared(PathOf(work));
+        string path = PathOf(work);
+        if (files.FileExists(path) && files.GetLength(path) >= LongestLog)
+            return false;
+
+        using Stream stream = files.OpenAppendShared(path);
         stream.Write(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new Call(clock.GetUtcNow(), tool, failed)) + "\n"));
+        return true;
     }
 
     /// <summary>What the workers of one review used, in one sentence for its report.</summary>
@@ -141,8 +152,15 @@ public sealed class SkepticToolLog(IWritableFileSystem files, IProcessEnvironmen
         }
     }
 
-    private string PathOf(string work) =>
-        Path.Combine(UserStatePaths.SkepticStatesDirectory(environment.HomeDirectory), $"{Path.GetFileName(Path.TrimEndingDirectorySeparator(work))}{Ending}");
+    /// <summary>Where the state of a review is saved. A folder without one belongs to no review that started.</summary>
+    /// <param name="environment">Names the home folder.</param>
+    /// <param name="work">The folder of the review.</param>
+    internal static string StateOf(IProcessEnvironment environment, string work) => InHome(environment, work, ".json");
+
+    private string PathOf(string work) => InHome(environment, work, Ending);
+
+    private static string InHome(IProcessEnvironment environment, string work, string ending) =>
+        Path.Combine(UserStatePaths.SkepticStatesDirectory(environment.HomeDirectory), $"{Path.GetFileName(Path.TrimEndingDirectorySeparator(work))}{ending}");
 
     private sealed record Call(DateTimeOffset At, string Tool, bool Failed);
 }

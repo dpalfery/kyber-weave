@@ -10,6 +10,7 @@ What makes a script worth something:
 - It calls the real code in `../copy/`. Never copy the code into the script or write it again: that would show what your copy does.
 - It uses the input or the state from the report, and nothing that this project could never have.
 - It checks the result, and prints one line that starts with `SHOWN:` or `NOT SHOWN:`, with the input and the result. A script that always prints the same line shows nothing.
+- It ends normally. A script that ends with an error, or prints more than 256 KB, decides nothing.
 - It needs nothing that is not already in the project.
 
 Read the signatures you call before you write, because a script that does not compile shows nothing. Look up the

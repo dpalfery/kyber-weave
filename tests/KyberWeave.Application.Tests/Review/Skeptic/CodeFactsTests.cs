@@ -266,6 +266,21 @@ public sealed class CodeFactsTests : ISourceIndex, IDisposable
     }
 
     [Fact]
+    public async Task AnotherFileThatCannotBeReadStopsNothing()
+    {
+        const string block = "        Open(1440);\n        int size = Measure();\n        Write(size);\n        Close();\n";
+        _services.Write("src/Limits.cs", "class Limits\n{\n    internal const int MostMinutes = 1440;\n}\n");
+        _services.Write("src/Locked.cs", $"class Locked\n{{\n    void C()\n    {{\n{block}    }}\n}}\n");
+        _services.Files.FailWhen(operation => operation.Path?.EndsWith("Locked.cs", StringComparison.Ordinal) == true && operation.Name == "ReadAllText", new IOException("locked"));
+        Change("src/A.cs", $"class A\n{{\n    void B()\n    {{\n{block}    }}\n}}\n", before: null);
+
+        SkepticFacts facts = await RunAsync();
+
+        Assert.Equal("`MostMinutes` at `src/Limits.cs:3`", Assert.Single(facts.Findings).Proof);
+        Assert.Empty(facts.Similar);
+    }
+
+    [Fact]
     public async Task CodeThatLooksWrongIsAskedAboutWithoutWorkersToo()
     {
         Change("src/A.cs", "class A\n{\n    void B()\n    {\n        try { Go(); }\n        catch (IOException) { }\n        int a = int.Parse(x);\n    }\n}\n", before: null);

@@ -1,7 +1,11 @@
 using System.Text;
 using System.Text.Json;
 using KyberWeave.Application.Review.Skeptic;
+using KyberWeave.Contracts.Paths;
+using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Arbiter;
+using KyberWeave.Core.Configuration;
+using KyberWeave.Domain.Review.Skeptic;
 using KyberWeave.Tests;
 using Microsoft.Extensions.DependencyInjection;
 using ModelContextProtocol.Server;
@@ -19,7 +23,10 @@ public sealed class ReviewToolUseTests : IDisposable
     [Fact(Timeout = 30_000)]
     public async Task EveryCallOfAReviewIsCountedWithItsOutcome()
     {
-        string work = _services.Get<SkepticWorkFolder>().Create(_services.Root);
+        SkepticWorkFolder folder = _services.Get<SkepticWorkFolder>();
+        string work = folder.Create(_services.Root);
+        folder.Save(work, new SkepticReviewState(
+            _services.Root, new SkepticRequest(_services.Root, null, null, false), "code", new ReviewSkeptic(), SkepticStage.Reading, [new SkepticJob("code1", SkepticPart.Code, [], 1)]));
         string other = Path.Combine(_services.Files.Root, "elsewhere");
 
         string written = await CallAsync(
@@ -28,9 +35,10 @@ public sealed class ReviewToolUseTests : IDisposable
             Call(3, "code_read_symbol_source", "bad", _services.Root),
             Call(4, "code_read_symbol_source", "throw", null),
             Call(5, "code_read_symbol_source", "good", other),
-            Call(6, "code_read_symbol_source", "good", "not/a/full/path"));
+            Call(6, "code_read_symbol_source", "good", "elsewhere"),
+            Call(7, "code_read_symbol_source", "good", "."));
 
-        Assert.Equal([1L, 2L, 3L, 4L, 5L, 6L], JsonRpcOutput.AnsweredIds(written).Order());
+        Assert.Equal([1L, 2L, 3L, 4L, 5L, 6L, 7L], JsonRpcOutput.AnsweredIds(written).Order());
         Assert.Contains("the answer", written, StringComparison.Ordinal);
         Assert.Contains("4× `code_read_symbol_source` (2 without an answer)", _services.Get<SkepticToolLog>().Describe(work), StringComparison.Ordinal);
     }
@@ -62,6 +70,8 @@ public sealed class ReviewToolUseTests : IDisposable
         ServiceCollection registered = [];
         registered.AddSingleton(_services.Get<SkepticToolLog>());
         registered.AddSingleton(new DocsHostRoot(_services.Root));
+        registered.AddSingleton<IPathResolver>(_services.Paths);
+        registered.AddSingleton<IProcessEnvironment>(_services.Environment);
         await using ServiceProvider provider = registered.BuildServiceProvider();
         await using McpServer server = McpServer.Create(transport, options, serviceProvider: provider);
         await server.RunAsync(cancellationToken);

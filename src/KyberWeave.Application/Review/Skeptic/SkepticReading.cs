@@ -106,10 +106,11 @@ public sealed partial class SkepticReading(SkepticWorkFolder folder, ProofCheck 
             if (Find(answer, promise.Id) is not { } line)
                 continue;
 
-            if (Is(line, "broken") && Own(answer, promise.Id) is { SeeAlso: null })
+            // A broken promise without a word about how is asked again, and then listed as left out.
+            if (Is(line, "broken") && line.Part(2) is { Length: > 0 } what && Own(answer, promise.Id) is { SeeAlso: null })
             {
                 string proof = string.Join(" | ", line.Parts.Skip(3)).Trim();
-                reports.Add(new SkepticFinding(ReviewFixLevel.Major, SkepticKind.Promise, line.Part(1), $"{promise.Id} is broken: {line.Parts[2].TrimEnd('.')}")
+                reports.Add(new SkepticFinding(ReviewFixLevel.Major, SkepticKind.Promise, line.Part(1), $"{promise.Id} is broken: {what.TrimEnd('.')}")
                 {
                     Proof = proof.Length == 0 ? null : proof.TrimEnd('.'),
                     Details = [$"{promise.Id} asked: {promise.Text}"]

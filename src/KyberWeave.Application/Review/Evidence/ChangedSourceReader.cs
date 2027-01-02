@@ -2,6 +2,7 @@ using System.Globalization;
 using KyberWeave.Application.Review.Rules;
 using KyberWeave.Application.Review.Skeptic;
 using KyberWeave.Contracts.Repositories;
+using KyberWeave.Core.FileSystem;
 using KyberWeave.Domain.Review.Evidence;
 using KyberWeave.Domain.Review.Rules;
 
@@ -29,20 +30,29 @@ public sealed class ChangedSourceReader(IFileSystem files, ISourceIndex index)
 
         List<ChangedSource> sources = [];
         List<string> unknown = [];
+        List<string> unread = [];
         foreach (ReviewChangedFile file in code)
         {
             string full = Path.Combine(root, file.Path);
             string? language = SourceLanguage.Of(file.Path);
             _ = indexed.TryGetValue(file.Path, out IndexedSource? source);
-            if ((language is null && source is null) || !files.FileExists(full))
+            if (language is null && source is null)
                 continue;
 
-            bool isKnown = MethodReader.Parses(file.Path) || (source is not null && IndexedOutline.IsCurrent(files.ReadAllBytes(full), source));
+            if (Read(full) is not ({ } bytes, { } text))
+            {
+                unread.Add(file.Path);
+                continue;
+            }
+
+            bool isKnown = MethodReader.Parses(file.Path) || (source is not null && IndexedOutline.IsCurrent(bytes, source));
             if (!isKnown && language is not null)
                 unknown.Add(file.Path);
-            sources.Add(Read(file, language, files.ReadAllText(full).ReplaceLineEndings("\n"), isKnown, source?.Methods ?? []));
+            sources.Add(Read(file, language, text.ReplaceLineEndings("\n"), isKnown, source?.Methods ?? []));
         }
 
+        if (unread.Count > 0)
+            notes.Add($"{FileNames.Short(unread)} could not be read, so the checks of single methods left it out.");
         if (unknown.Count > 0)
         {
             notes.Add(string.Create(
@@ -51,6 +61,18 @@ public sealed class ChangedSourceReader(IFileSystem files, ISourceIndex index)
         }
 
         return sources;
+    }
+
+    private (byte[]? Bytes, string? Text) Read(string path)
+    {
+        try
+        {
+            return (files.ReadAllBytes(path), files.ReadAllText(path));
+        }
+        catch (Exception ex) when (FileFailure.Is(ex))
+        {
+            return (null, null);
+        }
     }
 
     private static ChangedSource Read(ReviewChangedFile file, string? language, string text, bool isKnown, IReadOnlyList<SourceSpan> spans)

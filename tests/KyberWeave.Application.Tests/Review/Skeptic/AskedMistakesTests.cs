@@ -103,7 +103,7 @@ public sealed class AskedMistakesTests : IReviewChangeReader, IDeliberateMistake
     private Task<SkepticReviewState> TryAsync(SkepticReviewState state)
     {
         SkepticToolLog log = _services.Get<SkepticToolLog>();
-        log.Open(Work);
+        _ = log.TryOpen(Work);
         return new AskedMistakes(this, this, log).TryAsync(Work, state, [], TestContext.Current.CancellationToken);
     }
 }

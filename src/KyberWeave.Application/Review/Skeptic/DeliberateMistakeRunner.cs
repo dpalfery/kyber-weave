@@ -50,8 +50,8 @@ public sealed partial class DeliberateMistakeRunner(
         [
             .. change.Files.Where(file => file.Kind != ReviewChangeKind.Deleted && !TestFiles.Holds(file.Path) && _planters.Any(one => one.Reads(file.Path)))
         ];
-        IReadOnlyDictionary<string, IReadOnlyList<string>> testsOf = projects.Reach(root, files, settings.MistakeTestProjects);
         List<string> notes = [];
+        IReadOnlyDictionary<string, IReadOnlyList<string>> testsOf = projects.Reach(root, files, settings.MistakeTestProjects, notes);
         List<Target> targets = [];
         foreach (ReviewChangedFile file in changed)
         {
@@ -79,7 +79,8 @@ public sealed partial class DeliberateMistakeRunner(
         ArgumentNullException.ThrowIfNull(asked);
         ArgumentNullException.ThrowIfNull(settings);
 
-        IReadOnlyDictionary<string, IReadOnlyList<string>> testsOf = projects.Reach(root, files, settings.MistakeTestProjects);
+        List<string> notes = [];
+        IReadOnlyDictionary<string, IReadOnlyList<string>> testsOf = projects.Reach(root, files, settings.MistakeTestProjects, notes);
         List<Target> targets = [];
         foreach (IGrouping<string, (AskedMistake Mistake, int Id)> file in asked.Select((one, at) => (one, at + 1)).GroupBy(one => one.one.Path, StringComparer.Ordinal))
         {
@@ -88,7 +89,7 @@ public sealed partial class DeliberateMistakeRunner(
                 targets.Add(new Target(file.Key, project, tests, []) { Asked = file.ToDictionary(one => one.Id, one => one.Mistake) });
         }
 
-        return await TryAsync(root, files, change, targets, [], cancellationToken).ConfigureAwait(false);
+        return await TryAsync(root, files, change, targets, notes, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<MistakeResult> TryAsync(

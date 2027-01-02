@@ -14,9 +14,8 @@ namespace KyberWeave.Application.Review.Evidence;
 public sealed partial class RecordedFieldCheck(IFileSystem files)
 {
     // With fewer names than this, or with fewer of them recorded, the likeness of code and recording is chance.
-    private const int LeastFields = 3;
+    internal const int LeastFields = 3;
     private const double LeastRecorded = 0.6;
-    private const int MostUnread = 30;
     private const long LongestRecording = 2 * 1024 * 1024;
 
     /// <summary>The fields a file reads by their names in quotes, each with the first line that reads it.</summary>
@@ -57,10 +56,13 @@ public sealed partial class RecordedFieldCheck(IFileSystem files)
         [
             .. recordings.AsParallel().AsOrdered().Select(path => (Path: path, Names: NamesIn(Path.Combine(root, path)))).Where(one => one.Names.Count > 0)
         ];
+        if (all.Length == 0)
+            return null;
+
         if (!isChosen)
         {
             (string Path, HashSet<string> Names) best = all.MaxBy(one => one.Names.Count(wanted.Contains));
-            if (best.Path is null || best.Names.Count(wanted.Contains) < LeastRecorded * wanted.Count)
+            if (best.Names.Count(wanted.Contains) < LeastRecorded * wanted.Count)
                 return null;
 
             // What stands in one folder was recorded for the same code, each file with another answer.
@@ -69,13 +71,11 @@ public sealed partial class RecordedFieldCheck(IFileSystem files)
         }
 
         HashSet<string> recorded = [.. all.SelectMany(one => one.Names)];
-        return all.Length == 0
-            ? null
-            : new RecordedFields(
-                [.. all.Select(one => one.Path)],
-                wanted.Count,
-                [.. fields.Where(field => !recorded.Contains(field.Text))],
-                [.. recorded.Where(name => !wanted.Contains(name)).Order(StringComparer.Ordinal).Take(MostUnread)]);
+        return new RecordedFields(
+            [.. all.Select(one => one.Path)],
+            wanted.Count,
+            [.. fields.Where(field => !recorded.Contains(field.Text))],
+            [.. recorded.Where(name => !wanted.Contains(name)).Order(StringComparer.Ordinal)]);
     }
 
     private HashSet<string> NamesIn(string path)

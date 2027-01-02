@@ -94,6 +94,13 @@ public sealed partial class CodeLookupService
             return provenance + $"\n'{file}' reads no JSON field by a name in quotes, so there is nothing to compare.";
 
         string? chosen = IndexPath(recordings)?.TrimEnd('/');
+        if (chosen is null && fields.Count < RecordedFieldCheck.LeastFields)
+        {
+            return provenance + "\n" + string.Create(
+                CultureInfo.InvariantCulture,
+                $"'{file}' reads only {fields.Count} JSON field(s), too few to tell which recorded JSON belongs to it. Name that JSON with recordings to compare them: {Listed(fields)}.");
+        }
+
         string[] where = chosen is null ? ["*.json", "*.jsonl"] : [":(literal)" + chosen];
         GitGrepOutput grep = await GitGrepAsync(
             ["--untracked", "-l", "-z", "-I", "-F", .. fields.SelectMany(field => new[] { "-e", $"\"{field.Text}\"" }), "--", .. where],
@@ -109,9 +116,14 @@ public sealed partial class CodeLookupService
         return compared is null
             ? provenance + "\n" + string.Create(
                 CultureInfo.InvariantCulture,
-                $"'{file}' reads {fields.Count} JSON field(s), and no recorded JSON belongs to it: {(chosen is null ? "no JSON in a test folder holds most of them" : $"'{recordings}' holds none of them")}. So nothing shows that the real program sends these fields: {string.Join(", ", fields.Select(field => $"{field.Text} (line {field.Line})"))}.")
+                $"'{file}' reads {fields.Count} JSON field(s), and no recorded JSON belongs to it: {(chosen is null ? "no JSON in a test folder holds most of them" : $"'{recordings}' holds none of them")}. So nothing shows that the real program sends these fields: {Listed(fields)}.")
             : FitWithTail(provenance, Describe(path, compared), Summary(compared), budget);
     }
+
+    private const int MostNeverRead = 30;
+
+    private static string Listed(IReadOnlyList<SourceName> fields) =>
+        string.Join(", ", fields.Select(field => string.Create(CultureInfo.InvariantCulture, $"{field.Text} (line {field.Line})")));
 
     private static List<string> Describe(string path, RecordedFields compared) =>
     [
@@ -119,7 +131,11 @@ public sealed partial class CodeLookupService
         .. compared.NeverRecorded.Count == 0
             ? new[] { "Every field the code reads is in a recording." }
             : compared.NeverRecorded.Select(field => string.Create(CultureInfo.InvariantCulture, $"read and never recorded: {field.Text} — {path}:{field.Line}")),
-        .. compared.NeverRead.Count == 0 ? Array.Empty<string>() : [$"recorded and never read: {string.Join(", ", compared.NeverRead)}"]
+        .. compared.NeverRead.Count == 0 ? Array.Empty<string>() :
+        [
+            $"recorded and never read: {string.Join(", ", compared.NeverRead.Take(MostNeverRead))}"
+                + (compared.NeverRead.Count > MostNeverRead ? string.Create(CultureInfo.InvariantCulture, $", … {compared.NeverRead.Count - MostNeverRead} more") : string.Empty)
+        ]
     ];
 
     private static string Summary(RecordedFields compared) => string.Create(
