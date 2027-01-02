@@ -154,6 +154,7 @@ if (-not [string]::IsNullOrEmpty($env:COLUMNS)) {
 }
 
 $esc = [char]27
+[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 if ($width -gt 0) {
     if ($line.Length -gt $width) {
         $line = $line.Substring(0, $width)

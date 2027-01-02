@@ -58,7 +58,7 @@ changes a harness's behaviour on its own.
 | **Owned-file deployment** | Stages Kyber-owned artifacts at per-user locations and records every file with its SHA-256 digest in a Kyber Utilities receipt — separate from Kyber-Squad's. | `kyber-weave utilities statusline deploy` |
 | **Manual activation guidance** | Prints the exact per-harness snippet, with absolute paths, for the user to apply to their own settings. Never writes a settings file. | `kyber-weave utilities statusline deploy` |
 | **Receipt-aware status** | Reports ok, missing, or drift for each owned file by comparing it against its recorded digest. | `kyber-weave utilities statusline status` |
-| **Owned-file and prerequisite doctor** | Checks receipt checksums and the executable bit, plus runtime prerequisites, then prints the activation snippet. Never reads a settings file. | `kyber-weave utilities statusline doctor` |
+| **Owned-file and prerequisite doctor** | Checks receipt checksums and the executable bit (macOS/Linux only), plus runtime prerequisites, then prints the activation snippet. Never reads a settings file. | `kyber-weave utilities statusline doctor` |
 | **Ownership-aware removal** | Deletes only receipt-owned, unmodified files. | `kyber-weave utilities statusline remove` |
 
 ---
@@ -88,7 +88,7 @@ Gemini CLI is out of scope; the Gemini-family target is `agy`.
 
 **OpenCode: not supported in this slice; see [issue #165](https://github.com/dpalfery/kyber-weave/issues/165).**
 
-**Windows:** supported per-user across all four harnesses (`claude` via `statusline.ps1` and `pwsh -File`, `agy` via `statusline.py` and `python`, `pi`, and `commandcode` with JSON-escaped absolute paths).
+**Windows:** supported per-user across all four harnesses (`claude` via `statusline.ps1` and `pwsh -File`, `agy` via `statusline.py` and `python`, `pi` via JSON-escaped absolute paths, and `commandcode` via a PowerShell `Copy-Item` command). On Windows, `agy` defaults to `%USERPROFILE%\.gemini\antigravity-cli` with `KYBER_AGY_CONFIG_DIR` as the override (issue #163 noted an unverified `%APPDATA%\antigravity-cli` hypothesis, not used here so all harness roots match the repository's `antigravity-cli` convention).
 
 ---
 

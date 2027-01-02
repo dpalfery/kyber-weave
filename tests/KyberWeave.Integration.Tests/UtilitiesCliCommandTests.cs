@@ -436,11 +436,12 @@ public sealed class UtilitiesCliCommandTests : IDisposable
     {
         AssertExitCode(0, await Run("utilities", "statusline", "deploy"));
 
-        CliResult run = await RunIn(_checkout, StubBinWithout("jq"), "utilities", "statusline", "doctor");
+        string missingPrerequisite = OperatingSystem.IsWindows() ? "pwsh" : "jq";
+        CliResult run = await RunIn(_checkout, StubBinWithout(missingPrerequisite), "utilities", "statusline", "doctor");
 
         AssertExitCode(1, run);
         string output = Compact(run.Output);
-        Assert.Contains("jq", output, StringComparison.Ordinal);
+        Assert.Contains(missingPrerequisite, output, StringComparison.Ordinal);
         Assert.Contains("fail", output, StringComparison.Ordinal);
     }
 
@@ -554,6 +555,12 @@ public sealed class UtilitiesCliCommandTests : IDisposable
             string directory = Path.Combine(_checkout, ToNative(ProductRelativePath), ProductDirectory(token));
             Directory.CreateDirectory(directory);
             File.WriteAllText(Path.Combine(directory, PrimaryFileName(token)), ArtifactContent(token));
+            if (token == "claude")
+            {
+                // Seed both POSIX and Windows variants beside each other, matching products/kyber-utilities/statusline/claude/.
+                File.WriteAllText(Path.Combine(directory, "statusline.sh"), ArtifactContent("claude"));
+                File.WriteAllText(Path.Combine(directory, "statusline.ps1"), "#Requires -Version 7.0\nWrite-Output 'synthetic-claude-statusline'\n");
+            }
         }
     }
 
@@ -625,6 +632,11 @@ public sealed class UtilitiesCliCommandTests : IDisposable
             currentDirectory: workingDirectory,
             homeDirectory: _home,
             tempDirectory: Path.GetTempPath(),
+            operatingSystem: OperatingSystem.IsWindows()
+                ? KyberWeave.Domain.Host.OperatingSystemKind.Windows
+                : OperatingSystem.IsMacOS()
+                    ? KyberWeave.Domain.Host.OperatingSystemKind.MacOS
+                    : KyberWeave.Domain.Host.OperatingSystemKind.Linux,
             readVariable: name => variables.TryGetValue(name, out string? value) ? value : Environment.GetEnvironmentVariable(name));
         Func<ProcessStartInfo, string, CancellationToken, Task<ProcessResult>> versionProbe = async (startInfo, _, _) =>
         {

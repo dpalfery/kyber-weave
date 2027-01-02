@@ -111,8 +111,8 @@ public static class UtilitiesStatusLineActivationGuidance
     {
         if (isWindows)
         {
-            string modsDirectory = autoLoadDirectory ?? "%USERPROFILE%\\.commandcode\\mods";
-            string destination = Path.Combine(modsDirectory, "kyber-statusline.ts");
+            string modsDirectory = autoLoadDirectory ?? @"$env:USERPROFILE\.commandcode\mods";
+            string destination = $"{modsDirectory.TrimEnd('\\', '/')}\\kyber-statusline.ts";
             return
             [
                 "Command Code: copy this staged mod into your mods directory, then reload:",

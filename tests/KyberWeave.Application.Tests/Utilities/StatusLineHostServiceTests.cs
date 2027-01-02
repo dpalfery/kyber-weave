@@ -89,6 +89,45 @@ public sealed class StatusLineHostServiceTests
     }
 
     [Fact]
+    public void OnWindowsIsOnPathResolvesPathextWithoutLeadingDotsAndIgnoresEmptySegments()
+    {
+        PathFiles files = new(
+            dangling: string.Empty,
+            executable: Path.Combine(Real, "pwsh.exe"));
+        StatusLineHostService noDots = Service(Real, OperatingSystemKind.Windows, "EXE;CMD");
+        StatusLineHostService emptySegments = Service(Real, OperatingSystemKind.Windows, ";;;");
+
+        Assert.True(new StatusLineHostService(
+            files,
+            new FakeProcessEnvironment(
+                operatingSystem: OperatingSystemKind.Windows,
+                readVariable: name => name switch
+                {
+                    "PATH" => Real,
+                    "PATHEXT" => "EXE;CMD",
+                    _ => null
+                }),
+            null!,
+            null!,
+            null!).IsOnPath("pwsh"));
+        Assert.False(emptySegments.IsOnPath("missing"));
+        Assert.True(new StatusLineHostService(
+            files,
+            new FakeProcessEnvironment(
+                operatingSystem: OperatingSystemKind.Windows,
+                readVariable: name => name switch
+                {
+                    "PATH" => Real,
+                    "PATHEXT" => ";;;",
+                    _ => null
+                }),
+            null!,
+            null!,
+            null!).IsOnPath("pwsh"));
+        _ = noDots;
+    }
+
+    [Fact]
     public void OnWindowsHasExecutableBitIsAlwaysTrueAndApplyExecutableBitIsANoOp()
     {
         PathFiles files = new(dangling: string.Empty, executable: string.Empty);
@@ -99,8 +138,14 @@ public sealed class StatusLineHostServiceTests
             null!,
             null!);
 
-        Assert.True(service.HasExecutableBit("/kw/staging/statusline.ps1"));
-        service.ApplyExecutableBit("/kw/staging", [new StatusLineDeploymentFile("statusline.ps1", "echo"u8.ToArray())]);
+        Assert.True(service.HasExecutableBit("/kw/staging/statusline.sh"));
+        Assert.True(service.HasExecutableBit("/kw/staging/statusline.py"));
+        service.ApplyExecutableBit(
+            "/kw/staging",
+            [
+                new StatusLineDeploymentFile("statusline.sh", "echo"u8.ToArray()),
+                new StatusLineDeploymentFile("statusline.py", "print()"u8.ToArray())
+            ]);
     }
 
     private sealed class PathFiles(string dangling, string executable) : IStatusLineFiles

@@ -93,15 +93,18 @@ Arbiter hook path is a separate decision, and it installs only by explicit user 
    with absolute paths, and the user applies it to their own settings. A deployed file is inert
    until then.
 5. **`utilities statusline doctor` never reads settings.** It checks receipt checksums, the
-   executable bit, and prerequisites (`jq`, `git`, and `awk` for Claude Code; `python3` and `git`
-   for `agy`; `node` for Pi; the harness binary and its version; and `kyberdash` for the `agy`
-   variant as a warning), then prints the activation snippet.
-6. **Scope is per-user, on macOS and Linux.** Windows is not supported in this slice; the
-   implementation specifics are recorded in
-   [issue #163](https://github.com/dpalfery/kyber-weave/issues/163).
+   executable bit (macOS and Linux only), and prerequisites (`bash`, `jq`, `git`, and `awk` for
+   Claude Code on POSIX, or `pwsh` and `git` on Windows; `python3` or `python` and `git` for `agy`;
+   `node` for Pi; `node` and `git` for Command Code; the harness binary and its version; and
+   `kyberdash` for the `agy` variant as a warning), then prints the activation snippet.
+6. **Scope is per-user on macOS, Linux, and Windows.** Windows support was added under
+   [issue #163](https://github.com/dpalfery/kyber-weave/issues/163): `claude` deploys
+   `statusline.ps1` via `pwsh -File`, `agy` runs `statusline.py` via `python`, and `pi` and
+   `commandcode` use their cross-platform TypeScript modules with Windows-safe paths and JSON
+   escaping.
 7. **It is not a wider utility platform.** No plugin registry, no generic utility schema, and no
-   second utility type. The slice is one utility — status lines — for three harnesses (Claude
-   Code, agy, and Pi; OpenCode is deferred under issue #165).
+   second utility type. The slice is one utility — status lines — for four harnesses (Claude
+   Code, agy, Pi, and Command Code; OpenCode is deferred under issue #165).
 
 ## Alternatives Considered
 
@@ -130,8 +133,9 @@ Arbiter hook path is a separate decision, and it installs only by explicit user 
   user's, per harness.
 - **Kyber Utilities carries its own receipt and lifecycle**, separate from Kyber-Squad's. The same
   file can be owned by one and not the other, and neither touches the other's state.
-- **Windows has no implementation.** The specifics of how it would be built live in issue #163,
-  not in a `docs/todo` entry, so the plan carries no open Windows work.
+- **Windows support is active per-user** under [issue #163](https://github.com/dpalfery/kyber-weave/issues/163)
+  (PowerShell 7+ `statusline.ps1` for Claude Code, cross-platform Python/TypeScript for `agy`, Pi,
+  and Command Code, with POSIX execute-bit checks skipped on Windows).
 - **Snippet drift is undetectable by the tool.** If the printed snippet and the user's actual
   settings diverge, nothing in Kyber Utilities notices, because it does not read the settings.
 

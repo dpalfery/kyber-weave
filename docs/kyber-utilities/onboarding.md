@@ -50,9 +50,9 @@ kyber-weave utilities statusline remove
   states that **you** apply it.
 - **`status`** compares each owned file against its recorded digest and reports ok, missing, or
   drift.
-- **`doctor`** checks receipt checksums and the executable bit for each owned file, and checks
-  runtime prerequisites. It exits `0` when healthy, `1` on issues, and `2` on a client-input
-  error — the same convention as `squad doctor`.
+- **`doctor`** checks receipt checksums and the executable bit (macOS/Linux only) for each owned
+  file, and checks runtime prerequisites. It exits `0` when healthy, `1` on issues, and `2` on
+  a client-input error — the same convention as `squad doctor`.
 - **`remove`** deletes only files the receipt owns and that still match their digest.
 
 ### Exit codes
@@ -145,13 +145,13 @@ host exposes no cost API, and `/statusline off` hides the whole row.
 
 `doctor` checks:
 
-- receipt checksum health and, on macOS/Linux, the executable bit for each owned file (Windows
-  checks file existence, readability, and `pwsh` availability);
+- receipt checksum health (existence, readability, and SHA-256 verification) for each owned file,
+  plus the executable bit on macOS/Linux (Windows skips the POSIX executable-bit check);
 - runtime prerequisites where the import inventory declares them:
   - macOS/Linux: `bash`, `jq`, `git`, and `awk` for Claude Code; `python3` and `git` for `agy`;
     `node` for Pi; `node` and `git` for Command Code;
-  - Windows: `pwsh` (with version probe) and `git` for Claude Code; `python` and `git` for `agy`;
-    `node` for Pi; `node` and `git` for Command Code;
+  - Windows: `pwsh` (Claude Code only, with version probe) and `git` for Claude Code; `python` and
+    `git` for `agy`; `node` for Pi; `node` and `git` for Command Code;
 - each harness binary and its version;
 - for `agy`, whether `kyberdash` is present — a **warning**, not a failure, because the hand-off
   is optional;
@@ -236,7 +236,10 @@ On Windows, `kyber-weave utilities statusline`:
   execute-bit checks;
 - emits JSON-escaped absolute Windows paths (never `~`), using `pwsh -File "<path>"` for Claude
   Code and `python "<path>"` for `agy`;
-- checks `pwsh` (and its version) plus `git` for Claude Code, and `python` plus `git` for `agy`.
+- checks `pwsh` (and its version) plus `git` for Claude Code, and `python` plus `git` for `agy`;
+- resolves the `agy` Windows root to `%USERPROFILE%\.gemini\antigravity-cli` with
+  `KYBER_AGY_CONFIG_DIR` as the override (matching the repository's `antigravity-cli` convention;
+  issue #163 noted an unverified `%APPDATA%\antigravity-cli` hypothesis that is not used).
 
 ---
 

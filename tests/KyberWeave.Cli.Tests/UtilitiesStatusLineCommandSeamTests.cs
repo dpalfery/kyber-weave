@@ -523,6 +523,8 @@ public sealed class UtilitiesStatusLineCommandSeamTests : IDisposable
         string agyPath = @"C:\Users\alice\.gemini\antigravity-cli\kyber\statusline\statusline.py";
         string piPath = @"C:\Users\alice\.pi\agent\kyber\statusline\statusbar.ts";
         string ccPath = @"C:\Users\alice\.commandcode\kyber\statusline\statusbar.ts";
+        string ccModsDir = @"C:\Users\alice\.commandcode\mods";
+        string ccDestination = @"C:\Users\alice\.commandcode\mods\kyber-statusline.ts";
 
         string claudeSnippet = string.Join('\n',
             UtilitiesStatusLineActivationGuidance.Build(StatusLineTarget.Claude, claudePath, OperatingSystemKind.Windows));
@@ -539,12 +541,18 @@ public sealed class UtilitiesStatusLineCommandSeamTests : IDisposable
                 StatusLineTarget.CommandCode,
                 ccPath,
                 OperatingSystemKind.Windows,
-                @"C:\Users\alice\.commandcode\mods"));
+                ccModsDir));
+        string piFallbackSnippet = string.Join('\n',
+            UtilitiesStatusLineActivationGuidance.Build(StatusLineTarget.Pi, piPath, OperatingSystemKind.Windows));
+        string ccFallbackSnippet = string.Join('\n',
+            UtilitiesStatusLineActivationGuidance.Build(StatusLineTarget.CommandCode, ccPath, OperatingSystemKind.Windows));
 
         Assert.Contains(JsonSerializer.Serialize($"pwsh -File \"{claudePath}\""), claudeSnippet, StringComparison.Ordinal);
         Assert.Contains(JsonSerializer.Serialize($"python \"{agyPath}\""), agySnippet, StringComparison.Ordinal);
         Assert.Contains(JsonSerializer.Serialize(piPath), piSnippet, StringComparison.Ordinal);
-        Assert.Contains(@"C:\Users\alice\.commandcode\mods", ccSnippet, StringComparison.Ordinal);
+        Assert.Contains($"Copy-Item \"{ccPath}\" \"{ccDestination}\"", ccSnippet, StringComparison.Ordinal);
+        Assert.Contains(@"%USERPROFILE%\.pi\agent\extensions", piFallbackSnippet, StringComparison.Ordinal);
+        Assert.Contains(@"Copy-Item """ + ccPath + @""" ""$env:USERPROFILE\.commandcode\mods\kyber-statusline.ts""", ccFallbackSnippet, StringComparison.Ordinal);
         Assert.DoesNotContain("~/", piSnippet, StringComparison.Ordinal);
         Assert.DoesNotContain("~\\", piSnippet, StringComparison.Ordinal);
         Assert.DoesNotContain("~/", ccSnippet, StringComparison.Ordinal);
@@ -555,10 +563,13 @@ public sealed class UtilitiesStatusLineCommandSeamTests : IDisposable
     public async Task WindowsDoctorChecksPwshAndVersionAndSkipsPosixExecuteBit()
     {
         _host.Executables.Add("claude");
+        _host.Executables.Add("agy");
         _host.Executables.Add("pwsh");
+        _host.Executables.Add("python");
         _host.Executables.Add("git");
-        _host.FilesWithoutExecutableBit.Add("statusline.ps1");
+        _host.FilesWithoutExecutableBit.Add("statusline.py");
         _plans.WithReceipt(StatusLineTarget.Claude, Owned("statusline/statusline.ps1"));
+        _plans.WithReceipt(StatusLineTarget.Agy, new StatusLineOwnedFile("statusline/statusline.py", "0123456789abcdef", StatusLineTarget.Agy));
 
         FakeProcessEnvironment windowsEnv = new(
             currentDirectory: Work,
@@ -571,7 +582,7 @@ public sealed class UtilitiesStatusLineCommandSeamTests : IDisposable
                 _host,
                 (info, _, _) => Task.FromResult(new ProcessResult(
                     0,
-                    info.FileName == "pwsh" ? "PowerShell 7.4.6\n" : "claude 2.1.0\n",
+                    info.FileName == "pwsh" ? "PowerShell 7.4.6\n" : "2.1.0\n",
                     string.Empty)),
                 _semantics,
                 _console)
@@ -579,8 +590,56 @@ public sealed class UtilitiesStatusLineCommandSeamTests : IDisposable
 
         Assert.Equal(0, result);
         Assert.Contains("prerequisite 'pwsh' (PowerShell 7.4.6)", _console.Output, StringComparison.Ordinal);
-        Assert.Contains("ok claude: statusline/statusline.ps1", _console.Output, StringComparison.Ordinal);
+        Assert.Contains("ok agy: statusline/statusline.py", _console.Output, StringComparison.Ordinal);
         Assert.Contains("pwsh -File", _console.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task WindowsDoctorReportsVersionUnknownWhenPwshProbeReturnsNullAndChecksAllTargetPrerequisites()
+    {
+        foreach (string exe in (string[])["claude", "agy", "pi", "cmd", "pwsh", "python", "git", "node"])
+            _ = _host.Executables.Add(exe);
+        _plans.WithReceipt(StatusLineTarget.Claude, Owned("statusline/statusline.ps1"));
+
+        FakeProcessEnvironment windowsEnv = new(
+            currentDirectory: Work,
+            homeDirectory: Home,
+            operatingSystem: OperatingSystemKind.Windows);
+
+        int result = await new UtilitiesStatusLineDoctorCommand(
+                windowsEnv,
+                _plans,
+                _host,
+                (info, _, _) => Task.FromResult(
+                    info.FileName == "pwsh"
+                        ? new ProcessResult(1, string.Empty, string.Empty)
+                        : new ProcessResult(0, "1.0.0\n", string.Empty)),
+                _semantics,
+                _console)
+            .ExecuteAsync(null!, new UtilitiesStatusLineSettings(), CancellationToken.None);
+
+        Assert.Equal(0, result);
+        Assert.Contains("prerequisite 'pwsh' (version unknown)", _console.Output, StringComparison.Ordinal);
+        Assert.Contains("ok agy: prerequisite 'python'", _console.Output, StringComparison.Ordinal);
+        Assert.Contains("ok pi: prerequisite 'node'", _console.Output, StringComparison.Ordinal);
+        Assert.Contains("ok commandcode: prerequisite 'git'", _console.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void WindowsDeploySelectsPowerShellArtifactAndPrintsPwshActivationGuidance()
+    {
+        _host.Artifacts.With(StatusLineTarget.Claude, Artifact("statusline/statusline.ps1"));
+        FakeProcessEnvironment windowsEnv = new(
+            currentDirectory: Work,
+            homeDirectory: Home,
+            operatingSystem: OperatingSystemKind.Windows);
+
+        int result = new UtilitiesStatusLineDeployCommand(windowsEnv, _host, _plans, _semantics, _console)
+            .Execute(null!, new UtilitiesStatusLineDeploySettings { Target = "claude" });
+
+        Assert.Equal(0, result);
+        Assert.Contains("pwsh -File", _console.Output, StringComparison.Ordinal);
+        Assert.Contains("statusline.ps1", _console.Output, StringComparison.Ordinal);
     }
 
     private UtilitiesStatusLineStatusCommand Status() =>

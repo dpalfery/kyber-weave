@@ -594,7 +594,7 @@ Owned by the [Kyber Utilities adoption and activation guide](kyber-utilities/onb
 |---|---|---|
 | [`utilities statusline deploy`](kyber-utilities/onboarding.md#command-reference) | `-t\|--target <TARGET>` (`claude` \| `agy` \| `pi`), `--dry-run` | Stage the Kyber-owned status-line artifacts and print the activation snippet. |
 | [`utilities statusline status`](kyber-utilities/onboarding.md#command-reference) | — | Report `ok`, `missing`, or `drift` for each owned file. |
-| [`utilities statusline doctor`](kyber-utilities/onboarding.md#command-reference) | — | Check owned files, the executable bit, and runtime prerequisites. |
+| [`utilities statusline doctor`](kyber-utilities/onboarding.md#command-reference) | — | Check owned files, the executable bit (macOS/Linux only), and runtime prerequisites. |
 | [`utilities statusline remove`](kyber-utilities/onboarding.md#command-reference) | — | Delete receipt-owned, unmodified status-line files. |
 
 ### `review` — the deterministic review half

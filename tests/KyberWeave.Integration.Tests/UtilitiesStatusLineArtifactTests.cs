@@ -376,6 +376,53 @@ public sealed class UtilitiesStatusLineArtifactTests : IDisposable
         Assert.DoesNotContain(CanaryValue, result.StandardError, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task ClaudePowerShellVariantWritesNoFileAnywhereInTheSandbox()
+    {
+        string artifact = RequireArtifact(ClaudePowerShellArtifactRelativePath);
+        string pwsh = RequireRuntime("pwsh");
+        Sandbox sandbox = new(_temp);
+        string artifactDirectory = Path.GetDirectoryName(artifact) ?? string.Empty;
+        Dictionary<string, string> before = Snapshot(sandbox.HomeDirectory, sandbox.WorkDirectory, artifactDirectory);
+
+        ProcessResult result = await RunVariant(sandbox, pwsh, artifact, FixtureText(ClaudeFixture), false);
+
+        AssertSucceeded(result, "Claude PowerShell");
+        AssertNoFilesChanged(before, Snapshot(sandbox.HomeDirectory, sandbox.WorkDirectory, artifactDirectory),
+            "the Claude PowerShell variant");
+    }
+
+    [Fact]
+    public async Task ClaudePowerShellVariantMakesNoNetworkCallThroughTheSandboxStubs()
+    {
+        string artifact = RequireArtifact(ClaudePowerShellArtifactRelativePath);
+        string pwsh = RequireRuntime("pwsh");
+        Sandbox sandbox = new(_temp);
+
+        ProcessResult result = await RunVariant(sandbox, pwsh, artifact, FixtureText(ClaudeFixture), false);
+
+        AssertSucceeded(result, "Claude PowerShell");
+        Assert.False(
+            File.Exists(sandbox.NetworkCalledFile),
+            "The Claude PowerShell variant invoked a network command (curl, wget, or nc); it opens no socket (C8).");
+    }
+
+    [Fact]
+    public async Task ClaudePowerShellVariantShortensWindowsBackslashWorkspacePaths()
+    {
+        string artifact = RequireArtifact(ClaudePowerShellArtifactRelativePath);
+        string pwsh = RequireRuntime("pwsh");
+        Sandbox sandbox = new(_temp);
+        string windowsPayload = FixtureText(ClaudeFixture)
+            .Replace("/synthetic/kyber-claude-workspace", @"C:\\Users\\alice\\repos\\kyber-claude-workspace", StringComparison.Ordinal);
+
+        ProcessResult result = await RunVariant(sandbox, pwsh, artifact, windowsPayload, false);
+
+        AssertSucceeded(result, "Claude PowerShell");
+        AssertRendersValue(result.StandardOutput, "repos/kyber-claude-workspace", "shortened Windows directory");
+        AssertOmits(result.StandardOutput, @"C:\Users\alice", "the full Windows workspace path must be shortened");
+    }
+
     // -----------------------------------------------------------------------------------------
     // agy: the Python variant, its declared segments, and the KyberDash hand-off.
     // -----------------------------------------------------------------------------------------
@@ -970,6 +1017,7 @@ public sealed class UtilitiesStatusLineArtifactTests : IDisposable
         string[] artifacts =
         [
             RequireArtifact(ClaudeArtifactRelativePath),
+            RequireArtifact(ClaudePowerShellArtifactRelativePath),
             RequireArtifact(AgyArtifactRelativePath),
             RequireArtifact(PiArtifactRelativePath),
             RequireArtifact(CommandCodeArtifactRelativePath)
@@ -1522,6 +1570,12 @@ public sealed class UtilitiesStatusLineArtifactTests : IDisposable
             // before the artifact runs — HOME is snapshotted, so redirect bytecode outside it.
             startInfo.Environment["PYTHONPYCACHEPREFIX"] =
                 Path.Combine(Path.GetTempPath(), "kw-statusline-pycache");
+            // pwsh is a .NET host that writes diagnostics lockfiles and XDG state under HOME at startup.
+            startInfo.Environment["DOTNET_EnableDiagnostics"] = "0";
+            string pwshStateRoot = Path.Combine(Path.GetTempPath(), "kw-statusline-pwsh");
+            startInfo.Environment["XDG_DATA_HOME"] = Path.Combine(pwshStateRoot, "data");
+            startInfo.Environment["XDG_CONFIG_HOME"] = Path.Combine(pwshStateRoot, "config");
+            startInfo.Environment["XDG_CACHE_HOME"] = Path.Combine(pwshStateRoot, "cache");
         }
 
         private string PathValue(bool withKyberdash)
