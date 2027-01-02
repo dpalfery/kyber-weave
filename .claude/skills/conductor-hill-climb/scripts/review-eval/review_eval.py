@@ -535,7 +535,7 @@ def walking(out, tree, pack):
     base = (HERE / "walk.md").read_text().format(PACK=pack, TREE=tree)
     items, jobs = walk_items(diff, tree), []
     for part in PASSES:
-        mine = [(title, text) for kind, title, text in items if kind == part]
+        mine = [(title, text) for kind, title, text, _ in items if kind == part]
         for n, some in enumerate(halves(mine) if part == "code" and len(mine) > SPLIT_CODE else [mine] if mine else [], 1):
             jobs.append((f"{part}{n}", base + (HERE / f"walk-{part}.md").read_text() + rules, some, [] if part == "docs" else STANDARDS))
     with concurrent.futures.ThreadPoolExecutor(len(jobs) or 1) as pool:
@@ -560,7 +560,7 @@ def in_tracks(out, tree, pack, intro, tracks, hint=""):
         sys.exit(f"{out.name}: the documentation check did not run ({error}), so nothing was started")
 
     def ask(job):
-        name, part, text = job
+        name, part, text, _ = job
         with WALKERS:
             return launch(out, name, text, tree, pack, agent=False, docs=TRACK_TOOLS[part])
 

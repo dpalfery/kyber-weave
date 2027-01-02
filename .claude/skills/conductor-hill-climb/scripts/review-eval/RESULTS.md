@@ -656,7 +656,7 @@ One call to `kw-skeptic` in Copilot, as a caller would make it: the parent start
 - **The last half of the time at max found nothing that Kilo has.** All eight matches were written down in the first 11.4 minutes. After that the workers mostly reworded what they had and added rare cases. In round 8 three matches came after minute 12, so this is not settled.
 - **Too many rare cases.** All four Critical findings of the two runs need an unusual setup, such as a linked folder or a path on another drive. The settler may drop what nobody here has, and dropped nothing in either run.
 - **The parent loads the old skill first.** The description of `kw-code-skeptic` fits the request, so Copilot loads it before anything else. A line that forbids it did not help and was taken out. It costs about $0.06, the workers never see it, and it ends when the new version takes over the name.
-- **The tools are used.** Round 10 made 578 look-ups in the code graph and 131 in the documents, next to 391 searches and opened files. Eight look-ups of a whole type failed: the docs tool cannot read the answer when the code graph gives a list of members. That bug gets its own pull request.
+- **The tools are used.** Round 10 made 583 look-ups in the code graph and 133 in the documents, next to 456 searches and opened files, in all its sessions together. Eight look-ups of a whole type failed: the docs tool cannot read the answer when the code graph gives a list of members. That bug gets its own pull request.
 
 After these rounds Kilo reviewed the new version itself (pull request 882, 35 findings). The script is now stricter about the proof for a dropped finding, and the checklists say where a tool stops. Rounds 9 to 11 ran on the text and script from before that.
 
@@ -678,7 +678,7 @@ All four at effort `max`. The Terra columns are saved runs: a comparison run of 
 - **The new version finds one more, for three times the price.** It adds the `fix` key that the council gates do not have. With one run each, a difference of one can be chance.
 - **The old version has one loose match that is not counted:** it says that no test uses a backslash, which is a part of two of Kilo's test findings.
 - **No worker followed the loop.** Each of the five wrote its answer once, as its last step, and so did each worker of round 11. In round 10 they wrote 4 to 24 times. The text asked for that: it said to read every item first, and the worker agent said to write the answer after the work.
-- **Files went missing without a word.** In each of rounds 10, 11 and 12, eight to eleven of the 19 files on the lists are not named in an answer. Nobody can tell whether they were checked.
+- **Files went missing without a word.** In each of rounds 10, 11 and 12, eight to twelve of the 19 files on the lists are not named in an answer. Nobody can tell whether they were checked.
 - **The price step decides the cost.** Haiku 5.5 costs five times more in a request above 100,000 tokens. At the lower price the same tokens would have cost about $0.73 and $0.20.
 - **Haiku hardly uses the code graph:** 14 look-ups there and 11 in the documents, next to 255 opened files and searches. In round 10 it was 583 and 133.
 - **Its one Major is a false alarm.** It says that Windows does not add `.exe` to a program given as a path, so doctor would report a gate program that cannot start. A test on Windows settled it on 2027-01-01 (pull request 885): a gate starts `./check` with only `check.exe` there, and `./check.v2` with only `check.v2.exe`.

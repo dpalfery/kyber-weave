@@ -78,7 +78,7 @@ One call to one agent runs the review. The current version, the agent and the sk
 | File | What it is |
 |---|---|
 | [kw-skeptic](../../../../agents/kw-skeptic.md) | The parent agent: what a caller sends, the steps, and what comes back. It never reads the code |
-| [kw-skeptic-worker](../../../../agents/kw-skeptic-worker.md) | The worker agent, started five times: plan, code, tests, documents, and settling |
+| [kw-skeptic-worker](../../../../agents/kw-skeptic-worker.md) | The worker agent, started once for each list and once to settle. A small change has four lists: plan, code, tests and documents. A part of more than 50,000 tokens gets more lists |
 | [reviewer.md](../../../../kw-skeptic/reviewer.md), [settler.md](../../../../kw-skeptic/settler.md) | How a reviewer and the settler behave. They are opposites, so neither is in the worker's own text |
 | [code.md](../../../../kw-skeptic/code.md), [tests.md](../../../../kw-skeptic/tests.md), [docs.md](../../../../kw-skeptic/docs.md), [plan.md](../../../../kw-skeptic/plan.md) | What to check in each part |
 | [skeptic.py](../../../../kw-skeptic/skeptic.py) | The bookkeeping: it saves the change, writes the assignments, sends a worker back for files its answer does not name, numbers the findings and checks the settler's proof. It starts no model and no harness |

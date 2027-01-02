@@ -24,7 +24,6 @@ PLAN_FILE = re.compile(r"^docs/(?:archive/)?(?:plans|specs|todo|adr)/(?!README)"
 FOUND = re.compile(r"(?mi)^\s*[-*] \*\*(critical|major|minor)\*\* — (`[^`]+`.*)$")
 NOTHING = re.compile(r"(?mi)^\W*no findings\.?\W*$")
 SETTLED = re.compile(r"(?mi)^\W*((?:F\d+[ ,]*)+)\|\W*(critical|major|minor|dropped)\W*\| (.+)$")
-LISTED = re.compile(r"(?m)^## (.+?)(?: \(deleted\))?(?:, part \d+ of \d+)?\n\n```diff$")  # a changed file in an assignment
 LAST_LINE = "End of your assignment."
 CHECK_FAILED = (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError, AttributeError)  # the documentation check did not run, or answered in another form
 
@@ -147,7 +146,7 @@ def in_place(source, hunks, around=AROUND):
 
 
 def walk_items(diff, tree):
-    """One item for each changed file, as (part, title, change). A very large change is cut between hunks."""
+    """One item for each changed file, as (part, title, change, name). A very large change is cut between hunks."""
     items = []
     for chunk in re.split(r"(?m)^(?=diff --git )", diff):
         head, *hunks = re.split(r"(?m)^(?=@@ )", chunk)
@@ -164,9 +163,10 @@ def walk_items(diff, tree):
         kept = tree / name if named.get("+++ ") else None
         own = kept and kept.is_file() and kept.resolve() == tree.resolve() / name  # a link can lead out of the repository; Git shows where it points
         source = kept.read_text(errors="replace").split("\n") if own else None
+        shown = re.sub(r"[\x00-\x1f\x7f]", lambda c: repr(c[0])[1:-1], name)  # a line break would cut a title in two
         for n, piece in enumerate(pieces, 1):
-            title = name + (" (deleted)" if not named.get("+++ ") else "") + (f", part {n} of {len(pieces)}" if len(pieces) > 1 else "")
-            items.append((part, title, f"```diff\n{(in_place(source, piece, AROUND_DOCS if part == 'docs' else AROUND) if source else ''.join(piece)).rstrip()}\n```"))
+            title = shown + (" (deleted)" if not named.get("+++ ") else "") + (f", part {n} of {len(pieces)}" if len(pieces) > 1 else "")
+            items.append((part, title, f"```diff\n{(in_place(source, piece, AROUND_DOCS if part == 'docs' else AROUND) if source else ''.join(piece)).rstrip()}\n```", shown))
     return items
 
 
@@ -265,20 +265,20 @@ def material(tree, pack, hint=""):
 
 
 def assignments(tree, pack, intro, checks, hint="", plans=(), repeats=None):
-    """What each worker gets, as (name, part, text): one for the plan, and one for each list of code, tests and documents."""
+    """What each worker gets, as (name, part, text, files): one for the plan, and one for each list of code, tests and documents."""
     diff, request = (pack / "diff.patch").read_text(errors="replace"), (pack / "request.md").read_text()
     about = material(tree, pack, hint) + "# Your list\n\n"
     items = walk_items(diff, tree)
-    changed = "The changed files:\n\n" + "\n".join([*(f"- `{title}`" for _, title, _ in items), *(f"- `{name}`, without lines to read" for name in without_lines(diff))])
+    changed = "The changed files:\n\n" + "\n".join([*(f"- `{title}`" for _, title, *_ in items), *(f"- `{name}`, without lines to read" for name in without_lines(diff))])
     named = "\n".join(f"- `{name}`" for name in dict.fromkeys([*plans, *plans_of(diff, request, tree)])) or "None was found. Use the request."
-    jobs = [("plan1", "plan", f"{request}\n## The plans and decision records\n\n{named}\n\n{changed}")]
+    jobs = [("plan1", "plan", f"{request}\n## The plans and decision records\n\n{named}\n\n{changed}", [])]
     for part in PARTS[1:]:
         lists = lists_of([item[1:] for item in items if item[0] == part])
         if part == "docs" and not lists:  # a change without documents can still make one wrong
             lists = [[]]
         for n, some in enumerate(lists, 1):
-            jobs.append((f"{part}{n}", part, "\n\n".join(f"## {title}\n\n{change}" for title, change in some) + (f"\n\n{changed}{(repeats or repeated)(diff, tree)}" if part == "docs" and n == 1 else "")))
-    return [(name, part, f"{intro}\n# Your part\n\n{checks[part]}\n{about}{mine}") for name, part, mine in jobs]
+            jobs.append((f"{part}{n}", part, "\n\n".join(f"## {title}\n\n{change}" for title, change, _ in some) + (f"\n\n{changed}{(repeats or repeated)(diff, tree)}" if part == "docs" and n == 1 else ""), list(dict.fromkeys(file for *_, file in some))))
+    return [(name, part, f"{intro}\n# Your part\n\n{checks[part]}\n{about}{mine}", files) for name, part, mine, files in jobs]
 
 
 def numbered(found):
@@ -450,9 +450,9 @@ def prepare(args):
             return ""
 
     jobs = assignments(repo, work, text_of("reviewer"), {part: text_of(part) for part in PARTS}, plans=plans, repeats=repeats)
-    for name, _, text in jobs:
+    for name, _, text, _ in jobs:
         assign(work, name, text)
-    save(work, {"repo": str(repo), "code": before, "workers": [name for name, *_ in jobs], "lists": {name: list(dict.fromkeys(LISTED.findall(text))) for name, part, text in jobs if part != "plan"}, "failed": [], "notes": notes, "odd": [], "reports": None})
+    save(work, {"repo": str(repo), "code": before, "workers": [name for name, *_ in jobs], "lists": {name: files for name, *_, files in jobs}, "failed": [], "notes": notes, "odd": [], "reports": None})
     print(f"work: {work}")
     print("\n".join(start_line(work, name) for name, *_ in jobs))
 
@@ -466,12 +466,17 @@ def answer_of(work, name):
     return found, odd, bool(found or NOTHING.search(text))
 
 
-def left_out(work, name, files, tree):
-    """The files on a worker's list that its answer does not name, in a heading or as the place of a finding."""
+def left_out(work, name, lists, tree):
+    """The files on a worker's list that its answer does not name, in a heading or as the place of a finding.
+
+    The files of all lists are looked for together, the longest name first: "docs/a.md notes.md" does not name "docs/a.md".
+    """
     path = work / f"{name}.answer.md"
     lines = path.read_text(errors="replace").splitlines() if path.is_file() else []
-    named = "\n".join(line if line.startswith("#") else found[2].split("`")[1] for line in lines if (found := FOUND.match(line)) or line.startswith("#")).replace(f"{tree}/", "")
-    return [file for file in files if not re.search(rf"(?<![\w./-])(?:\./)?{re.escape(file)}(?![\w/-]|\.\w)", named)]  # "docs/README.md" does not name "README.md"
+    text = "\n".join(found[2].split("`")[1] if (found := FOUND.match(line)) else line for line in lines if re.match(r" {0,3}#", line) or FOUND.match(line)).replace(f"{tree}/", "")
+    known = "|".join(map(re.escape, sorted({file for files in lists.values() for file in files}, key=len, reverse=True)))
+    named = re.findall(rf"(?<![^\s`\"'(<\[*#:,;])(?:\./)?({known})(?![^\s`\"'()>\]*#:,;.]|\.\w)", text)
+    return [file for file in lists[name] if file not in named]
 
 
 def number(args):
@@ -479,7 +484,8 @@ def number(args):
     state = saved(work)
     answers = {name: answer_of(work, name) for name in state["workers"]}
     unread = [name for name, (_, odd, usable) in answers.items() if odd or not usable]
-    skipped = {name: left for name, files in state.get("lists", {}).items() if answers[name][2] and (left := left_out(work, name, files, state["repo"]))}  # an older script kept no lists
+    lists = state.get("lists", {})  # an older script kept none
+    skipped = {name: left for name in lists if answers[name][2] and (left := left_out(work, name, lists, state["repo"]))}
     if (unread or skipped) and not args.go_on:
         for name in answers:
             if name in unread:

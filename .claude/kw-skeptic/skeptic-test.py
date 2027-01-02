@@ -41,6 +41,14 @@ class Review(unittest.TestCase):
         self.git("add", "-A")
         self.git("commit", "-q", "-m", message)
 
+    def on_main(self, name, text):
+        """Put a file in the code before the change."""
+        self.git("checkout", "-q", "main")
+        self.put(name, text)
+        self.commit("before")
+        self.git("checkout", "-q", "work")
+        self.git("merge", "-q", "main", "-m", "main")
+
     def call(self, *args, text="Run only when ready. Blank names are refused on purpose.", code=0):
         done = subprocess.run([sys.executable, "-B", str(HERE / "skeptic.py"), *map(str, args)], input=text, capture_output=True, text=True)
         self.assertEqual(done.returncode, code, done.stdout + done.stderr)
@@ -99,6 +107,10 @@ class Review(unittest.TestCase):
         given = (self.work / "settle.md").read_text().split("# The reports")[1]
         self.assertEqual(given.split(skeptic.LAST_LINE)[0].strip(), "F001 | `src/A.cs:2`: a\nF002 | `src/B.cs:7`: b")
 
+    def left_out(self, said):
+        """The files that each worker is asked to add, by the name of the worker."""
+        return dict(re.findall(r"(?m)^again: (\w+) \|.*Do only these, and add them to it: (.+)$", said))
+
     def test_a_worker_without_a_readable_answer_is_asked_again_and_then_named(self):
         self.prepare()
         for name in ("plan1", "code1", "docs1"):
@@ -114,8 +126,8 @@ class Review(unittest.TestCase):
         self.put("docs/b.md", "It always runs.\n")
         self.commit("more")
         said = self.found(code1="## src/A.cs\n- **Major** \u2014 `src/A.cs:2`: a\n", docs1="No findings.\n")
-        self.assertEqual(re.findall(r"(?m)^again: (\w+) \|.*Do only these, and add them to it: (.+)$", said), [("code1", "`src/B.cs`"), ("docs1", "`docs/b.md`")])
-        self.answer("code1", "### `src/A.cs`\n- **Major** \u2014 `src/A.cs:2`: a\n\n### `src/B.cs`\nNo findings.\n")
+        self.assertEqual(self.left_out(said), {"code1": "`src/B.cs`", "docs1": "`docs/b.md`"})
+        self.answer("code1", "### `src/A.cs`\n- **Major** \u2014 `src/A.cs:2`: a\n\n   ### `src/B.cs`\nNo findings.\n")
         self.answer("docs1", "- **Minor** \u2014 `docs/b.md:1`: it does not\n")
         self.assertIn("start: settle", self.call("number", self.work))
 
@@ -129,8 +141,43 @@ class Review(unittest.TestCase):
         self.put("docs/README.md", "one\n")
         self.commit("more")
         for answer in ("## docs/README.md\nNo findings.\n", "## docs/README.md\n- **Minor** \u2014 `docs/README.md:1`: not what README.md says\n"):
-            self.assertRegex(self.found(docs1=answer), r"again: docs1 \|.*Do only these, and add them to it: `README.md`")
+            self.assertEqual(self.left_out(self.found(docs1=answer)), {"docs1": "`README.md`"}, answer)
         self.answer("docs1", f"## {self.repo.resolve()}/docs/README.md\nNo findings.\n\n## ./README.md\nNo findings.\n")
+        self.assertIn("No findings to settle", self.call("number", self.work))
+
+    def test_a_file_is_not_named_by_a_longer_name_around_it(self):
+        for name in ("docs/a.md", "docs/a.md notes.md", "notes.md", "B.cs", "lib+B.cs"):
+            self.put(name, "one\n")
+        self.commit("more")
+        said = self.found(code1="## src/A.cs\nNo findings.\n\n## lib+B.cs\nNo findings.\n", docs1="## docs/a.md notes.md\nNo findings.\n")
+        self.assertEqual(self.left_out(said), {"code1": "`B.cs`", "docs1": "`docs/a.md`, `notes.md`"})
+        self.answer("code1", "## src/A.cs, B.cs and lib+B.cs\nNo findings.\n")
+        self.answer("docs1", "## docs/a.md notes.md\nNo findings.\n\n## docs/a.md\n- **Minor** \u2014 `notes.md:1`: a\n")
+        self.assertIn("start: settle", self.call("number", self.work))
+
+    def test_a_rule_that_shows_a_diff_is_not_a_file(self):
+        self.on_main("REVIEW.md", "## Ground rules\n\n```diff\n-old\n+new\n```\n")
+        said = self.found()
+        self.assertIn("## Ground rules\n\n```diff", (self.work / "code1.md").read_text())
+        self.assertIn("No findings to settle", said)
+
+    def test_an_unusual_file_name_is_on_the_list(self):
+        self.put("src/two\nlines.cs", "one\n")
+        self.put("src/B.cs (deleted)", "one\n")
+        self.commit("more")
+        self.assertEqual(self.left_out(self.found()), {"code1": r"`src/B.cs (deleted)`, `src/two\nlines.cs`"})
+        self.answer("code1", "".join(f"## {name}\nNo findings.\n" for name in ("src/A.cs", "src/B.cs (deleted)", r"src/two\nlines.cs")))
+        self.assertIn("No findings to settle", self.call("number", self.work))
+
+    def test_each_worker_names_a_file_that_was_cut_into_parts(self):
+        rows = [f"{n}\n" for n in range(300)]
+        self.on_main("src/Big.cs", "".join(rows))
+        rows[0] = rows[-1] = "x" * (skeptic.ITEM_TOKENS * 3) + "\n"
+        self.put("src/Big.cs", "".join(rows))
+        self.commit("more")
+        self.assertEqual(self.left_out(self.found()), {"code1": "`src/Big.cs`", "code2": "`src/Big.cs`"})
+        self.answer("code1", "## src/A.cs\nNo findings.\n\n## src/Big.cs, part 1 of 2\nNo findings.\n")
+        self.answer("code2", "## src/Big.cs\nNo findings.\n")
         self.assertIn("No findings to settle", self.call("number", self.work))
 
     def test_a_file_left_out_is_reported_when_the_answer_also_has_a_line_in_another_form(self):
@@ -171,11 +218,12 @@ class Review(unittest.TestCase):
         self.assertIn("**Critical** \u2014 src/A.cs:9: loses data", said)
 
     def test_a_review_that_an_older_script_started_can_be_finished(self):
-        self.found()
-        state = json.loads((self.work / "state.json").read_text())
-        del state["odd"], state["lists"]
-        (self.work / "state.json").write_text(json.dumps(state))
-        self.assertTrue(self.call("report", self.work).startswith("STATUS: COMPLETE"))
+        for name in re.findall(r"(?m)^start: (\w+) \|", self.prepare()):
+            self.answer(name, "No findings.\n")
+        for step, said in (("number", "No findings to settle"), ("report", "STATUS: COMPLETE")):
+            state = json.loads((self.work / "state.json").read_text())
+            (self.work / "state.json").write_text(json.dumps({key: value for key, value in state.items() if key not in ("odd", "lists")}))
+            self.assertTrue(self.call(step, self.work).startswith(said), step)
 
     def test_a_note_an_older_script_saved_is_shown_once(self):
         self.found(code1="**Critical** \u2014 src/A.cs:9: loses data\n")
