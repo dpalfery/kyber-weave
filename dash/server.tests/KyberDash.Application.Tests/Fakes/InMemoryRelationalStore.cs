@@ -2984,6 +2984,27 @@ public class InMemoryRelationalStore :
     }
 
     /// <inheritdoc />
+    public void DeleteExecutions(IReadOnlyCollection<string> executionIds)
+    {
+        ArgumentNullException.ThrowIfNull(executionIds);
+        foreach (string executionId in executionIds)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(executionId, nameof(executionIds));
+        }
+
+        lock (syncRoot)
+        {
+            StoreState working = state.Clone();
+            foreach (string executionId in executionIds)
+            {
+                _ = DeleteRowsCore(working, "execution", [("execution_id", executionId)]);
+            }
+
+            state = working;
+        }
+    }
+
+    /// <inheritdoc />
     public StoredHarnessRollup? GetHarnessRollup(string harnessId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(harnessId);

@@ -1032,4 +1032,35 @@ public class InMemoryRelationalStoreTests
             ("position", position),
             ("bucket", "user_prompt"));
     }
+
+    [Fact]
+    public void ReplaceExecutions_OnExistingParentPreservesChildParentLink()
+    {
+        InMemoryRelationalStore store = new();
+        store.WriteBatch(new CollectedBatch(
+            new CollectedSource("claude-code", SourceKind.File, "/tmp/parent-link.jsonl"),
+            [
+                new CollectedSession("sess-parent", "claude-code", "nat-parent", null, "Parent", []),
+                new CollectedSession("sess-child", "claude-code", "nat-child", null, "Child", []),
+            ],
+            [],
+            []));
+
+        IProjectionStore projections = store;
+        projections.ReplaceRuns(
+        [
+            new StoredRun("run-parent", "claude-code", "derived", "session_fallback", 1),
+            new StoredRun("run-child", "claude-code", "derived", "session_fallback", 1),
+        ]);
+        StoredExecution parent = new("exec:sess-parent", "run-parent", "claude-code", IsRoot: true, SessionId: "sess-parent", StartedAtUtc: "2026-11-19T00:00:00Z", EndedAtUtc: "2026-11-19T00:01:00Z");
+        StoredExecution child = new("exec:sess-child", "run-child", "claude-code", IsRoot: false, SessionId: "sess-child", ParentExecutionId: parent.ExecutionId, StartedAtUtc: "2026-11-19T00:00:10Z", EndedAtUtc: "2026-11-19T00:00:50Z");
+        projections.ReplaceExecutions([parent, child]);
+
+        projections.ReplaceExecutions([parent with { EndedAtUtc = "2026-11-19T00:05:00Z" }]);
+
+        Assert.Equal(1, store.CountRows("execution_parent"));
+        StoredExecution? updatedChild = projections.GetExecution(child.ExecutionId);
+        Assert.NotNull(updatedChild);
+        Assert.Equal(parent.ExecutionId, updatedChild!.ParentExecutionId);
+    }
 }

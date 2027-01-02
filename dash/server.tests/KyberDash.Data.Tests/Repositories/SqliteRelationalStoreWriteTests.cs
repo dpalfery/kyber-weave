@@ -835,4 +835,40 @@ public class SqliteRelationalStoreWriteTests
             SchemaUnmeasurableReason: "no tool definitions",
             TimelineSubagentSpanIds: null,
             TimelineAuxiliarySpanIds: null);
+
+    [Fact]
+    public void ReplaceExecutions_OnExistingParentPreservesChildParentLink()
+    {
+        using TempDirectory directory = new();
+        RecordingStoreDatabase database = new(directory.Combine("parent-link.db"));
+        TestStore store = database.OpenStore();
+
+        store.WriteBatch(new CollectedBatch(
+            Source: new CollectedSource("claude-code", SourceKind.File, "/tmp/parent-link.jsonl"),
+            Sessions:
+            [
+                new CollectedSession("sess-parent", "claude-code", "nat-parent", null, "Parent", []),
+                new CollectedSession("sess-child", "claude-code", "nat-child", null, "Child", []),
+            ],
+            Records: [],
+            Problems: []));
+        store.ReplaceRuns(
+        [
+            new StoredRun("run-parent", "claude-code", "derived", "session_fallback", 1),
+            new StoredRun("run-child", "claude-code", "derived", "session_fallback", 1),
+        ]);
+        StoredExecution parent = new("exec:sess-parent", "run-parent", "claude-code", IsRoot: true, SessionId: "sess-parent", StartedAtUtc: "2026-11-19T00:00:00Z", EndedAtUtc: "2026-11-19T00:01:00Z");
+        StoredExecution child = new("exec:sess-child", "run-child", "claude-code", IsRoot: false, SessionId: "sess-child", ParentExecutionId: parent.ExecutionId, StartedAtUtc: "2026-11-19T00:00:10Z", EndedAtUtc: "2026-11-19T00:00:50Z");
+        store.ReplaceExecutions([parent, child]);
+
+        store.ReplaceRuns([new StoredRun("run-parent", "claude-code", "derived", "session_fallback", 1, EndedAtUtc: "2026-11-19T00:05:00Z", StartedAtUtc: "2026-11-19T00:00:00Z")]);
+        store.ReplaceExecutions([parent with { EndedAtUtc = "2026-11-19T00:05:00Z" }]);
+
+        StoredExecution? updatedChild = store.GetExecution(child.ExecutionId);
+        Assert.NotNull(updatedChild);
+        Assert.Equal(parent.ExecutionId, updatedChild!.ParentExecutionId);
+        Assert.Contains(
+            store.ListExecutions(),
+            execution => execution.ExecutionId == child.ExecutionId && execution.ParentExecutionId == parent.ExecutionId);
+    }
 }

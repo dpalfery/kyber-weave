@@ -234,6 +234,47 @@ public class RunExecutionProjectionTests
     }
 
     /// <summary>
+    /// An incremental pass in which both the parent and child sessions change updates both
+    /// executions cleanly and preserves the child's parent link.
+    /// </summary>
+    [Fact]
+    public void ProjectIncremental_WhenBothParentAndChildChange_UpdatesBothAndPreservesLink()
+    {
+        InMemoryRelationalStore store = new();
+        IProjectionStore projections = store;
+        const string ParentKey = "sess-parent";
+        const string ChildKey = "sess-parent#agent-sub1";
+
+        WriteSession(store, ParentKey, [Turn("p-turn-1", sessionKey: ParentKey, minuteOffset: 0, inputTokens: 300, outputTokens: 30)]);
+        WriteSession(store, ChildKey, [Turn("c-turn-1", sessionKey: ChildKey, minuteOffset: 1, inputTokens: 200, outputTokens: 20)]);
+
+        CanonSessionProjectorEngine engine = NewEngine(store);
+        Assert.Equal(2, engine.ProjectIncremental().Built);
+
+        WriteSession(
+            store,
+            ParentKey,
+            [
+                Turn("p-turn-1", sessionKey: ParentKey, minuteOffset: 0, inputTokens: 300, outputTokens: 30),
+                Turn("p-turn-2", sessionKey: ParentKey, minuteOffset: 2, inputTokens: 400, outputTokens: 40),
+            ]);
+        WriteSession(
+            store,
+            ChildKey,
+            [
+                Turn("c-turn-1", sessionKey: ChildKey, minuteOffset: 1, inputTokens: 200, outputTokens: 20),
+                Turn("c-turn-2", sessionKey: ChildKey, minuteOffset: 3, inputTokens: 250, outputTokens: 25),
+            ]);
+
+        Assert.Equal(2, engine.ProjectIncremental().Built);
+        StoredExecution? child = projections.GetExecution($"exec:{ChildKey}");
+        Assert.NotNull(child);
+        Assert.False(child!.IsRoot);
+        Assert.Equal($"exec:{ParentKey}", child.ParentExecutionId);
+        Assert.Equal(1, store.CountRows("execution_parent"));
+    }
+
+    /// <summary>
     /// A harness's totals count the executions of its runs whatever harness the execution names.
     /// </summary>
     [Fact]

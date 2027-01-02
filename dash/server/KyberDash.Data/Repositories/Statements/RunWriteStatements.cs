@@ -204,6 +204,18 @@ internal sealed record DeleteExecutionsOfRuns : IStoreStatement
         parameters.Add("$runIds", SqliteType.Text).Value = StoreValue.JsonArray(RunIds);
 }
 
+/// <summary>Deletes specific executions by identifier.</summary>
+[StoreSql("DELETE FROM execution WHERE execution_id IN (SELECT value FROM json_each($executionIds));")]
+internal sealed record DeleteExecutionsById : IStoreStatement
+{
+    /// <summary>Executions to delete.</summary>
+    public required IReadOnlyCollection<string> ExecutionIds { get; init => field = StoreValue.Keys(value); }
+
+    /// <inheritdoc />
+    public void Bind(SqliteParameterCollection parameters) =>
+        parameters.Add("$executionIds", SqliteType.Text).Value = StoreValue.JsonArray(ExecutionIds);
+}
+
 /// <summary>Stores an execution, or updates the one with the same id.</summary>
 [StoreSql("""
     INSERT INTO execution (execution_id, run_id, harness_id, is_root)

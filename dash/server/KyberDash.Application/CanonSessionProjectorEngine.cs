@@ -1210,23 +1210,23 @@ public partial class CanonSessionProjectorEngine
         {
             projections.ReplaceRuns(changed);
 
-            // ReplaceExecutions upserts by execution id without removing executions that no longer
-            // belong to a run, so a changed run's executions are cleared before the new set lands.
-            // Clearing a parent execution cascades through execution_parent.parent_execution_id, so
-            // any unchanged child execution whose parent was cleared must have its link rewritten.
-            HashSet<string> changedRunIds = new(changed.Select(static run => run.RunId), StringComparer.Ordinal);
-            HashSet<string> clearedExecutionIds = new(
-                changed.SelectMany(run => storedExecutions[run.RunId].Select(static execution => execution.ExecutionId)),
-                StringComparer.Ordinal);
-            projections.DeleteExecutionsForRuns([.. changedRunIds]);
-            projections.ReplaceExecutions(
+            // ReplaceExecutions upserts surviving executions in place (preserving child
+            // execution_parent links); only executions that no longer belong to a changed run
+            // are deleted, so unchanged child runs are never rewritten or cascade-cleared.
+            List<StoredExecution> changedExecutions = [.. changed.SelectMany(run => newExecutions[run.RunId])];
+            HashSet<string> survivingIds = new(changedExecutions.Select(static execution => execution.ExecutionId), StringComparer.Ordinal);
+            List<string> removedExecutionIds =
             [
-                .. changed.SelectMany(run => newExecutions[run.RunId]),
-                .. executions.Where(execution =>
-                    !changedRunIds.Contains(execution.RunId)
-                    && execution.ParentExecutionId is not null
-                    && clearedExecutionIds.Contains(execution.ParentExecutionId)),
-            ]);
+                .. changed.SelectMany(run => storedExecutions[run.RunId])
+                    .Where(execution => !survivingIds.Contains(execution.ExecutionId))
+                    .Select(static execution => execution.ExecutionId),
+            ];
+            if (removedExecutionIds.Count > 0)
+            {
+                projections.DeleteExecutions(removedExecutionIds);
+            }
+
+            projections.ReplaceExecutions(changedExecutions);
         }
 
         HashSet<string> liveRuns = new(runs.Select(static run => run.RunId), StringComparer.Ordinal);
