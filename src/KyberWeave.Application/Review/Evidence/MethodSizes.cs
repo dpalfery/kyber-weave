@@ -106,22 +106,30 @@ internal static partial class MethodSizes
                     return count;
             }
 
-            inDefault |= code[at] == '=' && at + 1 < code.Length && code[at + 1] != '>';
-            if (code[at] is '(' or '[' or '{' || (code[at] == '<' && !Compares(code, at, inDefault)))
-                at = EndOf(code, at, inDefault);
+            // A sign right after the = has nothing before it to compare: it opens the type parameters of a function.
+            if (code[at] is '(' or '[' or '{' or '<')
+                at = EndOf(code, at, inDefault && !code[start..at].TrimEnd().EndsWith('='));
+            inDefault |= Assigns(code, at);
         }
 
         return count;
     }
 
     /// <summary>Where the bracket closes, or where it starts when nothing closes it.</summary>
+    /// <remarks>
+    ///     In a default value the sign may compare. What looks like its end is then in the default value of a later
+    ///     parameter, so the = of that parameter comes first.
+    /// </remarks>
     private static int EndOf(string code, int start, bool inDefault)
     {
         Stack<char> open = new([code[start]]);
         for (int at = start + 1; at < code.Length; at++)
         {
+            if (inDefault && Assigns(code, at) && open.All(one => one == '<'))
+                return start;
+
             bool closesTypes = code[at] == '>' && code[at - 1] is not ('=' or '-') && open.Peek() == '<';
-            if (code[at] is '(' or '[' or '{' || (code[at] == '<' && !Compares(code, at, inDefault)))
+            if (code[at] is '(' or '[' or '{' or '<')
             {
                 open.Push(code[at]);
             }
@@ -140,9 +148,9 @@ internal static partial class MethodSizes
         return start;
     }
 
-    /// <summary>Whether the sign compares or shifts values. Spaces around it tell so in a default value only: a type may have them too.</summary>
-    private static bool Compares(string code, int at, bool inDefault) => at + 1 == code.Length || code[at - 1] == '<' || code[at + 1] == '='
-        || (inDefault && code[at - 1] == ' ' && code[at + 1] is ' ' or '<');
+    /// <summary>Whether the character is an = that gives a value, and not a part of a comparison or an arrow.</summary>
+    private static bool Assigns(string code, int at) => code[at] == '=' && code[at - 1] is not ('=' or '!' or '<')
+        && at + 1 < code.Length && code[at + 1] is not ('=' or '>');
 
     private static Regex Declaration(string name) => new(
         $$"""(?:\b(?:fn|func|function)\s*\*?\s*{{Regex.Escape(name)}}|\b(?:const|let|var)\s+{{Regex.Escape(name)}}\b[^=\n]*=\s*(?:async\b\s*)?(?:function\b\s*\*?\s*\w*)?|^[ \t]*(?:(?:public|private|protected|static|async|override|get|set)\s+)*{{Regex.Escape(name)}})\s*(?:<[^()]*>)?\s*\(""",
