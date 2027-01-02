@@ -340,6 +340,7 @@ public class SqliteRelationalStoreWriteTests
             new StoredExecution("exec-root", "run-1", "claude-code", true, "sess-1", null, null, null, null)
         ]);
         store.DeleteExecutionsForRuns(["run-old"]);
+        store.DeleteExecutions(["exec-old"]);
         store.ReplaceHarnessRollups(
         [
             new StoredHarnessRollup(
@@ -388,7 +389,7 @@ public class SqliteRelationalStoreWriteTests
                 CalibrationScore: 0.93));
         store.DeletePrediction("pred-old");
 
-        Assert.Equal(14, database.ExecutedSql.Count);
+        Assert.Equal(15, database.ExecutedSql.Count);
         foreach (string raw in database.ExecutedSql)
         {
             string sql = NormalizeLineEndings(raw);
@@ -415,7 +416,7 @@ public class SqliteRelationalStoreWriteTests
         Assert.True(lastExecutionInsert >= 0);
         Assert.True(firstParentInsert > lastExecutionInsert);
 
-        string deleteFindingsSql = NormalizeLineEndings(database.ExecutedSql[11]);
+        string deleteFindingsSql = NormalizeLineEndings(database.ExecutedSql[12]);
         Assert.Contains("DELETE FROM finding WHERE finding_id IN (SELECT finding_id FROM finding_session WHERE session_id =", deleteFindingsSql, StringComparison.Ordinal);
 
         Assert.False(Directory.Exists(rootDir));
