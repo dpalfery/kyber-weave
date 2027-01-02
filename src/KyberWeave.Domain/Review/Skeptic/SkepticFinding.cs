@@ -75,6 +75,9 @@ public sealed record SkepticReport(SkepticStatus Status, IReadOnlyList<string> M
     /// <summary>Pairs of methods that look alike, for a reader to judge.</summary>
     public IReadOnlyList<SimilarMethods> Similar { get; init; } = [];
 
+    /// <summary>Code that is often wrong, for a reader to judge when no worker did.</summary>
+    public IReadOnlyList<string> Suspicious { get; init; } = [];
+
     /// <summary>The checks the workers did by hand and a tool could do.</summary>
     public IReadOnlyList<string> Wishes { get; init; } = [];
 

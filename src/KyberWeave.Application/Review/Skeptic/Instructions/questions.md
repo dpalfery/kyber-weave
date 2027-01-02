@@ -10,6 +10,9 @@ Code looked at what each changed method uses, and chose the questions that bugs 
 - **f**: The same name comes in another letter case, twice, or with another separator or ending. Does it still match, and only once?
 - **g**: No recorded answer of the real program holds this field. Where does it come from?
 - **h**: Does it give what the comment above it promises on each line where it ends?
+- **i**: It catches an error and does nothing with it. Who should learn that it failed, and what do they see now?
+- **j**: It reports a value that never changes. Does the reader of that value take it for a real one?
+- **k**: It reads the same thing twice in a row. What goes wrong when the two answers differ, and why is one read not enough?
 
 Think of the input first, then follow it line by line to what the caller gets. Write one line for each number and letter, as soon as you have read the method:
 

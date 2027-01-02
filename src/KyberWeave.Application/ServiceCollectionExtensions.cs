@@ -369,6 +369,11 @@ internal static class ApplicationAdapterRegistration
         services.TryAddSingleton<TestFacts>();
         services.TryAddSingleton<RecordedFieldCheck>();
         services.TryAddSingleton<MethodQuestionFinder>();
+        services.TryAddSingleton<ChangedSourceReader>();
+        services.TryAddSingleton<SizeFacts>();
+        services.TryAddSingleton<TypedNumbers>();
+        services.TryAddSingleton<RepeatedLineFinder>();
+        services.TryAddSingleton<CodeFacts>();
         services.TryAddSingleton<ISkepticFactCollector, SkepticFactCollector>();
         services.TryAddSingleton<ISkepticCheckService, SkepticCheckService>();
         services.TryAddSingleton<ChangeExcerpts>();

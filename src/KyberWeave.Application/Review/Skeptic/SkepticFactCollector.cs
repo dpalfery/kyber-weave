@@ -1,5 +1,4 @@
 using System.Globalization;
-using KyberWeave.Application.Review.Evidence;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Configuration;
@@ -16,9 +15,7 @@ namespace KyberWeave.Application.Review.Skeptic;
 /// <param name="settings">Loads the settings.</param>
 /// <param name="proofs">Knows whether the tests passed.</param>
 /// <param name="structure">Checks the project's own rules.</param>
-/// <param name="tests">Finds what the tests would not notice.</param>
-/// <param name="similar">Finds methods that look alike.</param>
-/// <param name="questions">Chooses what to ask about each changed method.</param>
+/// <param name="code">Runs the checks that read the changed code itself.</param>
 public sealed class SkepticFactCollector(
     IReviewChangeReader changes,
     IRepositoryFileLister lister,
@@ -26,9 +23,7 @@ public sealed class SkepticFactCollector(
     SkepticSettingsSource settings,
     ITestProofService proofs,
     StructureFacts structure,
-    TestFacts tests,
-    ISimilarCodeFinder similar,
-    MethodQuestionFinder questions) : ISkepticFactCollector
+    CodeFacts code) : ISkepticFactCollector
 {
     /// <inheritdoc />
     public async Task<SkepticFactsResult> CollectAsync(
@@ -59,8 +54,8 @@ public sealed class SkepticFactCollector(
         if (mine is null)
             return new SkepticFactsResult(null, problem);
 
-        CodeFingerprint code = await fingerprints.ReadAsync(root, cancellationToken).ConfigureAwait(false);
-        TestProofState state = proofs.Read(root, code);
+        CodeFingerprint exact = await fingerprints.ReadAsync(root, cancellationToken).ConfigureAwait(false);
+        TestProofState state = proofs.Read(root, exact);
         if (needsTestProof && mine.RequireTestProof && state.Problem is { } missing)
             return new SkepticFactsResult(null, $"{ReviewSkepticOutcome.NoTestProof}: {missing} {HowToProve(mine)}");
 
@@ -68,22 +63,11 @@ public sealed class SkepticFactCollector(
         (ReviewRuleSet rules, List<SkepticFinding> findings, List<string> notes) =
             await structure.FindAsync(root, files, change, from, request.Config, cancellationToken).ConfigureAwait(false);
         AddTestState(notes, state, mine);
-        if (mine.MinimumSeverity is ReviewFixLevel.Minor or ReviewFixLevel.Nitpick)
-            findings.AddRange(tests.Find(root, change, state, mine, notes));
+        SkepticFacts known = new(root, change, exact, mine, rules, state) { Findings = findings, Notes = notes };
 
-        // Only a review with workers has someone to answer them.
-        IReadOnlyList<MethodQuestions> asked = needsTestProof
-            ? await questions.FindAsync(root, files, change, notes, cancellationToken).ConfigureAwait(false)
-            : [];
-        return new SkepticFactsResult(
-            new SkepticFacts(root, change, code, mine, rules, state)
-            {
-                Findings = [.. findings.Where(finding => finding.Severity <= mine.MinimumSeverity)],
-                Similar = mine.MinimumSeverity == ReviewFixLevel.Critical ? [] : similar.Find(root, files, change, cancellationToken),
-                Questions = asked,
-                Notes = notes
-            },
-            null);
+        // Only a review with workers needs the proof, and only its workers can answer questions.
+        SkepticFacts all = await code.AddAsync(known, files, hasWorkers: needsTestProof, cancellationToken).ConfigureAwait(false);
+        return new SkepticFactsResult(all with { Findings = [.. all.Findings.Where(finding => finding.Severity <= mine.MinimumSeverity)] }, null);
     }
 
     private static void AddTestState(List<string> notes, TestProofState state, ReviewSkeptic mine)

@@ -35,6 +35,7 @@ public sealed class SkepticCheckService(
         SkepticReport report = new(missing.Length == 0 ? SkepticStatus.Complete : SkepticStatus.Incomplete, missing, found.Findings)
         {
             Similar = found.Similar,
+            Suspicious = [.. found.Questions.Select(one => $"`{one.Name}` in `{one.Path}`: {string.Join("; ", one.Hints)}")],
             Notes = found.Notes
         };
         bool fails = missing.Length > 0 || found.Findings.Any(finding => finding.Severity <= ReviewFixLevel.Major);

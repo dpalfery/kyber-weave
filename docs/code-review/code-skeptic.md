@@ -5,7 +5,7 @@ doc-type: reference
 status: current
 component: ReviewCouncil
 owner: dpalfery
-last-reviewed: 2027-01-01
+last-reviewed: 2027-01-02
 code-refs:
   - ISkepticReviewService
   - ISkepticFactCollector
@@ -57,7 +57,7 @@ An agent runs it through the `kw-code-skeptic-v3` skill, which starts the worker
 flowchart TD
     Start["review skeptic start"] --> Proof{"Tests proven on<br/>exactly this code?"}
     Proof -- "no" --> Blocked["STATUS: BLOCKED<br/>no model ran"]
-    Proof -- "yes, or no tests" --> Free["Code checks: rules, repeated code,<br/>untested lines, unnoticed mistakes"]
+    Proof -- "yes, or no tests" --> Free["Code checks: rules, sizes, repeated code,<br/>untested lines, unnoticed mistakes"]
     Free --> Read["Workers read: promises, code,<br/>tests, documents"]
     Read --> Next1["review skeptic next<br/>checks each proof"]
     Next1 --> Settle["Workers settle what is serious,<br/>unproven or repeated"]
@@ -76,13 +76,23 @@ what is still missing then makes the review `INCOMPLETE`. A change to the code w
 | Check | Command | What it finds |
 |---|---|---|
 | Structure rules | `review rules` | A file, type, reference or call in a place where the project's own rules forbid it |
-| Repeated code | `review skeptic check` | A new method that looks like one that exists, for a worker to judge |
+| Repeated code | `review skeptic check` | A new method that looks like one that exists, and four or more new lines that also stand in another method, for a worker to judge |
+| Long parameter lists | `review skeptic check` | Eight or more parameters, and more than before the change. A C# record is data and does not count |
+| Large methods | `review skeptic check` | A new method with more than 100 lines of code or 10 branches. An older one that grew is a note |
+| Typed-in numbers | `review skeptic check` | A number that a constant in the same language already holds, when this code can reach it |
+| No test at all | `review skeptic check` | 30 or more new lines of product code and no test touched, when nobody measured which lines the tests run |
+| Looks wrong | `review skeptic check` | An error dropped without a word, a reported value that never changes, the same thing read twice in a row, for a worker to judge |
 | Untested lines | `review skeptic check` | Changed lines that no test ran |
 | Deliberate mistakes | `review test-proof` | Small mistakes made in the changed lines, in a copy of the project, that no test notices |
 | Named mistakes | `review skeptic next` | Whether a test notices the mistake that a worker named |
 | Questions per method | `review skeptic start` | Nothing by itself: it chooses what a worker must answer about each changed method |
 
 `review skeptic check` runs all of them and prints the report without any model. It costs nothing.
+
+Each check of sizes, numbers and missing tests gives one Minor finding with a list, never one finding for each place. They
+compare with the code before the change, also when the change moved or renamed a method. They were tried on 30 merged changes
+of this repository that nobody had looked at while building them: half of the changes got no finding, and the most was three.
+A change that only takes a large method apart gets long parameter lists reported, which is the price it paid.
 
 What works in which language today:
 
@@ -91,8 +101,11 @@ What works in which language today:
 | Rules about folders and file names | yes | yes |
 | Rules about types, imports, uses and texts | yes, with the C# parser | yes, through the code index (`codegraph init`, then `codegraph sync`) |
 | Rule about optional services | yes | no |
+| Parameter lists, lines of a method, typed-in numbers, repeated lines, no test at all | yes | yes, the first two through the code index |
+| Branches of a method, a value that never changes | yes | no |
+| A dropped error, the same thing read twice | yes | yes, through the code index |
 | Proof that the tests passed | yes | yes: `swift test`, vitest, jest, Playwright and `cargo test` |
-| Repeated code, untested lines, deliberate and named mistakes | yes | no |
+| Methods that look alike, untested lines, deliberate and named mistakes | yes | no |
 | Questions per method | yes, with the C# parser | yes, through the code index, which finds the methods |
 
 A file the index has not seen as it is now is named in the report as not checked. It never looks like a pass.
@@ -113,6 +126,11 @@ method that a worker had read. So code looks at what each changed method uses, a
 | **f** Another letter case, a duplicate or another separator | compares or collects names |
 | **g** A JSON field that no recorded answer holds | reads such a field |
 | **h** One of the ways out breaks the promise in the comment | has a comment and three or more ways out |
+| **i** An error is dropped, and nobody learns of it | catches an error and does nothing with it, and no comment says why |
+| **j** A reported value never changes | fills in `0` or `null`, and nothing in the file ever gives it another value |
+| **k** The same thing is read twice, and the answers can differ | makes the same call to read something twice within five lines |
+
+Questions **i**, **j** and **k** name the lines that code found. Without workers, the report lists them under **LOOKS WRONG**.
 
 Each question needs an answer: what handles it, why it cannot happen, or what goes wrong. Code checks that the place exists
 and asks once more for what is missing. A change gets at most 100 questions, the methods with the most first, and the

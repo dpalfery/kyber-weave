@@ -51,6 +51,13 @@
         "DateTime.Now", "DateTime.UtcNow", "DateTime.Today", "DateTimeOffset.Now", "DateTimeOffset.UtcNow",
         "Guid.NewGuid", "Guid.CreateVersion7", "Random.Shared", "new Random", "Thread.Sleep"
       ]
+    },
+    {
+      "id": "dash-application-uses-seams",
+      "why": "Only an adapter touches the disk, a program, the environment or the console, so everything else can be tested in memory",
+      "in": ["dash/server/KyberDash.Application/**"],
+      "notIn": ["dash/server/KyberDash.Application/ServiceCollectionExtensions.cs"],
+      "usesForbidden": ["File.*", "Directory.*", "Console.*", "Process.Start", "Environment.GetEnvironmentVariable", "Environment.GetEnvironmentVariables", "Environment.GetFolderPath", "new FileStream", "new FileInfo", "new DirectoryInfo", "new Mutex"]
     }
   ]
 }

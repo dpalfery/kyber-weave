@@ -102,13 +102,13 @@ public sealed class MethodQuestionFinderTests : ISourceIndex, IDisposable
     private static IndexedSource Indexed(string text) =>
         new(Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text))), new SourceOutline()) { Methods = [new SourceSpan("a", 1, 4)] };
 
-    private Task<IReadOnlyList<MethodQuestions>> AskAsync(string path, string text, params int[] changed)
+    private async Task<IReadOnlyList<MethodQuestions>> AskAsync(string path, string text, params int[] changed)
     {
         _services.Write(path, text);
         string[] listed = [path, .. _services.Files.EnumerateFiles(_services.Root, "*.json", recursive: true).Select(one => Path.GetRelativePath(_services.Root, one).Replace('\\', '/'))];
         ReviewedChange change = new(
             "base123", [new ReviewChangedFile(path, null, ReviewChangeKind.Modified, [.. changed.Select(line => new ReviewChangeHunk(line, line, [], ["added"]))])]);
-        return new MethodQuestionFinder(_services.Files, this, _services.Get<RecordedFieldCheck>())
-            .FindAsync(_services.Root, listed, change, _notes, TestContext.Current.CancellationToken);
+        IReadOnlyList<ChangedSource> sources = await new ChangedSourceReader(_services.Files, this).ReadAsync(_services.Root, change, [], TestContext.Current.CancellationToken);
+        return _services.Get<MethodQuestionFinder>().Find(_services.Root, listed, sources, _notes);
     }
 }

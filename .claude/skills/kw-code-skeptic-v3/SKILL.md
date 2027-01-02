@@ -48,7 +48,7 @@ Exactly what the last command printed, from `STATUS:` to the last line:
 - **FINDINGS**, the worst first: the place, what goes wrong and when, the proof, and the smallest fix
 - **OPINIONS**: what nobody proved. They may be right, and they come last for that reason
 - **DROPPED**: what was reported and then shown to be wrong, with the proof
-- **LOOKS ALIKE**: pairs of methods that nobody judged
+- **LOOKS ALIKE**: methods or lines that stand in two places and that nobody judged
 - **CHECKS A TOOL COULD DO**: what a worker had to do by hand. When the same one comes up in two reviews, it is worth building
 - **NOTES**: what limits this review, and which lookups the workers used
 

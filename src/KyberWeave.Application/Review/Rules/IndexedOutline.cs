@@ -69,12 +69,20 @@ internal static partial class IndexedOutline
     /// <summary>The text with its comments and its texts in quotes blanked, every line as long as it was.</summary>
     /// <param name="path">The repository-relative path, which tells the language.</param>
     /// <param name="text">The text of the file.</param>
-    internal static string CodeOnly(string path, string text) => Blanked(text, Path.GetExtension(path).ToUpperInvariant() switch
+    internal static string CodeOnly(string path, string text) => Blanked(text, TextOrCommentIn(path));
+
+    /// <summary>The text with only its comments blanked, every line as long as it was.</summary>
+    /// <param name="path">The repository-relative path, which tells the language.</param>
+    /// <param name="text">The text of the file.</param>
+    internal static string WithoutComments(string path, string text) =>
+        TextOrCommentIn(path).Replace(text, match => match.Value[0] is '/' or '#' ? NotALineBreak().Replace(match.Value, " ") : match.Value);
+
+    private static Regex TextOrCommentIn(string path) => Path.GetExtension(path).ToUpperInvariant() switch
     {
         ".RS" => RustTextOrComment(),
         ".PY" or ".RB" or ".SH" => TextOrHashComment(),
         _ => TextOrComment()
-    });
+    };
 
     private static string Blanked(string text, Regex blank) => blank.Replace(text, match => NotALineBreak().Replace(match.Value, " "));
 
@@ -88,7 +96,8 @@ internal static partial class IndexedOutline
     }
 
     /// <summary>Rust keeps the tests of a file in the file itself. They end at the brace that stands as far in as they started.</summary>
-    private static IEnumerable<int> RustTestLines(string[] lines)
+    /// <param name="lines">The lines of the file.</param>
+    internal static IEnumerable<int> RustTestLines(string[] lines)
     {
         for (int at = 0; at < lines.Length; at++)
         {
