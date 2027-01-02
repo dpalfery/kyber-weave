@@ -530,6 +530,269 @@ public class RelationalIngestTests
     }
 
     /// <summary>
+    /// The live receiver writes traces through <see cref="CanonIngestPipeline"/>, not the span
+    /// mappers. A counter-less Claude model call is accepted as <c>llm.invoke</c> and stores no
+    /// token rows. A partial Droid turn stores only the class it reported.
+    /// </summary>
+    [Fact]
+    public void IngestBatch_LiveReceiverPath_KeepsUnreportedCountersAbsent()
+    {
+        InMemoryRelationalStore store = new();
+
+        OtlpSpan claudeCounterless = MakeOtlpSpan(
+            spanId: "aaaaaaaaaaaaaaaa",
+            traceId: "11111111111111111111111111111111",
+            serviceName: "claude-code",
+            name: "claude.model",
+            kind: "client",
+            attributes: new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+            {
+                ["claude.session_id"] = Element("sess-claude-live"),
+                ["model"] = Element("claude-sonnet-4-6"),
+            });
+
+        OtlpSpan droidOutputOnly = MakeOtlpSpan(
+            spanId: "bbbbbbbbbbbbbbbb",
+            traceId: "22222222222222222222222222222222",
+            serviceName: "factory",
+            name: "factory.turn",
+            kind: "client",
+            attributes: new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+            {
+                ["factory.contract_version"] = Element("1"),
+                ["factory.session.id"] = Element("sess-droid-live"),
+                ["gen_ai.usage.output_tokens"] = Element(20),
+            });
+
+        OtlpSpan droidReasoningZero = MakeOtlpSpan(
+            spanId: "cccccccccccccccc",
+            traceId: "33333333333333333333333333333333",
+            serviceName: "factory",
+            name: "factory.turn",
+            kind: "client",
+            attributes: new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+            {
+                ["factory.contract_version"] = Element("1"),
+                ["factory.session.id"] = Element("sess-droid-reason"),
+                ["gen_ai.usage.input_tokens"] = Element(10),
+                ["gen_ai.usage.output_tokens"] = Element(4),
+                ["gen_ai.usage.reasoning_tokens"] = Element(0),
+            });
+
+        IngestOutcome outcome = CanonIngestPipeline.IngestBatch(
+            [claudeCounterless, droidOutputOnly, droidReasoningZero],
+            store,
+            store);
+
+        Assert.Equal(new IngestOutcome(3, 0, 0), outcome);
+        Assert.Equal(0, store.CountQuarantinedSpans());
+
+        CollectedRecord? claude = store.FindRecord("aaaaaaaaaaaaaaaa");
+        Assert.NotNull(claude);
+        Assert.Equal(RecordOp.LlmInvoke, claude.Op);
+        Assert.Empty(claude.Tokens);
+        Assert.Null(claude.ReportedInputTokens);
+        Assert.Null(claude.ReportedOutputTokens);
+
+        CollectedRecord? droid = store.FindRecord("bbbbbbbbbbbbbbbb");
+        Assert.NotNull(droid);
+        Assert.Equal(RecordOp.LlmInvoke, droid.Op);
+        Assert.Equal(20L, Assert.Single(droid.Tokens, static t => t.TokenClass == TokenClass.Output).Count);
+        Assert.DoesNotContain(droid.Tokens, static t => t.TokenClass == TokenClass.Input);
+        Assert.DoesNotContain(droid.Tokens, static t => t.TokenClass == TokenClass.CacheRead);
+        Assert.DoesNotContain(droid.Tokens, static t => t.TokenClass == TokenClass.CacheWrite);
+        Assert.Null(droid.ReportedInputTokens);
+        Assert.Equal(20L, droid.ReportedOutputTokens);
+
+        CollectedRecord? reasoned = store.FindRecord("cccccccccccccccc");
+        Assert.NotNull(reasoned);
+        Assert.Equal(0L, Assert.Single(reasoned.Tokens, static t => t.TokenClass == TokenClass.Reasoning).Count);
+    }
+
+    /// <summary>
+    /// Live ingest uses the selected adapter's measurement. A Claude span carrying the Codex
+    /// cache-write alias stores no cache-write row. Conflicting Codex reasoning aliases keep the
+    /// adapter's preferred value. A cache-read-only Droid turn keeps the cache row and invents no
+    /// fresh-input count.
+    /// </summary>
+    [Fact]
+    public void IngestBatch_LiveReceiverPath_UsesAdapterMeasurementAndPrecedence()
+    {
+        InMemoryRelationalStore store = new();
+
+        OtlpSpan claudeForeignWrite = MakeOtlpSpan(
+            spanId: "dddddddddddddddd",
+            traceId: "44444444444444444444444444444444",
+            serviceName: "claude-code",
+            name: "claude.model",
+            kind: "client",
+            attributes: new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+            {
+                ["claude.session_id"] = Element("sess-claude-foreign"),
+                ["gen_ai.usage.input_tokens"] = Element(8),
+                ["gen_ai.usage.output_tokens"] = Element(3),
+                ["gen_ai.usage.cache_write.input_tokens"] = Element(-1),
+            });
+
+        OtlpSpan codexConflict = MakeOtlpSpan(
+            spanId: "eeeeeeeeeeeeeeee",
+            traceId: "55555555555555555555555555555555",
+            serviceName: "codex",
+            name: "codex.response",
+            kind: "client",
+            attributes: new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+            {
+                ["codex.session"] = Element("sess-codex-live"),
+                ["conversation.id"] = Element("sess-codex-live"),
+                ["gen_ai.usage.input_tokens"] = Element(10),
+                ["gen_ai.usage.output_tokens"] = Element(6),
+                ["codex.usage.reasoning_output_tokens"] = Element(2),
+                ["gen_ai.usage.reasoning_tokens"] = Element(5),
+            });
+
+        OtlpSpan droidCacheOnly = MakeOtlpSpan(
+            spanId: "ffffffffffffffff",
+            traceId: "66666666666666666666666666666666",
+            serviceName: "factory",
+            name: "factory.turn",
+            kind: "client",
+            attributes: new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+            {
+                ["factory.contract_version"] = Element("1"),
+                ["factory.session.id"] = Element("sess-droid-cache"),
+                ["gen_ai.usage.cache_read.input_tokens"] = Element(12),
+            });
+
+        IngestOutcome outcome = CanonIngestPipeline.IngestBatch(
+            [claudeForeignWrite, codexConflict, droidCacheOnly],
+            store,
+            store);
+
+        Assert.Equal(new IngestOutcome(3, 0, 0), outcome);
+
+        CollectedRecord? claude = store.FindRecord("dddddddddddddddd");
+        Assert.NotNull(claude);
+        Assert.DoesNotContain(claude.Tokens, static t => t.TokenClass == TokenClass.CacheWrite);
+
+        CollectedRecord? codex = store.FindRecord("eeeeeeeeeeeeeeee");
+        Assert.NotNull(codex);
+        Assert.Equal(2L, Assert.Single(codex.Tokens, static t => t.TokenClass == TokenClass.Reasoning).Count);
+
+        CollectedRecord? droid = store.FindRecord("ffffffffffffffff");
+        Assert.NotNull(droid);
+        Assert.Equal(RecordOp.LlmInvoke, droid.Op);
+        Assert.Equal(12L, Assert.Single(droid.Tokens, static t => t.TokenClass == TokenClass.CacheRead).Count);
+        Assert.DoesNotContain(droid.Tokens, static t => t.TokenClass == TokenClass.Input);
+        Assert.Null(droid.ReportedInputTokens);
+    }
+
+    /// <summary>
+    /// Live Codex keeps cache-inclusive conversion when input is present. Cache-only is accepted
+    /// without an input row. Cache greater than reported input is rejected, not reinterpreted.
+    /// </summary>
+    [Fact]
+    public void IngestBatch_LiveCodex_DistinguishesMissingInputFromInconsistentCache()
+    {
+        InMemoryRelationalStore store = new();
+
+        OtlpSpan cacheOnly = MakeOtlpSpan(
+            spanId: "1111111111111112",
+            traceId: "77777777777777777777777777777777",
+            serviceName: "codex",
+            name: "codex.response",
+            kind: "client",
+            attributes: new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+            {
+                ["codex.session"] = Element("sess-codex-cache-live"),
+                ["conversation.id"] = Element("sess-codex-cache-live"),
+                ["gen_ai.usage.cache_read.input_tokens"] = Element(12),
+            });
+
+        OtlpSpan cacheGreaterThanInput = MakeOtlpSpan(
+            spanId: "1111111111111113",
+            traceId: "88888888888888888888888888888888",
+            serviceName: "codex",
+            name: "codex.response",
+            kind: "client",
+            attributes: new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+            {
+                ["codex.session"] = Element("sess-codex-cache-gt"),
+                ["conversation.id"] = Element("sess-codex-cache-gt"),
+                ["gen_ai.usage.input_tokens"] = Element(10),
+                ["gen_ai.usage.cache_read.input_tokens"] = Element(20),
+                ["gen_ai.usage.output_tokens"] = Element(4),
+            });
+
+        IngestOutcome outcome = CanonIngestPipeline.IngestBatch(
+            [cacheOnly, cacheGreaterThanInput],
+            store,
+            store);
+
+        Assert.Equal(new IngestOutcome(1, 0, 1), outcome);
+
+        CollectedRecord? accepted = store.FindRecord("1111111111111112");
+        Assert.NotNull(accepted);
+        Assert.Equal(12L, Assert.Single(accepted.Tokens, static t => t.TokenClass == TokenClass.CacheRead).Count);
+        Assert.DoesNotContain(accepted.Tokens, static t => t.TokenClass == TokenClass.Input);
+        Assert.Null(accepted.ReportedInputTokens);
+        Assert.Null(store.FindRecord("1111111111111113"));
+    }
+
+    /// <summary>
+    /// Live OpenCode rejects a negative reasoning counter even when output is absent. A positive
+    /// reasoning count without output keeps the existing class contract and writes no reasoning row.
+    /// </summary>
+    [Fact]
+    public void IngestBatch_LiveOpenCode_RejectsNegativeReasoningWithoutOutput()
+    {
+        InMemoryRelationalStore store = new();
+
+        OtlpSpan negativeReasoning = MakeOtlpSpan(
+            spanId: "2222222222222223",
+            traceId: "99999999999999999999999999999999",
+            serviceName: "opencode",
+            name: "opencode.step",
+            kind: "client",
+            attributes: new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+            {
+                ["opencode.contract_version"] = Element("3"),
+                ["opencode.span.kind"] = Element("step"),
+                ["opencode.session.id"] = Element("sess-oc-neg-live"),
+                ["opencode.usage.input"] = Element(40),
+                ["opencode.usage.reasoning"] = Element(-1),
+            });
+
+        OtlpSpan positiveReasoning = MakeOtlpSpan(
+            spanId: "2222222222222224",
+            traceId: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab",
+            serviceName: "opencode",
+            name: "opencode.step",
+            kind: "client",
+            attributes: new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+            {
+                ["opencode.contract_version"] = Element("3"),
+                ["opencode.span.kind"] = Element("step"),
+                ["opencode.session.id"] = Element("sess-oc-pos-live"),
+                ["opencode.usage.input"] = Element(40),
+                ["opencode.usage.reasoning"] = Element(3),
+            });
+
+        IngestOutcome outcome = CanonIngestPipeline.IngestBatch(
+            [negativeReasoning, positiveReasoning],
+            store,
+            store);
+
+        Assert.Equal(new IngestOutcome(1, 0, 1), outcome);
+        Assert.Null(store.FindRecord("2222222222222223"));
+
+        CollectedRecord? accepted = store.FindRecord("2222222222222224");
+        Assert.NotNull(accepted);
+        Assert.Equal(40L, Assert.Single(accepted.Tokens, static t => t.TokenClass == TokenClass.Input).Count);
+        Assert.DoesNotContain(accepted.Tokens, static t => t.TokenClass == TokenClass.Reasoning);
+        Assert.DoesNotContain(accepted.Tokens, static t => t.TokenClass == TokenClass.Output);
+    }
+
+    /// <summary>
     /// A record whose two <c>tool_definitions</c> parts differ in fate: the first parses into
     /// stored definitions, the second is truncated JSON the parser must refuse. The part that
     /// produced definitions is the only one skipped from stored content — its unparsed sibling

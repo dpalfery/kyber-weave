@@ -250,7 +250,6 @@ public static class CanonAdapters
 
     private const double VendorEvidence = 0.6;
     private const double UsageEvidence = 0.4;
-    private const string UnknownTimestamp = "1970-01-01T00:00:00.000Z";
 
     private static readonly string[] InputTokenKeys = ["gen_ai.usage.input_tokens", "input_tokens"];
     private static readonly string[] OutputTokenKeys = ["gen_ai.usage.output_tokens", "output_tokens"];
@@ -451,11 +450,62 @@ public static class CanonAdapters
         bool inputPresent,
         long? reasoning = null)
     {
+        if (!inputPresent)
+            return ExclusiveConvention(input, cacheRead, cacheCreation, output, reasoning);
+
         TokenUsage inclusive = InclusiveConvention(input, cacheRead, cacheCreation, output, reasoning);
-        if (inclusive.FreshInput < 0 && inputPresent)
+        if (inclusive.FreshInput < 0)
             return ExclusiveConvention(input, cacheRead, cacheCreation, output, reasoning);
 
         return inclusive;
+    }
+
+    /// <summary>
+    /// Records which token classes the adapter actually parsed. Writers persist a row only for a
+    /// class marked measured here.
+    /// </summary>
+    /// <param name="measurability">Adapter measurability map to update.</param>
+    /// <param name="input">Parsed input counter, or null when unread.</param>
+    /// <param name="cacheRead">Parsed cache-read counter, or null when unread.</param>
+    /// <param name="cacheCreation">Parsed cache-creation counter, or null when unread.</param>
+    /// <param name="output">Parsed output counter, or null when unread.</param>
+    /// <param name="reasoning">Parsed reasoning counter, or null when unread.</param>
+    public static void RecordMeasuredTokens(
+        Dictionary<string, JsonElement> measurability,
+        long? input,
+        long? cacheRead,
+        long? cacheCreation,
+        long? output,
+        long? reasoning)
+    {
+        ArgumentNullException.ThrowIfNull(measurability);
+        if (input is null && cacheRead is null && cacheCreation is null && output is null && reasoning is null)
+        {
+            measurability["token_usage"] = NotMeasurableElement("The source did not report token counters.");
+            return;
+        }
+
+        measurability["input"] = input.HasValue ? MeasuredElement() : NotMeasurableElement("The source did not report an input counter.");
+        measurability["cache_read"] = cacheRead.HasValue ? MeasuredElement() : NotMeasurableElement("The source did not report a cache-read counter.");
+        measurability["cache_creation"] = cacheCreation.HasValue ? MeasuredElement() : NotMeasurableElement("The source did not report a cache-creation counter.");
+        measurability["output"] = output.HasValue ? MeasuredElement() : NotMeasurableElement("The source did not report an output counter.");
+        measurability["reasoning"] = reasoning.HasValue ? MeasuredElement() : NotMeasurableElement("The source did not report a reasoning counter.");
+        measurability["token_usage"] = input.HasValue || cacheRead.HasValue || cacheCreation.HasValue
+            ? MeasuredElement()
+            : NotMeasurableElement("The source did not report input token usage for this span.");
+    }
+
+    /// <summary>True when <paramref name="measurability"/> marks <paramref name="metric"/> measured.</summary>
+    /// <param name="measurability">Adapter measurability map.</param>
+    /// <param name="metric">Metric name.</param>
+    /// <returns>Whether the adapter marked the metric measured.</returns>
+    public static bool IsTokenClassMeasured(IReadOnlyDictionary<string, JsonElement>? measurability, string metric)
+    {
+        if (measurability is null || !measurability.TryGetValue(metric, out JsonElement element))
+            return false;
+
+        return element.ValueKind == JsonValueKind.String
+            && string.Equals(element.GetString(), "measured", StringComparison.Ordinal);
     }
 
     private static bool HasNamespace(IReadOnlyDictionary<string, JsonElement> attributes, IReadOnlyList<string> namespaces)
@@ -522,7 +572,21 @@ public static class CanonAdapters
         return true;
     }
 
-    private static long? ReadOptionalCounter(IReadOnlyDictionary<string, JsonElement> attributes, IReadOnlyList<string> keys)
+    /// <summary>
+    /// Reads the first listed attribute that parses as a finite counter. A present key whose
+    /// value is not a number is not a measurement.
+    /// </summary>
+    /// <param name="attributes">Raw adapter attributes.</param>
+    /// <param name="keys">Attribute keys in precedence order.</param>
+    /// <returns>The parsed counter, or <see langword="null"/> when none of the keys parsed.</returns>
+    public static long? ReadOptionalCounter(IReadOnlyDictionary<string, JsonElement> attributes, IReadOnlyList<string> keys)
+    {
+        ArgumentNullException.ThrowIfNull(attributes);
+        ArgumentNullException.ThrowIfNull(keys);
+        return ReadOptionalCounterCore(attributes, keys);
+    }
+
+    private static long? ReadOptionalCounterCore(IReadOnlyDictionary<string, JsonElement> attributes, IReadOnlyList<string> keys)
     {
         foreach (string key in keys)
         {
@@ -576,6 +640,14 @@ public static class CanonAdapters
 
         if (HasAnyKey(attributes, InputTokenKeys) || HasAnyKey(attributes, OutputTokenKeys))
             return "llm.invoke";
+
+        string? operation = ReadNonEmptyString(attributes, "gen_ai.operation.name");
+        if (string.Equals(operation, "chat", StringComparison.Ordinal)
+            || string.Equals(operation, "generate_content", StringComparison.Ordinal)
+            || string.Equals(operation, "text_completion", StringComparison.Ordinal))
+        {
+            return "llm.invoke";
+        }
 
         return "unspecified";
     }
@@ -866,7 +938,7 @@ public static class CanonAdapters
             Name = raw.Name,
             Op = CanonicalOp(raw.Attributes),
             Kind = raw.Kind,
-            Timestamp = raw.Timestamp ?? UnknownTimestamp,
+            Timestamp = raw.Timestamp ?? string.Empty,
             DurationMs = 0,
             Status = "unspecified",
             Tokens = InclusiveConvention(0, 0, 0, 0),
@@ -898,9 +970,8 @@ public static class CanonAdapters
     {
         CanonicalRecord record = BaseRecord(adapter, unexportedMetrics, raw);
         UsageCounters counters = ReadUsageCounters(raw.Attributes);
-        long thoughts = counters.Reasoning != 0
-            ? counters.Reasoning
-            : ReadCounter(raw.Attributes, ThoughtKeys);
+        long? thoughts = counters.Reasoning
+            ?? ReadOptionalCounter(raw.Attributes, ThoughtKeys);
 
         TokenUsage tokens = ConvertInclusiveCounts(
             counters.Input,
@@ -908,9 +979,20 @@ public static class CanonAdapters
             cacheCreation: 0,
             counters.Output,
             counters.InputPresent,
-            thoughts != 0 ? thoughts : null);
+            thoughts);
 
-        return record with { Tokens = tokens };
+        Dictionary<string, JsonElement> measurability = record.Measurability is not null
+            ? new Dictionary<string, JsonElement>(record.Measurability, StringComparer.Ordinal)
+            : new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+        RecordMeasuredTokens(
+            measurability,
+            counters.InputPresent ? counters.Input : null,
+            ReadOptionalCounter(raw.Attributes, CacheReadKeys),
+            cacheCreation: null,
+            ReadOptionalCounter(raw.Attributes, OutputTokenKeys),
+            thoughts);
+
+        return record with { Tokens = tokens, Measurability = measurability };
     }
 
     private static UsageCounters ReadUsageCounters(IReadOnlyDictionary<string, JsonElement> attributes)
@@ -922,7 +1004,7 @@ public static class CanonAdapters
             Output: ReadCounter(attributes, OutputTokenKeys),
             CacheRead: ReadCounter(attributes, CacheReadKeys),
             CacheCreation: ReadCounter(attributes, CacheCreationKeys),
-            Reasoning: ReadCounter(attributes, ReasoningKeys));
+            Reasoning: ReadOptionalCounter(attributes, ReasoningKeys));
     }
 
     private readonly record struct UsageCounters(
@@ -931,7 +1013,7 @@ public static class CanonAdapters
         long Output,
         long CacheRead,
         long CacheCreation,
-        long Reasoning);
+        long? Reasoning);
 
     private class PiAdapter : IHarnessAdapter
     {
@@ -970,7 +1052,7 @@ public static class CanonAdapters
                 counters.CacheRead,
                 counters.CacheCreation,
                 counters.Output,
-                counters.Reasoning != 0 ? counters.Reasoning : null);
+                counters.Reasoning);
 
             string? sessionId = string.IsNullOrWhiteSpace(record.SessionId) ? null : record.SessionId.Trim();
             if (sessionId is null)
@@ -980,11 +1062,23 @@ public static class CanonAdapters
                     sessionId = piSession.Trim();
             }
 
+            Dictionary<string, JsonElement> piMeasurability = record.Measurability is not null
+                ? new Dictionary<string, JsonElement>(record.Measurability, StringComparer.Ordinal)
+                : new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+            RecordMeasuredTokens(
+                piMeasurability,
+                counters.InputPresent ? counters.Input : null,
+                ReadOptionalCounter(raw.Attributes, CacheReadKeys),
+                ReadOptionalCounter(raw.Attributes, CacheCreationKeys),
+                ReadOptionalCounter(raw.Attributes, OutputTokenKeys),
+                counters.Reasoning);
+
             return record with
             {
                 SessionId = sessionId,
                 Parts = mergedParts,
                 Content = CanonValidation.ContentFromParts(mergedParts),
+                Measurability = piMeasurability,
                 Tokens = tokens,
             };
         }
@@ -1036,7 +1130,14 @@ public static class CanonAdapters
                 counters.CacheCreation,
                 counters.Output,
                 counters.InputPresent,
-                counters.Reasoning != 0 ? counters.Reasoning : null);
+                counters.Reasoning);
+            RecordMeasuredTokens(
+                measurability,
+                counters.InputPresent ? counters.Input : null,
+                ReadOptionalCounter(raw.Attributes, CacheReadKeys),
+                ReadOptionalCounter(raw.Attributes, CacheCreationKeys),
+                ReadOptionalCounter(raw.Attributes, OutputTokenKeys),
+                counters.Reasoning);
 
             return record with
             {
@@ -1144,12 +1245,32 @@ public static class CanonAdapters
                 counters.CacheRead,
                 counters.CacheCreation,
                 counters.Output,
-                counters.Reasoning != 0 ? counters.Reasoning : null);
+                counters.Reasoning);
+
+            Dictionary<string, JsonElement> measurability = record.Measurability is not null
+                ? new Dictionary<string, JsonElement>(record.Measurability, StringComparer.Ordinal)
+                : new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+            RecordMeasuredTokens(
+                measurability,
+                counters.InputPresent ? counters.Input : null,
+                ReadOptionalCounter(raw.Attributes, CacheReadKeys),
+                ReadOptionalCounter(raw.Attributes, CacheCreationKeys),
+                ReadOptionalCounter(raw.Attributes, OutputTokenKeys),
+                counters.Reasoning);
+
+            if (string.Equals(op, "unspecified", StringComparison.Ordinal)
+                && (raw.Name.Contains("llm", StringComparison.OrdinalIgnoreCase)
+                    || raw.Name.EndsWith(".model", StringComparison.OrdinalIgnoreCase)
+                    || raw.Name.EndsWith(".response", StringComparison.OrdinalIgnoreCase)))
+            {
+                op = "llm.invoke";
+            }
 
             return record with
             {
                 Op = op,
                 Tokens = tokens,
+                Measurability = measurability,
             };
         }
 
@@ -1192,20 +1313,47 @@ public static class CanonAdapters
             CanonicalRecord record = BaseRecord(this, Unexported, safe);
             string? sessionId = ReadNonEmptyString(safe.Attributes, "conversation.id") ?? record.SessionId;
             UsageCounters counters = ReadUsageCounters(safe.Attributes);
-            long cacheCreation = ReadCounter(safe.Attributes, CodexCacheWriteKeys);
-            long reasoning = ReadCounter(safe.Attributes, CodexReasoningKeys);
+            long? cacheCreation = ReadOptionalCounter(safe.Attributes, CodexCacheWriteKeys);
+            long? reasoning = ReadOptionalCounter(safe.Attributes, CodexReasoningKeys);
 
-            TokenUsage tokens = InclusiveConvention(
-                counters.Input,
-                counters.CacheRead,
+            TokenUsage tokens = counters.InputPresent
+                ? InclusiveConvention(
+                    counters.Input,
+                    counters.CacheRead,
+                    cacheCreation ?? 0,
+                    counters.Output,
+                    reasoning)
+                : ExclusiveConvention(
+                    0,
+                    counters.CacheRead,
+                    cacheCreation ?? 0,
+                    counters.Output,
+                    reasoning);
+
+            Dictionary<string, JsonElement> measurability = record.Measurability is not null
+                ? new Dictionary<string, JsonElement>(record.Measurability, StringComparer.Ordinal)
+                : new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+            RecordMeasuredTokens(
+                measurability,
+                counters.InputPresent ? counters.Input : null,
+                ReadOptionalCounter(safe.Attributes, CacheReadKeys),
                 cacheCreation,
-                counters.Output,
-                reasoning != 0 ? reasoning : null);
+                ReadOptionalCounter(safe.Attributes, OutputTokenKeys),
+                reasoning);
+
+            string op = record.Op;
+            if (string.Equals(op, "unspecified", StringComparison.Ordinal)
+                && string.Equals(raw.Name, "codex.response", StringComparison.Ordinal))
+            {
+                op = "llm.invoke";
+            }
 
             return record with
             {
                 SessionId = sessionId,
+                Op = op,
                 Tokens = tokens,
+                Measurability = measurability,
             };
         }
 
@@ -1294,15 +1442,23 @@ public static class CanonAdapters
             long? adjustedReasoning = output.HasValue && reasoning.HasValue && !outputOverflowed
                 ? reasoning.Value
                 : null;
+            long? usageReasoning = reasoning is < 0 ? reasoning : adjustedReasoning;
 
             AddStepMeasurability(measurability, input, cacheRead, cacheCreation, output, outputOverflowed);
+            RecordMeasuredTokens(
+                measurability,
+                input,
+                cacheRead,
+                cacheCreation,
+                outputOverflowed ? null : output,
+                usageReasoning);
 
             return ExclusiveConvention(
                 input ?? 0,
                 cacheRead ?? 0,
                 cacheCreation ?? 0,
                 adjustedOutput,
-                adjustedReasoning);
+                usageReasoning);
         }
 
         private static void AddStepMeasurability(
@@ -1485,27 +1641,19 @@ public static class CanonAdapters
             long? output = ReadOptionalCounter(raw.Attributes, OutputTokenKeys);
             long? cacheRead = ReadOptionalCounter(raw.Attributes, CacheReadKeys);
             long? cacheCreation = ReadOptionalCounter(raw.Attributes, CacheCreationKeys);
+            long? reasoning = ReadOptionalCounter(raw.Attributes, ReasoningKeys);
 
             TokenUsage tokens = record.Tokens;
-            if (!input.HasValue && !output.HasValue && !cacheRead.HasValue && !cacheCreation.HasValue)
-            {
-                measurability["token_usage"] = NotMeasurableElement(
-                    "Droid telemetry did not report token usage for this span; the Factory session file's companion settings supply it when this session's id matches a file-sourced session.");
-                measurability["output"] = NotMeasurableElement(
-                    "Droid telemetry did not report output token usage for this span; the Factory session file's companion settings supply it when this session's id matches a file-sourced session.");
-                measurability["cache_read"] = NotMeasurableElement(
-                    "Droid did not export a cache read counter; the Factory session file's companion settings supply it when this session's id matches a file-sourced session.");
-                measurability["cache_creation"] = NotMeasurableElement(
-                    "Droid did not export a cache creation counter; the Factory session file's companion settings supply it when this session's id matches a file-sourced session.");
-            }
-            else
+            RecordMeasuredTokens(measurability, input, cacheRead, cacheCreation, output, reasoning);
+            if (input.HasValue || output.HasValue || cacheRead.HasValue || cacheCreation.HasValue || reasoning.HasValue)
             {
                 tokens = ConvertInclusiveCounts(
                     input ?? 0,
                     cacheRead ?? 0,
                     cacheCreation ?? 0,
                     output ?? 0,
-                    input.HasValue);
+                    input.HasValue,
+                    reasoning);
             }
 
             return record with

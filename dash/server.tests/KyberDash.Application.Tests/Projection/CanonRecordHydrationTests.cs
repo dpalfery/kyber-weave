@@ -69,25 +69,60 @@ public class CanonRecordHydrationTests
     }
 
     [Fact]
-    public void HydrateDefaultsMissingTokenCountsToZeroAndNullReasoning()
+    public void HydrateDeclaresMissingTokenCountsNotMeasurableRatherThanZero()
     {
         CanonicalRecord hydrated = CanonRecordHydration.Hydrate(Record());
 
-        Assert.Equal(0, hydrated.Tokens.FreshInput);
-        Assert.Equal(0, hydrated.Tokens.CacheRead);
-        Assert.Equal(0, hydrated.Tokens.CacheCreation);
-        Assert.Equal(0, hydrated.Tokens.Output);
+        Assert.NotNull(hydrated.Measurability);
+        Assert.True(hydrated.Measurability.ContainsKey("token_usage"));
+        Assert.Equal(
+            "not_measurable",
+            hydrated.Measurability["token_usage"].GetProperty("availability").GetString());
         Assert.Null(hydrated.Tokens.Reasoning);
-        Assert.Equal(0, hydrated.Tokens.ReportedInput);
-        Assert.Equal(0, hydrated.Tokens.ReportedOutput);
     }
 
     [Fact]
-    public void HydrateDefaultsReportedDurationToZeroWhenUnset()
+    public void HydrateKeepsMeasuredZeroTokenCounts()
+    {
+        CanonicalRecord hydrated = CanonRecordHydration.Hydrate(Record() with
+        {
+            Tokens =
+            [
+                new CollectedTokenCount(TokenClass.Input, 0),
+                new CollectedTokenCount(TokenClass.Output, 0),
+            ],
+            ReportedInputTokens = 0,
+            ReportedOutputTokens = 0,
+        });
+
+        Assert.Equal(0, hydrated.Tokens.FreshInput);
+        Assert.Equal(0, hydrated.Tokens.Output);
+        Assert.True(
+            hydrated.Measurability is null
+            || !hydrated.Measurability.ContainsKey("token_usage"));
+    }
+
+    [Fact]
+    public void HydrateLeavesReportedDurationUnsetWhenTheRecordHasNone()
     {
         CanonicalRecord hydrated = CanonRecordHydration.Hydrate(Record() with { ReportedDurationMs = null });
 
         Assert.Equal(0, hydrated.DurationMs);
+        Assert.NotNull(hydrated.Measurability);
+        Assert.Equal(
+            "not_measurable",
+            hydrated.Measurability["duration"].GetProperty("availability").GetString());
+    }
+
+    [Fact]
+    public void HydrateKeepsAMeasuredZeroDuration()
+    {
+        CanonicalRecord hydrated = CanonRecordHydration.Hydrate(Record() with { ReportedDurationMs = 0 });
+
+        Assert.Equal(0, hydrated.DurationMs);
+        Assert.True(
+            hydrated.Measurability is null
+            || !hydrated.Measurability.ContainsKey("duration"));
     }
 
     [Fact]

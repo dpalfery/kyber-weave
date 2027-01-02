@@ -106,7 +106,11 @@ public partial class PiSpanMapper : OtlpSpanMapperBase
     public static bool IsGeminiAttributed(OtlpSpanNative native) =>
         OtlpSpanNative.IsGeminiAttributed(native);
 
-    private static bool TryBuildTokenUsage(OtlpSpanNative native, RecordOp op, out TokenUsage? usage)
+    private static bool TryBuildTokenUsage(
+        OtlpSpanNative native,
+        RecordOp op,
+        out TokenUsage? usage,
+        out OtlpSpanMapperCore.MappedTokenMeasurement measurement)
     {
         bool hasAnyToken = native.InputTokens.HasValue
             || native.OutputTokens.HasValue
@@ -114,9 +118,10 @@ public partial class PiSpanMapper : OtlpSpanMapperBase
             || native.CacheCreationTokens.HasValue
             || native.ReasoningTokens.HasValue;
 
-        if (!hasAnyToken && op != RecordOp.LlmInvoke)
+        if (!hasAnyToken)
         {
             usage = null;
+            measurement = OtlpSpanMapperCore.MappedTokenMeasurement.None;
             return false;
         }
 
@@ -124,9 +129,15 @@ public partial class PiSpanMapper : OtlpSpanMapperBase
         long cacheRead = native.CacheReadTokens ?? 0;
         long cacheCreation = native.CacheCreationTokens ?? 0;
         long output = native.OutputTokens ?? 0;
-        long? reasoning = native.ReasoningTokens is long raw && raw != 0 ? raw : null;
+        long? reasoning = native.ReasoningTokens;
 
         usage = CanonAdapters.ExclusiveConvention(input, cacheRead, cacheCreation, output, reasoning);
+        measurement = new OtlpSpanMapperCore.MappedTokenMeasurement(
+            native.InputTokens.HasValue,
+            native.CacheReadTokens.HasValue,
+            native.CacheCreationTokens.HasValue,
+            native.OutputTokens.HasValue,
+            native.ReasoningTokens.HasValue);
         return true;
     }
 

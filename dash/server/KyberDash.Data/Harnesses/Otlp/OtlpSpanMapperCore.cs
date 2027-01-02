@@ -16,6 +16,9 @@ internal static partial class OtlpSpanMapperCore
     internal const string DefaultToolErrorMessage = "Tool execution failed.";
     internal const string DefaultAgentErrorMessage = "Agent invocation failed.";
 
+    /// <summary>Problem code recorded when an OTLP span carries no parseable start timestamp.</summary>
+    internal const string InvalidTimestampCode = "OTLP_SPAN_INVALID_TIMESTAMP";
+
     [GeneratedRegex(@"^invoke_agent(?:[ :]|$)", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
     private static partial Regex InvokeAgentNameRegex();
 
@@ -46,11 +49,41 @@ internal static partial class OtlpSpanMapperCore
             return RecordOp.LlmInvoke;
         }
 
+        if (IsModelCallName(native.Name)
+            || string.Equals(native.OperationName, "chat", StringComparison.Ordinal)
+            || string.Equals(native.OperationName, "generate_content", StringComparison.Ordinal)
+            || string.Equals(native.OperationName, "text_completion", StringComparison.Ordinal))
+        {
+            return RecordOp.LlmInvoke;
+        }
+
         return RecordOp.Unspecified;
     }
 
+    private static bool IsModelCallName(string name) =>
+        name.Contains("llm", StringComparison.OrdinalIgnoreCase)
+        || name.EndsWith(".model", StringComparison.OrdinalIgnoreCase)
+        || name.EndsWith(".response", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(name, "factory.turn", StringComparison.Ordinal);
+
     /// <summary>Per-harness token-convention hook shared by the span mappers.</summary>
-    internal delegate bool TryBuildTokenUsageHandler(OtlpSpanNative native, RecordOp op, out TokenUsage? usage);
+    internal delegate bool TryBuildTokenUsageHandler(
+        OtlpSpanNative native,
+        RecordOp op,
+        out TokenUsage? usage,
+        out MappedTokenMeasurement measurement);
+
+    /// <summary>Which token classes the selected mapper actually parsed.</summary>
+    internal readonly record struct MappedTokenMeasurement(
+        bool Input,
+        bool CacheRead,
+        bool CacheWrite,
+        bool Output,
+        bool Reasoning)
+    {
+        /// <summary>No class was parsed.</summary>
+        internal static MappedTokenMeasurement None { get; } = new(false, false, false, false, false);
+    }
 
     /// <summary>
     /// Per-harness variation points for <see cref="OtlpSpanMapperCore"/>. Only
@@ -118,7 +151,24 @@ internal static partial class OtlpSpanMapperCore
                 continue;
             }
 
-            if (hooks.TryBuildTokenUsage(native, hooks.ResolveOp(native), out TokenUsage? usage) && usage is not null)
+            if (!native.HasStartTime)
+            {
+                string problemKey = CanonRecordVocabulary.UniqueProblemKey(usedProblemKeys, "otlp:", native.SpanId, InvalidTimestampCode, index);
+                problems.Add(new CollectedProblem(
+                    ProblemKey: problemKey,
+                    Severity: FormatProblemSeverity(ProblemSeverity.Error),
+                    Code: InvalidTimestampCode,
+                    Message: "OTLP span lacked a valid UTC start timestamp; raw payload was not retained.",
+                    SpanId: native.SpanId,
+                    Location: native.SpanId,
+                    SessionKey: SafeOptionalText(ResolveSessionKey(hooks, native)),
+                    HarnessId: harnessId,
+                    TimestampUtc: null,
+                    Stack: null));
+                continue;
+            }
+
+            if (hooks.TryBuildTokenUsage(native, hooks.ResolveOp(native), out TokenUsage? usage, out _) && usage is not null)
             {
                 Problem? validationProblem = CanonValidation.ValidateTokens(usage, native.SpanId);
                 if (validationProblem is not null)
@@ -174,19 +224,11 @@ internal static partial class OtlpSpanMapperCore
         List<CollectedTokenCount> tokens = [];
         long? reportedInputTokens = null;
         long? reportedOutputTokens = null;
-        if (hooks.TryBuildTokenUsage(native, op, out TokenUsage? usage) && usage is not null)
+        if (hooks.TryBuildTokenUsage(native, op, out TokenUsage? usage, out MappedTokenMeasurement measurement) && usage is not null)
         {
-            tokens.Add(new CollectedTokenCount(TokenClass.Input, Math.Max(0L, usage.FreshInput)));
-            tokens.Add(new CollectedTokenCount(TokenClass.CacheRead, Math.Max(0L, usage.CacheRead)));
-            tokens.Add(new CollectedTokenCount(TokenClass.CacheWrite, Math.Max(0L, usage.CacheCreation)));
-            tokens.Add(new CollectedTokenCount(TokenClass.Output, Math.Max(0L, usage.Output)));
-            if (usage.Reasoning is long reasoning && reasoning > 0)
-            {
-                tokens.Add(new CollectedTokenCount(TokenClass.Reasoning, reasoning));
-            }
-
-            reportedInputTokens = usage.ReportedInput >= 0 ? usage.ReportedInput : null;
-            reportedOutputTokens = usage.ReportedOutput >= 0 ? usage.ReportedOutput : null;
+            AppendReportedTokenRows(usage, measurement, tokens);
+            reportedInputTokens = measurement.Input && usage.ReportedInput >= 0 ? usage.ReportedInput : null;
+            reportedOutputTokens = measurement.Output && usage.ReportedOutput >= 0 ? usage.ReportedOutput : null;
         }
 
         CollectedCost? cost = ResolveCostUsd(hooks, native) is double costValue
@@ -500,6 +542,45 @@ internal static partial class OtlpSpanMapperCore
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Writes one token row per class the span actually reported. An omitted class stays omitted;
+    /// a reported zero stays a zero row. Negative counts are left intact so validation can reject
+    /// them instead of clamping.
+    /// </summary>
+    internal static void AppendReportedTokenRows(
+        TokenUsage usage,
+        MappedTokenMeasurement measurement,
+        List<CollectedTokenCount> tokens)
+    {
+        ArgumentNullException.ThrowIfNull(usage);
+        ArgumentNullException.ThrowIfNull(tokens);
+
+        if (measurement.Input)
+        {
+            tokens.Add(new CollectedTokenCount(TokenClass.Input, usage.FreshInput));
+        }
+
+        if (measurement.CacheRead)
+        {
+            tokens.Add(new CollectedTokenCount(TokenClass.CacheRead, usage.CacheRead));
+        }
+
+        if (measurement.CacheWrite)
+        {
+            tokens.Add(new CollectedTokenCount(TokenClass.CacheWrite, usage.CacheCreation));
+        }
+
+        if (measurement.Output)
+        {
+            tokens.Add(new CollectedTokenCount(TokenClass.Output, usage.Output));
+        }
+
+        if (measurement.Reasoning && usage.Reasoning is long reasoning)
+        {
+            tokens.Add(new CollectedTokenCount(TokenClass.Reasoning, reasoning));
+        }
     }
 
     internal static string? SafeOptionalText(string? value) =>

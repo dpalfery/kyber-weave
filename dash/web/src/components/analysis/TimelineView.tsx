@@ -17,7 +17,7 @@ export type TimelineNode = {
   children: TimelineNode[]
   childCount: number
   startMs: number
-  durationMs: number
+  durationMs: number | null
   kind: string
   op: string | null
   name: string
@@ -340,7 +340,7 @@ export function DurationView({
           const leftPct = (offset / span) * 100
           const measuredDuration = typeof node.durationMs === 'number' && node.durationMs > 0
           const widthPct = measuredDuration
-            ? Math.max((node.durationMs / span) * 100, 0.7)
+            ? Math.max(((node.durationMs ?? 0) / span) * 100, 0.7)
             : 0
           const opColor = node.op ? (TIMELINE_OP_COLORS[node.op] ?? '#64748b') : '#64748b'
           const isSelected = selectedId === node.spanId

@@ -266,7 +266,7 @@ public class CodexSpanMapperTests
 
         CollectedRecord record = new CodexSpanMapper().MapSpan(span);
 
-        Assert.Equal(RecordOp.Unspecified, record.Op);
+        Assert.Equal(RecordOp.LlmInvoke, record.Op);
         Assert.Equal(RecordStatus.Error, record.Status);
         Assert.Equal("Request failed", record.Signals.ErrorMessage);
     }
@@ -296,6 +296,51 @@ public class CodexSpanMapperTests
         Assert.Equal(CanonValidation.TokenNegativeClass, problem.Code);
         Assert.Equal("3333333333333333", problem.SpanId);
         Assert.Equal("codex-cli", problem.HarnessId);
+    }
+
+    [Fact]
+    public void MapSpans_CacheOnly_AcceptsCacheWithoutInventingInput()
+    {
+        OtlpSpan span = SpanWithUsage("span-codex-cache-batch", null, "conv-codex-cache-batch", 50, 15) with
+        {
+            Attributes = new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+            {
+                ["conversation.id"] = Element("conv-codex-cache-batch"),
+                ["model"] = Element("gpt-5.5"),
+                ["gen_ai.usage.cache_read.input_tokens"] = Element(12),
+            },
+        };
+
+        CollectedBatch batch = new CodexSpanMapper().MapSpans([span]);
+
+        CollectedRecord record = Assert.Single(batch.Records);
+        Assert.Empty(batch.Problems);
+        Assert.Equal(12L, Assert.Single(record.Tokens, static t => t.TokenClass == TokenClass.CacheRead).Count);
+        Assert.DoesNotContain(record.Tokens, static t => t.TokenClass == TokenClass.Input);
+        Assert.Null(record.ReportedInputTokens);
+    }
+
+    [Fact]
+    public void MapSpans_CacheGreaterThanReportedInput_RejectsWithoutReinterpreting()
+    {
+        OtlpSpan span = SpanWithUsage("span-codex-cache-gt-input", null, "conv-codex-cache-gt", 10, 4) with
+        {
+            Attributes = new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+            {
+                ["conversation.id"] = Element("conv-codex-cache-gt"),
+                ["model"] = Element("gpt-5.5"),
+                ["gen_ai.usage.input_tokens"] = Element(10),
+                ["gen_ai.usage.cache_read.input_tokens"] = Element(20),
+                ["gen_ai.usage.output_tokens"] = Element(4),
+            },
+        };
+
+        CollectedBatch batch = new CodexSpanMapper().MapSpans([span]);
+
+        Assert.Empty(batch.Records);
+        CollectedProblem problem = Assert.Single(batch.Problems);
+        Assert.Equal(CanonValidation.TokenNegativeFresh, problem.Code);
+        Assert.Equal("span-codex-cache-gt-input", problem.SpanId);
     }
 
     [Fact]
@@ -430,6 +475,100 @@ public class CodexSpanMapperTests
                 ["service.name"] = Element("codex"),
             },
             Scope: new OtlpScope("openai.codex", "1.0.0"));
+    }
+
+    [Fact]
+    public void MapSpan_CounterlessModelSpan_WritesNoTokenRows()
+    {
+        OtlpSpan span = SpanWithUsage("span-codex-counterless", null, "conv-codex-counterless", 50, 15) with
+        {
+            Attributes = new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+            {
+                ["conversation.id"] = Element("conv-codex-counterless"),
+                ["model"] = Element("gpt-5.5"),
+            },
+        };
+
+        CollectedRecord record = new CodexSpanMapper().MapSpan(span);
+
+        Assert.Equal(RecordOp.LlmInvoke, record.Op);
+        Assert.Empty(record.Tokens);
+        Assert.Null(record.ReportedInputTokens);
+        Assert.Null(record.ReportedOutputTokens);
+    }
+
+    [Fact]
+    public void MapSpan_ConflictingReasoningAliases_StoresAdapterPrecedence()
+    {
+        OtlpSpan span = SpanWithUsage("span-codex-reason-conflict", null, "conv-codex-reason", 10, 6) with
+        {
+            Attributes = new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+            {
+                ["conversation.id"] = Element("conv-codex-reason"),
+                ["model"] = Element("gpt-5.5"),
+                ["gen_ai.usage.input_tokens"] = Element(10),
+                ["gen_ai.usage.output_tokens"] = Element(6),
+                ["codex.usage.reasoning_output_tokens"] = Element(2),
+                ["gen_ai.usage.reasoning_tokens"] = Element(5),
+            },
+        };
+
+        CollectedRecord record = new CodexSpanMapper().MapSpan(span);
+
+        Assert.Equal(2L, Assert.Single(record.Tokens, static t => t.TokenClass == TokenClass.Reasoning).Count);
+    }
+
+    [Fact]
+    public void MapSpan_CacheOnly_KeepsCacheWithoutInventingInput()
+    {
+        OtlpSpan span = SpanWithUsage("span-codex-cache-only", null, "conv-codex-cache-only", 50, 15) with
+        {
+            Attributes = new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+            {
+                ["conversation.id"] = Element("conv-codex-cache-only"),
+                ["model"] = Element("gpt-5.5"),
+                ["gen_ai.usage.cache_read.input_tokens"] = Element(12),
+            },
+        };
+
+        CollectedRecord record = new CodexSpanMapper().MapSpan(span);
+
+        Assert.Equal(RecordOp.LlmInvoke, record.Op);
+        Assert.Equal(12L, Assert.Single(record.Tokens, static t => t.TokenClass == TokenClass.CacheRead).Count);
+        Assert.DoesNotContain(record.Tokens, static t => t.TokenClass == TokenClass.Input);
+        Assert.Null(record.ReportedInputTokens);
+    }
+
+    [Fact]
+    public void MapSpan_MalformedCacheWriteBesideValidInput_WritesNoFalseCacheZero()
+    {
+        OtlpSpan span = SpanWithUsage("span-codex-malformed-write", null, "conv-codex-malformed-write", 10, 4) with
+        {
+            Attributes = new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+            {
+                ["conversation.id"] = Element("conv-codex-malformed-write"),
+                ["model"] = Element("gpt-5.5"),
+                ["gen_ai.usage.input_tokens"] = Element(10),
+                ["gen_ai.usage.output_tokens"] = Element(4),
+                ["gen_ai.usage.cache_write.input_tokens"] = Element("not-a-number"),
+            },
+        };
+
+        CollectedRecord record = new CodexSpanMapper().MapSpan(span);
+
+        Assert.Equal(10L, Assert.Single(record.Tokens, static t => t.TokenClass == TokenClass.Input).Count);
+        Assert.DoesNotContain(record.Tokens, static t => t.TokenClass == TokenClass.CacheWrite);
+    }
+
+    [Fact]
+    public void MapSpan_MeasuredZeroTokens_WritesZeroRows()
+    {
+        CollectedRecord record = new CodexSpanMapper().MapSpan(
+            SpanWithUsage("span-codex-zero", null, "conv-codex-zero", 0, 0));
+
+        Assert.Equal(0L, Assert.Single(record.Tokens, static t => t.TokenClass == TokenClass.Input).Count);
+        Assert.Equal(0L, Assert.Single(record.Tokens, static t => t.TokenClass == TokenClass.Output).Count);
+        Assert.DoesNotContain(record.Tokens, static t => t.TokenClass == TokenClass.CacheRead);
     }
 
     private static JsonElement Element(object value) => JsonSerializer.SerializeToElement(value);

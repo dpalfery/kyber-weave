@@ -255,7 +255,7 @@ export function SessionTimelineSection({
         })()
       : null
 
-  const openSpanInspector = (node: { spanId: string; name?: string; kind?: string; durationMs?: number }) => {
+  const openSpanInspector = (node: { spanId: string; name?: string; kind?: string; durationMs?: number | null }) => {
     setSelectedSpanId(node.spanId)
     openInspector({
       title: `Span: ${node.name || node.spanId || 'Inspection'}`,

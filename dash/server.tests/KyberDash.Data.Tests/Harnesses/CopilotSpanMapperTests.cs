@@ -415,5 +415,36 @@ public class CopilotSpanMapperTests
             Scope: new OtlpScope("github.copilot", "1.0.0"));
     }
 
+    [Fact]
+    public void MapSpan_CounterlessLlmSpan_WritesNoTokenRows()
+    {
+        OtlpSpan span = SpanWithUsage("span-copilot-counterless", null, "chat-copilot-counterless", 100, 10) with
+        {
+            Attributes = new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+            {
+                ["copilot_chat.chat_session_id"] = Element("chat-copilot-counterless"),
+                ["model"] = Element("copilot-test-model"),
+            },
+        };
+
+        CollectedRecord record = new CopilotSpanMapper().MapSpan(span);
+
+        Assert.Equal(RecordOp.LlmInvoke, record.Op);
+        Assert.Empty(record.Tokens);
+        Assert.Null(record.ReportedInputTokens);
+        Assert.Null(record.ReportedOutputTokens);
+    }
+
+    [Fact]
+    public void MapSpan_MeasuredZeroTokens_WritesZeroRows()
+    {
+        CollectedRecord record = new CopilotSpanMapper().MapSpan(
+            SpanWithUsage("span-copilot-zero", null, "chat-copilot-zero", 0, 0));
+
+        Assert.Equal(0L, Assert.Single(record.Tokens, static t => t.TokenClass == TokenClass.Input).Count);
+        Assert.Equal(0L, Assert.Single(record.Tokens, static t => t.TokenClass == TokenClass.Output).Count);
+        Assert.DoesNotContain(record.Tokens, static t => t.TokenClass == TokenClass.CacheRead);
+    }
+
     private static JsonElement Element(object value) => JsonSerializer.SerializeToElement(value);
 }

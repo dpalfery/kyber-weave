@@ -7,7 +7,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, cleanup, waitFor } from '@testing-library/react'
 
-import { SessionInspectorDrawer, isTurnBucketContentRequest } from './SessionInspectorDrawer.js'
+import { InspectorContent, SessionInspectorDrawer, isTurnBucketContentRequest } from './SessionInspectorDrawer.js'
 import { createTestQueryClient } from '../test-utils/queryClient.js'
 
 afterEach(cleanup)
@@ -195,5 +195,102 @@ describe('SessionInspectorDrawer: the drawer fetches what it opens (D9)', () => 
     expect(router.calls.filter((url) => url.includes('/content'))).toEqual([])
     expect(screen.queryByTestId('drawer-content-loading')).toBeNull()
     expect(screen.queryByTestId('drawer-content-fallback-note')).toBeNull()
+  })
+})
+
+describe('SessionInspectorDrawer: the span inspector consumes result.tokens', () => {
+  it('renders measured and unmeasured token classes from the attributes route', async () => {
+    const router = stubHeldFetch()
+    render(
+      <InspectorContent
+        data={{
+          spanId: 'span-partial',
+          name: 'claude.model',
+          kind: 'CLIENT',
+          attributes: {},
+        }}
+      />,
+    )
+
+    await waitFor(() => expect(router.calls).toContain('/api/kyber/span/span-partial/attributes'))
+    router.respond('/api/kyber/span/span-partial/attributes', {
+      spanId: 'span-partial',
+      tokens: {
+        freshInput: null,
+        cacheRead: null,
+        cacheCreation: null,
+        output: 20,
+        reportedInput: null,
+        reportedOutput: 20,
+      },
+      attributes: { 'gen_ai.request.model': 'claude-sonnet-4-6' },
+    })
+
+    const inspector = await screen.findByTestId('span-inspector')
+    await waitFor(() => expect(inspector.textContent).toContain('20'))
+    expect(inspector.textContent).toContain('not measured')
+    expect(inspector.textContent).not.toMatch(/\b0\b/)
+  })
+})
+
+describe('SessionInspectorDrawer: the keyed whole-turn route reads output-only figures', () => {
+  it('shows an output-only turn from the real per-turn payload and displays no invented total', async () => {
+    const router = stubHeldFetch()
+    renderDrawer({ contentRequest: { sessionId: SESSION_ID, turnIndex: 5, full: true } })
+
+    await waitFor(() => expect(router.calls).toContain(turnRoute(5)))
+    router.respond(turnRoute(5), turnSection(5, {
+      input: null,
+      inputTokens: null,
+      output: 20,
+      outputTokens: 20,
+      tokens: null,
+      fresh: null,
+      fresh_input: null,
+      cache_read: null,
+      cache_creation: null,
+      reasoning: null,
+    }))
+    await waitFor(() => expect(router.calls).toContain(turnContentRoute(5)))
+    router.respond(turnContentRoute(5), {
+      sessionId: SESSION_ID,
+      turnIndex: 5,
+      blocks: [],
+      parts: [],
+      assembledText: '',
+    })
+
+    const panel = await screen.findByTestId('turn-content-full')
+    expect(panel.textContent).toContain('20')
+    expect(panel.textContent).not.toContain('token counts not recorded')
+    expect(screen.getByTestId('turn-total-output').textContent).toContain('20')
+    expect(screen.getByTestId('turn-total-fresh').textContent).toMatch(/not recorded/)
+    expect(screen.queryByTestId('turn-total-reported')).toBeNull()
+  })
+
+  it('shows a reported total only when the per-turn route sent one', async () => {
+    const router = stubHeldFetch()
+    renderDrawer({ contentRequest: { sessionId: SESSION_ID, turnIndex: 6, full: true } })
+
+    await waitFor(() => expect(router.calls).toContain(turnRoute(6)))
+    router.respond(turnRoute(6), turnSection(6, {
+      input: 50,
+      output: 20,
+      tokens: 70,
+      fresh: 50,
+      cache_read: 0,
+      cache_creation: 0,
+    }))
+    await waitFor(() => expect(router.calls).toContain(turnContentRoute(6)))
+    router.respond(turnContentRoute(6), {
+      sessionId: SESSION_ID,
+      turnIndex: 6,
+      blocks: [],
+      parts: [],
+      assembledText: '',
+    })
+
+    await screen.findByTestId('turn-content-full')
+    expect(screen.getByTestId('turn-total-reported').textContent).toContain('70')
   })
 })

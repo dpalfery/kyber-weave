@@ -861,6 +861,126 @@ describe('SessionInspectorDrawer: InspectorContent', () => {
     expect(html).toContain('Let us consider the edge cases...')
   })
 
+  it('renders an unmeasured turn as not measured, never as 0 or a fabricated total', () => {
+    const html = renderHtml(React.createElement(InspectorContent, {
+      data: {
+        index: 1,
+        fresh: null,
+        fresh_input: null,
+        cache_read: null,
+        cache_creation: null,
+        output: null,
+        reasoning: null,
+        tokens: null,
+      },
+    }))
+
+    expect(html).toContain('data-testid="turn-inspector"')
+    expect(html).toContain('not measured')
+    expect(html).not.toContain('1 total')
+    expect(html).not.toMatch(/>\s*0\s*</)
+    expect(html).not.toContain('0 total')
+  })
+
+  it('keeps an omitted token class not measured when a sibling class was reported', () => {
+    const html = renderHtml(React.createElement(InspectorContent, {
+      data: {
+        index: 2,
+        fresh: 100,
+        cache_read: null,
+        cache_creation: null,
+        output: 20,
+        reasoning: null,
+        tokens: 120,
+      },
+    }))
+
+    expect(html).toContain('Fresh input')
+    expect(html).toContain('100')
+    expect(html).toContain('Output')
+    expect(html).toContain('20')
+    expect(html).toContain('120 total')
+    expect(html).toContain('Cache-read input')
+    expect(html).toContain('not measured')
+    expect(html).not.toContain('1 total')
+    expect(html).toContain('83.3%')
+    expect(html).toContain('16.7%')
+  })
+
+  it('honors the reported total and does not add reasoning into output', () => {
+    const html = renderHtml(React.createElement(InspectorContent, {
+      data: {
+        index: 4,
+        fresh: 100,
+        cache_read: null,
+        cache_creation: null,
+        output: 20,
+        reasoning: 5,
+        tokens: 120,
+      },
+    }))
+
+    expect(html).toContain('120 total')
+    expect(html).not.toContain('125 total')
+    expect(html).toContain('Reasoning output')
+    expect(html).toContain('5')
+  })
+
+  it('does not present an output-only subtotal as the turn total', () => {
+    const html = renderHtml(React.createElement(InspectorContent, {
+      data: {
+        index: 5,
+        fresh: null,
+        cache_read: null,
+        cache_creation: null,
+        output: 20,
+        reasoning: null,
+        tokens: null,
+      },
+    }))
+
+    expect(html).toContain('Output')
+    expect(html).toContain('20')
+    expect(html).toContain('not measured')
+    expect(html).not.toContain('20 total')
+  })
+
+  it('does not render a missing span duration as 0ms', () => {
+    const html = renderHtml(React.createElement(InspectorContent, {
+      data: {
+        spanId: 'span-no-duration',
+        name: 'claude.model',
+        kind: 'CLIENT',
+        durationMs: null,
+        attributes: {},
+      },
+    }))
+
+    expect(html).toContain('span-inspector')
+    expect(html).not.toContain('0ms')
+    expect(html).not.toContain('Duration:')
+  })
+
+  it('renders an explicitly measured zero as 0, not as not measured', () => {
+    const html = renderHtml(React.createElement(InspectorContent, {
+      data: {
+        index: 3,
+        fresh: 0,
+        cache_read: 0,
+        cache_creation: 0,
+        output: 0,
+        reasoning: 0,
+        tokens: 0,
+      },
+    }))
+
+    expect(html).toContain('0 total')
+    expect(html).toContain('Fresh input')
+    expect(html).toMatch(/>\s*0\s*</)
+    expect(html).not.toContain('not measured')
+    expect(html).not.toContain('1 total')
+  })
+
   it('formats timeline span node with attributes and metadata', () => {
     const spanNode = {
       spanId: 'span-abc-123',

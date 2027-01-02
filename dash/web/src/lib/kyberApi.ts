@@ -1011,9 +1011,20 @@ export function fetchTurnContentFull(
 
 export const assembleTurnContent = fetchTurnContent
 
+export interface KyberSpanTokenFigures {
+  freshInput: number | null
+  cacheRead: number | null
+  cacheCreation: number | null
+  output: number | null
+  reportedInput: number | null
+  reportedOutput: number | null
+  reasoning?: number | null
+}
+
 export interface KyberSpanAttributes {
   spanId: string
   attributes: Record<string, unknown>
+  tokens: KyberSpanTokenFigures | null
 }
 
 /**
@@ -3372,7 +3383,7 @@ export interface KyberSessionTimelineNode {
   spanId: string
   parentId: string | null
   startMs: number
-  durationMs: number
+  durationMs: number | null
   kind: string
   op: string | null
   name: string
@@ -3402,7 +3413,7 @@ function readTimelineNode(raw: Raw, path: string): KyberSessionTimelineNode {
     spanId: requireStringField(raw, 'spanId', path),
     parentId: readNullableString(raw.parentId, path, 'parentId'),
     startMs: requireNumberField(raw, 'startMs', path),
-    durationMs: requireNumberField(raw, 'durationMs', path),
+    durationMs: readNullableNumber(raw.durationMs, path, 'durationMs'),
     kind: requireStringField(raw, 'kind', path),
     op: readNullableString(raw.op, path, 'op'),
     name: requireStringField(raw, 'name', path),

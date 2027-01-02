@@ -100,7 +100,8 @@ public record OtlpSpanNative(
     string? CorrectionRule,
     IReadOnlyList<string> SkillsInvoked,
     IReadOnlyList<ContentPart> Parts,
-    IReadOnlyDictionary<string, JsonElement> Attributes)
+    IReadOnlyDictionary<string, JsonElement> Attributes,
+    bool HasStartTime = true)
 {
     private const string UnnamedSource = "otlp";
 
@@ -378,7 +379,7 @@ public record OtlpSpanNative(
         }
 
         string source = FirstSafeString(resource, ["service.name"]) ?? UnnamedSource;
-        DateTimeOffset startedAt = ParseTimestamp(span.Timestamp, span.StartTimeUnixNano);
+        bool hasStartTime = TryParseTimestamp(span.Timestamp, span.StartTimeUnixNano, out DateTimeOffset startedAt);
         long? reportedDurationMs = double.IsFinite(span.DurationMs) && span.DurationMs >= 0
             ? (long)Math.Round(span.DurationMs, MidpointRounding.AwayFromZero)
             : null;
@@ -446,7 +447,8 @@ public record OtlpSpanNative(
             CorrectionRule: FirstSafeString(clonedAttributes, CorrectionRuleKeys),
             SkillsInvoked: ReadSafeStringList(clonedAttributes, SkillInvokedKeys),
             Parts: ExtractCanonicalParts(clonedAttributes),
-            Attributes: clonedAttributes);
+            Attributes: clonedAttributes,
+            HasStartTime: hasStartTime);
     }
 
     /// <summary>Returns whether any attribute key starts with one of <paramref name="namespaces"/> followed by <c>'.'</c>.</summary>
@@ -708,7 +710,7 @@ public record OtlpSpanNative(
         return values;
     }
 
-    private static DateTimeOffset ParseTimestamp(string? timestamp, string? startTimeUnixNano)
+    private static bool TryParseTimestamp(string? timestamp, string? startTimeUnixNano, out DateTimeOffset startedAt)
     {
         if (!string.IsNullOrWhiteSpace(timestamp)
             && DateTimeOffset.TryParse(
@@ -717,7 +719,8 @@ public record OtlpSpanNative(
                 DateTimeStyles.RoundtripKind | DateTimeStyles.AssumeUniversal,
                 out DateTimeOffset parsed))
         {
-            return parsed.ToUniversalTime();
+            startedAt = parsed.ToUniversalTime();
+            return true;
         }
 
         if (!string.IsNullOrWhiteSpace(startTimeUnixNano)
@@ -727,11 +730,13 @@ public record OtlpSpanNative(
             BigInteger ticksFromEpoch = nanos / 100;
             if (ticksFromEpoch <= (BigInteger)(DateTimeOffset.MaxValue.Ticks - DateTimeOffset.UnixEpoch.Ticks))
             {
-                return DateTimeOffset.UnixEpoch.AddTicks((long)ticksFromEpoch);
+                startedAt = DateTimeOffset.UnixEpoch.AddTicks((long)ticksFromEpoch);
+                return true;
             }
         }
 
-        return DateTimeOffset.UnixEpoch;
+        startedAt = DateTimeOffset.UnixEpoch;
+        return false;
     }
 
     private static string? SafeOptionalText(string? value) =>

@@ -175,7 +175,29 @@ public class CodexSpanMapper : IHarnessMapper
                 continue;
             }
 
-            if (TryBuildTokenUsage(native, ResolveOp(native), out TokenUsage? usage) && usage is not null)
+            if (!native.HasStartTime)
+            {
+                string problemKey = CanonRecordVocabulary.UniqueProblemKey(
+                    usedProblemKeys,
+                    "otlp:",
+                    native.SpanId,
+                    OtlpSpanMapperCore.InvalidTimestampCode,
+                    index);
+                problems.Add(new CollectedProblem(
+                    ProblemKey: problemKey,
+                    Severity: FormatProblemSeverity(ProblemSeverity.Error),
+                    Code: OtlpSpanMapperCore.InvalidTimestampCode,
+                    Message: "OTLP span lacked a valid UTC start timestamp; raw payload was not retained.",
+                    SpanId: native.SpanId,
+                    Location: native.SpanId,
+                    SessionKey: SafeOptionalText(ResolveSession(native)),
+                    HarnessId: harnessId,
+                    TimestampUtc: null,
+                    Stack: null));
+                continue;
+            }
+
+            if (TryBuildTokenUsage(native, ResolveOp(native), out TokenUsage? usage, out _) && usage is not null)
             {
                 Problem? validationProblem = CanonValidation.ValidateTokens(usage, native.SpanId);
                 if (validationProblem is not null)
@@ -243,19 +265,16 @@ public class CodexSpanMapper : IHarnessMapper
         List<CollectedTokenCount> tokens = [];
         long? reportedInputTokens = null;
         long? reportedOutputTokens = null;
-        if (TryBuildTokenUsage(native, op, out TokenUsage? usage) && usage is not null)
+        if (TryBuildTokenUsage(native, op, out TokenUsage? usage, out OtlpSpanMapperCore.MappedTokenMeasurement measurement)
+            && usage is not null)
         {
-            tokens.Add(new CollectedTokenCount(TokenClass.Input, Math.Max(0L, usage.FreshInput)));
-            tokens.Add(new CollectedTokenCount(TokenClass.CacheRead, Math.Max(0L, usage.CacheRead)));
-            tokens.Add(new CollectedTokenCount(TokenClass.CacheWrite, Math.Max(0L, usage.CacheCreation)));
-            tokens.Add(new CollectedTokenCount(TokenClass.Output, Math.Max(0L, usage.Output)));
-            if (usage.Reasoning is long reasoning && reasoning > 0)
-            {
-                tokens.Add(new CollectedTokenCount(TokenClass.Reasoning, reasoning));
-            }
-
-            reportedInputTokens = usage.ReportedInput >= 0 ? usage.ReportedInput : null;
-            reportedOutputTokens = usage.ReportedOutput >= 0 ? usage.ReportedOutput : null;
+            OtlpSpanMapperCore.AppendReportedTokenRows(usage, measurement, tokens);
+            reportedInputTokens = measurement.Input && usage.ReportedInput >= 0
+                ? usage.ReportedInput
+                : null;
+            reportedOutputTokens = measurement.Output && usage.ReportedOutput >= 0
+                ? usage.ReportedOutput
+                : null;
         }
 
         CollectedCost? cost = native.ReportedCostUsd is double costValue
@@ -308,7 +327,8 @@ public class CodexSpanMapper : IHarnessMapper
     private static RecordOp ResolveOp(OtlpSpanNative native)
     {
         if (OtlpSpanNative.HasAnyKey(native.Attributes, OtlpSpanNative.InputTokenKeys)
-            || OtlpSpanNative.HasAnyKey(native.Attributes, OtlpSpanNative.OutputTokenKeys))
+            || OtlpSpanNative.HasAnyKey(native.Attributes, OtlpSpanNative.OutputTokenKeys)
+            || string.Equals(native.Name, "codex.response", StringComparison.Ordinal))
         {
             return RecordOp.LlmInvoke;
         }
@@ -322,7 +342,11 @@ public class CodexSpanMapper : IHarnessMapper
             ?? native.SessionId;
     }
 
-    private static bool TryBuildTokenUsage(OtlpSpanNative native, RecordOp op, out TokenUsage? usage)
+    private static bool TryBuildTokenUsage(
+        OtlpSpanNative native,
+        RecordOp op,
+        out TokenUsage? usage,
+        out OtlpSpanMapperCore.MappedTokenMeasurement measurement)
     {
         long? cacheCreation = OtlpSpanNative.ReadOptionalCounter(native.Attributes, OtlpSpanNative.CodexCacheWriteKeys);
         long? reasoningRaw = OtlpSpanNative.ReadOptionalCounter(native.Attributes, OtlpSpanNative.CodexReasoningKeys);
@@ -333,9 +357,10 @@ public class CodexSpanMapper : IHarnessMapper
             || cacheCreation.HasValue
             || reasoningRaw.HasValue;
 
-        if (!hasAnyToken && op != RecordOp.LlmInvoke)
+        if (!hasAnyToken)
         {
             usage = null;
+            measurement = OtlpSpanMapperCore.MappedTokenMeasurement.None;
             return false;
         }
 
@@ -343,9 +368,17 @@ public class CodexSpanMapper : IHarnessMapper
         long cacheRead = native.CacheReadTokens ?? 0;
         long cacheCreationValue = cacheCreation ?? 0;
         long output = native.OutputTokens ?? 0;
-        long? reasoning = reasoningRaw is long raw && raw != 0 ? raw : null;
+        long? reasoning = reasoningRaw;
 
-        usage = CanonAdapters.InclusiveConvention(input, cacheRead, cacheCreationValue, output, reasoning);
+        usage = native.InputTokens.HasValue
+            ? CanonAdapters.InclusiveConvention(input, cacheRead, cacheCreationValue, output, reasoning)
+            : CanonAdapters.ExclusiveConvention(0, cacheRead, cacheCreationValue, output, reasoning);
+        measurement = new OtlpSpanMapperCore.MappedTokenMeasurement(
+            native.InputTokens.HasValue,
+            native.CacheReadTokens.HasValue,
+            cacheCreation.HasValue,
+            native.OutputTokens.HasValue,
+            reasoningRaw.HasValue);
         return true;
     }
 

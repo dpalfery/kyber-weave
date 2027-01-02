@@ -212,8 +212,8 @@ public class TimelineNode
     /// <summary>Milliseconds elapsed from session start to this node's start.</summary>
     public long StartMs { get; set; }
 
-    /// <summary>Duration of this span or spanning container in milliseconds.</summary>
-    public long DurationMs { get; set; }
+    /// <summary>Duration of this span or spanning container in milliseconds, or null when unmeasured.</summary>
+    public long? DurationMs { get; set; }
 
     /// <summary>Normalized span kind (<c>"internal"</c>, <c>"synthetic"</c>, etc.).</summary>
     public required string Kind { get; init; }
@@ -820,7 +820,7 @@ public static class CanonContextAnalysis
                 SpanId = record.SpanId,
                 ParentId = record.ParentSpanId,
                 StartMs = hasTimestamp[i] ? Math.Max(0, timestamps[i] - sessionStart) : 0,
-                DurationMs = record.DurationMs,
+                DurationMs = DurationIsUnmeasured(record) ? null : record.DurationMs,
                 Kind = record.Kind,
                 Op = record.Op,
                 Name = record.Name,
@@ -1125,7 +1125,7 @@ public static class CanonContextAnalysis
             {
                 if (child.StartMs < start)
                     start = child.StartMs;
-                long childEnd = child.StartMs + child.DurationMs;
+                long childEnd = child.StartMs + (child.DurationMs ?? 0);
                 if (childEnd > end)
                     end = childEnd;
             }
@@ -1136,6 +1136,20 @@ public static class CanonContextAnalysis
 
         CostTotalResult total = CanonPricing.SumCosts(costs);
         node.Cost = total.Ok && total.Total is not null ? total.Total : UnpricedCost;
+    }
+
+    private static bool DurationIsUnmeasured(CanonicalRecord record)
+    {
+        if (record.Measurability is null
+            || !record.Measurability.TryGetValue("duration", out JsonElement element))
+        {
+            return false;
+        }
+
+        return element.ValueKind == JsonValueKind.Object
+            && element.TryGetProperty("availability", out JsonElement availability)
+            && availability.ValueKind == JsonValueKind.String
+            && string.Equals(availability.GetString(), "not_measurable", StringComparison.Ordinal);
     }
 
     private record TimelineEntry(CanonicalRecord Record, TimelineNode Node, bool Auxiliary);

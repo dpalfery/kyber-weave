@@ -127,6 +127,21 @@ public static class CanonRecordHydration
 
         parts.Sort(static (left, right) => (left.Order ?? 0).CompareTo(right.Order ?? 0));
 
+        Dictionary<string, JsonElement>? measurability = null;
+        if (record.Tokens.Count == 0)
+        {
+            measurability = new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+            {
+                ["token_usage"] = NotMeasurable("The source did not report token counters."),
+            };
+        }
+
+        if (record.ReportedDurationMs is null && record.EndedAt is null)
+        {
+            measurability ??= new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+            measurability["duration"] = NotMeasurable("The source did not report a duration.");
+        }
+
         return new CanonicalRecord
         {
             SpanId = record.RecordId,
@@ -139,7 +154,7 @@ public static class CanonRecordHydration
             Op = CanonRecordVocabulary.FormatRecordOp(record.Op),
             Kind = CanonRecordVocabulary.FormatRecordKind(record.Kind),
             Timestamp = record.StartedAt.UtcDateTime.ToString(TimestampFormat, CultureInfo.InvariantCulture),
-            DurationMs = record.ReportedDurationMs ?? 0,
+            DurationMs = HydratedDurationMs(record),
             Status = CanonRecordVocabulary.FormatRecordStatus(record.Status),
             Tokens = new TokenUsage(
                 FreshInput: freshInput,
@@ -154,10 +169,28 @@ public static class CanonRecordHydration
             Cost = record.ReportedCost is null
                 ? new CostBlock(CostBasis.Unknown, CostStatus.NoRate)
                 : new CostBlock(CostBasis.Harness, CostStatus.Priced, record.ReportedCost.Amount, record.ReportedCost.Currency),
-            Measurability = null,
+            Measurability = measurability,
             Raw = raw,
         };
     }
+
+    private static long HydratedDurationMs(CollectedRecord record)
+    {
+        if (record.ReportedDurationMs is long reported)
+        {
+            return reported;
+        }
+
+        if (record.EndedAt is DateTimeOffset endedAt)
+        {
+            return Math.Max(0L, (long)Math.Round((endedAt - record.StartedAt).TotalMilliseconds));
+        }
+
+        return 0;
+    }
+
+    private static JsonElement NotMeasurable(string reason) =>
+        JsonSerializer.SerializeToElement(new { availability = "not_measurable", reason });
 
     private static void AddContextWindows(Dictionary<string, JsonElement> raw, CollectedRecordSignals signals)
     {

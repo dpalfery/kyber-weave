@@ -352,6 +352,24 @@ public class CanonIngestTests
         byte[] oversized = new byte[OtlpCollector.DefaultMaxBodyBytes + 1];
         Assert.Throws<OtlpPayloadTooLargeException>(() => OtlpCollector.DecodeTracesJson(oversized));
 
+        string missingStart = """
+            {
+              "resourceSpans": [{
+                "scopeSpans": [{
+                  "spans": [{
+                    "traceId": "0102030405060708090a0b0c0d0e0f10",
+                    "spanId": "aabbccddeeff0102",
+                    "name": "claude.model",
+                    "endTimeUnixNano": "1760000000250000000"
+                  }]
+                }]
+              }]
+            }
+            """;
+        OtlpDecodeException missingStartError = Assert.Throws<OtlpDecodeException>(
+            () => OtlpCollector.DecodeTracesJson(Encoding.UTF8.GetBytes(missingStart)));
+        Assert.Contains("startTimeUnixNano", missingStartError.Message, StringComparison.Ordinal);
+
         string logJsonA = """
             {
               "resourceLogs": [{

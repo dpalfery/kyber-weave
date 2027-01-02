@@ -34,7 +34,11 @@ public partial class AntigravitySpanMapper : OtlpSpanMapperBase
     {
     }
 
-    private static bool TryBuildTokenUsage(OtlpSpanNative native, RecordOp op, out TokenUsage? usage)
+    private static bool TryBuildTokenUsage(
+        OtlpSpanNative native,
+        RecordOp op,
+        out TokenUsage? usage,
+        out OtlpSpanMapperCore.MappedTokenMeasurement measurement)
     {
         bool hasAnyToken = native.InputTokens.HasValue
             || native.OutputTokens.HasValue
@@ -42,26 +46,25 @@ public partial class AntigravitySpanMapper : OtlpSpanMapperBase
             || native.ReasoningTokens.HasValue
             || native.ThoughtTokens.HasValue;
 
-        if (!hasAnyToken && op != RecordOp.LlmInvoke)
+        if (!hasAnyToken)
         {
             usage = null;
+            measurement = OtlpSpanMapperCore.MappedTokenMeasurement.None;
             return false;
         }
 
         long input = native.InputTokens ?? 0;
         long cacheRead = native.CacheReadTokens ?? 0;
         long output = native.OutputTokens ?? 0;
-        bool inputPresent = OtlpSpanNative.HasAnyKey(native.Attributes, OtlpSpanNative.InputTokenKeys);
+        long? thoughts = native.ReasoningTokens ?? native.ThoughtTokens;
 
-        long reasoningValue = native.ReasoningTokens ?? 0;
-        if (reasoningValue == 0)
-        {
-            reasoningValue = native.ThoughtTokens ?? 0;
-        }
-
-        long? thoughts = reasoningValue != 0 ? reasoningValue : null;
-
-        usage = CanonAdapters.ConvertInclusiveCounts(input, cacheRead, 0, output, inputPresent, thoughts);
+        usage = CanonAdapters.ConvertInclusiveCounts(input, cacheRead, 0, output, native.InputTokens.HasValue, thoughts);
+        measurement = new OtlpSpanMapperCore.MappedTokenMeasurement(
+            native.InputTokens.HasValue,
+            native.CacheReadTokens.HasValue,
+            CacheWrite: false,
+            native.OutputTokens.HasValue,
+            thoughts.HasValue);
         return true;
     }
 }

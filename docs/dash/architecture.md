@@ -6,7 +6,7 @@ component: KyberDash
 source-root: dash
 status: current
 owner: dpalfery
-last-reviewed: 2027-01-01
+last-reviewed: 2027-01-02
 decided-by:
   - adr/0084-kyberdash-csharp-engine
   - adr/0020-kyberdash-one-time-fork
@@ -129,6 +129,7 @@ code-refs:
   - ISessionToolReader
   - ISessionFigureReader
   - OtlpLogMapper
+  - OtlpSpanMapperCore
   - PiSpanMapper
   - TranscriptIngestionService
   - IRelationalStoreReader
@@ -278,6 +279,19 @@ stored figure with no label, or one labelled by the retired characters-per-four 
 the label ("o200k_base, standard tokenizer — not <model>'s own") and never presents a text count as an estimate. Findings built on
 these counts carry no error bar and no heuristic floor, and a jump in fresh input is measured against the previous
 measured turn.
+
+### Unreported token counters stay unreported
+
+A token class the source did not report has no `record_token_count` row. A reported zero is a row whose count is `0`.
+A negative counter is an ingest problem and writes no record. Session list, summary and turn figures stay null when
+no token row exists; a measured zero stays `0`. `GET /api/kyber/span/{id}/attributes` returns `tokens: null` for a
+record with no token rows, and a per-class object whose omitted classes are null when only some classes were
+reported. The session overview shows an em dash for a null total. `fmtMeasuredTokens` prints
+`not measured` for a null figure. The turn inspector honors the API reported total and does not add reasoning into
+output. The keyed whole-turn drawer reads the per-turn route. An output-only payload has `tokens: null` and
+`output: 20`; the drawer shows that output, leaves missing classes as not recorded, and displays no invented
+total. A reported total appears only when the route sent one. The span inspector renders `result.tokens`. The store already treated a missing child row as not reported
+([ADR 0090](../adr/0090-kyberdash-relational-store.md)); the live receiver and the OTLP collectors now write that shape.
 
 ## High-level architecture
 
@@ -1554,6 +1568,45 @@ refused write keeps the rows it had, spans shared with another file included.
   (`STORE_CONSTRAINT_VIOLATED`, `STORE_JSON_TEXT_REFUSED`, or SQLite constraint code 19) fails just its unit; any
   other validation error fails the pass.
 
+### Unreported OTLP counters, start times and durations
+
+The live OTLP receiver queues decoded traces through `BoundedIngestWriter` into `CanonIngestPipeline`, which
+normalizes with `CanonAdapters`. That path, not the file-refresh span mappers, is what a running dashboard
+stores. Token rows follow the selected adapter's parsed and validated measurement, including that adapter's
+alias precedence. A writer does not re-read a generic alias the adapter ignored. A counter-less Claude
+`claude.model` span is accepted as `llm.invoke` and writes no token rows. A partial Droid `factory.turn`
+writes a row only for a class the Droid adapter parsed. A cache-read-only Droid turn keeps the cache row and
+does not invent or subtract a missing input count.
+
+Every OTLP span mapper (`ClaudeSpanMapper`, `DroidSpanMapper`, `CodexSpanMapper`, `CopilotSpanMapper`,
+`PiSpanMapper`, `OpenCodeSpanMapper`, `AntigravitySpanMapper`) returns no usage when the span sent no token
+counters, including an `llm.invoke` span. `OtlpSpanMapperCore.AppendReportedTokenRows` writes a
+`record_token_count` row only for a class that mapper parsed. Shared key presence and a generic alias the
+mapper does not read are not measurements. A malformed OpenCode cache-read beside a valid input writes no
+cache-read zero. Antigravity does not write a cache-creation row from the generic cache-creation alias.
+Cache-only Codex keeps the cache row and invents no input row. When Codex input is present, cache greater
+than reported input is rejected and is not reinterpreted as exclusive. OpenCode rejects a negative reasoning
+counter even when output is absent; positive or zero reasoning without output writes no reasoning row. An omitted
+sibling class stays omitted. A reported zero stays a zero row, including a reasoning zero. Collectors do not
+clamp a negative counter to zero: `MapSpans` records a `TOKEN_NEGATIVE_*` problem and writes no record. Droid
+and Antigravity read the reasoning counter, including a measured zero.
+
+`OtlpLogMapper.ToCollectedRecord` follows the same per-class rule. It writes a token row only for a class the
+selected adapter marked measured. A present but malformed value, or an alias the adapter does not read, is not
+a measurement. Codex reasoning uses the adapter order `codex.usage.reasoning_output_tokens` then
+`gen_ai.usage.reasoning_tokens`. It does not copy the adapter's default zeros for a missing key.
+
+The repository's accepted Codex model-span fixture is named `codex.response`. A counter-less span with that
+name is `llm.invoke`. The production exported name of Codex `handle_responses` remains an owner-capture gate
+in the telemetry inventory.
+
+The live JSON and protobuf decoders reject a span that lacks `startTimeUnixNano` or `endTimeUnixNano` before
+mapping; they do not persist a span with a null timestamp. The batch span mapper, given a constructed span whose
+start cannot be parsed, records `OTLP_SPAN_INVALID_TIMESTAMP` and writes no record. Collectors on this path do
+not stamp `1970-01-01`. A missing or non-finite duration stays `ReportedDurationMs = null` and writes no
+`record_reported_duration` row. The timeline API serializes that missing duration as null. File-side import-time
+timestamp fallbacks, invented prices, default model ids and nested identity redaction stay on their own issues.
+
 ### The SQLite source reader
 
 Kilo (`kilo.db`), Warp (`warp.sqlite`), Cursor (`state.vscdb`) and Devin (`sessions.db`) keep their history in SQLite
@@ -1683,7 +1736,7 @@ back.
 | `GET /api/kyber/session/{id}/turn/{index}` | `TurnFigures(sessionKey, turnIndex)` plus the stored context turn — one turn's spans, tool calls, token and cost facts with that turn's `context` buckets | No |
 | `GET /api/kyber/timeline` | `SessionRecordsContentFree(sessionKey)` — linked records with token counts, models, timestamps, signals, tool-call metadata and tool definitions, and no content part, tool input text or tool result text. The global timeline is unchanged; the session view reads its own paged level route above | No |
 | `GET /api/kyber/session/{id}/timeline` | `SessionTimelineRecords(sessionKey)` — the record-header columns the timeline tree's nodes read (span, parent, harness, timestamp, duration, kind, op, name, status, cost, model, declared and reported window), hydrated into the `BuildTimeline` tree once per page with each level sorted by `StartMs DESC/ASC, SpanId ASC` and paged (`25`/`50`/`100`, default `25`); the per-request cost is the session's metadata tree, never its content | No |
-| `GET /api/kyber/span/{id}/attributes` | `RecordContentFree(spanId)` — one record's metadata — plus `SpanPromptText(spanId)`: the one span's consent-allowed captured prompt, so the inspector the viewer opened shows what the stall fix lost | **Yes — one span's prompt, only for the inspector the viewer opened** |
+| `GET /api/kyber/span/{id}/attributes` | `RecordContentFree(spanId)` — one record's metadata — plus `SpanPromptText(spanId)`: the one span's consent-allowed captured prompt, so the inspector the viewer opened shows what the stall fix lost. A record with no token rows returns `tokens: null`. | **Yes — one span's prompt, only for the inspector the viewer opened** |
 | `GET /api/kyber/session/{id}/turn/{index}/content`, `GET /api/kyber/session/{id}/content` | `TurnContentParts(sessionKey, turnIndex?, spanId?, part?, budget, full)` — parts by `(session_key, span, position)`, honouring the response budget and the `full` flag; the turn route adds `TurnContentPartCount(sessionKey, turnIndex?, spanId?, part?)`, a content-free `COUNT(*)` that decides its `truncated` flag, and `SessionTurnSkillFigure(sessionKey, turnIndex)` for the turn's `skills` entry. When the session route is asked for one `span`, it also reads `ToolCalls(spanId, sessionKey)` and appends that call's stored input and result text as `tool_call_input` and `tool_result_content` entries after the capture's parts, skipping the result when a captured `tool_result_content` part already answered it; `part=tool_call_input` or `part=tool_result_content` serves that stored text, and a turn index that resolved to a span appends none | **Yes — the one request-path content read, scoped to that turn or request, plus that span's stored tool text** |
 | `GET /api/kyber/session/{sessionKey}/stored-fields` | `StoredFieldsInventory(sessionKey)` — catalog-driven inventory of the named session's stored columns, row counts and missing parent keys. No row values, no content read | No |
 | `GET /api/kyber/session/{sessionKey}/stored-fields/{table}` | `StoredFieldsRows(sessionKey, table, page, limit)` — that catalog table's rows, limited in SQL to one page of 25; `table` outside the inventory answers 404 | **Yes — one table's page, only when the viewer opens it** |
@@ -1878,6 +1931,8 @@ these rows declare `output` as `not_measurable` on `measurability`, allowing `va
 to surface measured reasoning without manufacturing output or failing the subset invariant
 (issue #241). A decomposition that is still negative, or that does not reconcile to the reported
 total, rejects the record and writes a problem rather than storing it (R4.4).
+A class the source omitted has no `record_token_count` row; a reported zero is a stored zero
+([Unreported token counters stay unreported](#unreported-token-counters-stay-unreported)).
 
 ### `CostBlock` and cost basis
 
@@ -2191,7 +2246,8 @@ a listing. The rule is in the [telemetry inventory](telemetry-inventory.md#tool-
 Each source declares per-metric availability independent of value (R10.1). A metric a source
 cannot report renders as "not measurable" (`null` with a machine- and human-readable `reason`),
 never as zero — rendering an unreported metric as `0` would make the harness that reports least look
-most efficient. The same rule applies at discovery: a missing Devin price rate is unpriced
+most efficient. A stored record with no token rows hydrates as `token_usage` not measurable, and
+`GET /api/kyber/span/{id}/attributes` returns `tokens: null` rather than zeros. The same rule applies at discovery: a missing Devin price rate is unpriced
 cost, not "no sessions"; an unreadable Warp database is permission denied, not "tool not
 installed" and not an empty history. Content readers (such as `copilotVscodeReader` and `cursorReader`) map native evidence
 into input-side `ReaderTurn` snapshots without attributing current response text to input context or
@@ -3238,6 +3294,7 @@ parity is pinned by `dash/server.tests/KyberDash.Presentation.Tests/MinimalApiEn
 The OTLP ingest seam and read-side query engine align raw harness telemetry with both Web Dashboard and Tray UI display contracts:
 
 - **Pi session correlation (`PiAdapter` and `PiSpanMapper`):** Both `PiAdapter.Normalize` (`dash/server/KyberDash.Domain/CanonAdapters.cs`) and `PiSpanMapper.Parse` (`dash/server/KyberDash.Data/Harnesses/Otlp/PiSpanMapper.cs`) fall back to a trimmed non-whitespace `pi.session.id` attribute when standard session keys (`CanonicalSessionId` / `OtlpSpanNative.SessionId`) are absent; whitespace-only values resolve to `null`.
+- **Unreported OTLP token counters:** the live receiver stores traces through `CanonIngestPipeline`. A counter-less OTLP span or log writes no `record_token_count` rows; a reported zero stays a zero row; `GET /api/kyber/span/{id}/attributes` returns `tokens: null` when no token row exists and null for an omitted class on a partial record ([Unreported OTLP counters, start times and durations](#unreported-otlp-counters-start-times-and-durations)).
 - **OTLP `SkillsInvoked` ingest (`CanonIngestPipeline` and `OtlpLogMapper`):** `CanonIngestPipeline.ToCollectedRecord` and `OtlpLogMapper.ToCollectedRecord` populate `CollectedRecord.SkillsInvoked` from `gen_ai.skill.name`, `skill.name`, `skill_name`, and `kyber.skills.invoked` (scalar string, JSON array string, or string array) plus `Skill`/`skill` tool call argument properties (`skill`, `skill_name`, `name` across `ToolArgumentKeys`) instead of leaving `SkillsInvoked` empty.
 - **Web Dashboard session section projections (one route per section):** the retired `GET /api/kyber/session/:id` payload is gone; each section endpoint serves the fields the payload used to carry, from its own purpose-named read ([the read-model register](#the-read-model-register), [ADR 0092](../adr/0092-dashboard-views-load-by-section-and-page.md)). All nine session section routes (`requests`, `reconciliation`, `problems`, `tools`, `servers`, `skills`, `kw-skills`, `timeline`, `charts`) validate `limit` (`25`, `50`, or `100`, default `25`) and `order` (`"desc"` default or `"asc"`) through `DashEndpointMappings.ReadSectionPageWindow` (HTTP `400` `{"error": "..."}` on invalid values). `KyberBridgeEngine.GetSessionSummary` emits the header strip, banners and overview strip; `GetSessionCharts` serves whole-session `turns` alongside `context` whose `context.turns` is paged/sorted on the server while whole-session context aggregates (`first`, `last`, `flaggedTurns`, `residualTotal`, `measuredInputTotal`, `maxBucketTokens`, `observedBuckets`, `observedServers`, `missingBuckets`, `residualReasons`, and tokenizer labels) stay unpaged; `GetSessionTools` / `GetSessionServers` serve sorted/paged ranked tool rows, server rollups and the page-independent aggregate; `GetSessionSkills` / `GetSessionKwSkills` serve sorted/paged skill rows; `GetSessionTimeline` serves one sorted/paged tree level with `childCount` and `bounds`; `GetSessionRequests` / `GetSessionReconciliation` / `GetSessionProblems` serve sorted/paged rows (requests with the page's prompt previews); `GetSessionSubagents` serves subagent pages; and `GetStoredFieldsInventory` / `GetStoredFieldsRows` serve the inventory and the opened table's page.
 - **Claude Code transcript parsing (`ClaudeTranscriptMapper`, `ParserContractVersion = "3"`):**
