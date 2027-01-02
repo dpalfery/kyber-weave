@@ -400,6 +400,7 @@ public static class SettingsCleanDoctorReportTests
         {
             InMemoryRelationalStore store = SeedTwoHarnesses();
             Mock<IBoundedIngestWriter> queue = new();
+            queue.Setup(writer => writer.FlushRelational(store, store)).Returns((new IngestOutcome(0, 0, 0), 0));
             using OtlpCollectorService collector = new(store, store, queue.Object, new DashOptions());
             if (pausedBefore)
             {
