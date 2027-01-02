@@ -782,7 +782,7 @@ public class InMemoryRelationalStore :
         lock (syncRoot)
         {
             NoteRead(nameof(ListUnsizedModels));
-            return [.. UnsizedModelUses().Select(static use => new UnsizedModel(use.Harness, use.Model)).Distinct()];
+            return [.. UnsizedTurns().Select(static turn => new UnsizedModel(turn.Harness, turn.Model)).Distinct()];
         }
     }
 
@@ -793,12 +793,17 @@ public class InMemoryRelationalStore :
         lock (syncRoot)
         {
             NoteRead(nameof(ListUnsizedModelUse));
-            return [.. UnsizedModelUses().Where(use => models.Contains(use.Model, StringComparer.Ordinal))];
+            return
+            [
+                .. UnsizedTurns()
+                    .Where(turn => turn.SessionKey is not null && models.Contains(turn.Model, StringComparer.Ordinal))
+                    .Select(static turn => new UnsizedModelUse(turn.Harness, turn.Model, turn.SessionKey!)),
+            ];
         }
     }
 
-    /// <summary>Each tool, model and session with a turn that came without a context size. Caller holds <see cref="syncRoot"/>.</summary>
-    private IReadOnlyList<UnsizedModelUse> UnsizedModelUses()
+    /// <summary>Each tool, model and session, if any, with a turn that came without a context size. Caller holds <see cref="syncRoot"/>.</summary>
+    private IReadOnlyList<(string Harness, string Model, string? SessionKey)> UnsizedTurns()
     {
         HashSet<string> sized = [.. SpansOf("record_reported_context_window"), .. SpansOf("record_declared_context_window")];
         HashSet<string> used = [.. SpansWithTokens("record_token_count"), .. SpansWithTokens("record_reported_total")];
@@ -814,12 +819,12 @@ public class InMemoryRelationalStore :
                    && !sized.Contains(span)
                let model = FindRowByKey(state, "record_model", [("span_id", span)])
                let link = FindRowByKey(state, "record_session_link", [("span_id", span)])
-               where model is not null && link is not null
-               select new UnsizedModelUse(
-                   GetString(recordMeta, record, "harness_id"),
-                   GetString(modelMeta, model, "model_id"),
-                   GetString(linkMeta, link, "session_key")) into use
-               group use by use into once
+               where model is not null
+               select (
+                   Harness: GetString(recordMeta, record, "harness_id"),
+                   Model: GetString(modelMeta, model, "model_id"),
+                   SessionKey: link is null ? null : GetString(linkMeta, link, "session_key")) into turn
+               group turn by turn into once
                orderby once.Key.Harness, once.Key.Model, once.Key.SessionKey
                select once.Key,
         ];

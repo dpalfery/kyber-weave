@@ -16,7 +16,7 @@ public sealed class ModelUsageReaderTests : IDisposable
     public void Dispose() => directory.Dispose();
 
     [Fact]
-    public void ListUnsizedModelUse_LeavesOutTurnsWithASizeAndTurnsWithoutTokens()
+    public void UnsizedModels_LeaveOutTurnsWithASizeAndTurnsWithoutTokens()
     {
         SqliteStoreDatabase database = new(
             Path.Combine(directory.Path, "usage.db"),
@@ -37,6 +37,7 @@ public sealed class ModelUsageReaderTests : IDisposable
                 Record("synthetic", "synthetic", tokens: 0),
                 Record("no-model", model: null),
                 Record("total-only", "total", tokens: 0, reportedInput: 10),
+                Record("no-session", "alone", sessionKey: null),
             ],
             Problems: []);
         store.WriteBatch(batch);
@@ -44,8 +45,12 @@ public sealed class ModelUsageReaderTests : IDisposable
 
         foreach (IModelUsageReader reader in new IModelUsageReader[] { store, memory })
         {
-            Assert.Equal([new UnsizedModel("claude-code", "silent"), new UnsizedModel("claude-code", "total")], reader.ListUnsizedModels());
-            Assert.Equal([new UnsizedModelUse("claude-code", "silent", "one")], reader.ListUnsizedModelUse(["silent", "reported", "declared"]));
+            Assert.Equal(
+                [new UnsizedModel("claude-code", "alone"), new UnsizedModel("claude-code", "silent"), new UnsizedModel("claude-code", "total")],
+                reader.ListUnsizedModels());
+            Assert.Equal(
+                [new UnsizedModelUse("claude-code", "silent", "one")],
+                reader.ListUnsizedModelUse(["silent", "reported", "declared", "alone"]));
             Assert.Empty(reader.ListUnsizedModelUse([]));
         }
     }
@@ -56,7 +61,8 @@ public sealed class ModelUsageReaderTests : IDisposable
         CollectedContextWindow? reported = null,
         long? declared = null,
         long tokens = 10,
-        long? reportedInput = null) => new(
+        long? reportedInput = null,
+        string? sessionKey = "one") => new(
         RecordId: id,
         HarnessId: "claude-code",
         Op: RecordOp.LlmInvoke,
@@ -64,7 +70,7 @@ public sealed class ModelUsageReaderTests : IDisposable
         Name: "llm.invoke",
         StartedAt: new DateTimeOffset(2027, 1, 1, 10, 0, 0, TimeSpan.Zero),
         Status: RecordStatus.Ok,
-        SessionKey: "one",
+        SessionKey: sessionKey,
         ParentRecordId: null,
         TraceId: null,
         Model: model,
