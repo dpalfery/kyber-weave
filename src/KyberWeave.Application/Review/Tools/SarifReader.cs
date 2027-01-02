@@ -26,11 +26,12 @@ internal static partial class SarifReader
         if (logs.Any(log => log!.Version?.StartsWith("2.", StringComparison.Ordinal) != true || log.Runs is null))
             return (null, "its report is not in SARIF 2.1.0");
 
+        if (logs.Any(log => log!.Runs!.Any(run => run is null || run.Results?.Contains(null) == true || run.Invocations?.Contains(null) == true)))
+            return (null, "its report has an empty entry");
+
         SarifRun[] runs = [.. logs.SelectMany(log => log!.Runs!).OfType<SarifRun>()];
         if (runs.Length == 0)
             return (null, "its report holds no run of a tool");
-        if (runs.Any(run => run.Results?.Contains(null) == true || run.Invocations?.Contains(null) == true))
-            return (null, "its report has an empty entry");
         if (runs.Any(run => run.Invocations?.Any(one => one!.ExecutionSuccessful == false) == true))
             return (null, "it says in its report that it did not run to the end");
 
@@ -72,14 +73,15 @@ internal static partial class SarifReader
     /// <summary>Whether the tool stands by a result. Without a kind, it is a failure. The other kinds say that a rule was met, or did not apply.</summary>
     private static bool Counts(SarifResult result)
     {
-        bool isSuppressed = result.Suppressions is { Count: > 0 } asked && asked.All(one => one?.Status is null or "accepted");
+        bool isSuppressed = result.Suppressions is { Count: > 0 } asked && asked.All(one => one is { Status: null or "accepted" });
         return !isSuppressed && result.Kind is (null or "fail");
     }
 
     private static (string Rule, string Message) Describe(SarifResult result, SarifDriver? driver)
     {
         string? named = result.RuleId ?? result.Rule?.Id;
-        SarifRule? known = driver?.Rules?.ElementAtOrDefault(result.RuleIndex ?? -1) ?? driver?.Rules?.FirstOrDefault(one => one is not null && one.Id == named);
+        SarifRule? known = driver?.Rules?.ElementAtOrDefault(result.RuleIndex ?? result.Rule?.Index ?? -1)
+            ?? (named is null ? null : driver?.Rules?.FirstOrDefault(one => one?.Id == named));
         return (named ?? known?.Id ?? "without a name", TextOf(result.Message, known, driver));
     }
 

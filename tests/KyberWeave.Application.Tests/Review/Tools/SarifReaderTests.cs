@@ -22,6 +22,7 @@ public sealed class SarifReaderTests
     [InlineData("""{"uri":"src/./lib/../A.cs"}""", "src/A.cs")]
     [InlineData("""{"uri":"src/A.cs","uriBaseId":"somewhere"}""", "src/A.cs")]
     [InlineData("""{"uri":"A.cs","uriBaseId":"alias"}""", "dash/server/A.cs")]
+    [InlineData("""{"uri":"file:///var/kw-tool-1/src/../after/src/A.cs"}""", "src/A.cs")]
     public void AFileIsNamedFromTheRootOfTheRepository(string file, string path) =>
         Assert.Equal(path, Assert.Single(Read(Result($$$"""{"artifactLocation":{{{file}}},"region":{"startLine":3}}""")).Results).Path);
 
@@ -38,6 +39,7 @@ public sealed class SarifReaderTests
     [InlineData("""{"ruleId":"R1","message":{"text":"bad"}}""", "R1")]
     [InlineData("""{"ruleIndex":1,"message":{"text":"bad"}}""", "Second")]
     [InlineData("""{"rule":{"id":"R2"},"message":{"text":"bad"}}""", "R2")]
+    [InlineData("""{"rule":{"index":1},"message":{"text":"bad"}}""", "Second")]
     [InlineData("""{"message":{"text":"bad"}}""", "without a name")]
     public void ARuleIsNamedDirectlyOrByItsPlace(string result, string rule) =>
         Assert.Equal(new ToolResult(string.Empty, 0, rule, "bad"), Assert.Single(Read(result).Results));
@@ -45,6 +47,8 @@ public sealed class SarifReaderTests
     [Theory]
     [InlineData("""{"ruleIndex":1,"message":{"id":"own","arguments":["A","B"]}}""", "A hides B")]
     [InlineData("""{"ruleId":"Second","message":{"id":"own","arguments":["A","B"]}}""", "A hides B")]
+    [InlineData("""{"rule":{"index":1},"message":{"id":"own","arguments":["A","B"]}}""", "A hides B")]
+    [InlineData("""{"message":{"id":"own"}}""", "own")]
     [InlineData("""{"ruleId":"First","message":{"id":"shared"}}""", "too long")]
     [InlineData("""{"ruleId":"First","message":{"id":"unknown"}}""", "unknown")]
     [InlineData("""{"ruleId":"First"}""", "")]
@@ -55,6 +59,7 @@ public sealed class SarifReaderTests
     [InlineData(""" "kind":"fail" """, 1)]
     [InlineData(""" "suppressions":[{"kind":"inSource"}] """, 0)]
     [InlineData(""" "suppressions":[] """, 1)]
+    [InlineData(""" "suppressions":[null] """, 1)]
     [InlineData(""" "suppressions":[{"kind":"external","status":"accepted"}] """, 0)]
     [InlineData(""" "suppressions":[{"kind":"external","status":"rejected"}] """, 1)]
     [InlineData(""" "suppressions":[{"kind":"inSource"},{"kind":"external","status":"underReview"}] """, 1)]
@@ -85,7 +90,8 @@ public sealed class SarifReaderTests
     [InlineData("""{"version":"1.0.0","runs":[]}""", "not in SARIF 2.1.0")]
     [InlineData("{}", "not in SARIF 2.1.0")]
     [InlineData("""{"version":"2.1.0","runs":[]}""", "holds no run")]
-    [InlineData("""{"version":"2.1.0","runs":[null]}""", "holds no run")]
+    [InlineData("""{"version":"2.1.0","runs":[null]}""", "has an empty entry")]
+    [InlineData("""{"version":"2.1.0","runs":[null,{"results":[]}]}""", "has an empty entry")]
     [InlineData("""{"version":"2.1.0","runs":[{"results":[null]}]}""", "has an empty entry")]
     [InlineData("""{"version":"2.1.0","runs":[{"results":[],"invocations":[null]}]}""", "has an empty entry")]
     [InlineData("""{"version":"2.1.0","runs":[{"results":[],"invocations":[{"executionSuccessful":false}]}]}""", "did not run to the end")]
@@ -105,7 +111,7 @@ public sealed class SarifReaderTests
         string report =
             """
             {"version":"2.1.0","runs":[{
-              "tool":{"driver":{"name":"Lint","semanticVersion":"2.1","rules":[{"id":"First"},{"id":"Second","messageStrings":{"own":{"text":"{0} hides {1}"}}}],"globalMessageStrings":{"shared":{"text":"too long"}}}},
+              "tool":{"driver":{"name":"Lint","semanticVersion":"2.1","rules":[{"id":"First"},{"id":"Second","messageStrings":{"own":{"text":"{0} hides {1}"}}},{"messageStrings":{"own":{"text":"of a rule without a name"}}}],"globalMessageStrings":{"shared":{"text":"too long"}}}},
               "invocations":[{"executionSuccessful":true}],
               "originalUriBaseIds":{"solutionDir":{"uri":"file:///private/var/kw-tool-1/after/dash/server/"},"nested":{"uri":"deep/","uriBaseId":"solutionDir"},"somewhere":{},"alias":{"uriBaseId":"solutionDir"}},
               "artifacts":[{"location":{"uri":"src/Listed.cs"}}],

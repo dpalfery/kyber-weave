@@ -30,7 +30,10 @@ internal static partial class ReviewToolParser
         if (run[0].IndexOfAny(['{', '}']) >= 0)
             throw new YamlException($"{where} has a brace in its program name '{run[0]}'. Write {ReviewTool.ReportFile} or {ReviewTool.ReportFolder} in an argument after it.");
 
-        string[] tokens = [.. run.Skip(1).SelectMany(part => Token().Matches(part)).Select(token => token.Value).Distinct(StringComparer.Ordinal)];
+        string[] tokens =
+        [
+            .. run.Skip(1).SelectMany(part => Token().Matches(part)).Select(token => token.Value).Where(token => !IsOfAShell(token)).Distinct(StringComparer.Ordinal)
+        ];
         if (tokens.FirstOrDefault(token => token is not (ReviewTool.ReportFile or ReviewTool.ReportFolder)) is { } unknown)
             throw new YamlException($"{where} has unknown token '{unknown}' in run. Known tokens are {ReviewTool.ReportFile} and {ReviewTool.ReportFolder}.");
         if (tokens.Length == 0)
@@ -54,7 +57,12 @@ internal static partial class ReviewToolParser
         };
     }
 
-    // A shell writes ${name}, and other scripts have more than one word between their braces.
-    [GeneratedRegex(@"(?<!\$)\{[a-z][a-z-]*\}", RegexOptions.CultureInvariant)]
+    /// <summary>Whether a token is a variable of a shell, such as <c>${name}</c>. With a known token in it, the review would write a path there.</summary>
+    private static bool IsOfAShell(string token) =>
+        token.StartsWith("${", StringComparison.Ordinal) && token[2] != '{'
+        && !token.Contains(ReviewTool.ReportFile, StringComparison.Ordinal) && !token.Contains(ReviewTool.ReportFolder, StringComparison.Ordinal);
+
+    // Scripts have braces too, but mostly with more than one word between them.
+    [GeneratedRegex(@"\$?\{+[A-Za-z][A-Za-z0-9_-]*\}+", RegexOptions.CultureInvariant)]
     private static partial Regex Token();
 }

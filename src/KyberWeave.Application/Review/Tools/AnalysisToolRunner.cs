@@ -17,6 +17,9 @@ namespace KyberWeave.Application.Review.Tools;
 public sealed class AnalysisToolRunner(IWritableFileSystem disk, IProcessRunner programs, TimeProvider time)
 {
     private const long MostBytes = 100 * 1024 * 1024;
+    private const int MostReports = 10_000;
+
+    private const string TooLarge = "its report is larger than 100 MB";
 
     private static readonly TimeSpan BetweenLooks = TimeSpan.FromSeconds(1);
 
@@ -74,7 +77,7 @@ public sealed class AnalysisToolRunner(IWritableFileSystem disk, IProcessRunner 
         if (result is not null && !tool.ExitCodes.Contains(result.ExitCode))
             return new ToolRun(null, string.Create(CultureInfo.InvariantCulture, $"it ended with exit code {result.ExitCode}{LastLine(result)}"));
 
-        (string[] reports, string? unread) = Read(disk.EnumerateFiles(folder, "*.sarif", recursive: true, followLinks: false));
+        (string[] reports, string? unread) = Read(ReportsIn(folder));
         if (unread is not null)
             return new ToolRun(null, unread);
         if (reports.Length == 0)
@@ -84,15 +87,39 @@ public sealed class AnalysisToolRunner(IWritableFileSystem disk, IProcessRunner 
         return new ToolRun(reading, problem, WasStopped: result is null);
     }
 
-    /// <summary>Reads the reports, or says why not. A link is no report, because it can lead to any file.</summary>
-    private (string[] Reports, string? Problem) Read(IEnumerable<string> files)
+    /// <summary>The reports in a folder. A link is no report, because it can lead to any file.</summary>
+    private IEnumerable<string> ReportsIn(string folder) => disk.EnumerateEntries(folder).Where(entry => !entry.IsLink).SelectMany(entry =>
+        entry.IsDirectory ? ReportsIn(entry.Path)
+        : entry.Path.EndsWith(".sarif", StringComparison.OrdinalIgnoreCase) ? [entry.Path]
+        : []);
+
+    /// <summary>Reads the reports, or says why not.</summary>
+    private (string[] Reports, string? Problem) Read(IEnumerable<string> reports)
     {
         try
         {
-            string[] paths = [.. files.Where(path => disk.GetLinkTarget(path) is null).Order(StringComparer.Ordinal)];
-            return paths.Sum(disk.GetLength) > MostBytes
-                ? ([], "its report is larger than 100 MB")
-                : ([.. paths.Select(disk.ReadAllText)], null);
+            string[] paths = [.. reports.Take(MostReports + 1).Order(StringComparer.Ordinal)];
+            if (paths.Length > MostReports)
+                return ([], string.Create(CultureInfo.InvariantCulture, $"it wrote more than {MostReports} reports"));
+
+            List<string> texts = [];
+            long left = MostBytes;
+            foreach (string path in paths)
+            {
+                using Stream stream = disk.OpenRead(path);
+                if (stream.Length > left)
+                    return ([], TooLarge);
+
+                // The tool can still be writing, so the length from before does not limit what is read.
+                texts.Add(BoundedFileReader.ReadAllText(stream, left));
+                left -= stream.Position;
+            }
+
+            return ([.. texts], null);
+        }
+        catch (InvalidDataException)
+        {
+            return ([], TooLarge);
         }
         catch (Exception ex) when (FileFailure.Is(ex))
         {
@@ -154,8 +181,12 @@ public sealed class AnalysisToolRunner(IWritableFileSystem disk, IProcessRunner 
         }
     }
 
-    private static string LastLine(ProcessRunResult result) =>
-        result.Output.Split('\n').Select(line => line.Trim()).LastOrDefault(line => line.Length > 0) is { } last
-            ? $" ({(last.Length > 200 ? $"{last[..200]}…" : last)})"
-            : string.Empty;
+    private static string LastLine(ProcessRunResult result)
+    {
+        ReadOnlySpan<char> output = result.Output.AsSpan().TrimEnd();
+        ReadOnlySpan<char> last = output[(output.LastIndexOf('\n') + 1)..].TrimStart();
+        return last.Length == 0 ? string.Empty
+            : last.Length > 200 ? $" ({last[..200]}…)"
+            : $" ({last})";
+    }
 }

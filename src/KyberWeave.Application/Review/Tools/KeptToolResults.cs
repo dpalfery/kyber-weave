@@ -11,6 +11,8 @@ namespace KyberWeave.Application.Review.Tools;
 /// <param name="disk">Holds one file for each tool.</param>
 public sealed class KeptToolResults(IWritableFileSystem disk)
 {
+    private const long MostBytes = 100 * 1024 * 1024;
+
     /// <summary>What is known about a commit, or null when the tool, its command or its version is another one.</summary>
     /// <param name="root">The repository root.</param>
     /// <param name="tool">The tool.</param>
@@ -21,14 +23,17 @@ public sealed class KeptToolResults(IWritableFileSystem disk)
         try
         {
             string path = PathOf(root, tool);
-            return disk.FileExists(path)
-                && JsonSerializer.Deserialize<Kept>(disk.ReadAllText(path)) is { Reading: { Results: { } results } reading } kept
+            if (!disk.FileExists(path))
+                return null;
+
+            using Stream stream = disk.OpenRead(path);
+            return JsonSerializer.Deserialize<Kept>(BoundedFileReader.ReadAllText(stream, MostBytes)) is { Reading: { Results: { } results } reading } kept
                 && results.All(one => one is { Path: not null, Rule: not null, Message: not null })
                 && kept.Commit == commit && reading.Tool == version && (kept.Command ?? []).SequenceEqual(tool.Run, StringComparer.Ordinal)
                     ? reading
                     : null;
         }
-        catch (Exception ex) when (ex is JsonException || FileFailure.Is(ex))
+        catch (Exception ex) when (ex is JsonException or InvalidDataException || FileFailure.Is(ex))
         {
             return null;
         }

@@ -24,8 +24,8 @@ internal sealed record SarifDriver(
     IReadOnlyList<SarifRule?>? Rules,
     IReadOnlyDictionary<string, SarifMessage?>? GlobalMessageStrings);
 
-/// <summary>A rule: its name, and the messages its results can name.</summary>
-internal sealed record SarifRule(string? Id, IReadOnlyDictionary<string, SarifMessage?>? MessageStrings);
+/// <summary>A rule: its name, and the messages its results can name. A result can also point to one by its place in the tool's list.</summary>
+internal sealed record SarifRule(string? Id, int? Index, IReadOnlyDictionary<string, SarifMessage?>? MessageStrings);
 
 /// <summary>Whether the tool ran to its end.</summary>
 internal sealed record SarifInvocation(bool? ExecutionSuccessful);

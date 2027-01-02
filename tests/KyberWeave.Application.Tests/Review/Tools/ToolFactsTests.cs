@@ -99,11 +99,13 @@ public sealed class ToolFactsTests : IDisposable
     [InlineData("the command", 2)]
     [InlineData("the commit", 2)]
     [InlineData("an empty result", 2)]
-    [InlineData("a result without a message", 2)]
+    [InlineData("a later result without its Path", 2)]
+    [InlineData("a later result without its Rule", 2)]
+    [InlineData("a later result without its Message", 2)]
     [InlineData("no kept file", 2)]
     public async Task WhatIsKeptCountsOnlyForTheSameCommandAndCommit(string changed, int runs)
     {
-        _before = Results(("src/A.cs", 2, "Dead", "'x' is not used"));
+        _before = Results(("src/A.cs", 2, "Dead", "'x' is not used"), ("src/A.cs", 3, "Dead", "'z' is not used"));
         _after = Results(("src/A.cs", 4, "Dead", "'y' is not used"));
         Works();
         await RunAsync(Lint);
@@ -115,8 +117,8 @@ public sealed class ToolFactsTests : IDisposable
         {
             "the commit" => text.Replace("base123", "base122", StringComparison.Ordinal),
             "an empty result" => text.Replace("\"Results\":[", "\"Results\":[null,", StringComparison.Ordinal),
-            "a result without a message" => text.Replace("\"Message\":", "\"Said\":", StringComparison.Ordinal),
             "no kept file" => "{",
+            _ when changed.StartsWith("a later result", StringComparison.Ordinal) => WithoutLast(text, changed.Split(' ')[^1]),
             _ => text
         };
         Assert.Equal(changed is "nothing" or "the command", other == text);
@@ -126,6 +128,12 @@ public sealed class ToolFactsTests : IDisposable
         Assert.Equal(runs, Runs() - first);
         Assert.Single(second.Findings);
         Assert.Empty(second.Missing);
+
+        static string WithoutLast(string text, string name)
+        {
+            int start = text.LastIndexOf($"\"{name}\":\"", StringComparison.Ordinal) + name.Length + 3;
+            return $"{text[..start]}null{text[(text.IndexOf('"', start + 1) + 1)..]}";
+        }
     }
 
     [Fact]
@@ -143,6 +151,37 @@ public sealed class ToolFactsTests : IDisposable
     }
 
     [Fact]
+    public async Task ATemporaryFolderThatCannotBeDeletedCostsNoResults()
+    {
+        _before = Results();
+        _after = Results(("src/A.cs", 4, "Dead", "'x' is not used"));
+        Works();
+        _services.Files.FailWhen(operation => operation.Name == "DeleteTreeNoFollow", new IOException("in use"));
+
+        SkepticFacts facts = await RunAsync(Lint);
+
+        Assert.Single(facts.Findings);
+        Assert.Empty(facts.Missing);
+        string note = Assert.Single(facts.Notes);
+        Assert.StartsWith("The temporary folder `", note, StringComparison.Ordinal);
+        Assert.EndsWith("` of `lint` could not be deleted (in use).", note, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("ReadAllBytes", "A.cs")]
+    [InlineData("EnumerateEntries", "before")]
+    public async Task ACopyThatCannotBeMadeIsNamedAsMissing(string operation, string place)
+    {
+        _after = Results(("src/A.cs", 4, "Dead", "'x' is not used"));
+        Works();
+        _services.Files.FailWhen(one => one.Name == operation && one.Path?.EndsWith(place, StringComparison.Ordinal) == true, new IOException("locked"));
+
+        SkepticFacts facts = await RunAsync(Lint);
+
+        Assert.Equal($"{ReviewSkepticOutcome.Unfinished}: not checked with `lint`, because a file could not be read or written (locked)", Assert.Single(facts.Missing));
+    }
+
+    [Fact]
     public async Task AToolThatFindsNothingSaysSoWithoutAskingAboutTheCodeBefore()
     {
         _after = Results();
@@ -152,6 +191,7 @@ public sealed class ToolFactsTests : IDisposable
 
         Assert.Equal("`lint` found nothing new.", Assert.Single(facts.Notes));
         Assert.Equal(1, Runs());
+        Assert.Equal(100 * 1024 * 1024, Assert.Single(_services.Processes.Calls, call => call.Program == "lint").MaxOutputBytes);
     }
 
     public static TheoryData<string, string> Failures => new()
@@ -161,9 +201,12 @@ public sealed class ToolFactsTests : IDisposable
         { "slow", "it was not done after 60 seconds" },
         { "fails", "it ended with exit code 2 (no licence)" },
         { "silent", "it wrote no report (all good)" },
+        { "wordy", $"it wrote no report ({new string('a', 200)}…)" },
         { "broken", "its report is not complete" },
         { "loud", "it wrote more output than a review reads" },
         { "unreadable", "its report could not be read (locked)" },
+        { "too large", "its report is larger than 100 MB" },
+        { "too many", "it wrote more than 10000 reports" },
         { "linked", "it wrote no report" }
     };
 
@@ -191,7 +234,25 @@ public sealed class ToolFactsTests : IDisposable
                 break;
             case "unreadable":
                 Works();
-                _services.Files.FailWhen(operation => operation is { Name: "ReadAllText", Path: { } path } && path.EndsWith("report.sarif", StringComparison.Ordinal), new IOException("locked"));
+                _services.Files.FailWhen(operation => operation is { Name: "OpenRead", Path: { } path } && path.EndsWith("report.sarif", StringComparison.Ordinal), new IOException("locked"));
+                break;
+            case "wordy":
+                _services.Processes.Script("lint", new ProcessRunResult(0, $"start\n {new string('a', 201)}\n \n\n", false));
+                break;
+            case "too large":
+                _services.Processes.Script("lint", request =>
+                {
+                    _services.Files.WriteAllBytes(request.Arguments[0]["--out=".Length..], new byte[(100 * 1024 * 1024) + 1]);
+                    return new ProcessRunResult(0, string.Empty, false);
+                });
+                break;
+            case "too many":
+                _services.Processes.Script("lint", request =>
+                {
+                    for (int one = 0; one <= 10_000; one++)
+                        _services.Files.WriteAllText($"{request.Arguments[0]["--out=".Length..]}{one}.sarif", string.Empty);
+                    return new ProcessRunResult(0, string.Empty, false);
+                });
                 break;
             case "linked":
                 _services.Write("elsewhere.sarif", Results(("src/A.cs", 4, "Dead", "'x' is not used")));
@@ -299,6 +360,7 @@ public sealed class ToolFactsTests : IDisposable
         _services.Processes.Script("lint", request =>
         {
             string folder = request.Arguments[0];
+            _services.Files.CreateFileLink(Path.Combine(folder, "broken.sarif"), Path.Combine(folder, "nowhere"));
             _services.Files.WriteAllText(Path.Combine(folder, "a.sarif"), Results(("src/A.cs", 4, "Dead", "a")));
             _services.Files.WriteAllText(Path.Combine(folder, "b.sarif"), Results(("src/A.cs", 5, "Dead", request.WorkingDirectory!.EndsWith("after", StringComparison.Ordinal) ? "b" : "c")));
             return new ProcessRunResult(0, string.Empty, false);

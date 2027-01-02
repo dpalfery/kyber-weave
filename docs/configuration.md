@@ -936,16 +936,19 @@ review:
 
 What to know before adding one:
 
-- **The copy holds only files that git knows or would add.** There is no `node_modules`, no build output and no `.git`, so the
-  command must restore what it needs. Files that are links are left out too, because a link can lead out of the repository. In
-  the copy after the change a script has no permission to run, so call it as `bash scripts/lint.sh`.
+- **The copy holds only files that git knows or would add.** There is no `.git`, and no `node_modules` or build output unless
+  git tracks them, so the command must restore what it needs. Files that are links are left out too, because a link can lead
+  out of the repository. In the copy after the change a script has no permission to run, so call it as `bash
+  scripts/lint.sh`.
 - **A tool that did not do its work is never a pass.** When it is missing, ends with another exit code, takes too long or writes no
-  complete report, the review is `INCOMPLETE` and says why.
+  complete report, the review is `INCOMPLETE` and says why. One case counts although the time ran out: the file `{report}` is
+  complete by then.
 - **No tool runs with `--pull-request`.** Most of them build the project, and a build can run any code in it. The report says so.
 - **The result before the change is kept** in `.kyber-weave/cache/analysis-tools/`. The next review from the same commit runs
-  the tool once, as long as the command and the version of the tool stay the same.
+  the tool once, as long as the command and the version of the tool stay the same. The version is the one in the tool's report.
+  After an update of a tool that writes none there, delete that folder.
 - **A tool may stay open.** ReSharper's `inspectcode` 2026.2.4 writes its report and then never ends, also on a project of three
-  lines. A tool with `{report}` is stopped when its report is complete and has not changed for ten seconds.
+  lines. A tool with `{report}` is stopped when exactly that file is complete and has not changed for ten seconds.
 - **Build before ReSharper, and pass `--no-build`.** When that version has to build the project itself, it hangs before it writes
   a report, and the review says it was not done in time. To check only some folders, add `--include`; its paths count from the
   folder of the solution.

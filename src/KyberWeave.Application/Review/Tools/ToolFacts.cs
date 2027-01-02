@@ -2,6 +2,7 @@ using System.Globalization;
 using KyberWeave.Application.Review.Skeptic;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Configuration;
+using KyberWeave.Core.FileSystem;
 using KyberWeave.Core.Review;
 using KyberWeave.Domain.Review.Skeptic;
 
@@ -61,9 +62,10 @@ public sealed class ToolFacts(IWritableFileSystem disk, CommitCopy commits, Anal
     private async Task<(IReadOnlyList<ToolResult>? Results, string? Problem)> CompareAsync(
         ReviewTool tool, SkepticFacts known, IReadOnlyList<string> files, List<string> notes, CancellationToken cancellationToken)
     {
-        string box = disk.CreateTemporaryDirectory("kw-tool-");
+        string? box = null;
         try
         {
+            box = disk.CreateTemporaryDirectory("kw-tool-");
             string copy = Path.Combine(box, "after");
             RepositoryCopy.Make(disk, known.Root, files, copy);
             ToolRun now = await runner.RunAsync(tool, copy, cancellationToken).ConfigureAwait(false);
@@ -96,9 +98,27 @@ public sealed class ToolFacts(IWritableFileSystem disk, CommitCopy commits, Anal
 
             return (NewToolResults.Of(before.Results, after.Results, known.Change), null);
         }
+        catch (Exception ex) when (FileFailure.Is(ex))
+        {
+            return (null, $"a file could not be read or written ({ex.Message})");
+        }
         finally
         {
+            if (box is not null)
+                Remove(tool, box, notes);
+        }
+    }
+
+    /// <summary>A tool that is still ending can hold a file open, and that is no reason to lose what the review knows.</summary>
+    private void Remove(ReviewTool tool, string box, List<string> notes)
+    {
+        try
+        {
             disk.DeleteTreeNoFollow(box);
+        }
+        catch (Exception ex) when (FileFailure.Is(ex))
+        {
+            notes.Add($"The temporary folder `{box}` of `{tool.Id}` could not be deleted ({ex.Message}).");
         }
     }
 
