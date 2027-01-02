@@ -248,7 +248,10 @@ public record ModelWindowRefreshFailure(string Vendor, string Reason);
 /// <param name="VendorsUpdated">Lists that were replaced.</param>
 /// <param name="VendorsFailed">Lists that could not be downloaded; the stored one stays as it was.</param>
 /// <param name="DerivedRebuildCount">Sessions rebuilt because a size they use changed.</param>
-/// <param name="NotRebuiltCount">Sessions that still show the old size: they could not be rebuilt, or their text was deleted.</param>
+/// <param name="NotRebuiltCount">
+/// The other sessions with a changed size, which may still show the old one: a broken session, one whose text was deleted,
+/// or one whose id two tools use.
+/// </param>
 /// <param name="UnknownModels">Models that ran without any known size.</param>
 public record ModelWindowRefreshReport(
     int RowCount,

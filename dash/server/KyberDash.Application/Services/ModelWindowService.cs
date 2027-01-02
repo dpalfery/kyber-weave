@@ -87,14 +87,16 @@ public class ModelWindowService : IModelWindowService
             modelWindows.Save(entries, time.GetUtcNow());
         });
 
+        // Counted from what was rebuilt, because a pass does not name every session it leaves as it was.
+        int rebuiltCount = pass.RebuiltKeys.Count(changed.Contains);
         ModelWindowStatus after = GetStatus();
         return new ModelWindowRefreshReport(
             after.RowCount,
             after.LastRefreshAt,
             [ModelWindowList.Name],
             [],
-            DerivedRebuildCount: pass.RebuiltKeys.Count(changed.Contains),
-            NotRebuiltCount: pass.SkippedKeys.Concat(pass.FailedKeys ?? []).Distinct(StringComparer.Ordinal).Count(changed.Contains),
+            DerivedRebuildCount: rebuiltCount,
+            NotRebuiltCount: changed.Count - rebuiltCount,
             after.UnknownModels);
     }
 

@@ -43,6 +43,7 @@ public class ModelWindowEndpointTests
         using JsonDocument body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.True(response.Headers.CacheControl?.NoStore);
         Assert.Equal(3, body.RootElement.GetProperty("derivedRebuildCount").GetInt32());
         Assert.Equal(1, body.RootElement.GetProperty("notRebuiltCount").GetInt32());
         Assert.Equal(0, body.RootElement.GetProperty("vendorsUpdated").GetArrayLength());

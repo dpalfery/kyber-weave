@@ -51,6 +51,30 @@ public class ModelWindowServiceTests
         Assert.Equal("derived", harness.GetProperty("measurability").GetProperty("context_pressure_median").GetString());
     }
 
+    /// <summary>
+    /// A session keeps what was worked out for it when a second tool starts to use its id. Like its fullness, its
+    /// looked-up size then counts for the tool that wrote last.
+    /// </summary>
+    [Fact]
+    public async Task SessionIdUsedByTwoTools_CountsAsLookedUpAndAsNotRebuilt()
+    {
+        World world = new([Entry(KnownModel, 100_000)]);
+        world.Write("shared", "claude-code", KnownModel);
+        _ = world.Projection.ProjectAll();
+        world.Write("shared", "codex", "gpt-not-listed-1");
+        _ = world.Projection.ProjectAll();
+        world.Answer(new ModelWindowDownload([Entry(KnownModel, 400_000)]));
+
+        JsonElement harness = Assert.IsType<JsonElement>(world.Bridge.GetHarnessById("codex"));
+        (ModelWindowRefreshReport? report, _) = await world.Service.RefreshAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(1, harness.GetProperty("lookedUpWindowSessions").GetInt32());
+        Assert.Equal(1, harness.GetProperty("sessionCount").GetInt32());
+        Assert.Equal(0, report?.DerivedRebuildCount);
+        Assert.Equal(1, report?.NotRebuiltCount);
+        Assert.Equal(("catalog", 100_000L), world.WindowOf("shared"));
+    }
+
     [Fact]
     public async Task Refresh_StoresTheListAndRebuildsOnlySessionsWhoseSizeChanged()
     {
@@ -121,7 +145,7 @@ public class ModelWindowServiceTests
     public async Task Refresh_FailedDownload_LeavesTheStoredListAsItWas(ModelWindowFetchFailure failure, string reason)
     {
         World world = new([Entry(KnownModel, 100_000)]);
-        world.Answer(new ModelWindowDownload([], failure));
+        world.Answer(new ModelWindowDownload(failure));
 
         (ModelWindowRefreshReport? report, _) = await world.Service.RefreshAsync(TestContext.Current.CancellationToken);
 
@@ -131,6 +155,18 @@ public class ModelWindowServiceTests
         Assert.Equal(Later, report.LastRefreshAt);
         Assert.Equal(100_000, world.ModelWindows.Load().Lookup.SizeOf("claude-code", KnownModel));
         world.Jobs.Verify(static jobs => jobs.RunAlone(It.IsAny<Action>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Refresh_DownloadWithoutRows_IsUnusable()
+    {
+        World world = new([Entry(KnownModel, 100_000)]);
+        world.Answer(new ModelWindowDownload([]));
+
+        (ModelWindowRefreshReport? report, _) = await world.Service.RefreshAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal([new ModelWindowRefreshFailure("litellm", "unusable")], report?.VendorsFailed);
+        Assert.Equal(100_000, world.ModelWindows.Load().Lookup.SizeOf("claude-code", KnownModel));
     }
 
     [Fact]
@@ -165,18 +201,15 @@ public class ModelWindowServiceTests
     }
 
     [Fact]
-    public void RebuildSessions_StoppedAfterTheChange_LeavesTheSessionsToTheNextPass()
+    public async Task Refresh_StoppedRightAfterTheListIsStored_LeavesTheSessionsToTheNextPass()
     {
-        World world = new([Entry(KnownModel, 100_000)]);
+        World world = new([Entry(KnownModel, 100_000)]) { IsStoppedAfterSave = true };
         world.Write("first", "claude-code", KnownModel);
         _ = world.Projection.ProjectAll();
+        world.Answer(new ModelWindowDownload([Entry(KnownModel, 400_000)]));
 
-        _ = Assert.Throws<InvalidOperationException>(() => world.Projection.RebuildSessions(queue =>
-        {
-            queue(["first"]);
-            world.ModelWindows.Save([Entry(KnownModel, 400_000)], world.Now);
-            throw new InvalidOperationException("stopped");
-        }));
+        _ = await Assert.ThrowsAsync<InvalidOperationException>(() => world.Service.RefreshAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(world.Now, world.Service.GetStatus().LastRefreshAt);
         Assert.Equal(("catalog", 100_000L), world.WindowOf("first"));
         _ = world.Projection.ProjectAll();
 
@@ -219,7 +252,7 @@ public class ModelWindowServiceTests
                 .Returns(new JobOutcome("succeeded"));
             Mock<TimeProvider> time = new();
             time.Setup(static clock => clock.GetUtcNow()).Returns(Now);
-            Service = new ModelWindowService(ModelWindows, Source.Object, store, Projection, Jobs.Object, time.Object);
+            Service = new ModelWindowService(new StoppingRepository(ModelWindows, this), Source.Object, store, Projection, Jobs.Object, time.Object);
         }
 
         public DateTimeOffset Now { get; } = Later.AddDays(1);
@@ -239,6 +272,9 @@ public class ModelWindowServiceTests
         /// <summary>Session whose records cannot be read, or <see langword="null"/>.</summary>
         public string? Unreadable { get; set; }
 
+        /// <summary>Whether a refresh breaks off as soon as it has stored the new list.</summary>
+        public bool IsStoppedAfterSave { get; init; }
+
         public void Answer(ModelWindowDownload download) =>
             Source.Setup(static list => list.FetchAsync(It.IsAny<CancellationToken>())).ReturnsAsync(download);
 
@@ -257,7 +293,7 @@ public class ModelWindowServiceTests
                 Problems: []));
 
         private static CollectedRecord Turn(string sessionKey, string harness, string model, long? reported, bool hasClasses) => new(
-            RecordId: $"{sessionKey}-turn",
+            RecordId: $"{sessionKey}-{harness}-turn",
             HarnessId: harness,
             Op: RecordOp.LlmInvoke,
             Kind: RecordKind.Client,
@@ -283,6 +319,18 @@ public class ModelWindowServiceTests
                 ReportedContextWindow = CollectedContextWindow.From(reported, "field"),
             },
             ReportedInputTokens: 10_000);
+
+        private sealed class StoppingRepository(IModelWindowRepository inner, World world) : IModelWindowRepository
+        {
+            public ModelWindowCatalog Load() => inner.Load();
+
+            public void Save(IReadOnlyList<ModelWindowEntry> entries, DateTimeOffset retrievedAt)
+            {
+                inner.Save(entries, retrievedAt);
+                if (world.IsStoppedAfterSave)
+                    throw new InvalidOperationException("stopped");
+            }
+        }
 
         private sealed class UnreadableSession(IRelationalStoreReader inner, World world) : DelegatingRelationalStoreReader(inner)
         {

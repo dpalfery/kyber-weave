@@ -5,7 +5,10 @@ namespace KyberDash.Contracts.Repositories;
 /// <summary>The public model list in use: the newer of the copy that ships with KyberDash and the one last downloaded.</summary>
 /// <param name="Lookup">Sizes of the list.</param>
 /// <param name="RowCount">Models the list has a size for.</param>
-/// <param name="LastRefreshAt">When the list was last downloaded, or <see langword="null"/> when it never was.</param>
+/// <param name="LastRefreshAt">
+/// When the list in use was downloaded, or <see langword="null"/> while the shipped copy is in use, also when an older
+/// download is stored.
+/// </param>
 public record ModelWindowCatalog(ModelWindowLookup Lookup, int RowCount, DateTimeOffset? LastRefreshAt);
 
 /// <summary>Keeps the public model list.</summary>
@@ -37,9 +40,31 @@ public enum ModelWindowFetchFailure
 }
 
 /// <summary>What a download gave: the rows, or why there are none.</summary>
-/// <param name="Entries">Rows of the list; empty when it failed.</param>
-/// <param name="Failure">Why it failed, or <see langword="null"/>.</param>
-public record ModelWindowDownload(IReadOnlyList<ModelWindowEntry> Entries, ModelWindowFetchFailure? Failure = null);
+public record ModelWindowDownload
+{
+    /// <summary>Creates the result of a download that gave a list.</summary>
+    /// <param name="entries">Rows of the list. Without any, the download counts as unusable.</param>
+    public ModelWindowDownload(IReadOnlyList<ModelWindowEntry> entries)
+    {
+        ArgumentNullException.ThrowIfNull(entries);
+        Entries = entries;
+        Failure = entries.Count == 0 ? ModelWindowFetchFailure.Unusable : null;
+    }
+
+    /// <summary>Creates the result of a download that failed.</summary>
+    /// <param name="failure">Why it failed.</param>
+    public ModelWindowDownload(ModelWindowFetchFailure failure)
+    {
+        Entries = [];
+        Failure = failure;
+    }
+
+    /// <summary>Rows of the list; empty when the download failed.</summary>
+    public IReadOnlyList<ModelWindowEntry> Entries { get; }
+
+    /// <summary>Why the download failed, or <see langword="null"/>. It is never <see langword="null"/> without rows.</summary>
+    public ModelWindowFetchFailure? Failure { get; }
+}
 
 /// <summary>Downloads the public model list. The address is fixed; no caller can name one.</summary>
 public interface IModelWindowSource
