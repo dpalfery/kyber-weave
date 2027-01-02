@@ -81,6 +81,25 @@ public sealed class CodeFactsTests : ISourceIndex, IDisposable
         Assert.Empty((await RunAsync()).Findings);
     }
 
+    /// <summary>An overload that is longer in another way says nothing about this one.</summary>
+    [Fact]
+    public async Task AMethodIsComparedWithTheOverloadItWas()
+    {
+        string code = $"class A\n{{\nvoid B({{0}}) {{\n{Statements(20)}}}\n{With("void B({0}) { }", 9).Replace("int", "string", StringComparison.Ordinal)}\n}}\n";
+        Change("src/A.cs", With(code, 8), before: With(code, 7), 3);
+
+        Assert.Equal("`A.B` takes 8 parameters, and 7 before this change.", Assert.Single((await RunAsync()).Findings).What);
+    }
+
+    [Fact]
+    public async Task AnOverloadWhoseBodyMovedOutIsStillTheSameOne()
+    {
+        string code = $"class A\n{{\nvoid B(int one) {{ }}\n{With("void B({0}) {\n<body>}", 8)}\n}}\n";
+        Change("src/A.cs", code.Replace("<body>", "Go();\n", StringComparison.Ordinal), before: code.Replace("<body>", Statements(60), StringComparison.Ordinal));
+
+        Assert.Empty((await RunAsync()).Findings);
+    }
+
     [Fact]
     public async Task AMethodWithANewNameAndOldLinesIsNotNew()
     {
@@ -138,14 +157,16 @@ public sealed class CodeFactsTests : ISourceIndex, IDisposable
     }
 
     [Theory]
-    [InlineData("src/a.ts", "export const save = async <T>(a: Map<string, T>, b = f(1, 2), c: () => void, {0}) => {\n  go();\n}", "save")]
+    [InlineData("src/a.ts", "export const save = async <T>(a: Map<string, T>, b = f(1, 2), c: () => void, {0}) => {\n  go();\n}", "save", 3)]
     [InlineData("src/a.ts", "class S {\n  async save({0}): Promise<void> {\n  go();\n  }\n}", "save")]
     [InlineData("src/a.rs", "pub(crate) fn save<'a, T>(&'a self, {0}) -> Vec<T> {\n    go()\n}", "save")]
     [InlineData("src/a.swift", "func save({0}) throws {\n    go()\n}", "save")]
-    public async Task TheOtherLanguagesAreCountedToo(string path, string code, string name)
+    [InlineData("src/a.ts", "function save(a = x > 3, b = y < 4, c = 1 << 2, {0}) {\n  go();\n}", "save", 3)]
+    [InlineData("src/a.ts", "function save(a = x<y, {0}) {\n  go();\n}", "save", 1)]
+    [InlineData("src/a.ts", "function save(a: Map<\n  string,\n  Array<number>>, b: <T, U>(one: T) => U, {0}) {\n  go();\n}", "save", 2)]
+    public async Task TheOtherLanguagesAreCountedToo(string path, string code, string name, int extra = 0)
     {
         string now = With(code, 8);
-        int extra = code.Contains("Map", StringComparison.Ordinal) ? 3 : 0;
         Index(path, now, new SourceSpan(name, 1, now.Count(one => one == '\n') + 1));
         Change(path, now, before: With(code, 7));
 
@@ -198,6 +219,8 @@ public sealed class CodeFactsTests : ISourceIndex, IDisposable
     [InlineData("src/A.cs", "int a = 1440;", "src/limits.ts", "export const MOST = 1440;")]
     [InlineData("src/A.cs", "int a = 1440;", "src/Limits.cs", "private const int Most = 1440;")]
     [InlineData("src/a.ts", "const a = 1440;", "src/limits.ts", "const MOST = 1440;")]
+    [InlineData("src/A.cs", "int a = 1440;", "src/Limits.cs", "// internal const int Most = 1440;")]
+    [InlineData("src/A.cs", "int a = 1440;", "src/Limits.cs", "string a = \"internal const int Most = 1440;\";")]
     [InlineData("src/a.rs", "let a = 1440;", "src/limits.rs", "const MOST: u32 = 1440;")]
     [InlineData("dash/e2e/a.ts", "wait(1440);", "src/limits.ts", "export const MOST = 1440;")]
     [InlineData("src/A.cs", "int a = 1440;", "tests/Limits.cs", "internal const int Most = 1440;")]
@@ -251,6 +274,20 @@ public sealed class CodeFactsTests : ISourceIndex, IDisposable
 
         Assert.Equal(("B", 5, 10, 4), (pair.Name, pair.Changed.First, pair.Other.First, pair.SameLines));
         Assert.Equal("`B` at `src/A.cs:5` repeats 4 lines of `src/A.cs:10`", SkepticReportWriter.Describe(pair));
+    }
+
+    /// <summary>A few other lines in between make one place, and the rest of a long file is another.</summary>
+    [Theory]
+    [InlineData(2, 1)]
+    [InlineData(40, 2)]
+    public async Task TwoRepeatsInOneFileAreTwoLeadsWhenTheyStandApart(int between, int leads)
+    {
+        const string one = "        Open(first);\n        int size = Measure();\n        Write(size);\n        Close();\n";
+        const string two = "        Lock(second);\n        int age = Compare();\n        Erase(age);\n        Unlock();\n";
+        _services.Write("src/Other.cs", $"class Other\n{{\n    void C()\n    {{\n{one}{string.Concat(Enumerable.Range(0, between).Select(at => $"        Step{at}();\n"))}{two}    }}\n}}\n");
+        Change("src/A.cs", $"class A\n{{\n    void B()\n    {{\n{one}        Log();\n{two}    }}\n}}\n", before: null);
+
+        Assert.Equal(leads, (await RunAsync()).Similar.Count);
     }
 
     [Theory]

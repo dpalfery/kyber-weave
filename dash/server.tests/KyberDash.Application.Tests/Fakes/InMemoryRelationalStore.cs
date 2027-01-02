@@ -267,6 +267,9 @@ public class InMemoryRelationalStore :
             StoreState working = state.Clone();
             string harnessId = batch.Source.HarnessId;
             EnsureHarness(working, harnessId);
+            bool priorHadRecords = false;
+            bool priorHasUnlinkedRecord = false;
+            SortedSet<string> priorSessionKeys = new(StringComparer.Ordinal);
             if (replaceSource)
             {
                 object?[]? stored = FindRowByKey(
@@ -275,7 +278,30 @@ public class InMemoryRelationalStore :
                     [("harness_id", batch.Source.HarnessId), ("source_kind", FormatSourceKind(batch.Source.Kind)), ("locator", batch.Source.Locator)]);
                 if (stored is not null)
                 {
-                    DeleteSourceCore(working, GetString(GetTableMetadata("source"), stored, "source_id"));
+                    string priorSourceId = GetString(GetTableMetadata("source"), stored, "source_id");
+                    TableMetadata recordMeta = GetTableMetadata("record");
+                    TableMetadata priorLinkMeta = GetTableMetadata("record_session_link");
+                    foreach (object?[] recordRow in working.GetRows("record"))
+                    {
+                        if (!string.Equals(GetString(recordMeta, recordRow, "source_id"), priorSourceId, StringComparison.Ordinal))
+                        {
+                            continue;
+                        }
+
+                        priorHadRecords = true;
+                        string spanId = GetString(recordMeta, recordRow, "span_id");
+                        object?[]? linkRow = FindRowByKey(working, "record_session_link", [("span_id", spanId)]);
+                        if (linkRow is null)
+                        {
+                            priorHasUnlinkedRecord = true;
+                        }
+                        else
+                        {
+                            priorSessionKeys.Add(GetString(priorLinkMeta, linkRow, "session_key"));
+                        }
+                    }
+
+                    DeleteSourceCore(working, priorSourceId);
                 }
             }
 
@@ -334,7 +360,21 @@ public class InMemoryRelationalStore :
 
             if (replaceSource)
             {
-                AdvanceWriteMarker(working, dirtyKeys: null);
+                if (priorHasUnlinkedRecord)
+                {
+                    AdvanceWriteMarker(working, dirtyKeys: null);
+                }
+                else if (batch.Sessions.Count > 0 || batch.Records.Count > 0 || priorHadRecords)
+                {
+                    SortedSet<string>? dirtyKeys = StoreWriteMarker.DirtySessionKeysOf(batch);
+                    if (dirtyKeys is not null)
+                    {
+                        dirtyKeys.UnionWith(priorSessionKeys);
+                        dirtyKeys.UnionWith(previousOwners);
+                    }
+
+                    AdvanceWriteMarker(working, dirtyKeys);
+                }
             }
             else if (batch.Sessions.Count > 0 || batch.Records.Count > 0)
             {
@@ -2916,16 +2956,7 @@ public class InMemoryRelationalStore :
 
             foreach (StoredExecution execution in items)
             {
-                _ = DeleteRowsCore(working, "execution", [("execution_id", execution.ExecutionId)]);
-                InsertRowCore(
-                    working,
-                    "execution",
-                    [
-                        ("execution_id", execution.ExecutionId),
-                        ("run_id", execution.RunId),
-                        ("harness_id", execution.HarnessId),
-                        ("is_root", execution.IsRoot ? 1L : 0L),
-                    ]);
+                UpsertExecutionCore(working, execution);
             }
 
             foreach (StoredExecution execution in items)
@@ -2978,6 +3009,7 @@ public class InMemoryRelationalStore :
         foreach (string runId in runIds)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(runId, nameof(runIds));
+            RefuseJsonText("execution", "run_id", runId);
         }
 
         lock (syncRoot)
@@ -2986,6 +3018,28 @@ public class InMemoryRelationalStore :
             foreach (string runId in runIds)
             {
                 _ = DeleteRowsCore(working, "execution", [("run_id", runId)]);
+            }
+
+            state = working;
+        }
+    }
+
+    /// <inheritdoc />
+    public void DeleteExecutions(IReadOnlyCollection<string> executionIds)
+    {
+        ArgumentNullException.ThrowIfNull(executionIds);
+        foreach (string executionId in executionIds)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(executionId, nameof(executionIds));
+            RefuseJsonText("execution", "execution_id", executionId);
+        }
+
+        lock (syncRoot)
+        {
+            StoreState working = state.Clone();
+            foreach (string executionId in executionIds)
+            {
+                _ = DeleteRowsCore(working, "execution", [("execution_id", executionId)]);
             }
 
             state = working;
@@ -5895,6 +5949,45 @@ public class InMemoryRelationalStore :
         }
     }
 
+    private static void UpsertExecutionCore(StoreState working, StoredExecution execution)
+    {
+        TableMetadata meta = GetTableMetadata("execution");
+        object?[]? existing = FindRowByKey(working, "execution", [("execution_id", execution.ExecutionId)]);
+
+        if (existing is null)
+        {
+            InsertRowCore(
+                working,
+                "execution",
+                [
+                    ("execution_id", execution.ExecutionId),
+                    ("run_id", execution.RunId),
+                    ("harness_id", execution.HarnessId),
+                    ("is_root", execution.IsRoot ? 1L : 0L),
+                ]);
+        }
+        else
+        {
+            object?[] replacement = ValidateAndNormalizeRow(
+                working,
+                meta,
+                [
+                    ("execution_id", execution.ExecutionId),
+                    ("run_id", execution.RunId),
+                    ("harness_id", execution.HarnessId),
+                    ("is_root", execution.IsRoot ? 1L : 0L),
+                ],
+                skipPkDuplicateCheck: true,
+                existingRowForUniqueCheck: existing);
+            Array.Copy(replacement, existing, replacement.Length);
+
+            _ = DeleteRowsCore(working, "execution_session", [("execution_id", execution.ExecutionId)]);
+            _ = DeleteRowsCore(working, "execution_parent", [("execution_id", execution.ExecutionId)]);
+            _ = DeleteRowsCore(working, "execution_agent", [("execution_id", execution.ExecutionId)]);
+            _ = DeleteRowsCore(working, "execution_bounds", [("execution_id", execution.ExecutionId)]);
+        }
+    }
+
     private static Dictionary<string, object?> BuildValueLookup((string ColumnName, object? Value)[] values)
     {
         Dictionary<string, object?> map = new(values.Length, StringComparer.Ordinal);
@@ -6037,6 +6130,16 @@ public class InMemoryRelationalStore :
         return row;
     }
 
+    private static void RefuseJsonText(string tableName, string columnName, string text)
+    {
+        if (JsonDocumentText.IsDocument(text))
+        {
+            throw new DashValidationException(
+                JsonTextRefusedCode,
+                $"Refused JSON object or array text in '{tableName}.{columnName}'.");
+        }
+    }
+
     private static object NormalizeAndValidateValue(string tableName, ColumnDefinition col, object rawValue)
     {
         switch (col.Type)
@@ -6049,13 +6152,7 @@ public class InMemoryRelationalStore :
                         $"Expected TEXT value for '{tableName}.{col.Name}'.");
                 }
 
-                if (JsonDocumentText.IsDocument(text))
-                {
-                    throw new DashValidationException(
-                        JsonTextRefusedCode,
-                        $"Refused JSON object or array text in '{tableName}.{col.Name}'.");
-                }
-
+                RefuseJsonText(tableName, col.Name, text);
                 return text;
 
             case SqliteColumnType.SqliteInteger:

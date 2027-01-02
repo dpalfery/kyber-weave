@@ -1,4 +1,5 @@
 using System.Text.Json;
+using KyberWeave.Core.Review;
 using Spectre.Console.Cli;
 using Xunit;
 using Xunit.Sdk;
@@ -25,6 +26,7 @@ public sealed class ReviewGatesCouncilCommandTests : ReviewGatesCommandTestBase
     private const string GateFailed = "KW-REVIEW-022";
     private const string GateNotStarted = "KW-REVIEW-033";
     private const string ChangedSetUnknown = "KW-REVIEW-034";
+    private const string ExplicitPathsExecuteNoGates = "KW-REVIEW-066";
     private const string StartedMarkerKey = "council.started";
     private const string OtherStartedMarkerKey = "council.other-started";
     private const string MissingProgram = "kw-task3-no-such-program";
@@ -526,6 +528,67 @@ public sealed class ReviewGatesCouncilCommandTests : ReviewGatesCommandTestBase
         AssertDiagnostic(run.Output, GateNotStarted, "ERROR");
         Assert.DoesNotContain(GateFailed, run.Output, StringComparison.Ordinal);
         Assert.NotEqual(0, (await Git("config", "--local", "--get", StartedMarkerKey)).ExitCode);
+    }
+
+    [Fact]
+    public void ExplicitPathsThatMatchNoAppliesWhenAreRefusedBeforeAnyGateRuns()
+    {
+        WriteConfiguration("""
+                           review:
+                             gates:
+                               - id: dash-only
+                                 applies-when:
+                                   paths: ["dash/**"]
+                                 run: [git, --version]
+                           """);
+
+        CliRun run = Cli(GatesCommand("--paths", "src/a.cs", "--format", "json"));
+
+        AssertExitCode(1, run);
+        AssertRendered(run, ExplicitPathsExecuteNoGates);
+    }
+
+    [Fact]
+    public void ExplicitPathsWithNoGatesDeclaredExitOne()
+    {
+        WriteConfiguration("review:\n  gates: []\n");
+
+        CliRun run = Cli(GatesCommand("--paths", "src/a.cs", "--format", "json"));
+
+        AssertExitCode(1, run);
+        AssertRendered(run, ExplicitPathsExecuteNoGates);
+    }
+
+    [Fact]
+    public void ARefusedSingleGateRecheckStripsOnlyTheRequestedGateAndClearsTrustAfterRewrite()
+    {
+        WriteConfiguration("""
+                           review:
+                             gates:
+                               - id: csharp-lint
+                                 include: ["**/*.cs"]
+                                 run: [git, --version]
+                               - id: markdown-lint
+                                 include: ["**/*.md"]
+                                 run: [git, --version]
+                           """);
+        File.WriteAllText(
+            ReportPath,
+            ReviewJson.Write(new GateReport(
+                GateReport.CurrentSchema,
+                [
+                    new GateResult("csharp-lint", true, 0, "ok"),
+                    new GateResult("markdown-lint", true, 0, "ok"),
+                ])));
+
+        CliRun run = Cli(GatesCommand("--gate", "markdown-lint", "--paths", "src/a.cs", "--format", "json"));
+
+        AssertExitCode(1, run);
+        AssertRendered(run, ExplicitPathsExecuteNoGates);
+        using JsonDocument report = ReadReport();
+        Assert.Equal(["csharp-lint"], GateIds(report));
+        Assert.True(GatePassed(report, "csharp-lint"));
+        Assert.False(File.Exists(ReportPath + ".trust.json"));
     }
 
     /// <summary>

@@ -51,13 +51,6 @@ internal sealed class RecordWriter : IRelationalStoreWriter
             AppendHarnessInsert(statements, harnesses, record.HarnessId);
         }
 
-        if (replaceSource)
-        {
-            AppendSourceDelete(statements, SourceIdOf(batch.Source));
-        }
-
-        string sourceId = AppendSourceInsert(statements, batch.Source);
-
         HashSet<string> seenSessions = new(StringComparer.Ordinal);
         foreach (CollectedSession session in batch.Sessions)
         {
@@ -77,15 +70,19 @@ internal sealed class RecordWriter : IRelationalStoreWriter
             _ = StoreValue.NonEmptyText("record_session_link", "session_key", sessionKey);
         }
 
+        string sourceId = SourceIdOf(batch.Source);
+        SortedSet<string>? dirtyKeys = StoreWriteMarker.DirtySessionKeysOf(batch);
         if (replaceSource)
         {
-            // As DeleteSource: the cascade removes records of sessions this batch may not name.
-            StoreWriteMarker.AppendWriteMarkerAdvance(statements, dirtyKeys: null);
+            StoreWriteMarker.AppendReplaceSourceWriteMarkerAdvance(statements, sourceId, dirtyKeys);
+            AppendSourceDelete(statements, sourceId);
         }
         else if (batch.Sessions.Count > 0 || batch.Records.Count > 0)
         {
-            StoreWriteMarker.AppendWriteMarkerAdvance(statements, StoreWriteMarker.DirtySessionKeysOf(batch));
+            StoreWriteMarker.AppendWriteMarkerAdvance(statements, dirtyKeys);
         }
+
+        AppendSourceInsert(statements, sourceId, batch.Source);
 
         HashSet<string> seenRecords = new(StringComparer.Ordinal);
         foreach (CollectedRecord record in batch.Records)
@@ -205,9 +202,8 @@ internal sealed class RecordWriter : IRelationalStoreWriter
         return $"src-{Convert.ToHexStringLower(digest)[..16]}";
     }
 
-    private static string AppendSourceInsert(List<IStoreStatement> batch, CollectedSource source)
+    private static void AppendSourceInsert(List<IStoreStatement> batch, string sourceId, CollectedSource source)
     {
-        string sourceId = SourceIdOf(source);
         batch.Add(new InsertSource
         {
             SourceId = sourceId,
@@ -215,7 +211,6 @@ internal sealed class RecordWriter : IRelationalStoreWriter
             SourceKind = source.Kind,
             Locator = source.Locator,
         });
-        return sourceId;
     }
 
     private static void AppendSessionUpsert(List<IStoreStatement> batch, CollectedSession session)

@@ -60,7 +60,7 @@ public sealed partial class TypedNumbers(IFileSystem files)
         string[] lines = IndexedOutline.WithoutComments(source.Path, source.Text).Split('\n');
         foreach (int line in source.Added.Order().Where(line => !Definition().IsMatch(lines[line - 1])))
         {
-            foreach (string value in LongNumber().Matches(lines[line - 1]).Select(one => one.Groups["value"].Value.Replace("_", string.Empty, StringComparison.Ordinal)).Where(SaysSomething).Distinct(StringComparer.Ordinal))
+            foreach (string value in LongNumber().Matches(lines[line - 1]).Select(ValueOf).Where(SaysSomething).Distinct(StringComparer.Ordinal))
                 yield return (source, line, value);
         }
     }
@@ -75,12 +75,14 @@ public sealed partial class TypedNumbers(IFileSystem files)
                 continue;
 
             string text = Read(full);
-            foreach (Match one in Constant().Matches(text))
-            {
-                string value = one.Groups["value"].Value.Replace("_", string.Empty, StringComparison.Ordinal);
-                if (wanted.Contains(value))
-                    constants.Add((value, one.Groups["name"].Value, path, text.AsSpan(0, one.Index).Count('\n') + 1, IsOpen(path, text[(text.LastIndexOf('\n', one.Index) + 1)..one.Index])));
-            }
+            Match[] held = [.. Constant().Matches(text).Where(one => wanted.Contains(ValueOf(one)))];
+            if (held.Length == 0)
+                continue;
+
+            // A constant in a comment or in quotes is one that nobody can use.
+            string code = IndexedOutline.CodeOnly(path, text);
+            constants.AddRange(held.Where(one => code[one.Index] == text[one.Index]).Select(one =>
+                (ValueOf(one), one.Groups["name"].Value, path, text.AsSpan(0, one.Index).Count('\n') + 1, IsOpen(path, text[(text.LastIndexOf('\n', one.Index) + 1)..one.Index]))));
         }
 
         return constants.ToLookup(one => one.Value, one => (one.Name, one.Path, one.Line, one.IsOpen), StringComparer.Ordinal);
@@ -107,6 +109,8 @@ public sealed partial class TypedNumbers(IFileSystem files)
         SourceLanguage.Rust => modifiers.Contains("pub", StringComparison.Ordinal),
         _ => !modifiers.Contains("private", StringComparison.Ordinal)
     };
+
+    private static string ValueOf(Match number) => number.Groups["value"].Value.Replace("_", string.Empty, StringComparison.Ordinal);
 
     /// <summary>Two people can choose 5000 or 4096 without thinking of the same thing. 1440 they cannot.</summary>
     private static bool SaysSomething(string digits) => digits.TrimEnd('0').Length > 1

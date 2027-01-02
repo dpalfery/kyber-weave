@@ -76,6 +76,29 @@ public sealed class GateReportFactsOverSeamsTests
     }
 
     [Fact]
+    public void APassClaimDoesNotAgreeWhenExplicitScopeRefusalSidecarMarksTheReport()
+    {
+        _ = Write(ReportPath, Passing());
+        _ = GateReportTrust.TryRecordExplicitScopeRefusal(
+            _files,
+            _paths,
+            _environment,
+            ReportPath,
+            InvalidatedGates.Of(["build"]));
+
+        Assert.Equal(false, Facts().Agrees(Claim(ReportPath), Root));
+    }
+
+    [Fact]
+    public void APassClaimDoesNotAgreeWhenTheTrustSidecarIsUnreadable()
+    {
+        _ = Write(ReportPath, Passing());
+        _files.WriteAllText(GateReportTrust.SidecarPath(ReportPath), "not-json");
+
+        Assert.Equal(false, Facts().Agrees(Claim(ReportPath), Root));
+    }
+
+    [Fact]
     public void ARelativeRepositoryRootResolvesAgainstTheInjectedCurrentDirectory()
     {
         _ = Write("/kw/work/repo/artifacts/task-gate.json", Passing());

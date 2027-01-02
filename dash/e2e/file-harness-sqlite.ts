@@ -350,6 +350,12 @@ function buildCursorWorkspace(homeDir: string, firstComposerId: string): void {
   )
 }
 
+/** Tokens in use that Cursor's context meter shows after a turn; it only has to move from one turn to the next. */
+function cursorContextUsed(turn: number): number {
+  return turn * 1_000
+}
+
+/** Cursor names the model on the user's message and the context size on its meter, never on an answer. */
 function buildCursor(db: DatabaseSync, plan: SessionPlan, baseTimeMs: number, homeDir: string): void {
   db.exec(`
     CREATE TABLE IF NOT EXISTS ItemTable (key TEXT UNIQUE ON CONFLICT REPLACE, value BLOB);
@@ -357,7 +363,16 @@ function buildCursor(db: DatabaseSync, plan: SessionPlan, baseTimeMs: number, ho
   `)
   const insert = db.prepare('INSERT INTO cursorDiskKV (key, value) VALUES (?, ?)')
   const firstComposerId = plansFor('cursor')[0].id
-  insert.run(`composerData:${plan.id}`, JSON.stringify({ composerId: plan.id, createdAt: iso(baseTimeMs) }))
+  insert.run(
+    `composerData:${plan.id}`,
+    JSON.stringify({
+      composerId: plan.id,
+      createdAt: iso(baseTimeMs),
+      modelConfig: { modelName: CURSOR_MODEL },
+      contextTokenLimit: CURSOR_CONTEXT_WINDOW,
+      contextTokensUsed: cursorContextUsed(plan.turns),
+    }),
+  )
   if (plan.id === firstComposerId) {
     buildCursorWorkspace(homeDir, firstComposerId)
   }
@@ -372,8 +387,14 @@ function buildCursor(db: DatabaseSync, plan: SessionPlan, baseTimeMs: number, ho
         text: `Step ${turn}: continue the work`,
         createdAt: iso(at),
         requestId,
+        modelInfo: { modelName: CURSOR_MODEL },
         tokenCount: { inputTokens: 100 + turn, outputTokens: 0 },
-        contextWindow: CURSOR_CONTEXT_WINDOW,
+        ...(turn > 1 && {
+          contextWindowStatusAtCreation: {
+            tokenLimit: CURSOR_CONTEXT_WINDOW,
+            tokensUsed: cursorContextUsed(turn - 1),
+          },
+        }),
       }),
     )
     insert.run(
@@ -383,9 +404,8 @@ function buildCursor(db: DatabaseSync, plan: SessionPlan, baseTimeMs: number, ho
         text: `Finished step ${turn}.`,
         createdAt: iso(at + 1_000),
         requestId,
-        modelInfo: { modelName: CURSOR_MODEL },
+        codeBlocks: [],
         tokenCount: { inputTokens: 120 + turn, outputTokens: 40 + turn },
-        contextWindow: CURSOR_CONTEXT_WINDOW,
       }),
     )
   }
@@ -464,7 +484,7 @@ export const FILE_HARNESS_SQLITE_FIXTURES: readonly FileHarnessFixture[] = [
       // Agent-stream tool attachment is a live-only surface the bubble rows do not carry.
       expectedToolCalls: null,
       tokensMeasurable: true,
-      // The bubbles store contextWindow, so context is measured.
+      // Cursor's context meter gives each turn its size, so context is measured.
       contextMeasurable: true,
       perTurnTokensMeasurable: true,
       // The published rate table prices only the claude and codex families (CanonPricing.IsPublishedTableHarness),

@@ -139,18 +139,25 @@ public sealed class SharedSpanWriteParityTests : IDisposable
 
     /// <summary>
     /// <see cref="IRelationalStoreWriter.ReplaceSource"/> drops the records the source no longer has, keeps one
-    /// source row, and marks every session dirty, as <see cref="IRelationalStoreWriter.DeleteSource"/> does.
+    /// source row, and marks only the source's sessions dirty.
     /// </summary>
     /// <param name="kind">Store under test.</param>
     [Theory]
     [InlineData("sqlite")]
     [InlineData("memory")]
-    public void ReplaceSource_DropsRecordsTheSourceNoLongerHas_AndMarksEverySessionDirty(string kind)
+    public void ReplaceSource_DropsRecordsTheSourceNoLongerHas_AndMarksItsSessionsDirty(string kind)
     {
         StoreUnderTest store = Create(kind);
-        CollectedRecord extra = Record(5) with { RecordId = SpanId + "-extra" };
-        store.Writer.WriteBatch(Batch(ForkLocator, inputTokens: 20) with { Records = [Record(20), extra] });
+        const string DroppedSessionKey = "sess-dropped";
+        CollectedRecord extra = Record(5) with { RecordId = SpanId + "-extra", SessionKey = DroppedSessionKey };
+        CollectedBatch first = Batch(ForkLocator, inputTokens: 20);
+        store.Writer.WriteBatch(first with
+        {
+            Sessions = [.. first.Sessions, first.Sessions[0] with { SessionKey = DroppedSessionKey, NativeSessionId = DroppedSessionKey }],
+            Records = [Record(20), extra],
+        });
         Assert.Equal(2, store.Reader.CountRecords("claude-code"));
+        store.Operational.SetProjectionDirtyState(new DirtyProjectionState(7, 9, ["sess-stale"], IsWildcard: false));
 
         store.Writer.ReplaceSource(Batch(ForkLocator, inputTokens: 25));
 
@@ -158,7 +165,10 @@ public sealed class SharedSpanWriteParityTests : IDisposable
         Assert.Single(store.Reader.Sources("claude-code"));
         DirtyProjectionState? dirty = store.Operational.GetProjectionDirtyState();
         Assert.NotNull(dirty);
-        Assert.True(dirty.IsWildcard);
+        Assert.False(dirty.IsWildcard);
+        Assert.Equal((1L, 2L), (dirty.FromSeq, dirty.ToSeq));
+        Assert.Equal(2L, store.Operational.GetWriteMarker());
+        Assert.Equal(new[] { SessionKey, DroppedSessionKey }.Order(StringComparer.Ordinal), dirty.Keys!.Order(StringComparer.Ordinal));
     }
 
     /// <summary>

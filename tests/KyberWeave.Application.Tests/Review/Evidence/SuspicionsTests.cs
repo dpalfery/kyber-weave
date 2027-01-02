@@ -29,6 +29,10 @@ public sealed class SuspicionsTests
     [InlineData("return new { failures = 0, name = a };", "j")]
     [InlineData("if (a) return new R { Failures = 0 };\nreturn new R { Failures = count };", "")]
     [InlineData("return r with { Failures = 0 };", "")]
+    [InlineData("R r = new() { Failures = 0 };\nr.Failures = count;\nreturn r;", "")]
+    [InlineData("R r = new() { Failures = 0 };\nr.Failures++;\nreturn r;", "")]
+    [InlineData("R r = new() { Failures = 0 };\nr.Failures += count;\nreturn r;", "")]
+    [InlineData("R r = new() { Failures = 0 };\nr.Failures = 0;\nreturn r;", "j")]
     [InlineData("int failures = 0;", "")]
     public void AValueThatNeverChangesIsFound(string code, string letters) => Assert.Equal(letters, In("a.cs", code));
 
@@ -51,6 +55,11 @@ public sealed class SuspicionsTests
         Assert.Empty(Suspicions.In(Source("a.cs", code) with { Methods = [new MethodFacts("B", 3, 3), new MethodFacts("C", 4, 4)] }));
     }
 
+    /// <summary>The index can be older than the file, and then nobody knows whether both reads are in one method.</summary>
+    [Fact]
+    public void ASecondReadIsNotAskedAboutWhenTheMethodsAreUnknown() =>
+        Assert.Empty(Suspicions.In(Source("a.ts", "function b() { return store.getState(); }\nfunction c() { return store.getState(); }\n") with { Methods = [] }));
+
     [Fact]
     public void WhatWasThereBeforeIsNotAsked() =>
         Assert.Empty(Suspicions.In(Source("a.cs", "class A\n{\n    void B()\n    {\n        try { Go(); } catch { }\n    }\n}\n") with { Added = new HashSet<int> { 2 } }));
@@ -69,7 +78,8 @@ public sealed class SuspicionsTests
             Language = SourceLanguage.Of(path),
             Lines = lines,
             Code = IndexedOutline.CodeOnly(path, text).Split('\n'),
-            Added = Enumerable.Range(1, lines.Length).ToHashSet()
+            Added = Enumerable.Range(1, lines.Length).ToHashSet(),
+            Methods = [new MethodFacts("B", 1, lines.Length)]
         };
     }
 }
