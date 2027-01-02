@@ -934,13 +934,20 @@ public partial class CursorMapper : IHarnessMapper
 
             turn.InputTokens += nativeInput;
             turn.OutputTokens += nativeOutput;
-            turn.ContextWindow = CollectedContextWindow.From(row.ContextWindow, "contextWindow") ?? turn.ContextWindow;
-            if (!isUser
-                && turn.Model is null
-                && !string.IsNullOrWhiteSpace(row.Model)
-                && !string.Equals(row.Model, "default", StringComparison.Ordinal))
+            if (isUser)
             {
-                turn.Model = row.Model;
+                continue;
+            }
+
+            string? model = string.IsNullOrWhiteSpace(row.Model) || string.Equals(row.Model, "default", StringComparison.Ordinal)
+                ? null
+                : row.Model;
+            turn.Model ??= model;
+
+            // The turn is stored under one model, so a bubble of another model has no say in its size.
+            if (model is null || string.Equals(model, turn.Model, StringComparison.Ordinal))
+            {
+                turn.ContextWindow = CollectedContextWindow.From(row.ContextWindow, "contextWindow") ?? turn.ContextWindow;
             }
         }
 

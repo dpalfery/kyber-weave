@@ -124,6 +124,38 @@ public class ReportedContextSizeFieldTests
     }
 
     /// <summary>
+    /// A Cursor turn is stored under one model, so it takes the last size of an answer from that model, and
+    /// none from the user's message or from an answer of another model.
+    /// </summary>
+    /// <param name="user">Size on the user's message.</param>
+    /// <param name="first">Size on the first answer, from the turn's model.</param>
+    /// <param name="second">Size on the second answer.</param>
+    /// <param name="secondModel">Model of the second answer.</param>
+    /// <param name="expected">Size of the turn.</param>
+    [Theory]
+    [InlineData("null", "200000", "1000000", "claude-opus-5-6", 200_000L)]
+    [InlineData("null", "200000", "1000000", "claude-sonnet-5", 1_000_000L)]
+    [InlineData("null", "200000", "1000000", "default", 1_000_000L)]
+    [InlineData("null", "200000", "null", "claude-sonnet-5", 200_000L)]
+    [InlineData("null", "200000", "0", "claude-sonnet-5", 200_000L)]
+    [InlineData("300000", "null", "null", "claude-sonnet-5", null)]
+    [InlineData("null", "0", "-1", "claude-sonnet-5", null)]
+    public void Cursor_TakesTheSizeOfTheTurnsModel(string user, string first, string second, string secondModel, long? expected)
+    {
+        string rows = $$"""
+            [
+              {"bubble_key":"bubbleId:composer-1:1111","created_at":"2026-12-30T10:01:00.000Z","user_text":"summarize","text_length":9,"bubble_type":1,"context_window":{{user}}},
+              {"bubble_key":"bubbleId:composer-1:2222","input_tokens":120,"output_tokens":45,"model":"claude-sonnet-5","created_at":"2026-12-30T10:02:00.000Z","bubble_type":2,"context_window":{{first}}},
+              {"bubble_key":"bubbleId:composer-1:3333","input_tokens":130,"output_tokens":45,"model":"{{secondModel}}","created_at":"2026-12-30T10:03:00.000Z","bubble_type":2,"context_window":{{second}}}
+            ]
+            """;
+
+        CollectedBatch batch = new CursorMapper().Map(Unit("cursor", "/fake/state.vscdb", "cursor-vscdb", rows), ImportedAtUtc);
+
+        Assert.Equal([expected is long size ? Size(size, "contextWindow") : null], ModelTurnSizes(batch));
+    }
+
+    /// <summary>
     /// The Antigravity status line names <c>context_window.context_window_size</c>, which ADR 0030 ranks as
     /// declared.
     /// </summary>

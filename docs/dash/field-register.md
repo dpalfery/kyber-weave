@@ -859,7 +859,7 @@ In `CursorMapper`, each turn maps to one `CollectedRecord`: a turn is a user bub
 | `CursorBubbleRow` | `UserText` | mapped | `content_part_text.part_text`, `content_part_withheld.utf8_bytes`, `content_part_role.role_name`, `record_correction.span_id`, `record_correction_rule.correction_rule` | Leading text excerpt measured through `ToolContentMeasurer` and scanned for user-correction rules. |
 | `CursorBubbleRow` | `TextLength` | mapped | `record_token_count.token_count` | Full text length of the bubble. It is never converted into a token count, because KyberDash never shows a count the harness did not report; zero-length rows emit no record. |
 | `CursorBubbleRow` | `BubbleType` | mapped | `content_part.bucket` | Value `1` starts a new turn with the row's text as the user message; any other value joins the open turn of the same composer as an assistant bubble. |
-| `CursorBubbleRow` | `ContextWindow` | mapped | `record_reported_context_window.context_window`, `record_reported_context_window.window_source` | The last size a bubble of the turn names. |
+| `CursorBubbleRow` | `ContextWindow` | mapped | `record_reported_context_window.context_window`, `record_reported_context_window.window_source` | The last size an answer bubble from the turn's own model names. |
 | `CursorBubbleRow` | `CodeBlocks` | dropped | — | Language tags fold into the unstructured per-call tool list, which is dropped with `Tools` for lack of call ids. |
 | `CursorBubbleDocument` | `Rows` | mapped | nested: CursorBubbleRow | Bubble rows in export order. |
 | `CursorBubbleDocument` | `ParseProblems` | mapped | nested: CursorParseProblem | Non-fatal row-level parse diagnostics emitted as `ingest_problem` rows. |
