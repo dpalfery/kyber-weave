@@ -1807,12 +1807,10 @@ public sealed class CodeLookupService
         public string CountLines(int limit) => string.Join(
             '\n',
             Definitions
-                .Where(definition => definition.Total > 0)
-                .Select(definition => definition.Total <= limit
-                    ? string.Create(CultureInfo.InvariantCulture, $"{definition.QualifiedName}: {definition.Total} linked caller(s).")
-                    : string.Create(
-                        CultureInfo.InvariantCulture,
-                        $"{definition.QualifiedName}: {definition.Total} linked callers; at most {limit} are listed above, {definition.Total - limit} more past limit; {(limit < MaxLimit ? "raise limit" : $"{MaxLimit} is the most this tool lists")}.")));
+                .Where(definition => definition.Total > limit)
+                .Select(definition => string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"{definition.QualifiedName}: {definition.Total} linked callers; at most {limit} are listed above, {definition.Total - limit} more past limit; {(limit < MaxLimit ? "raise limit" : $"{MaxLimit} is the most this tool lists")}.")));
 
         private static string Format(Caller caller) =>
             $"{caller.Kind} {caller.Name} — {caller.FilePath}:{caller.StartLine.ToString(CultureInfo.InvariantCulture)}";

@@ -175,6 +175,10 @@ public static class SymbolMentionScanner
     /// <param name="linked">The lines the index links to the symbol.</param>
     /// <param name="definitions">Where the index says each definition starts, which can be an attribute above the name.</param>
     /// <returns>The mentions left, ordered by file and line.</returns>
+    /// <remarks>
+    /// A declaring line where the symbol name appears more than once in code (for example an inline constructor or enum
+    /// member with the same name) is kept rather than risking hiding a real use on that line.
+    /// </remarks>
     public static IReadOnlyList<SymbolMention> Unlinked(
         string name,
         IEnumerable<SymbolMention> mentions,
@@ -259,17 +263,10 @@ public static class SymbolMentionScanner
             || code.Count(character => character == ']') > code.Count(character => character == '[');
         // Brackets opened on an earlier line count as open from the start of this one.
         int openBefore = Math.Max(0, -OpenBrackets(code));
-        for (int index = code.IndexOf(name, StringComparison.Ordinal);
-             index >= 0;
-             index = code.IndexOf(name, index + 1, StringComparison.Ordinal))
+        foreach (int index in WholeWordIndices(code, name, allowTrailingDot: false))
         {
-            int end = index + name.Length;
-            bool wholeName = (index == 0 || !IsWordCharacter(code[index - 1]))
-                && (end == code.Length || (!IsWordCharacter(code[end]) && code[end] != '.'));
-            if (!wholeName) continue;
-
             string before = code[..index];
-            if (EndsInTypeOperator.IsMatch(before) || (belowStart && IsKeyBefore(before, code[end..]))) continue;
+            if (EndsInTypeOperator.IsMatch(before) || (belowStart && IsKeyBefore(before, code[(index + name.Length)..]))) continue;
             if (!attribute || openBefore + OpenBrackets(before) <= 0) return true;
         }
 
@@ -286,20 +283,20 @@ public static class SymbolMentionScanner
     private static int OpenBrackets(string code) =>
         code.Count(character => character is '[' or '(') - code.Count(character => character is ']' or ')');
 
-    private static int Occurrences(string code, string name)
+    private static int Occurrences(string code, string name) =>
+        WholeWordIndices(code, name, allowTrailingDot: true).Count();
+
+    private static IEnumerable<int> WholeWordIndices(string code, string name, bool allowTrailingDot)
     {
-        int count = 0;
         for (int index = code.IndexOf(name, StringComparison.Ordinal);
              index >= 0;
              index = code.IndexOf(name, index + 1, StringComparison.Ordinal))
         {
             int end = index + name.Length;
             bool wholeName = (index == 0 || !IsWordCharacter(code[index - 1]))
-                && (end == code.Length || !IsWordCharacter(code[end]));
-            if (wholeName) count++;
+                && (end == code.Length || (!IsWordCharacter(code[end]) && (allowTrailingDot || code[end] != '.')));
+            if (wholeName) yield return index;
         }
-
-        return count;
     }
 
     private static bool IsWordCharacter(char character) => char.IsLetterOrDigit(character) || character is '_' or '$';

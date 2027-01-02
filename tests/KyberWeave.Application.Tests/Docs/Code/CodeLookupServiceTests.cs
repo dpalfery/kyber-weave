@@ -2138,6 +2138,15 @@ public sealed class CodeLookupServiceTests
     }
 
     [Fact]
+    public async Task CallersDoesNotEmitACountLineWhenNoCallerIsPastTheLimit()
+    {
+        string response = await Service(Fake(callers: UnlinkedCallers), runner: ProcessRunner(string.Empty))
+            .CallersAsync("Writer", null, 20, CodeLookupService.DefaultCharBudget);
+
+        Assert.DoesNotContain("linked caller", response, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task TheTextSearchBoundsItsOutputAndSaysSoWhenItIsExceeded()
     {
         KyberWeave.Tests.Fakes.ScriptedProcessRunner runner = new();

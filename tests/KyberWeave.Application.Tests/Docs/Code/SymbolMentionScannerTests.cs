@@ -312,6 +312,7 @@ public sealed class SymbolMentionScannerTests
     [Theory]
     [InlineData("public sealed class Writer")]
     [InlineData("class Writer { } // Writer")]
+    [InlineData("class Writer { string s = \"Writer\"; }")]
     public void ADefinitionLineWithOnlyOneUseInCodeIsRemoved(string source)
     {
         SymbolMention declarationOnly = new(Definition, source);
