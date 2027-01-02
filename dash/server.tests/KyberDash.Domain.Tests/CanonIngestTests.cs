@@ -284,6 +284,67 @@ public class CanonIngestTests
     }
 
     [Fact]
+    public void IngestBatchKeepsTheBatchWhenOneSpanHasAnUnusableTime()
+    {
+        InMemoryRelationalStore store = new();
+        OtlpSpan valid = ClaudeSpan("6666666666666661");
+        OtlpSpan pastTheCalendar = ClaudeSpan("6666666666666662") with { DurationMs = 1e15 };
+        OtlpSpan pastLong = ClaudeSpan("6666666666666663") with { DurationMs = 1e19 };
+        OtlpSpan unsetStart = ClaudeSpan("6666666666666664") with
+        {
+            StartTimeUnixNano = "0",
+            Timestamp = "1970-01-01T00:00:00.000Z",
+        };
+
+        IngestOutcome outcome = CanonIngestPipeline.IngestBatch([valid, pastTheCalendar, pastLong, unsetStart], store, store);
+
+        Assert.Equal(new IngestOutcome(3, 0, 1), outcome);
+        Assert.Equal(100, store.FindRecord(valid.SpanId)?.ReportedDurationMs);
+        foreach (string spanId in new[] { pastTheCalendar.SpanId, pastLong.SpanId })
+        {
+            CollectedRecord? record = store.FindRecord(spanId);
+            Assert.NotNull(record);
+            Assert.Null(record.ReportedDurationMs);
+            Assert.Null(record.EndedAt);
+        }
+
+        Assert.Null(store.FindRecord(unsetStart.SpanId));
+        StoredIngestProblem problem = Assert.Single(store.ListIngestProblems(spanId: unsetStart.SpanId));
+        Assert.Equal("OTLP_SPAN_INVALID_TIMESTAMP", problem.Problem.Code);
+    }
+
+    [Fact]
+    public void RecordMeasuredTokensKeepsWhatTheAdapterDeclared()
+    {
+        Dictionary<string, JsonElement> measurability = new(StringComparer.Ordinal)
+        {
+            ["reasoning"] = Element(new { availability = "not_measurable", reason = "copilot does not export reasoning." }),
+        };
+
+        CanonAdapters.RecordMeasuredTokens(measurability, input: 10, cacheRead: null, cacheCreation: null, output: null, reasoning: 5);
+
+        Assert.Equal("copilot does not export reasoning.", measurability["reasoning"].GetProperty("reason").GetString());
+        Assert.True(CanonAdapters.IsTokenClassMeasured(measurability, "input"));
+        Assert.True(CanonAdapters.IsNotMeasurable(measurability, "output"));
+    }
+
+    [Fact]
+    public void IsNotMeasurableReadsTheStringAndTheObjectForm()
+    {
+        Dictionary<string, JsonElement> measurability = new(StringComparer.Ordinal)
+        {
+            ["text"] = Element("not_measurable"),
+            ["object"] = Element(new { availability = "not_measurable", reason = "absent" }),
+            ["measured"] = Element("measured"),
+        };
+
+        Assert.True(CanonAdapters.IsNotMeasurable(measurability, "text"));
+        Assert.True(CanonAdapters.IsNotMeasurable(measurability, "object"));
+        Assert.False(CanonAdapters.IsNotMeasurable(measurability, "measured"));
+        Assert.False(CanonAdapters.IsNotMeasurable(measurability, "missing"));
+    }
+
+    [Fact]
     public void OtlpCollectorDecodesTracesLogsStripsIdentityAndDerivesDeterministicLogId()
     {
         byte[] traceBytes = new byte[16];
@@ -351,6 +412,24 @@ public class CanonIngestTests
 
         byte[] oversized = new byte[OtlpCollector.DefaultMaxBodyBytes + 1];
         Assert.Throws<OtlpPayloadTooLargeException>(() => OtlpCollector.DecodeTracesJson(oversized));
+
+        string missingStart = """
+            {
+              "resourceSpans": [{
+                "scopeSpans": [{
+                  "spans": [{
+                    "traceId": "0102030405060708090a0b0c0d0e0f10",
+                    "spanId": "aabbccddeeff0102",
+                    "name": "claude.model",
+                    "endTimeUnixNano": "1760000000250000000"
+                  }]
+                }]
+              }]
+            }
+            """;
+        OtlpDecodeException missingStartError = Assert.Throws<OtlpDecodeException>(
+            () => OtlpCollector.DecodeTracesJson(Encoding.UTF8.GetBytes(missingStart)));
+        Assert.Contains("startTimeUnixNano", missingStartError.Message, StringComparison.Ordinal);
 
         string logJsonA = """
             {
@@ -498,6 +577,21 @@ public class CanonIngestTests
             Name: "span",
             Kind: "client",
             Timestamp: "2026-11-14T23:00:00.000Z");
+
+    private static OtlpSpan ClaudeSpan(string spanId) =>
+        MakeOtlpSpan(
+            spanId,
+            "ffffffffffffffffffffffffffffffff",
+            "claude-host",
+            "claude_code.llm_request",
+            "client",
+            new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+            {
+                ["claude.deployment_mode"] = Element("1p"),
+                ["session.id"] = Element("sess-times"),
+                ["input_tokens"] = Element(20),
+                ["output_tokens"] = Element(7),
+            });
 
     private static OtlpSpan MakeOtlpSpan(
         string spanId,

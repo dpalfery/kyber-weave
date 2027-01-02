@@ -69,25 +69,95 @@ public class CanonRecordHydrationTests
     }
 
     [Fact]
-    public void HydrateDefaultsMissingTokenCountsToZeroAndNullReasoning()
+    public void HydrateDeclaresMissingTokenCountsNotMeasurableRatherThanZero()
     {
         CanonicalRecord hydrated = CanonRecordHydration.Hydrate(Record());
 
+        string[] metrics = ["token_usage", "input", "cache_read", "cache_creation", "output", "reasoning"];
+        Assert.All(metrics, metric => Assert.True(CanonAdapters.IsNotMeasurable(hydrated.Measurability, metric), metric));
         Assert.Equal(0, hydrated.Tokens.FreshInput);
         Assert.Equal(0, hydrated.Tokens.CacheRead);
         Assert.Equal(0, hydrated.Tokens.CacheCreation);
         Assert.Equal(0, hydrated.Tokens.Output);
-        Assert.Null(hydrated.Tokens.Reasoning);
         Assert.Equal(0, hydrated.Tokens.ReportedInput);
         Assert.Equal(0, hydrated.Tokens.ReportedOutput);
+        Assert.Null(hydrated.Tokens.Reasoning);
     }
 
     [Fact]
-    public void HydrateDefaultsReportedDurationToZeroWhenUnset()
+    public void HydrateKeepsMeasuredZeroTokenCounts()
+    {
+        CanonicalRecord hydrated = CanonRecordHydration.Hydrate(Record() with
+        {
+            Tokens =
+            [
+                new CollectedTokenCount(TokenClass.Input, 0),
+                new CollectedTokenCount(TokenClass.Output, 0),
+            ],
+            ReportedInputTokens = 0,
+            ReportedOutputTokens = 0,
+        });
+
+        Assert.Equal(0, hydrated.Tokens.FreshInput);
+        Assert.Equal(0, hydrated.Tokens.Output);
+        Assert.Equal(0, hydrated.Tokens.ReportedInput);
+        Assert.Equal(0, hydrated.Tokens.ReportedOutput);
+        string[] measured = ["token_usage", "input", "output"];
+        Assert.All(measured, metric => Assert.True(CanonAdapters.IsTokenClassMeasured(hydrated.Measurability, metric), metric));
+        string[] absent = ["cache_read", "cache_creation", "reasoning"];
+        Assert.All(absent, metric => Assert.True(CanonAdapters.IsNotMeasurable(hydrated.Measurability, metric), metric));
+    }
+
+    [Fact]
+    public void HydrateOutputAloneLeavesInputUnmeasured()
+    {
+        CanonicalRecord hydrated = CanonRecordHydration.Hydrate(Record() with
+        {
+            Tokens = [new CollectedTokenCount(TokenClass.Output, 20)],
+        });
+
+        Assert.True(CanonAdapters.IsTokenClassMeasured(hydrated.Measurability, "output"));
+        Assert.True(CanonAdapters.IsNotMeasurable(hydrated.Measurability, "token_usage"));
+    }
+
+    [Fact]
+    public void HydrateLeavesReportedDurationUnsetWhenTheRecordHasNone()
     {
         CanonicalRecord hydrated = CanonRecordHydration.Hydrate(Record() with { ReportedDurationMs = null });
 
         Assert.Equal(0, hydrated.DurationMs);
+        Assert.NotNull(hydrated.Measurability);
+        Assert.Equal(
+            "not_measurable",
+            hydrated.Measurability["duration"].GetProperty("availability").GetString());
+    }
+
+    [Fact]
+    public void HydrateKeepsAMeasuredZeroDuration()
+    {
+        CanonicalRecord hydrated = CanonRecordHydration.Hydrate(Record() with { ReportedDurationMs = 0 });
+
+        Assert.Equal(0, hydrated.DurationMs);
+        Assert.False(CanonAdapters.IsNotMeasurable(hydrated.Measurability, "duration"));
+    }
+
+    [Fact]
+    public void HydrateDeclaresAnUnusableDurationNotMeasurable()
+    {
+        CollectedRecord[] records =
+        [
+            Record() with { ReportedDurationMs = -50, EndedAt = null },
+            Record() with { ReportedDurationMs = -50, EndedAt = StartedAt.AddSeconds(10) },
+            Record() with { ReportedDurationMs = long.MaxValue, EndedAt = StartedAt.AddSeconds(10) },
+            Record() with { ReportedDurationMs = null, EndedAt = StartedAt.AddSeconds(-1) },
+        ];
+
+        Assert.All(records, static record =>
+        {
+            CanonicalRecord hydrated = CanonRecordHydration.Hydrate(record);
+            Assert.Equal(0, hydrated.DurationMs);
+            Assert.True(CanonAdapters.IsNotMeasurable(hydrated.Measurability, "duration"));
+        });
     }
 
     [Fact]

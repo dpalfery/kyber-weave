@@ -200,20 +200,8 @@ public static class CanonValidation
         return null;
     }
 
-    private static bool IsOutputUnmeasured(IReadOnlyDictionary<string, JsonElement>? measurability)
-    {
-        if (measurability is null)
-            return false;
-
-        if (!measurability.TryGetValue("output", out JsonElement availability)
-            && !measurability.TryGetValue("output_tokens", out availability))
-        {
-            return false;
-        }
-
-        return availability.ValueKind == JsonValueKind.Object
-            && availability.TryGetProperty("availability", out JsonElement status)
-            && status.ValueKind == JsonValueKind.String
-            && string.Equals(status.GetString(), "not_measurable", StringComparison.Ordinal);
-    }
+    private static bool IsOutputUnmeasured(IReadOnlyDictionary<string, JsonElement>? measurability) =>
+        CanonAdapters.IsNotMeasurable(
+            measurability,
+            measurability?.ContainsKey("output") == true ? "output" : "output_tokens");
 }

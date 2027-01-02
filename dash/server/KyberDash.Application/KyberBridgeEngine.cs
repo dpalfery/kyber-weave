@@ -423,7 +423,7 @@ public abstract class KyberBridgeEngineBase
         void Walk(TimelineNode node)
         {
             start = Math.Min(start, node.StartMs);
-            end = Math.Max(end, node.StartMs + node.DurationMs);
+            end = Math.Max(end, node.StartMs + (node.DurationMs ?? 0));
             foreach (TimelineNode child in node.Children)
             {
                 Walk(child);
@@ -3636,7 +3636,7 @@ public abstract class KyberBridgeEngineSessionSections : KyberBridgeEngineHelper
             op = hydrated.Op,
             kind = hydrated.Kind,
             timestamp = hydrated.Timestamp,
-            tokens = hydrated.Tokens,
+            tokens = SpanAttributeTokens.FromRecord(record),
             cost = hydrated.Cost,
             attributes = hydrated.Raw ?? new Dictionary<string, JsonElement>(StringComparer.Ordinal),
         }, CamelCaseJsonOptions);

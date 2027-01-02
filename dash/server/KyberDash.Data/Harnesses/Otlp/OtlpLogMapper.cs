@@ -635,18 +635,8 @@ public static class OtlpLogMapper
             ? spanId
             : null;
 
-        List<CollectedTokenCount> tokens =
-        [
-            new CollectedTokenCount(TokenClass.Input, Math.Max(0L, normalized.Tokens.FreshInput)),
-            new CollectedTokenCount(TokenClass.CacheRead, Math.Max(0L, normalized.Tokens.CacheRead)),
-            new CollectedTokenCount(TokenClass.CacheWrite, Math.Max(0L, normalized.Tokens.CacheCreation)),
-            new CollectedTokenCount(TokenClass.Output, Math.Max(0L, normalized.Tokens.Output)),
-        ];
-
-        if (normalized.Tokens.Reasoning is long reasoning && reasoning >= 0)
-        {
-            tokens.Add(new CollectedTokenCount(TokenClass.Reasoning, reasoning));
-        }
+        List<CollectedTokenCount> tokens = [];
+        AppendAdapterMeasuredTokenRows(normalized, tokens);
 
         return new CollectedRecord(
             RecordId: log.LogId,
@@ -671,8 +661,14 @@ public static class OtlpLogMapper
             AgentInstanceId: null,
             ToolDefinitions: [],
             Signals: new CollectedRecordSignals(errorMessage, null, null, null),
-            ReportedInputTokens: normalized.Tokens.ReportedInput >= 0 ? normalized.Tokens.ReportedInput : null,
-            ReportedOutputTokens: normalized.Tokens.ReportedOutput >= 0 ? normalized.Tokens.ReportedOutput : null,
+            ReportedInputTokens: CanonAdapters.IsTokenClassMeasured(normalized.Measurability, "input")
+                && normalized.Tokens.ReportedInput >= 0
+                ? normalized.Tokens.ReportedInput
+                : null,
+            ReportedOutputTokens: CanonAdapters.IsTokenClassMeasured(normalized.Measurability, "output")
+                && normalized.Tokens.ReportedOutput >= 0
+                ? normalized.Tokens.ReportedOutput
+                : null,
             ResponseId: joinIds.ResponseId,
             RequestId: joinIds.RequestId);
     }
@@ -977,6 +973,35 @@ public static class OtlpLogMapper
         }
 
         return [.. namespaces.Order(StringComparer.Ordinal)];
+    }
+
+    private static void AppendAdapterMeasuredTokenRows(CanonicalRecord normalized, List<CollectedTokenCount> tokens)
+    {
+        if (CanonAdapters.IsTokenClassMeasured(normalized.Measurability, "input"))
+        {
+            tokens.Add(new CollectedTokenCount(TokenClass.Input, normalized.Tokens.FreshInput));
+        }
+
+        if (CanonAdapters.IsTokenClassMeasured(normalized.Measurability, "cache_read"))
+        {
+            tokens.Add(new CollectedTokenCount(TokenClass.CacheRead, normalized.Tokens.CacheRead));
+        }
+
+        if (CanonAdapters.IsTokenClassMeasured(normalized.Measurability, "cache_creation"))
+        {
+            tokens.Add(new CollectedTokenCount(TokenClass.CacheWrite, normalized.Tokens.CacheCreation));
+        }
+
+        if (CanonAdapters.IsTokenClassMeasured(normalized.Measurability, "output"))
+        {
+            tokens.Add(new CollectedTokenCount(TokenClass.Output, normalized.Tokens.Output));
+        }
+
+        if (CanonAdapters.IsTokenClassMeasured(normalized.Measurability, "reasoning")
+            && normalized.Tokens.Reasoning is long reasoning)
+        {
+            tokens.Add(new CollectedTokenCount(TokenClass.Reasoning, reasoning));
+        }
     }
 
     private static long? ExtractOptionalNonNegLong(

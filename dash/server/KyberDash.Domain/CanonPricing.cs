@@ -1335,7 +1335,7 @@ public static partial class CanonPricing
 
         foreach (string key in CanonValidation.CanonicalContentKeys)
         {
-            if (!measurability.TryGetValue(key, out JsonElement el) || !IsNotMeasurable(el))
+            if (!CanonAdapters.IsNotMeasurable(measurability, key))
                 return new AvailabilityResult(true, "measured");
         }
 
@@ -1766,27 +1766,12 @@ public static partial class CanonPricing
         return sawInvoke;
     }
 
-    private static bool IsNotMeasurable(JsonElement el)
-    {
-        if (el.ValueKind == JsonValueKind.String)
-            return string.Equals(el.GetString(), "not_measurable", StringComparison.Ordinal);
-
-        if (el.ValueKind == JsonValueKind.Object &&
-            el.TryGetProperty("availability", out JsonElement avail) &&
-            avail.ValueKind == JsonValueKind.String)
-        {
-            return string.Equals(avail.GetString(), "not_measurable", StringComparison.Ordinal);
-        }
-
-        return false;
-    }
-
     private static AvailabilityResult? TryGetNotMeasurable(
         IReadOnlyDictionary<string, JsonElement> measurability,
         string key,
         string defaultReason)
     {
-        if (measurability.TryGetValue(key, out JsonElement el) && IsNotMeasurable(el))
+        if (CanonAdapters.IsNotMeasurable(measurability, key) && measurability.TryGetValue(key, out JsonElement el))
         {
             string reason = el.ValueKind == JsonValueKind.Object &&
                             el.TryGetProperty("reason", out JsonElement r) &&

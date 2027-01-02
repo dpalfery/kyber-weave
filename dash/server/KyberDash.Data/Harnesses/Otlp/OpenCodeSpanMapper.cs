@@ -122,9 +122,14 @@ public partial class OpenCodeSpanMapper : OtlpSpanMapperBase
     private static string? ResolveToolName(OtlpSpanNative native) =>
         OtlpSpanNative.FirstSafeString(native.Attributes, ToolNameKeys) ?? native.ToolName;
 
-    private static bool TryBuildTokenUsage(OtlpSpanNative native, RecordOp op, out TokenUsage? usage)
+    private static bool TryBuildTokenUsage(
+        OtlpSpanNative native,
+        RecordOp op,
+        out TokenUsage? usage,
+        out OtlpSpanMapperCore.MappedTokenMeasurement measurement)
     {
         usage = null;
+        measurement = OtlpSpanMapperCore.MappedTokenMeasurement.None;
         if (!IsSupportedContract(native)
             || !string.Equals(
                 OtlpSpanNative.FirstNonEmptyString(native.Attributes, SpanKindKeys),
@@ -146,7 +151,7 @@ public partial class OpenCodeSpanMapper : OtlpSpanMapperBase
             || output.HasValue
             || reasoning.HasValue;
 
-        if (!hasAnyToken && op != RecordOp.LlmInvoke)
+        if (!hasAnyToken)
         {
             return false;
         }
@@ -158,13 +163,20 @@ public partial class OpenCodeSpanMapper : OtlpSpanMapperBase
         long? adjustedReasoning = output.HasValue && reasoning.HasValue && !outputOverflowed
             ? reasoning.Value
             : null;
+        long? usageReasoning = reasoning is < 0 ? reasoning : adjustedReasoning;
 
         usage = CanonAdapters.ExclusiveConvention(
             input ?? 0,
             cacheRead ?? 0,
             cacheCreation ?? 0,
             adjustedOutput,
-            adjustedReasoning);
+            usageReasoning);
+        measurement = new OtlpSpanMapperCore.MappedTokenMeasurement(
+            input.HasValue,
+            cacheRead.HasValue,
+            cacheCreation.HasValue,
+            output.HasValue && !outputOverflowed,
+            adjustedReasoning.HasValue);
         return true;
     }
 

@@ -212,8 +212,8 @@ public class TimelineNode
     /// <summary>Milliseconds elapsed from session start to this node's start.</summary>
     public long StartMs { get; set; }
 
-    /// <summary>Duration of this span or spanning container in milliseconds.</summary>
-    public long DurationMs { get; set; }
+    /// <summary>Duration of this span or spanning container in milliseconds, or null when unmeasured.</summary>
+    public long? DurationMs { get; set; }
 
     /// <summary>Normalized span kind (<c>"internal"</c>, <c>"synthetic"</c>, etc.).</summary>
     public required string Kind { get; init; }
@@ -820,7 +820,7 @@ public static class CanonContextAnalysis
                 SpanId = record.SpanId,
                 ParentId = record.ParentSpanId,
                 StartMs = hasTimestamp[i] ? Math.Max(0, timestamps[i] - sessionStart) : 0,
-                DurationMs = record.DurationMs,
+                DurationMs = CanonAdapters.IsNotMeasurable(record.Measurability, "duration") ? null : record.DurationMs,
                 Kind = record.Kind,
                 Op = record.Op,
                 Name = record.Name,
@@ -1125,7 +1125,7 @@ public static class CanonContextAnalysis
             {
                 if (child.StartMs < start)
                     start = child.StartMs;
-                long childEnd = child.StartMs + child.DurationMs;
+                long childEnd = child.StartMs + (child.DurationMs ?? 0);
                 if (childEnd > end)
                     end = childEnd;
             }
