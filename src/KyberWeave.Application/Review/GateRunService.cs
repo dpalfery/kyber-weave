@@ -35,9 +35,6 @@ public sealed class GateRunService(
 {
     private const string DeadlineKey = "review.council-deadline-seconds";
 
-    private static readonly ArbiterRule GateSelectRule =
-        ArbiterConfigDefaults.Product.Rules.Single(rule => rule.Id == ArbiterRuleIds.GateSelect);
-
     /// <inheritdoc />
     /// <remarks>
     /// Gates start in declaration order and each waits for the one before it, except a gate declared
@@ -153,7 +150,7 @@ public sealed class GateRunService(
         TimeSpan? deadline,
         GateRunClock started)
     {
-        if (AppliesWhenReason(gate, changedPaths) is string reason)
+        if (ReviewGateApplicability.AppliesWhenReason(gate, changedPaths) is string reason)
             return NotApplicable(gate, reason);
 
         if (deadline is { } passed && deadline - started.Elapsed(clock) <= TimeSpan.Zero)
@@ -190,30 +187,6 @@ public sealed class GateRunService(
         }
 
         return false;
-    }
-
-    /// <summary>
-    /// Why <paramref name="gate"/> does not apply, or null when it runs. A gate without
-    /// <c>applies-when</c> always runs, as does every gate when <paramref name="changedPaths"/>
-    /// is null; the rest are judged by <c>KW-ARB-GATE-001</c> through the rule engine.
-    /// </summary>
-    private static string? AppliesWhenReason(ReviewGate gate, IReadOnlyCollection<string>? changedPaths)
-    {
-        if (changedPaths is null)
-            return null;
-        if (gate.AppliesWhen is null || gate.AppliesWhen.Paths.Count == 0)
-            return null;
-
-        ArbiterFactSet facts = new ArbiterFactSet()
-            .With("gate.id", gate.Id, ArbiterFactLabel.Derived)
-            .With("gate.applies-when.paths", gate.AppliesWhen.Paths.ToList(), ArbiterFactLabel.Derived)
-            .With("review.changed-paths", changedPaths.ToList(), ArbiterFactLabel.Derived);
-
-        ArbiterOutcome outcome = RuleEngine.EvaluateStep0([GateSelectRule], facts, ArbiterTriggers.GateSelect);
-        if (!string.Equals(outcome.CombinedEffect, RuleEffects.NotApplicable, StringComparison.Ordinal))
-            return null;
-
-        return $"no changed path matches applies-when paths [{string.Join(", ", gate.AppliesWhen.Paths)}]";
     }
 
     /// <summary>
@@ -363,7 +336,7 @@ public sealed class GateRunService(
         List<MissingGateRequirement> missing = [];
         foreach (ReviewGate gate in config.Gates)
         {
-            if (AppliesWhenReason(gate, changedPaths) is not null)
+            if (ReviewGateApplicability.AppliesWhenReason(gate, changedPaths) is not null)
                 continue;
 
             foreach (string path in gate.RequiresPaths)

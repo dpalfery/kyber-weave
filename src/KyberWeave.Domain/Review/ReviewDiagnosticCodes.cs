@@ -29,4 +29,7 @@ public static class ReviewDiagnosticCodes
 
     /// <summary>Explicit <c>--paths</c> named files, but no gate ran for them.</summary>
     public const string ExplicitPathsExecuteNoGates = "KW-REVIEW-066";
+
+    /// <summary>A stale task-gate report could not be replaced after a refused run.</summary>
+    public const string StaleTaskGateEvidenceNotCleared = "KW-REVIEW-067";
 }

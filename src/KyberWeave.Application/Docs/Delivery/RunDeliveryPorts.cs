@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using KyberWeave.Application.Review;
 using KyberWeave.Contracts.Host;
 using KyberWeave.Contracts.Paths;
 using KyberWeave.Contracts.Repositories;
@@ -91,7 +92,7 @@ internal sealed class RunDeliveryEvidence(
         CancellationToken cancellationToken)
     {
         (string? taskLine, IReadOnlyList<string> taskNotVerified) = RunEvidence.SummarizeTaskGates(
-            await TaskGateReportsAsync(mergeBase, report, cancellationToken).ConfigureAwait(false));
+            await TaskGateReportsAsync(mergeBase, notVerified, report, cancellationToken).ConfigureAwait(false));
         if (taskLine is null)
             notVerified.Add("No per-task check results were recorded for this run.");
         else
@@ -138,7 +139,11 @@ internal sealed class RunDeliveryEvidence(
     /// this change's base. A test-first failing run is written to <c>task-gate-red.json</c> (or, in older runs, a
     /// <c>-red</c> folder) and is never read as a failed check.
     /// </summary>
-    private async Task<List<GateReport>> TaskGateReportsAsync(string mergeBase, DiagnosticReport report, CancellationToken cancellationToken)
+    private async Task<List<GateReport>> TaskGateReportsAsync(
+        string mergeBase,
+        List<string> notVerified,
+        DiagnosticReport report,
+        CancellationToken cancellationToken)
     {
         string scratch = Path.Combine(repoRoot, ScratchLayout.Root);
         if (!store.DirectoryExists(scratch))
@@ -154,6 +159,14 @@ internal sealed class RunDeliveryEvidence(
             try
             {
                 GateReport gates = ReviewJson.ReadGates(store.ReadAllTextBounded(file));
+                if (!GateReportTrust.PassClaimTrusted(store, file))
+                {
+                    string relative = Path.GetRelativePath(repoRoot, file).Replace('\\', '/');
+                    notVerified.Add(
+                        $"The task gate report '{relative}' still shows a pass after an explicit-scope refusal, so this run cannot corroborate it.");
+                    continue;
+                }
+
                 bool thisRun = started is { } at
                     ? store.GetLastWriteTimeUtc(file) >= at.UtcDateTime
                     : string.Equals(gates.Base, mergeBase, StringComparison.Ordinal);

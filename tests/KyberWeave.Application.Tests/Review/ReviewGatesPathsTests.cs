@@ -8,16 +8,20 @@ public sealed class ReviewGatesPathsTests
     [Fact]
     public void CommaSeparatedSegmentsExpandToSeveralPaths()
     {
-        IReadOnlyList<string> paths = ReviewGatesPaths.Parse(["src/A.cs,tests/ATests.cs"]);
+        List<string> refusals = [];
+        IReadOnlyList<string> paths = ReviewGatesPaths.Parse(["src/A.cs,tests/ATests.cs"], refusals);
 
+        Assert.Empty(refusals);
         Assert.Equal(["src/A.cs", "tests/ATests.cs"], paths);
     }
 
     [Fact]
     public void RepeatedValuesAndCommasDedupeInFirstSeenOrder()
     {
-        IReadOnlyList<string> paths = ReviewGatesPaths.Parse(["src/A.cs", "src/B.cs,src/A.cs"]);
+        List<string> refusals = [];
+        IReadOnlyList<string> paths = ReviewGatesPaths.Parse(["src/A.cs", "src/B.cs,src/A.cs"], refusals);
 
+        Assert.Empty(refusals);
         Assert.Equal(["src/A.cs", "src/B.cs"], paths);
     }
 
@@ -25,10 +29,15 @@ public sealed class ReviewGatesPathsTests
     public void AnEmptyCommaSegmentIsRefused()
     {
         List<string> refusals = [];
-        IReadOnlyList<string> paths = ReviewGatesPaths.Parse(["src/a.cs,,notes/todo.md"], refusals);
+        ReviewGatesPaths.Parse(["src/a.cs,,notes/todo.md"], refusals);
 
-        Assert.Equal(["src/a.cs", "notes/todo.md"], paths);
         Assert.Single(refusals);
+    }
+
+    [Fact]
+    public void ParseRequiresARefusalList()
+    {
+        Assert.Throws<ArgumentNullException>(() => ReviewGatesPaths.Parse(["src/a.cs"], null!));
     }
 
     [Fact]

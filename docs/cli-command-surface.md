@@ -658,7 +658,19 @@ as placeholders:
   working tree (council, default `origin/HEAD`). When git cannot list the changes,
   council gates with `include` run unscoped (`KW-REVIEW-034`). When `--paths` named
   files and no gate is admitted to run, the command fails with `KW-REVIEW-066` and
-  exit `1` before any gate process starts. A run whose changed set came from git may
+  exit `1` before any gate process starts. When `--out` names an existing report, the
+  refusal updates that file through the same writer as a successful run: it drops stale
+  results for every gate the caller requested and keeps unrelated results; relative paths
+  resolve from the invocation directory. A refused `--agent` run with explicit `--paths` clears every
+  report path it would write: a custom `--out` (with or without `--task`), and the canonical passing report
+  when `--task` names a slug and that path is not the same file as `--out`. Each path gets the same
+  `.trust.json` sidecar and empty-report rewrite as a council refusal before the file is trusted again.
+  `KW-REVIEW-067` is emitted when the sidecar cannot be written, the report rewrite fails, or a stale pass remains
+  for a gate id still listed in the sidecar; a retry whose report write fails leaves any earlier refusal state intact.
+  After a verified report rewrite removes every pending invalidated id, the sidecar is deleted. Delivery,
+  `gate.report.agrees`, and `review verdict --gates` treat a present unreadable or refused sidecar as untrusted (not
+  absent). When neither sidecar nor report can be updated, consumers fail closed only if a sidecar was written on an
+  earlier attempt — there is no other durable invalidation channel. A run whose changed set came from git may
   skip every gate (`KW-REVIEW-026`) and still exit `0`. An `--agent` run whose agent
   resolves no task gates still reports `KW-REVIEW-027`.
 - `--base <REF>` is the ref the working tree is diffed against when `--paths` is absent.

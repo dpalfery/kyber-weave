@@ -190,12 +190,26 @@ public sealed class ReviewGatesAgentCommandTests : ReviewGatesCommandTestBase
     public void CommaSeparatedPathsInOneValueGateEveryMatchingFile()
     {
         WriteConfiguration(TrackedProbeConfiguration);
+        ChangeTracked("src/a.cs");
+        ChangeTracked("src/gone.cs");
 
-        CliRun run = Cli(GatesCommand("--agent", "csharp-dev", "--paths", "src/a.cs,notes/todo.md"));
+        CliRun run = Cli(GatesCommand("--agent", "csharp-dev", "--paths", "src/a.cs,src/gone.cs"));
 
         AssertExitCode(0, run);
         using JsonDocument report = ReadReport();
         Assert.True(GatePassed(report, "tracked-probe"));
+    }
+
+    [Fact]
+    public void APathsValueWithAnEmptyCommaSegmentIsRefusedByTheCommand()
+    {
+        WriteConfiguration(MustNotRunConfiguration);
+
+        CliRun run = Cli(GatesCommand("--agent", "csharp-dev", "--paths", "src/a.cs,,notes/todo.md"));
+
+        AssertExitCode(ClientInputExitCode, run);
+        AssertRendered(run, InvalidInput);
+        Assert.False(File.Exists(ReportPath));
     }
 
     [Fact]

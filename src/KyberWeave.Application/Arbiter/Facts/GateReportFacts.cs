@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using KyberWeave.Application.Review;
 using KyberWeave.Contracts.Paths;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.FileSystem;
@@ -214,7 +215,16 @@ public sealed class GateReportFacts(
             return null;
 
         GateReport? report = TryReadFile(path);
-        return report is null ? null : Corroborates(claim.Claimed, report);
+        if (report is null)
+            return null;
+
+        if (string.Equals(claim.Claimed, PassedStatus, StringComparison.Ordinal)
+            && !GateReportTrust.PassClaimTrusted(store, path))
+        {
+            return false;
+        }
+
+        return Corroborates(claim.Claimed, report);
     }
 
     /// <summary>

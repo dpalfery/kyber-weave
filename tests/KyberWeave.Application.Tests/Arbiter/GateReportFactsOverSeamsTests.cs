@@ -1,4 +1,5 @@
 using KyberWeave.Application.Review;
+using KyberWeave.Core;
 using KyberWeave.Core.Arbiter.Facts;
 using KyberWeave.Core.Review;
 using KyberWeave.Tests.Fakes;
@@ -73,6 +74,29 @@ public sealed class GateReportFactsOverSeamsTests
         string path = Write(ReportPath, Passing());
 
         Assert.True(Facts().Agrees(string.Format(System.Globalization.CultureInfo.InvariantCulture, format, path), Root));
+    }
+
+    [Fact]
+    public void APassClaimDoesNotAgreeWhenExplicitScopeRefusalSidecarMarksTheReport()
+    {
+        _ = Write(ReportPath, Passing());
+        _ = GateReportTrust.TryRecordExplicitScopeRefusal(
+            _files,
+            _paths,
+            _environment,
+            ReportPath,
+            ["build"]);
+
+        Assert.False(Facts().Agrees(Claim(ReportPath), Root) == true);
+    }
+
+    [Fact]
+    public void APassClaimDoesNotAgreeWhenTheTrustSidecarIsUnreadable()
+    {
+        _ = Write(ReportPath, Passing());
+        _files.WriteAllText(GateReportTrust.SidecarPath(ReportPath), "not-json");
+
+        Assert.False(Facts().Agrees(Claim(ReportPath), Root) == true);
     }
 
     [Fact]
