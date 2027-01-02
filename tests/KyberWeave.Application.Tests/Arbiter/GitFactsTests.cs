@@ -113,4 +113,22 @@ public sealed class GitFactsTests
 
         Assert.Null(Facts().GetChangeSet(Root, "HEAD"));
     }
+
+    [Fact]
+    public async Task GetRootAsyncPrependsFsMonitorFalse()
+    {
+        _ = _git.Script(
+            "git",
+            new ProcessRunResult(0, Root + "\n", false),
+            "-c",
+            "core.fsmonitor=false",
+            "rev-parse",
+            "--show-toplevel");
+
+        string? root = await Facts().GetRootAsync(Root);
+
+        Assert.Equal(Root, root);
+        ProcessRunRequest call = Assert.Single(_git.Calls);
+        Assert.Equal(["-c", "core.fsmonitor=false"], call.Arguments.Take(2));
+    }
 }

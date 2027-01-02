@@ -37,6 +37,8 @@ public sealed class ProcessGitCommandRunner(TimeSpan timeout) : IGitCommandRunne
             WorkingDirectory = workingDirectory
         };
 
+        startInfo.ArgumentList.Add("-c");
+        startInfo.ArgumentList.Add("core.fsmonitor=false");
         foreach (string argument in arguments)
             startInfo.ArgumentList.Add(argument);
 
@@ -58,6 +60,8 @@ public sealed class ProcessGitCommandRunner(TimeSpan timeout) : IGitCommandRunne
             WorkingDirectory = workingDirectory
         };
 
+        startInfo.ArgumentList.Add("-c");
+        startInfo.ArgumentList.Add("core.fsmonitor=false");
         foreach (string argument in arguments)
             startInfo.ArgumentList.Add(argument);
 

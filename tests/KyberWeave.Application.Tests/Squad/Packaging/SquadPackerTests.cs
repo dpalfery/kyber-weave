@@ -121,12 +121,17 @@ public sealed class SquadPackerTests
 
     [Theory]
     [InlineData(".env")]
+    [InlineData(".ENV")]
     [InlineData(".env.local")]
     [InlineData("nested/server.pem")]
+    [InlineData("nested/SERVER.PEM")]
     [InlineData("nested/private.key")]
+    [InlineData("nested/Private.KEY")]
     [InlineData("id_rsa")]
+    [InlineData("ID_RSA")]
     [InlineData("id_rsa.pub")]
     [InlineData("credentials.json")]
+    [InlineData("Credentials.JSON")]
     [InlineData("nested/credentials")]
     public void PackApmRefusesStraySecretFilesAndWritesNoArchive(string secretRelativePath)
     {
@@ -137,6 +142,23 @@ public sealed class SquadPackerTests
             () => Packer().PackApm(Source, Out, "1.2.3"));
 
         Assert.Contains(secretRelativePath, ex.Message, StringComparison.Ordinal);
+        Assert.False(_files.FileExists(ArchivePath("1.2.3")));
+    }
+
+    [Fact]
+    public void PackApmRefusesSecretFilesFromCompanionSkillsAndWritesNoArchive()
+    {
+        WriteSourceFile("squad.yml", "name: demo\n");
+        string companionRoot = Path.GetFullPath("/repo/.apm/skills");
+        string secretFile = Path.Combine(companionRoot, "kyber-docs", ".env.production");
+        _files.CreateDirectory(Path.GetDirectoryName(secretFile)!);
+        _files.WriteAllText(secretFile, "SECRET=do-not-pack\n");
+        FakeSquadCompanionSkills companions = new(("skills/kyber-docs/.env.production", secretFile));
+
+        InvalidOperationException ex = Assert.Throws<InvalidOperationException>(
+            () => new SquadPacker(_files, companions).PackApm(Source, Out, "1.2.3", companionRoot));
+
+        Assert.Contains(".env.production", ex.Message, StringComparison.Ordinal);
         Assert.False(_files.FileExists(ArchivePath("1.2.3")));
     }
 

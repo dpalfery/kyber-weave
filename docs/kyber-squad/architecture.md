@@ -204,8 +204,8 @@ Kyber-Squad treats `products/kyber-squad/` as the immutable, canonical source of
 - **Strict Invariants**: Loaders reject undeclared profiles, missing capabilities, invalid invocation modes, path traversal attempts, or unrecognized frontmatter keys.
 - **Canonical Skills and Resources**: `SquadSourceLoader` loads the top-level `SKILL.md`
   identities under `products/kyber-squad/skills/`. The canonical tree separately retains
-  supplemental files beside them; `SquadPacker` carries that complete recursive tree into both
-  package formats. No count is stated here: the directories on disk are the inventory, so a
+  supplemental files beside them; `SquadPacker` carries that recursive tree into both
+  package formats, subject to the fail-closed secret denylist below. No count is stated here: the directories on disk are the inventory, so a
   skill added later changes no prose.
 - **Composed Squad tree**: Pack and the checkout release source add the Kyber-Weave skills authored
   in `.apm/skills/` to the Squad tree as `skills/<name>/**`. Each release archive therefore holds the
@@ -214,10 +214,13 @@ Kyber-Squad treats `products/kyber-squad/` as the immutable, canonical source of
   `<repo>/products/kyber-squad`, and it takes every directory there that holds a `SKILL.md`. The
   companion skills are never copied into `products/kyber-squad/`, and `bundles/full.yml` lists only the
   Squad skills.
-- **Fail-closed names and links**: A companion skill whose name equals a Squad skill directory or an
+- **Fail-closed names, links, and secret denylist**: A companion skill whose name equals a Squad skill directory or an
   `agents/<name>.md` file, ignoring letter case, is refused, and the error names both paths. A symbolic
   link at `.apm`, `.apm/skills`, a companion skill's directory, its `SKILL.md`, or any file or folder
-  inside a companion skill is refused, and the error names the link. `squad pack` exits 1 and writes no
+  inside a companion skill is refused, and the error names the link. `SquadPacker` also refuses any
+  secret-named file matching `.env*`, `*.pem`, `*.key`, `id_rsa*`, or `credentials*` (case-insensitive)
+  across `CollectApmEntries`, `CollectPluginsEntries`, and `CollectCompanionEntries` with
+  `InvalidOperationException` before creating or writing any archive. `squad pack` exits 1 and writes no
   archive. The checkout release source throws before it writes anything; a copy failure after that can
   leave partial files, which the Squad installer removes along with the destination.
 - **Pack validation**: `squad pack` loads the real Squad tree, then packs the composed tree into a

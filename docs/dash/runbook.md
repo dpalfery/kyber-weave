@@ -1553,7 +1553,7 @@ an `/api/kyber/*` call; the panel holds no scheduler of its own
   pause of the jobs does not stop it. The panel also lists
   the models that ran without any known size.
 
-  **A browser page is refused.** The route answers 403 to any request that carries an `Origin`
+  **A browser page is refused.** The route answers 403 to any request from another machine, with a non-loopback `Host` header, or that carries an `Origin`
   header, and a browser adds one to every `POST`, the dashboard's own page included. The button
   then shows "KyberDash refused the refresh: it refuses a request that comes from another machine or
   has an Origin header, and a browser page always sends that header", and nothing changes. The route

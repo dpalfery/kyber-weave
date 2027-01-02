@@ -31,7 +31,7 @@ filter. A Gemini selector **label** may remain in the UI.
 
 ## Collector and canonical-record contract
 
-**[VERIFIED]** The local receiver accepts JSON and protobuf across `POST /v1/traces`, `POST /v1/logs`, and `POST /v1/metrics`. Non-model spans are quarantined at ingest and cannot create derived
+**[VERIFIED]** The local receiver accepts JSON and protobuf across `POST /v1/traces`, `POST /v1/logs`, and `POST /v1/metrics`. All three ingest routes enforce `DashHttp.IsAllowedMutation`, returning `403` for non-loopback remote addresses, any `Origin` header, or a non-loopback `Host` header. Non-model spans are quarantined at ingest and cannot create derived
 sessions. In the C# engine a log is decoded, given a deterministic `OtlpCollector.DeriveLogId`, and mapped by
 `OtlpLogMapper`; there is no `pending_logs` staging table. A Claude Code request-body log writes no
 record of its own: its content is attached to the model call it was sent for, as described in

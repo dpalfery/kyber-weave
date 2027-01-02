@@ -34,16 +34,22 @@ public sealed class CodeGraphIndexStaleness
 
     private readonly IFileSystem _disk;
     private readonly IProcessRunner _git;
+    private readonly Func<ProcessStartInfo, string, ProcessResult>? _syncRun;
 
     /// <summary>One line describing the lag, or null when the index is current or git cannot say.</summary>
     /// <param name="disk">The file system the changed files' modification times are read from.</param>
     /// <param name="git">Runs <c>git</c> in the checkout without blocking a thread.</param>
-    public CodeGraphIndexStaleness(IFileSystem disk, IProcessRunner git)
+    /// <param name="syncRun">Optional synchronous runner for unit tests; production uses <see cref="ProcessRunner.Run"/>.</param>
+    public CodeGraphIndexStaleness(
+        IFileSystem disk,
+        IProcessRunner git,
+        Func<ProcessStartInfo, string, ProcessResult>? syncRun = null)
     {
         ArgumentNullException.ThrowIfNull(disk);
         ArgumentNullException.ThrowIfNull(git);
         _disk = disk;
         _git = git;
+        _syncRun = syncRun;
     }
 
     /// <summary>One line describing the lag, or null when the index is current or git cannot say.</summary>
@@ -242,7 +248,9 @@ public sealed class CodeGraphIndexStaleness
             foreach (string argument in arguments)
                 startInfo.ArgumentList.Add(argument);
 
-            ProcessResult result = ProcessRunner.Run(startInfo, string.Empty, GitTimeout);
+            ProcessResult result = _syncRun is { } run
+                ? run(startInfo, string.Empty)
+                : ProcessRunner.Run(startInfo, string.Empty, GitTimeout);
             return result.ExitCode == 0 ? result.StandardOutput : null;
         }
         catch (Exception exception) when (exception is Win32Exception

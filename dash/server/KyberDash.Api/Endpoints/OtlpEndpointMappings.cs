@@ -51,7 +51,7 @@ public static class OtlpEndpointMappings
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(collector);
         if (!DashHttp.IsAllowedMutation(request))
-            return DashHttp.Error(StatusCodes.Status403Forbidden, "admin routes accept loopback requests without browser Origin headers only");
+            return DashHttp.Error(StatusCodes.Status403Forbidden, "admin routes accept loopback requests with a loopback Host and without browser Origin headers only");
 
         collector.PauseIngestion();
         return Results.Json(new { paused = collector.IsPaused });
@@ -62,7 +62,7 @@ public static class OtlpEndpointMappings
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(collector);
         if (!DashHttp.IsAllowedMutation(request))
-            return DashHttp.Error(StatusCodes.Status403Forbidden, "admin routes accept loopback requests without browser Origin headers only");
+            return DashHttp.Error(StatusCodes.Status403Forbidden, "admin routes accept loopback requests with a loopback Host and without browser Origin headers only");
 
         collector.ResumeIngestion();
         return Results.Json(new { paused = collector.IsPaused });
@@ -80,7 +80,7 @@ public static class OtlpEndpointMappings
         ArgumentNullException.ThrowIfNull(runtime);
 
         if (!DashHttp.IsAllowedMutation(context.Request))
-            return DashHttp.Error(StatusCodes.Status403Forbidden, "OTLP ingest routes accept loopback requests without browser Origin headers only");
+            return DashHttp.Error(StatusCodes.Status403Forbidden, "OTLP ingest routes accept loopback requests with a loopback Host and without browser Origin headers only");
 
         if (collector.IsPaused)
         {

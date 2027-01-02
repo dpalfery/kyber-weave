@@ -34,11 +34,11 @@ public sealed class PostCheckoutHookInstallerTests
             string arguments = string.Join(' ', info.ArgumentList);
             return arguments switch
             {
-                "rev-parse --git-path hooks" => new ProcessResult(0, hooksAnswer + "\n", string.Empty),
-                "config --get core.hooksPath" => hooksPath is null
+                "-c core.fsmonitor=false rev-parse --git-path hooks" => new ProcessResult(0, hooksAnswer + "\n", string.Empty),
+                "-c core.fsmonitor=false config --get core.hooksPath" => hooksPath is null
                     ? new ProcessResult(1, string.Empty, string.Empty)
                     : new ProcessResult(0, hooksPath + "\n", string.Empty),
-                _ when arguments.StartsWith("ls-files", StringComparison.Ordinal) => new ProcessResult(0, tracked, string.Empty),
+                _ when arguments.StartsWith("-c core.fsmonitor=false ls-files", StringComparison.Ordinal) => new ProcessResult(0, tracked, string.Empty),
                 _ => new ProcessResult(1, string.Empty, string.Empty),
             };
         });
@@ -46,10 +46,12 @@ public sealed class PostCheckoutHookInstallerTests
     [Fact]
     public async Task ARelativeHooksAnswerIsResolvedAgainstTheRepositoryRoot()
     {
-        DoctorCheck? check = await Installer().EnsureAsync(Root, Git(".git/hooks"));
+        ScriptedProcessExecutor git = Git(".git/hooks");
+        DoctorCheck? check = await Installer().EnsureAsync(Root, git);
 
         Assert.True(check?.Passed);
         Assert.Contains("/kw/repo/.git/hooks/post-checkout", _written.Keys);
+        Assert.All(git.Calls, call => Assert.Equal(["-c", "core.fsmonitor=false"], call.ArgumentList.Take(2)));
     }
 
     [Fact]

@@ -99,6 +99,18 @@ public sealed class CodeGraphIndexStalenessTests
     }
 
     [Fact]
+    public void SynchronousDescribe_PassesFsMonitorFalseToEveryGitCall()
+    {
+        GitAnswers(Head, differing: null);
+        CodeGraphIndexStaleness syncRule = new(_files, _git, _git.Run);
+
+        string? description = syncRule.Describe(Root, Built, Indexed("src/A.cs"));
+
+        Assert.Equal("the index was built at commit 22222222, which this checkout does not contain", description);
+        Assert.All(_git.Calls, call => Assert.Equal(["-c", "core.fsmonitor=false"], call.Arguments.Take(2)));
+    }
+
+    [Fact]
     public async Task FileWrittenAfterTheIndexSawIt_IsCounted()
     {
         WriteSource("src/A.cs");

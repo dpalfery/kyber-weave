@@ -1047,11 +1047,13 @@ public class MinimalApiEndpointTests
     }
 
     [Theory]
-    [InlineData("/v1/traces")]
-    [InlineData("/v1/logs")]
-    [InlineData("/v1/metrics")]
-    [InlineData("/v1/admin/pause")]
-    public async Task OtlpRoutesRejectANonLoopbackHostHeader(string path)
+    [InlineData("/v1/traces", "evil.example:4318")]
+    [InlineData("/v1/logs", "evil.example:4318")]
+    [InlineData("/v1/metrics", "evil.example:4318")]
+    [InlineData("/v1/admin/pause", "evil.example:4318")]
+    [InlineData("/v1/traces", "192.0.2.1:4318")]
+    [InlineData("/v1/traces", ":4318")]
+    public async Task OtlpRoutesRejectANonLoopbackHostHeader(string path, string hostHeader)
     {
         await using StartedTestHost host = await StartedTestHost.StartAsync();
 
@@ -1059,7 +1061,7 @@ public class MinimalApiEndpointTests
         {
             Content = new StringContent("{}", Encoding.UTF8, "application/json"),
         };
-        request.Headers.Host = "evil.example:4318";
+        request.Headers.TryAddWithoutValidation("Host", hostHeader);
         HttpResponseMessage response = await host.Client.SendAsync(request);
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);

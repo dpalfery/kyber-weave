@@ -750,7 +750,8 @@ public sealed partial class RunDelivery
     private static void Say(DiagnosticReport report, string message) =>
         report.Add(new Diagnostic(Step, Severity.Info, message, "deliver"));
 
-    private Task<ProcessResult> GitAsync(CancellationToken cancellationToken, params string[] arguments) => StartAsync("git", string.Empty, arguments, cancellationToken);
+    private Task<ProcessResult> GitAsync(CancellationToken cancellationToken, params string[] arguments) =>
+        StartAsync("git", string.Empty, ["-c", "core.fsmonitor=false", .. arguments], cancellationToken);
 
     private Task<ProcessResult> GhAsync(CancellationToken cancellationToken, params string[] arguments) => StartAsync("gh", string.Empty, arguments, cancellationToken);
 
