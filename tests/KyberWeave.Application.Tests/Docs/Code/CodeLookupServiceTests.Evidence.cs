@@ -59,7 +59,7 @@ public sealed partial class CodeLookupServiceTests
     }
 
     [Theory]
-    [InlineData("Writer", 1, "", "No line in any file, tracked or new, holds 'Writer'.")]
+    [InlineData("Writer", 1, "", "No line in any text file, tracked or new, holds 'Writer'. Binary files and files that git ignores were not searched.")]
     [InlineData("Writer", 128, "fatal: broken", "The text search failed, so nothing is known about 'Writer'")]
     [InlineData("a\nb", 0, "", "The name must be on one line.")]
     public async Task ASearchWithoutLinesSaysWhy(string name, int exitCode, string output, string says)
@@ -126,13 +126,30 @@ public sealed partial class CodeLookupServiceTests
         Assert.Contains("3 of 4 fields the code reads are in 1 recording(s).", response, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task ALongListOfFieldsSaysHowManyItLeavesOut()
+    {
+        string recorded = string.Join(", ", Enumerable.Range(10, 32).Select(at => $"\"f{at}\": 1"));
+        FakeFileSystem files = new FakeFileSystem()
+            .WithFile("src/Parser.cs", "a.GetProperty(\"f10\");")
+            .WithFile("tests/one.json", $"{{ {recorded} }}");
+
+        string response = await Service(Fake(), files, ProcessRunner("tests/one.json\0")).RecordedFieldsAsync("src/Parser.cs", "tests/one.json", 4_000);
+
+        Assert.Contains("f39, f40, … 1 more", response, StringComparison.Ordinal);
+        Assert.DoesNotContain("f41", response, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("src/Gone.cs", "could not be read in this checkout")]
     [InlineData("src/Plain.cs", "reads no JSON field by a name in quotes")]
     [InlineData("src/Parser.cs", "no recorded JSON belongs to it: no JSON in a test folder holds most of them")]
+    [InlineData("src/Short.cs", "reads only 2 JSON field(s), too few to tell which recorded JSON belongs to it. Name that JSON with recordings to compare them: a (line 1), b (line 1).")]
     public async Task WithoutSomethingToCompareTheAnswerSaysSo(string file, string says)
     {
-        FakeFileSystem files = new FakeFileSystem().WithFile("src/Plain.cs", "class Plain;").WithFile("src/Parser.cs", "a.GetProperty(\"lines\");");
+        FakeFileSystem files = new FakeFileSystem().WithFile("src/Plain.cs", "class Plain;")
+            .WithFile("src/Parser.cs", "a.GetProperty(\"lines\"); a.GetProperty(\"name\"); a.GetProperty(\"kind\");")
+            .WithFile("src/Short.cs", "a.GetProperty(\"a\"); a.GetProperty(\"b\");");
 
         Assert.Contains(says, await Service(Fake(), files, ProcessRunner(string.Empty)).RecordedFieldsAsync(file, null, 4_000), StringComparison.Ordinal);
     }

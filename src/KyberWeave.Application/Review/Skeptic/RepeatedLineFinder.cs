@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Text;
 using KyberWeave.Application.Review.Evidence;
 using KyberWeave.Contracts.Repositories;
+using KyberWeave.Core.FileSystem;
 using KyberWeave.Domain.Review.Evidence;
 using KyberWeave.Domain.Review.Skeptic;
 
@@ -46,7 +47,7 @@ public sealed class RepeatedLineFinder(IFileSystem files)
             new ParallelOptions { CancellationToken = cancellationToken },
             path =>
             {
-                Row[] rows = RowsOf(files.ReadAllText(Path.Combine(root, path)).ReplaceLineEndings("\n").Split('\n'));
+                Row[] rows = RowsOf(Read(Path.Combine(root, path)).ReplaceLineEndings("\n").Split('\n'));
                 for (int at = 0; at + Fewest <= rows.Length; at++)
                 {
                     string words = WordsOf(rows, at);
@@ -67,6 +68,19 @@ public sealed class RepeatedLineFinder(IFileSystem files)
                 .Where(pair => seen.Add(KeyOf(pair, sources)))
                 .Take(MostPairs)
         ];
+    }
+
+    private string Read(string path)
+    {
+        try
+        {
+            return files.ReadAllText(path);
+        }
+        // slopwatch-ignore: SW003 a file that cannot be read has no lines to compare, and the rule check of the same review names it
+        catch (Exception ex) when (FileFailure.Is(ex))
+        {
+            return string.Empty;
+        }
     }
 
     /// <summary>Every run of new lines inside one method that is long enough to compare.</summary>

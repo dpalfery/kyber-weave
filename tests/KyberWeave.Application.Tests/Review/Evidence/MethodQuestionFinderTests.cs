@@ -97,6 +97,16 @@ public sealed class MethodQuestionFinderTests : ISourceIndex, IDisposable
         Assert.Contains("11 of 60 changed methods", Assert.Single(_notes), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task AFileThatCannotBeReadIsNamedAndStopsNothing()
+    {
+        _services.Files.FailWhen(operation => operation.Path?.EndsWith("A.cs", StringComparison.Ordinal) == true && operation.Name == "ReadAllBytes", new IOException("locked"));
+
+        Assert.Empty(await AskAsync("src/A.cs", "class A\n{\n    void B()\n    {\n        int.Parse(a[0]);\n    }\n}\n", 5));
+
+        Assert.Equal("`src/A.cs` could not be read, so the checks of single methods left it out.", Assert.Single(_notes));
+    }
+
     Task<SourceIndexReading> ISourceIndex.ReadAsync(string root, CancellationToken cancellationToken) => Task.FromResult(new SourceIndexReading(_indexed, null));
 
     private static IndexedSource Indexed(string text) =>
@@ -108,7 +118,7 @@ public sealed class MethodQuestionFinderTests : ISourceIndex, IDisposable
         string[] listed = [path, .. _services.Files.EnumerateFiles(_services.Root, "*.json", recursive: true).Select(one => Path.GetRelativePath(_services.Root, one).Replace('\\', '/'))];
         ReviewedChange change = new(
             "base123", [new ReviewChangedFile(path, null, ReviewChangeKind.Modified, [.. changed.Select(line => new ReviewChangeHunk(line, line, [], ["added"]))])]);
-        IReadOnlyList<ChangedSource> sources = await new ChangedSourceReader(_services.Files, this).ReadAsync(_services.Root, change, [], TestContext.Current.CancellationToken);
+        IReadOnlyList<ChangedSource> sources = await new ChangedSourceReader(_services.Files, this).ReadAsync(_services.Root, change, _notes, TestContext.Current.CancellationToken);
         return _services.Get<MethodQuestionFinder>().Find(_services.Root, listed, sources, _notes);
     }
 }

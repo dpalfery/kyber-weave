@@ -76,6 +76,14 @@ public sealed class IndexedRuleTests : ISourceIndex
     }
 
     [Fact]
+    public async Task AnApostropheInTheTextOfAnElementOpensNoText()
+    {
+        Index("app/a.tsx", "<p>Don't say secret here, it isn't one</p>\nconst a = 'a secret';\n", new SourceOutline());
+
+        Assert.Equal(["secret:2"], await FoundAsync(Rule() with { TextForbidden = "secret" }));
+    }
+
+    [Fact]
     public async Task TheTestsInsideARustFileAreLeftOut()
     {
         Index(

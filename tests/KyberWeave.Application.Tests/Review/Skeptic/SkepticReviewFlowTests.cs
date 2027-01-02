@@ -1,4 +1,5 @@
 using KyberWeave.Contracts.Services;
+using KyberWeave.Core.FileSystem;
 using KyberWeave.Core.Review;
 using KyberWeave.Domain.Host;
 using KyberWeave.Domain.Processes;
@@ -335,6 +336,8 @@ public sealed class SkepticReviewFlowTests : IDisposable
         string profile = run.Arguments[1];
         Assert.Contains("(deny default)", profile, StringComparison.Ordinal);
         Assert.Contains("(deny network*)", profile, StringComparison.Ordinal);
+        Assert.DoesNotContain("(allow file-read*)", profile, StringComparison.Ordinal);
+        Assert.DoesNotContain("unix)", profile, StringComparison.Ordinal);
         Assert.Contains($"(deny file-read* (subpath \"{_services.Environment.HomeDirectory}\")", profile, StringComparison.Ordinal);
         Assert.NotNull(run.Environment);
         Assert.StartsWith(Path.GetDirectoryName(run.WorkingDirectory)!, run.Environment["HOME"], StringComparison.Ordinal);
@@ -355,7 +358,7 @@ public sealed class SkepticReviewFlowTests : IDisposable
         Assert.Equal(["rules1"], Names(await NextAsync(), "again"));
         string report = await NextAsync();
 
-        Assert.StartsWith("STATUS: COMPLETE", report, StringComparison.Ordinal);
+        Assert.StartsWith($"STATUS: INCOMPLETE — {ReviewSkepticOutcome.Unfinished}: no rules were made from `REVIEW.md`", report, StringComparison.Ordinal);
         Assert.Contains("This review used the rules it had.", report, StringComparison.Ordinal);
     }
 
@@ -405,7 +408,7 @@ public sealed class SkepticReviewFlowTests : IDisposable
     [Fact]
     public async Task WhatTheLimitDoesNotPayForIsNamed()
     {
-        _services.Write(".kyber-weave/kyber-weave.yml", "review:\n  skeptic:\n    max-cost-usd: 0.01\n");
+        _services.Write(".kyber-weave/kyber-weave.yml", "review:\n  skeptic:\n    max-cost-usd: 0.03\n");
 
         string output = await StartAsync(Intent);
         Assert.Equal(["promises"], Names(output, "start"));
@@ -414,7 +417,120 @@ public sealed class SkepticReviewFlowTests : IDisposable
         string report = await NextAsync();
 
         Assert.StartsWith("STATUS: INCOMPLETE", report, StringComparison.Ordinal);
-        Assert.Contains("`code1` was left out, because a review may cost $0.01 at most (src/Upload.cs)", report, StringComparison.Ordinal);
+        Assert.Contains("`code1` was left out, because a review may cost $0.03 at most (src/Upload.cs)", report, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task WhenNotEvenTheFirstAssignmentFitsNoWorkerStarts()
+    {
+        _services.Write(".kyber-weave/kyber-weave.yml", "review:\n  skeptic:\n    max-cost-usd: 0.01\n");
+
+        string report = await StartAsync(Intent);
+
+        Assert.Empty(Names(report, "start"));
+        Assert.StartsWith("STATUS: INCOMPLETE", report, StringComparison.Ordinal);
+        Assert.Contains("`promises` was left out, because a review may cost $0.01 at most", report, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AStartThatFailsLeavesNothingBehind()
+    {
+        _services.Files.FailWhen(operation => operation.Path?.EndsWith("change.md", StringComparison.Ordinal) == true, new IOException("full"));
+
+        await Assert.ThrowsAsync<IOException>(() => StartAsync(Intent));
+
+        Assert.Empty(_services.Files.EnumerateDirectories(Path.Combine(_services.Root, UserStatePaths.SkepticReviewsRelativeDirectory)));
+        Assert.Empty(_services.Files.EnumerateFiles(UserStatePaths.SkepticStatesDirectory(_services.Environment.HomeDirectory), "*", recursive: true));
+    }
+
+    /// <summary>Someone else's program can hold a file closed. The lines that git gave are still there to read.</summary>
+    [Fact]
+    public async Task AChangedFileThatCannotBeReadDoesNotStopTheReview()
+    {
+        _services.Files.FailWhen(operation => operation.Path?.EndsWith("Upload.cs", StringComparison.Ordinal) == true && operation.Name is ("ReadAllText" or "ReadAllBytes" or "OpenRead"), new IOException("locked"));
+
+        string output = await StartAsync(Intent);
+
+        Assert.Equal(["promises", "code1", "documents1"], Names(output, "start"));
+        Assert.Contains("src/Upload.cs (it could not be read, so only the changed lines are here)", Read("code1.md"), StringComparison.Ordinal);
+        Assert.Contains("+    3     void Retry(int times)", Read("code1.md"), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("{ \"half")]
+    [InlineData("null")]
+    [InlineData("{}")]
+    [InlineData("\"Stage\":0=>\"Stage\":77")]
+    [InlineData("\"Part\":1=>\"Part\":77")]
+    [InlineData("\"Root\":=>\"Gone\":")]
+    public async Task ADamagedStateIsRefused(string damage)
+    {
+        await StartAsync(Intent);
+        string file = Assert.Single(_services.Files.EnumerateFiles(UserStatePaths.SkepticStatesDirectory(_services.Environment.HomeDirectory), "*.json", recursive: false));
+        string good = _services.Files.ReadAllText(file);
+        string[] change = damage.Split("=>");
+        string bad = change.Length == 1 ? damage : good.Replace(change[0], change[1], StringComparison.Ordinal);
+        Assert.NotEqual(good, bad);
+        _services.Files.WriteAllText(file, bad);
+
+        string output = await NextAsync();
+
+        Assert.StartsWith("STATUS: BLOCKED", output, StringComparison.Ordinal);
+        Assert.Contains("its saved state is damaged", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AnAnswerWithoutEndIsNoAnswer()
+    {
+        await StartAsync(Intent);
+        Answer("promises", GoodPromises);
+        Answer("code1", $"## src/Upload.cs\nNo findings.\n{new string('x', 1024 * 1024)}");
+        Answer("documents1", "No findings.");
+
+        Assert.Equal(["code1"], Names(await NextAsync(), "again"));
+    }
+
+    [Fact]
+    public async Task ABrokenPromiseWithoutAWordAboutHowIsLeftOut()
+    {
+        await StartAsync(Intent);
+        Answer("promises", "P1 | broken | src/Upload.cs:3\nP2 | kept | src/Upload.cs:4 | none");
+        Answer("code1", "## src/Upload.cs\nNo findings.");
+        Answer("documents1", "No findings.");
+
+        Assert.Equal(["promises"], Names(await NextAsync(), "again"));
+        Assert.StartsWith($"STATUS: INCOMPLETE — {ReviewSkepticOutcome.Unfinished}: `promises` left out P1", await NextAsync(), StringComparison.Ordinal);
+    }
+
+    /// <summary>A serious finding that nobody tried to show must not look like one that was.</summary>
+    [Theory]
+    [InlineData("", "INCOMPLETE")]
+    [InlineData("F001 | F001.cs | the input 3", "INCOMPLETE")]
+    [InlineData("F001 | no script | it needs a server", "COMPLETE")]
+    public async Task AProofThatNobodyWroteMakesTheReviewIncomplete(string answer, string status)
+    {
+        Sandbox(_ => throw new InvalidOperationException("nothing to run"));
+        await SettleAsync("- Major | bug | src/Upload.cs:3 | one | the input 3 gives 4 sends", "F001 | Major | src/Upload.cs:3 | one | a");
+        Answer("prove", answer);
+
+        string report = await NextAsync();
+        if (Names(report, "again").Length > 0)
+            report = await NextAsync();
+
+        Assert.StartsWith($"STATUS: {status}", report, StringComparison.Ordinal);
+        Assert.Equal(status == "INCOMPLETE", report.Contains("nobody tried to show F001 with a script", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task AScriptThatIsFarTooLongIsNotRun()
+    {
+        Sandbox(_ => throw new InvalidOperationException("it ran"));
+        await SettleAsync("- Major | bug | src/Upload.cs:3 | one | the input 3 gives 4 sends", "F001 | Major | src/Upload.cs:3 | one | a");
+        Write("scripts/F001.cs", new string('x', (1024 * 1024) + 1));
+        Answer("prove", "F001 | F001.cs | 3");
+
+        Assert.Equal(["prove"], Names(await NextAsync(), "again"));
+        Assert.Contains("it is larger than 1 MB", Read("prove-again.md"), StringComparison.Ordinal);
     }
 
     [Fact]

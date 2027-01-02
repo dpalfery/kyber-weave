@@ -141,10 +141,11 @@ internal static partial class IndexedOutline
     [GeneratedRegex(""""#[^\n]*|"""[\s\S]*?"""|'''[\s\S]*?'''|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'"""", RegexOptions.CultureInvariant)]
     private static partial Regex TextOrHashComment();
 
-    // A comment is matched too, so that a quote inside it opens nothing. A quote that is not closed on its line is an apostrophe.
+    // A comment is matched too, so that a quote inside it opens nothing. A quote that is not closed on its line is an
+    // apostrophe, and so is one right after a letter, as in the text of a JSX element.
     [GeneratedRegex(
         """"
-        //[^\n]*|/\*[\s\S]*?\*/|"""(?<text>[\s\S]*?)"""|"(?<text>(?:\\.|[^"\\\n])*)"|'(?<text>(?:\\.|[^'\\\n])*)'|`(?<text>(?:\\.|[^`\\])*)`
+        //[^\n]*|/\*[\s\S]*?\*/|"""(?<text>[\s\S]*?)"""|"(?<text>(?:\\.|[^"\\\n])*)"|(?<!\w)'(?<text>(?:\\.|[^'\\\n])*)'|`(?<text>(?:\\.|[^`\\])*)`
         """",
         RegexOptions.CultureInvariant)]
     private static partial Regex TextOrComment();

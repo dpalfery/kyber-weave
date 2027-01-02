@@ -28,7 +28,7 @@ public sealed class ReviewRuleFileParserTests
 
     [Theory]
     [InlineData("""{ "rules": [{ "id": "a", "why": "w", "in": ["**"], "typesAlowed": ["interface"] }] }""", "typesAlowed")]
-    [InlineData("""{ "rules": [{ "id": "a", "why": "w", "typesAllowed": ["interface"] }] }""", "in")]
+    [InlineData("""{ "rules": [{ "id": "a", "why": "w", "typesAllowed": ["interface"] }] }""", "'in'")]
     [InlineData("""{ "rules": [{ "id": "a", "why": "w", "in": [], "typesAllowed": ["interface"] }] }""", "'a'")]
     [InlineData("""{ "rules": [{ "id": "a", "why": " ", "in": ["**"], "typesAllowed": ["interface"] }] }""", "why")]
     [InlineData("""{ "rules": [{ "id": "a", "why": "w", "in": ["**"] }] }""", "forbids nothing")]
@@ -38,7 +38,7 @@ public sealed class ReviewRuleFileParserTests
     [InlineData("""{ "rules": [{ "id": "a", "why": "w", "in": ["**"], "typesAllowed": ["interface"], "except": [{ "name": "X", "why": "" }] }] }""", "no reason")]
     [InlineData("""{ "rules": [{ "id": "a", "why": "w", "in": ["**"], "typeNamesForbidden": "(" }] }""", "'('")]
     [InlineData("""{ "rules": [{ "id": "a", "why": "w", "in": ["**"], "typeNamesForbidden": "(?=x)y" }] }""", "(?=x)y")]
-    [InlineData("""{ "rules": [{ "id": "a", "why": "w", "in": null, "typesAllowed": ["interface"] }] }""", "in")]
+    [InlineData("""{ "rules": [{ "id": "a", "why": "w", "in": null, "typesAllowed": ["interface"] }] }""", "'in'")]
     [InlineData("""{ "rules": [{ "id": "a", "why": "w", "in": ["**"], "typesAllowed": ["enum"] }, { "id": "A", "why": "w", "in": ["**"], "typesAllowed": ["enum"] }] }""", "'A'")]
     [InlineData("""{ "rulez": [] }""", "rulez")]
     [InlineData("null", "empty")]

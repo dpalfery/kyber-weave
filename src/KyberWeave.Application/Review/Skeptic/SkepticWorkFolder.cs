@@ -20,7 +20,13 @@ public sealed class SkepticWorkFolder(IWritableFileSystem files, IProcessEnviron
     private const string Stamp = "yyyyMMdd-HHmmssfff";
     private const string LastLine = "End of your assignment.";
 
+    /// <summary>The most bytes of one file that a worker wrote. A longer one is no answer, and it must not fill the memory.</summary>
+    internal const long LongestAnswer = 1024 * 1024;
+
     internal static readonly TimeSpan Kept = TimeSpan.FromDays(14);
+
+    // The options a file by this version always fulfils. Another version's file, or a damaged one, must not become half a review.
+    private static readonly JsonSerializerOptions Strict = new() { RespectNullableAnnotations = true, RespectRequiredConstructorParameters = true };
 
     /// <summary>Makes the folder of a new review, and removes the ones of reviews long gone.</summary>
     /// <param name="root">The repository root.</param>
@@ -37,12 +43,27 @@ public sealed class SkepticWorkFolder(IWritableFileSystem files, IProcessEnviron
             files.DeleteFile(StateOf(old));
         }
 
-        string work = Path.Combine(all, NameOf(clock.GetUtcNow()));
+        // Two reviews can start in the same moment, also in two checkouts, and the files in the home folder have only this name.
+        DateTimeOffset started = clock.GetUtcNow();
+        string work = Path.Combine(all, NameOf(started));
+        while (!log.TryOpen(work))
+        {
+            started += TimeSpan.FromMilliseconds(1);
+            work = Path.Combine(all, NameOf(started));
+        }
 
         // A worker may be allowed to write files and not to make folders.
         files.CreateDirectory(Path.Combine(work, SkepticAssignments.ScriptFolder));
-        log.Open(work);
         return work;
+    }
+
+    /// <summary>Removes the folder of a review that could not start.</summary>
+    /// <param name="work">The folder of the review.</param>
+    internal void Discard(string work)
+    {
+        files.DeleteTreeNoFollow(work);
+        files.DeleteFile(StateOf(work));
+        log.Discard(work);
     }
 
     /// <summary>The name of a review that started at a time. A later review has a greater name.</summary>
@@ -80,13 +101,13 @@ public sealed class SkepticWorkFolder(IWritableFileSystem files, IProcessEnviron
     /// <param name="text">What it says.</param>
     internal void Write(string work, string file, string text) => files.WriteAllText(Path.Combine(work, file), text);
 
-    /// <summary>What a worker answered, or an empty text when it wrote nothing.</summary>
+    /// <summary>What a worker answered, or an empty text when it wrote nothing or far too much.</summary>
     /// <param name="work">The folder of the review.</param>
     /// <param name="name">The name of the assignment.</param>
     internal string Answer(string work, string name)
     {
         string path = Path.Combine(work, $"{name}.answer.md");
-        return files.FileExists(path) ? files.ReadAllText(path) : string.Empty;
+        return files.FileExists(path) && files.GetLength(path) <= LongestAnswer ? files.ReadAllText(path) : string.Empty;
     }
 
     /// <summary>Saves where the review stands.</summary>
@@ -99,14 +120,27 @@ public sealed class SkepticWorkFolder(IWritableFileSystem files, IProcessEnviron
         files.WriteAllTextAtomic(path, JsonSerializer.Serialize(state));
     }
 
-    /// <summary>Where the review stands, or null when this folder belongs to none.</summary>
+    /// <summary>Where the review stands, or null when this folder belongs to none or what was saved is damaged.</summary>
     /// <param name="work">The folder of the review.</param>
     internal SkepticReviewState? Load(string work)
     {
         string path = StateOf(work);
-        return files.FileExists(path) ? JsonSerializer.Deserialize<SkepticReviewState>(files.ReadAllText(path)) : null;
+        if (!files.FileExists(path))
+            return null;
+
+        try
+        {
+            return JsonSerializer.Deserialize<SkepticReviewState>(files.ReadAllText(path), Strict) is { } state && IsWhole(state) ? state : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
     }
 
-    private string StateOf(string work) =>
-        Path.Combine(UserStatePaths.SkepticStatesDirectory(environment.HomeDirectory), $"{Path.GetFileName(Path.TrimEndingDirectorySeparator(work))}.json");
+    /// <summary>Whether a review can go on from here: it has a stage and, until it is done, an assignment to go on from.</summary>
+    private static bool IsWhole(SkepticReviewState state) =>
+        Enum.IsDefined(state.Stage) && (state.Stage == SkepticStage.Done || state.Jobs.Count > 0) && state.Jobs.All(job => job is { } one && Enum.IsDefined(one.Part));
+
+    private string StateOf(string work) => SkepticToolLog.StateOf(environment, work);
 }

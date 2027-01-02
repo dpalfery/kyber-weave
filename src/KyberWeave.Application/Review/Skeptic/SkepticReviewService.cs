@@ -42,7 +42,7 @@ public sealed class SkepticReviewService(
         if (!ReviewRequestRoot.TryResolve(work, files, paths, environment, out string full, out ReviewCommandResult? refused))
             return refused;
         if (folder.Load(full) is not { } state)
-            return SkepticStarter.Blocked($"'{full}' is not the folder of a review that was started on this machine.");
+            return SkepticStarter.Blocked($"'{full}' is not the folder of a review that was started on this machine, or its saved state is damaged. Start the review again.");
 
         // What the workers read and what the report says must be the same code.
         CodeFingerprint now = await fingerprints.ReadAsync(state.Root, cancellationToken).ConfigureAwait(false);

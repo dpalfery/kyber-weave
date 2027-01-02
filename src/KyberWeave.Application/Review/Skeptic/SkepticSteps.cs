@@ -68,7 +68,7 @@ public sealed class SkepticSteps(
                 if (refused is not null && !job.IsRepeated)
                     again.Add((job, $"An earlier answer was refused: {refused} Write the whole answer again."));
                 else if (refused is not null)
-                    state = state with { Notes = [.. state.Notes, $"No rules were made from {FileNames.Short(job.Items)}, because the answer was refused: {refused} This review used the rules it had."] };
+                    state = state with { Missing = [.. state.Missing, $"{ReviewSkepticOutcome.Unfinished}: no rules were made from {FileNames.Short(job.Items)}, because the answer was refused: {refused} This review used the rules it had."] };
             }
             else if (!job.IsRepeated && reading.Unanswered(state.Root, listed, job, reading.Answer(work, job)) is { Count: > 0 } left)
             {
@@ -129,7 +129,7 @@ public sealed class SkepticSteps(
         IReadOnlyList<ScriptRun> runs = await proving.RunAsync(work, state, job, listed, cancellationToken).ConfigureAwait(false);
         SkepticReviewState ran = state with { Runs = runs };
         ScriptRun[] failed = [.. runs.Where(run => !run.HasRun)];
-        string[] silent = [.. job.Items.Where(id => !runs.Any(run => SkepticProving.IdOf(run) == id) && !answer.Numbered.Any(line => line.Numbers.Contains(id, StringComparer.Ordinal)))];
+        string[] silent = [.. job.Items.Where(id => !runs.Any(run => SkepticProving.IdOf(run) == id) && !SaysWhyNot(id))];
         if (!job.IsRepeated && failed.Length + silent.Length > 0)
         {
             string broken = string.Join("\n\n", failed.Select(run => $"`{run.Script}` did not run to its end. Repair it, under the same name:\n\n```text\n{run.Output}\n```"));
@@ -137,7 +137,14 @@ public sealed class SkepticSteps(
             return AskAgain(work, ran, [(job, $"{broken}{open}".Trim())]);
         }
 
-        return Finish(work, SkepticProving.Apply(ran));
+        SkepticReviewState applied = SkepticProving.Apply(ran);
+        return Finish(work, silent.Length == 0 ? applied : applied with
+        {
+            Missing = [.. applied.Missing, $"{ReviewSkepticOutcome.Unfinished}: nobody tried to show {string.Join(", ", silent)} with a script, or said why not"]
+        });
+
+        // A line that names a script nobody wrote is no reason.
+        bool SaysWhyNot(string id) => answer.Numbered.Any(line => line.Numbers.Contains(id, StringComparer.Ordinal) && !SkepticProving.IsScript(line.Part(0)));
     }
 
     private ReviewCommandResult AskAgain(string work, SkepticReviewState state, IReadOnlyList<(SkepticJob Job, string Left)> again)
