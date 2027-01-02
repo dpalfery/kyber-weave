@@ -41,11 +41,21 @@ public sealed partial class DocumentationAnalyzer(
     private readonly IReadOnlyList<IClaimCandidateSource> _candidateSources = candidateSources ?? throw new ArgumentNullException(nameof(candidateSources));
 
     /// <summary>Analyzes eligible documents without changing the corpus or blocking a thread.</summary>
+    /// <param name="documents">The documentation corpus.</param>
+    /// <param name="graph">The projection that relates the documents.</param>
+    /// <param name="config">The analysis thresholds, limits and modes.</param>
+    /// <param name="glossary">The approved senses that explain a shared term.</param>
+    /// <param name="scope">
+    /// Limits the result to duplicates and conflicts with evidence on a changed line. Terminology is left out,
+    /// because it describes the whole corpus: any edit that uses a common word would report old findings.
+    /// </param>
+    /// <param name="cancellationToken">Cancels the analysis.</param>
     public async Task<DocumentationAnalysisResult> AnalyzeAsync(
         DocumentSet documents,
         DocGraphProjection graph,
         DocsAnalysisConfig config,
         AnalysisGlossary? glossary = null,
+        ChangedLineScope? scope = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(documents);
@@ -67,7 +77,7 @@ public sealed partial class DocumentationAnalyzer(
             candidates,
             diagnostics,
             cancellationToken).ConfigureAwait(false);
-        return FinishAnalysis(claims, candidates, tally, config, diagnostics, cancellationToken);
+        return FinishAnalysis(claims, candidates, tally, config, scope, diagnostics, cancellationToken);
     }
 
     private DocumentationAnalysisResult FinishAnalysis(
@@ -75,13 +85,15 @@ public sealed partial class DocumentationAnalyzer(
         IDictionary<string, AnalysisCandidate> candidates,
         CandidateTally tally,
         DocsAnalysisConfig config,
+        ChangedLineScope? scope,
         DiagnosticReport diagnostics,
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         IReadOnlyList<AnalysisCandidate> consolidated = ConsolidateTerminology(candidates.Values);
         IReadOnlyList<AnalysisCandidate> reviewed = ApplyVerdicts(consolidated, config.VerdictConfidence);
-        AnalysisCandidate[] ordered = reviewed
+        // Scoped before the limit below: the corpus has more findings than the limit, so a new one could be cut.
+        AnalysisCandidate[] ordered = (scope is null ? reviewed : InScope(reviewed, scope))
             .OrderBy(candidate => candidate.Kind)
             .ThenBy(candidate => candidate.Term, StringComparer.Ordinal)
             .ThenBy(candidate => candidate.Id, StringComparer.Ordinal)
@@ -108,6 +120,14 @@ public sealed partial class DocumentationAnalyzer(
         diagnostics.AddMetric("embeddingTotalTokens", tally.EmbeddingTotalTokens);
         return new DocumentationAnalysisResult(visible, diagnostics, metrics);
     }
+
+    /// <summary>The duplicates and conflicts the change touched, each with its changed claims first.</summary>
+    private static IEnumerable<AnalysisCandidate> InScope(
+        IEnumerable<AnalysisCandidate> candidates,
+        ChangedLineScope scope) =>
+        candidates
+            .Where(candidate => candidate.Kind != AnalysisRuleKind.Terminology && candidate.Claims.Any(scope.Touches))
+            .Select(candidate => candidate with { Claims = [.. candidate.Claims.OrderByDescending(scope.Touches)] });
 
     private async Task<CandidateTally> CollectCandidatesAsync(
         IReadOnlyList<Claim> claims,

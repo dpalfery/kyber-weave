@@ -15,8 +15,8 @@ with no useful detail.
   in a code path it reaches.
 - Logging is pinned to stderr: `HookCommand` takes its log writer as an argument, and
   `Program.cs` passes `Console.Error`. Do not relax it.
-- This is why the host is a **separate executable** rather than a `kyber-weave hook`
-  subcommand: the CLI is built on Spectre.Console, which writes to stdout. Separate
+- This is why the host is a **separate executable** rather than a `hook` subcommand
+  of `kyber-weave`: the CLI is built on Spectre.Console, which writes to stdout. Separate
   entry points make the corruption structurally impossible instead of a matter of
   discipline. Do not merge them.
 

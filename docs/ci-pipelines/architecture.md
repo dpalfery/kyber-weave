@@ -83,6 +83,7 @@ different risk:
 | Command | Non-zero when |
 |---|---|
 | `docs validate`, `docs drift` | any error |
+| `docs integrity-check` | an operational error, such as a `--base <ref>` git cannot resolve; no finding by default — raise with `--fail-on warning\|error`, and limit to the change with `--base <ref>` |
 | `skill validate`, `skill lint` | any error |
 | `agent validate`, `agent sync-check` | any error |
 | `skill scan`, `agent scan` | any critical — raise with `--fail-on warning\|error` (case-insensitive) |

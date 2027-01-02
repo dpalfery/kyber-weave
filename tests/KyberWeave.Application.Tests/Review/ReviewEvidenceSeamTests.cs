@@ -79,6 +79,9 @@ public sealed class ReviewEvidenceSeamTests
         public Task<(string MergeBase, string Patch)> DiffSinceMergeBaseAsync(string workingDirectory, string baseRef, CancellationToken cancellationToken) =>
             Task.FromResult(DiffSinceMergeBase(workingDirectory, baseRef));
 
+        public Task<string> DiffMatchingSinceMergeBaseAsync(string workingDirectory, string baseRef, string pathspec, CancellationToken cancellationToken) =>
+            Task.FromResult(string.Empty);
+
         public Task<string> DiffSinceAsync(string workingDirectory, string commit, CancellationToken cancellationToken) =>
             Task.FromResult(DiffSince(workingDirectory, commit));
 
