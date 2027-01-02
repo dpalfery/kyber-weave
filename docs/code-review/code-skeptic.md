@@ -130,12 +130,13 @@ method that a worker had read. So code looks at what each changed method uses, a
 | **i** An error is dropped, and nobody learns of it | catches an error and does nothing with it, and no comment says why |
 | **j** A reported value never changes | fills in `0` or `null`, and nothing in the file ever gives it another value |
 | **k** The same thing is read twice, and the answers can differ | makes the same call to read something twice within five lines |
+| **m** The code that uses the result next still counts on the old way | fits none of the questions above |
 
 Questions **i**, **j** and **k** name the lines that code found. Without workers, the report lists them under **LOOKS WRONG**.
 
 Each question needs an answer: what handles it, why it cannot happen, or what goes wrong. Code checks that the place exists
-and asks once more for what is missing. A change gets at most 100 questions, the methods with the most first, and the
-report says how many methods got none.
+and asks once more for what is missing. Every changed method gets at least one question. A change gets at most 100, the
+methods with the most first and then the longest, and the report says how many methods got none.
 
 ### The project's own tools
 
@@ -178,8 +179,11 @@ with one that failed, is no proof. Then the review stops before any model runs a
 
 ### Mistakes that a worker names
 
-A worker that finds a gap in the tests names a mistake that no test would notice, as `` `old code` => `new code` ``. Code makes
-that mistake in a copy and runs the unit tests. When a test fails, the report is dropped. When none does, the report is proven.
+A worker that finds a gap in the tests names a mistake that no test would notice, as
+`` `code as it is now` => `code with the mistake` ``. Code makes that mistake in a copy and runs the unit tests. When a test
+fails, the report is dropped. When none does, the report is proven. Such a report keeps the place of the code and is never
+joined with another one, because its mistake decides about it alone. When the worker wrote the code before the change first,
+the mistake is to go back to that code.
 Without `deliberate-mistakes`, with `--pull-request`, or for a mistake that cannot be made or does not compile, the report
 stays as the worker wrote it. At most 24 are tried in one review.
 

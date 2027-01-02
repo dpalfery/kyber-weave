@@ -10,14 +10,18 @@ namespace KyberWeave.Application.Review.Evidence;
 /// <param name="recordings">Compares the JSON fields that the code reads.</param>
 /// <remarks>
 /// A reader who is asked "are there bugs?" stops at the first good one. In the trials most of the missed bugs were an
-/// unusual input to a method that the reader had read, so each method comes with the unusual inputs that fit it.
+/// unusual input to a method that the reader had read, so each method comes with the unusual inputs that fit it. A
+/// method that nothing fits is asked about too: code that only connects other code fits nothing, and breaks what it connects.
 /// </remarks>
 public sealed partial class MethodQuestionFinder(RecordedFieldCheck recordings)
 {
-    // Every question costs an answer, and the methods with the most questions come first.
+    // Every question costs an answer, and the methods with the most questions come first, then the longest.
     private const int Most = 100;
     private const int ShortestMethod = 4;
     private const int EnoughWaysOut = 3;
+
+    // Not "l", which reads like the 1 of the number before it.
+    private const string Otherwise = "m";
 
     /// <summary>The questions about a change.</summary>
     /// <param name="root">The repository root.</param>
@@ -29,7 +33,9 @@ public sealed partial class MethodQuestionFinder(RecordedFieldCheck recordings)
         MethodQuestions[] all = [.. sources.SelectMany(source => Of(root, listed, source, Suspicions.In(source)))];
 
         List<MethodQuestions> asked = [];
-        foreach (MethodQuestions one in all.OrderByDescending(one => one.Letters.Any(IsSuspicion)).ThenByDescending(one => one.Letters.Length))
+        foreach (MethodQuestions one in all.OrderByDescending(one => one.Letters.Any(IsSuspicion))
+            .ThenByDescending(one => one.Letters == Otherwise ? 0 : one.Letters.Length)
+            .ThenByDescending(one => one.Last - one.First))
         {
             if (asked.Sum(other => other.Letters.Length) + one.Letters.Length <= Most)
                 asked.Add(one);
@@ -68,7 +74,7 @@ public sealed partial class MethodQuestionFinder(RecordedFieldCheck recordings)
             bool hasPromise = method.Promise is not null && method.WaysOut.Count >= EnoughWaysOut;
             string letters = method.EndLine - method.Line + 1 < ShortestMethod ? string.Empty : LettersFor(method, string.Join('\n', source.Code[(method.Line - 1)..method.EndLine]), fields.Length > 0, hasPromise);
             if (letters.Length == 0 && !suspicious[method].Any())
-                continue;
+                letters = Otherwise;
 
             yield return About(source, method, letters,
             [
