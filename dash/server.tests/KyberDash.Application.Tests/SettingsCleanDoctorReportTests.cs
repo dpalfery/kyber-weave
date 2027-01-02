@@ -356,9 +356,15 @@ public static class SettingsCleanDoctorReportTests
         }
 
         [Theory]
-        [InlineData(false, true)]
-        [InlineData(true, false)]
-        public void WhatAPersonAsksForDuringTheCleanAppliesWhenItEnds(bool pausedBefore, bool pausesDuringClean)
+        [InlineData(false, false, false)]
+        [InlineData(false, false, true)]
+        [InlineData(false, true, false)]
+        [InlineData(false, true, true)]
+        [InlineData(true, false, false)]
+        [InlineData(true, false, true)]
+        [InlineData(true, true, false)]
+        [InlineData(true, true, true)]
+        public void WhatAPersonAsksForDuringTheWipeAppliesWhenTheCleanEnds(bool pausedBefore, bool pausesDuringWipe, bool wipeThrows)
         {
             InMemoryRelationalStore store = SeedTwoHarnesses();
             using OtlpCollectorService collector = NewCollector(store);
@@ -367,11 +373,11 @@ public static class SettingsCleanDoctorReportTests
                 collector.PauseIngestion();
             }
 
-            bool? pausedDuringClean = null;
-            Mock<ICanonProjectionService> projection = new();
-            projection.Setup(service => service.ProjectIncremental()).Returns(() =>
+            bool? pausedDuringWipe = null;
+            Mock<IRelationalStoreWriter> wiper = new();
+            wiper.Setup(writer => writer.DeleteSource(It.IsAny<string>())).Callback(() =>
             {
-                if (pausesDuringClean)
+                if (pausesDuringWipe)
                 {
                     collector.PauseIngestion();
                 }
@@ -380,17 +386,28 @@ public static class SettingsCleanDoctorReportTests
                     collector.ResumeIngestion();
                 }
 
-                pausedDuringClean = collector.IsPaused;
-                return EmptyProjection;
+                pausedDuringWipe = collector.IsPaused;
+                if (wipeThrows)
+                {
+                    throw new IOException("disk full");
+                }
             });
 
-            _ = new CleanService(store, store, store, store, projection.Object, new Mock<ITranscriptIngestionService>().Object).CleanDatabase(
+            CleanService clean = new(
+                store,
+                wiper.Object,
+                store,
+                store,
+                new Mock<ICanonProjectionService>().Object,
+                new Mock<ITranscriptIngestionService>().Object);
+            Exception? failure = Xunit.Record.Exception(() => clean.CleanDatabase(
                 new CleanScope(All: true),
                 collector.PauseForClean,
-                collector.ResumeAfterClean);
+                collector.ResumeAfterClean));
 
-            Assert.True(pausedDuringClean);
-            Assert.Equal(pausesDuringClean, collector.IsPaused);
+            Assert.Equal(wipeThrows, failure is IOException);
+            Assert.True(pausedDuringWipe);
+            Assert.Equal(pausesDuringWipe, collector.IsPaused);
         }
 
         [Theory]
