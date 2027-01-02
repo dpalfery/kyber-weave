@@ -208,7 +208,8 @@ public static partial class OtlpCollector
     }
 
     /// <summary>
-    /// Returns a copy of <paramref name="attributes"/> with account-identity keys removed.
+    /// Returns a copy of <paramref name="attributes"/> with account-identity keys removed from the
+    /// map and from nested map or array values produced by OTLP AnyValue decoding.
     /// </summary>
     public static IReadOnlyDictionary<string, JsonElement> StripIdentityAttributes(
         IReadOnlyDictionary<string, JsonElement> attributes)
@@ -218,10 +219,48 @@ public static partial class OtlpCollector
         foreach (KeyValuePair<string, JsonElement> entry in attributes)
         {
             if (!IsIdentityAttribute(entry.Key))
-                stripped[entry.Key] = entry.Value.Clone();
+                stripped[entry.Key] = RedactIdentityInNestedValue(entry.Value, depth: 0);
         }
 
         return stripped;
+    }
+
+    private static JsonElement RedactIdentityInNestedValue(JsonElement value, int depth)
+    {
+        switch (value.ValueKind)
+        {
+            case JsonValueKind.Object:
+                {
+                    Dictionary<string, JsonElement> map = new(StringComparer.Ordinal);
+                    foreach (JsonProperty property in value.EnumerateObject())
+                    {
+                        if (IsIdentityAttribute(property.Name))
+                            continue;
+
+                        map[property.Name] = depth < MaxProtobufDepth
+                            ? RedactIdentityInNestedValue(property.Value, depth + 1)
+                            : property.Value.Clone();
+                    }
+
+                    return JsonSerializer.SerializeToElement(map);
+                }
+
+            case JsonValueKind.Array:
+                {
+                    List<JsonElement> items = [];
+                    foreach (JsonElement item in value.EnumerateArray())
+                    {
+                        items.Add(depth < MaxProtobufDepth
+                            ? RedactIdentityInNestedValue(item, depth + 1)
+                            : item.Clone());
+                    }
+
+                    return JsonSerializer.SerializeToElement(items);
+                }
+
+            default:
+                return value.Clone();
+        }
     }
 
     /// <summary>
