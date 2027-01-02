@@ -51,7 +51,9 @@ the whole session gives a percentage that no turn had.
    - A Copilot CLI reply takes the latest usage record of the same agent, and only when the model matches, because
      the ids of the two never match and a session-wide value would leak a subagent's size.
    - For VS Code files, the size chosen for the request wins over the maximum of the model. The maximum counts only
-     when the selected model is the request's own, and never for the automatic choice, which is a router.
+     when the selected model is the request's own, and never for the automatic choice, which is a router. The file
+     keeps only the last selection, so an earlier request of that model gets the maximum in force when the file was
+     read. Decision 3 would give it the same one.
 6. **Antigravity's status line size is stored as declared.** ADR 0030 decision 1 names it as declared.
 7. **The size travels when a file copy of a turn merges into its telemetry copy.** Otherwise a size read from a
    file is lost for the runs that arrive by telemetry. The merge happens only for a tool stored under one name from
