@@ -76,6 +76,7 @@ public sealed class GateProgramsDoctorTests
         DoctorCheck check = Assert.Single(await Run([Gate("a", "scripts/check.sh")], _ => false));
 
         Assert.Contains("'scripts/check.sh' (a)", check.Reason, StringComparison.Ordinal);
+        Assert.Contains("on Unix, make the file executable", check.Reason, StringComparison.Ordinal);
     }
 
     /// <summary>A gate starts a relative path from its working directory, so the same words can be present for one gate and not another.</summary>

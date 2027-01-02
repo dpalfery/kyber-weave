@@ -81,7 +81,8 @@ public static class GateProgramsProbe
         if (missingPaths.Length > 0)
             problems.Add(
                 $"review gates start files that are not there or cannot be run: {missingPaths}; correct each path in the gate, " +
-                "and write a relative one from the gate's working-directory (the repository root when it declares none)");
+                "and write a relative one from the gate's working-directory (the repository root when it declares none); " +
+                "if the path is right, on Unix, make the file executable");
         List<IGrouping<string, IGrouping<(string Directory, string Tool), GateCommand>>> unrestored =
             [.. In(ToolState.NotRestored).GroupBy(tool => tool.Key.Directory, StringComparer.Ordinal)];
         problems.AddRange(unrestored.Select(directory =>
