@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Net.Sockets;
 using KyberWeave.Application.Review.Skeptic;
 using KyberWeave.Data.Hooks;
@@ -115,10 +116,18 @@ public sealed class ClosedBoxTests : IDisposable
         {
             for (int attempt = 0; attempt < 100; attempt++)
             {
-                ProcessRunResult all = await new KernelProcessRunner().RunAsync(
-                    new ProcessRunRequest { Program = "ps", Arguments = ["-axww", "-o", "args"] }, TestContext.Current.CancellationToken);
-                if (all.ExitCode == 0 && all.Output.Contains(name, StringComparison.Ordinal) == isRunning)
-                    return true;
+                try
+                {
+                    ProcessRunResult all = await new KernelProcessRunner().RunAsync(
+                        new ProcessRunRequest { Program = "ps", Arguments = ["-axww", "-o", "args"] }, TestContext.Current.CancellationToken);
+                    if (all.ExitCode == 0 && all.Output.Contains(name, StringComparison.Ordinal) == isRunning)
+                        return true;
+                }
+                // slopwatch-ignore: SW003 a loaded machine can fail to start one program, and the next poll tries again; a missing ps is another exception
+                catch (Win32Exception)
+                {
+                }
+
                 // slopwatch-ignore: SW004 short poll of the system's process list, which has no event for a program that starts or ends
                 await Task.Delay(100, TestContext.Current.CancellationToken);
             }
