@@ -13,8 +13,8 @@ namespace KyberDash.Data.Harnesses.Otlp;
 /// Antigravity emits canonical <c>gen_ai.*</c> attributes with Gemini thought counters:
 /// <c>gen_ai.agent.name = "antigravity"</c> carries vendor evidence, usage-bearing spans map to
 /// <c>llm.invoke</c> with <see cref="CanonAdapters.ConvertInclusiveCounts"/> forcing
-/// <c>cache_creation</c> to zero (unexported, mirroring <c>AntigravityAdapter</c>), nonzero
-/// <c>gen_ai.usage.reasoning_tokens</c> wins over <c>gemini.usage.thoughts_tokens</c>,
+/// <c>cache_creation</c> to zero (unexported, mirroring <c>AntigravityAdapter</c>), a present
+/// <c>gen_ai.usage.reasoning_tokens</c>, including 0, wins over <c>gemini.usage.thoughts_tokens</c>,
 /// <c>gen_ai.tool.name</c> spans map to <c>tool.invoke</c>, and <c>invoke_agent</c> spans map to
 /// <c>agent.invoke</c>, mirroring <c>CanonAdapters.CanonicalOp</c>.
 /// </remarks>
@@ -34,7 +34,11 @@ public partial class AntigravitySpanMapper : OtlpSpanMapperBase
     {
     }
 
-    private static bool TryBuildTokenUsage(OtlpSpanNative native, RecordOp op, out TokenUsage? usage)
+    private static bool TryBuildTokenUsage(
+        OtlpSpanNative native,
+        RecordOp op,
+        out TokenUsage? usage,
+        out OtlpSpanMapperCore.MappedTokenMeasurement measurement)
     {
         bool hasAnyToken = native.InputTokens.HasValue
             || native.OutputTokens.HasValue
@@ -42,26 +46,25 @@ public partial class AntigravitySpanMapper : OtlpSpanMapperBase
             || native.ReasoningTokens.HasValue
             || native.ThoughtTokens.HasValue;
 
-        if (!hasAnyToken && op != RecordOp.LlmInvoke)
+        if (!hasAnyToken)
         {
             usage = null;
+            measurement = OtlpSpanMapperCore.MappedTokenMeasurement.None;
             return false;
         }
 
         long input = native.InputTokens ?? 0;
         long cacheRead = native.CacheReadTokens ?? 0;
         long output = native.OutputTokens ?? 0;
-        bool inputPresent = OtlpSpanNative.HasAnyKey(native.Attributes, OtlpSpanNative.InputTokenKeys);
+        long? thoughts = native.ReasoningTokens ?? native.ThoughtTokens;
 
-        long reasoningValue = native.ReasoningTokens ?? 0;
-        if (reasoningValue == 0)
-        {
-            reasoningValue = native.ThoughtTokens ?? 0;
-        }
-
-        long? thoughts = reasoningValue != 0 ? reasoningValue : null;
-
-        usage = CanonAdapters.ConvertInclusiveCounts(input, cacheRead, 0, output, inputPresent, thoughts);
+        usage = CanonAdapters.ConvertInclusiveCounts(input, cacheRead, 0, output, native.InputTokens.HasValue, thoughts);
+        measurement = new OtlpSpanMapperCore.MappedTokenMeasurement(
+            native.InputTokens.HasValue,
+            native.CacheReadTokens.HasValue,
+            CacheWrite: false,
+            native.OutputTokens.HasValue,
+            thoughts.HasValue);
         return true;
     }
 }

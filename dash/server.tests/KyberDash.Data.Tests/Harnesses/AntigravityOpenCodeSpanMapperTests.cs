@@ -104,10 +104,10 @@ public class AntigravityOpenCodeSpanMapperTests
         Assert.Equal(DateTimeOffset.Parse("2026-11-19T11:00:01.250Z", CultureInfo.InvariantCulture), record.EndedAt);
         Assert.Equal(1250L, record.ReportedDurationMs);
 
-        Assert.Equal(5, record.Tokens.Count);
+        Assert.Equal(4, record.Tokens.Count);
         Assert.Equal(80L, Assert.Single(record.Tokens, static t => t.TokenClass == TokenClass.Input).Count);
         Assert.Equal(20L, Assert.Single(record.Tokens, static t => t.TokenClass == TokenClass.CacheRead).Count);
-        Assert.Equal(0L, Assert.Single(record.Tokens, static t => t.TokenClass == TokenClass.CacheWrite).Count);
+        Assert.DoesNotContain(record.Tokens, static t => t.TokenClass == TokenClass.CacheWrite);
         Assert.Equal(30L, Assert.Single(record.Tokens, static t => t.TokenClass == TokenClass.Output).Count);
         Assert.Equal(5L, Assert.Single(record.Tokens, static t => t.TokenClass == TokenClass.Reasoning).Count);
         Assert.Equal(100L, record.ReportedInputTokens);
@@ -505,7 +505,7 @@ public class AntigravityOpenCodeSpanMapperTests
     }
 
     [Fact]
-    public void OpenCodeMapSpan_StepSpanWithOverflowingOutput_FoldsToZeroWithoutReasoningRow()
+    public void OpenCodeMapSpan_StepSpanWithOverflowingOutput_LeavesOutputUnmeasured()
     {
         OtlpSpan span = OpenCodeStepSpanWithUsage(
             "overflow-oc-1",
@@ -519,12 +519,11 @@ public class AntigravityOpenCodeSpanMapperTests
 
         CollectedRecord record = new OpenCodeSpanMapper().MapSpan(span);
 
-        Assert.Equal(4, record.Tokens.Count);
-        Assert.Equal(50L, Assert.Single(record.Tokens, static t => t.TokenClass == TokenClass.Input).Count);
-        Assert.Equal(0L, Assert.Single(record.Tokens, static t => t.TokenClass == TokenClass.Output).Count);
-        Assert.DoesNotContain(record.Tokens, static t => t.TokenClass == TokenClass.Reasoning);
+        CollectedTokenCount row = Assert.Single(record.Tokens);
+        Assert.Equal(TokenClass.Input, row.TokenClass);
+        Assert.Equal(50L, row.Count);
         Assert.Equal(50L, record.ReportedInputTokens);
-        Assert.Equal(0L, record.ReportedOutputTokens);
+        Assert.Null(record.ReportedOutputTokens);
     }
 
     [Fact]
@@ -554,6 +553,55 @@ public class AntigravityOpenCodeSpanMapperTests
         Assert.Equal(CanonValidation.TokenNegativeFresh, problem.Code);
         Assert.Equal("cccccccccccccccc", problem.SpanId);
         Assert.Equal("opencode", problem.HarnessId);
+    }
+
+    [Fact]
+    public void OpenCodeMapSpans_NegativeReasoningWithoutOutput_RecordsProblemAndWritesNoRecord()
+    {
+        OtlpSpan span = OpenCodeStepSpanWithUsage("span-oc-neg-reason", "sess-oc-neg-reason", 40, 12) with
+        {
+            Attributes = new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+            {
+                ["opencode.contract_version"] = Element("3"),
+                ["opencode.span.kind"] = Element("step"),
+                ["opencode.session.id"] = Element("sess-oc-neg-reason"),
+                ["opencode.usage.input"] = Element(40),
+                ["opencode.usage.reasoning"] = Element(-1),
+            },
+        };
+
+        CollectedBatch batch = new OpenCodeSpanMapper().MapSpans([span]);
+
+        Assert.Empty(batch.Records);
+        CollectedProblem problem = Assert.Single(batch.Problems);
+        Assert.Equal(CanonValidation.TokenReasoningExceedsOutput, problem.Code);
+        Assert.Equal("span-oc-neg-reason", problem.SpanId);
+    }
+
+    [Fact]
+    public void OpenCodeMapSpans_PositiveReasoningWithoutOutput_WritesNoReasoningRow()
+    {
+        OtlpSpan span = OpenCodeStepSpanWithUsage("span-oc-reason-no-output", "sess-oc-reason-no-output", 40, 12) with
+        {
+            Attributes = new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+            {
+                ["opencode.contract_version"] = Element("3"),
+                ["opencode.span.kind"] = Element("step"),
+                ["opencode.session.id"] = Element("sess-oc-reason-no-output"),
+                ["opencode.usage.input"] = Element(40),
+                ["opencode.usage.reasoning"] = Element(3),
+            },
+        };
+
+        CollectedBatch batch = new OpenCodeSpanMapper().MapSpans([span]);
+
+        Assert.Empty(batch.Problems);
+        CollectedRecord record = Assert.Single(batch.Records);
+        Assert.Equal(40L, Assert.Single(record.Tokens, static t => t.TokenClass == TokenClass.Input).Count);
+        Assert.DoesNotContain(record.Tokens, static t => t.TokenClass == TokenClass.Output);
+        Assert.DoesNotContain(record.Tokens, static t => t.TokenClass == TokenClass.Reasoning);
+        Assert.Equal(40L, record.ReportedInputTokens);
+        Assert.Null(record.ReportedOutputTokens);
     }
 
     [Fact]
@@ -772,6 +820,123 @@ public class AntigravityOpenCodeSpanMapperTests
                 ["service.name"] = Element("opencode"),
             },
             Scope: new OtlpScope("opencode.plugin", "3.0.0"));
+    }
+
+    [Fact]
+    public void AntigravityMapSpan_CounterlessModelSpan_WritesNoTokenRows()
+    {
+        OtlpSpan span = new(
+            TraceId: "0102030405060708090a0b0c0d0e0f10",
+            SpanId: "span-ag-counterless",
+            ParentSpanId: null,
+            Name: "antigravity.response",
+            Kind: "client",
+            StartTimeUnixNano: "1763550000000000000",
+            EndTimeUnixNano: "1763550001250000000",
+            Timestamp: "2026-11-19T11:00:00.000Z",
+            DurationMs: 1250.4,
+            Status: new OtlpStatus("ok"),
+            Attributes: new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+            {
+                ["gen_ai.session.id"] = Element("sess-ag-counterless"),
+                ["gen_ai.response.model"] = Element("gemini-2.5-pro"),
+            },
+            Resource: new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+            {
+                ["service.name"] = Element("antigravity"),
+            },
+            Scope: new OtlpScope("google.antigravity", "1.0.0"));
+
+        CollectedRecord record = new AntigravitySpanMapper().MapSpan(span);
+
+        Assert.Equal(RecordOp.LlmInvoke, record.Op);
+        Assert.Empty(record.Tokens);
+        Assert.Null(record.ReportedInputTokens);
+        Assert.Null(record.ReportedOutputTokens);
+    }
+
+    [Fact]
+    public void AntigravityMapSpan_MeasuredReasoningZero_WritesZeroReasoningRow()
+    {
+        OtlpSpan span = AntigravitySpanWithUsage(
+            "span-ag-reason-zero",
+            null,
+            "sess-ag-reason-zero",
+            100,
+            30,
+            new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+            {
+                ["gen_ai.usage.reasoning_tokens"] = Element(0),
+                ["gemini.usage.thoughts_tokens"] = Element(5),
+            });
+
+        CollectedRecord record = new AntigravitySpanMapper().MapSpan(span);
+
+        Assert.Equal(0L, Assert.Single(record.Tokens, static t => t.TokenClass == TokenClass.Reasoning).Count);
+    }
+
+    [Fact]
+    public void OpenCodeMapSpan_CounterlessStepSpan_WritesNoTokenRows()
+    {
+        OtlpSpan span = OpenCodeStepSpanWithUsage("span-oc-counterless", "sess-oc-counterless", 0, 0) with
+        {
+            Attributes = new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+            {
+                ["opencode.contract_version"] = Element("3"),
+                ["opencode.span.kind"] = Element("step"),
+                ["opencode.session.id"] = Element("sess-oc-counterless"),
+            },
+        };
+
+        CollectedRecord record = new OpenCodeSpanMapper().MapSpan(span);
+
+        Assert.Equal(RecordOp.LlmInvoke, record.Op);
+        Assert.Empty(record.Tokens);
+        Assert.Null(record.ReportedInputTokens);
+        Assert.Null(record.ReportedOutputTokens);
+    }
+
+    [Fact]
+    public void OpenCodeMapSpan_MalformedCacheReadBesideValidInput_WritesNoFalseCacheZero()
+    {
+        OtlpSpan span = OpenCodeStepSpanWithUsage("span-oc-malformed-cache", "sess-oc-malformed-cache", 40, 12) with
+        {
+            Attributes = new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+            {
+                ["opencode.contract_version"] = Element("3"),
+                ["opencode.span.kind"] = Element("step"),
+                ["opencode.session.id"] = Element("sess-oc-malformed-cache"),
+                ["opencode.usage.input"] = Element(40),
+                ["opencode.usage.cache_read"] = Element("not-a-number"),
+                ["opencode.usage.output"] = Element(12),
+            },
+        };
+
+        CollectedRecord record = new OpenCodeSpanMapper().MapSpan(span);
+
+        Assert.Equal(40L, Assert.Single(record.Tokens, static t => t.TokenClass == TokenClass.Input).Count);
+        Assert.Equal(12L, Assert.Single(record.Tokens, static t => t.TokenClass == TokenClass.Output).Count);
+        Assert.DoesNotContain(record.Tokens, static t => t.TokenClass == TokenClass.CacheRead);
+    }
+
+    [Fact]
+    public void AntigravityMapSpan_UnsupportedCacheCreationAlias_WritesNoCacheWriteRow()
+    {
+        OtlpSpan span = AntigravitySpanWithUsage(
+            "span-ag-foreign-write",
+            null,
+            "sess-ag-foreign-write",
+            100,
+            30,
+            new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+            {
+                ["gen_ai.usage.cache_creation.input_tokens"] = Element(8),
+            });
+
+        CollectedRecord record = new AntigravitySpanMapper().MapSpan(span);
+
+        Assert.Equal(100L, Assert.Single(record.Tokens, static t => t.TokenClass == TokenClass.Input).Count);
+        Assert.DoesNotContain(record.Tokens, static t => t.TokenClass == TokenClass.CacheWrite);
     }
 
     private static JsonElement Element(object value) => JsonSerializer.SerializeToElement(value);

@@ -106,16 +106,22 @@ public partial class DroidSpanMapper : OtlpSpanMapperBase
         return OtlpSpanMapperCore.ResolveGenericOp(native);
     }
 
-    private static bool TryBuildTokenUsage(OtlpSpanNative native, RecordOp op, out TokenUsage? usage)
+    private static bool TryBuildTokenUsage(
+        OtlpSpanNative native,
+        RecordOp op,
+        out TokenUsage? usage,
+        out OtlpSpanMapperCore.MappedTokenMeasurement measurement)
     {
         long? input = native.InputTokens;
         long? cacheRead = native.CacheReadTokens;
         long? cacheCreation = native.CacheCreationTokens;
         long? output = native.OutputTokens;
+        long? reasoning = native.ReasoningTokens;
 
-        if (!input.HasValue && !output.HasValue && !cacheRead.HasValue && !cacheCreation.HasValue && op != RecordOp.LlmInvoke)
+        if (!input.HasValue && !output.HasValue && !cacheRead.HasValue && !cacheCreation.HasValue && !reasoning.HasValue)
         {
             usage = null;
+            measurement = OtlpSpanMapperCore.MappedTokenMeasurement.None;
             return false;
         }
 
@@ -124,7 +130,14 @@ public partial class DroidSpanMapper : OtlpSpanMapperBase
             cacheRead ?? 0,
             cacheCreation ?? 0,
             output ?? 0,
-            input.HasValue);
+            input.HasValue,
+            reasoning);
+        measurement = new OtlpSpanMapperCore.MappedTokenMeasurement(
+            input.HasValue,
+            cacheRead.HasValue,
+            cacheCreation.HasValue,
+            output.HasValue,
+            reasoning.HasValue);
         return true;
     }
 
