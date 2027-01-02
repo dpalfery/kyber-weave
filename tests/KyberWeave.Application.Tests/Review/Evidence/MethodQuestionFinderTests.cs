@@ -84,31 +84,17 @@ public sealed class MethodQuestionFinderTests : ISourceIndex, IDisposable
     }
 
     [Fact]
-    public async Task AVeryLargeChangeKeepsTheMethodsWithTheMostQuestions()
+    public async Task AVeryLargeChangeLeavesNoMethodOut()
     {
-        StringBuilder text = new("class A\n{\n");
-        for (int at = 0; at < 60; at++)
-            _ = text.Append(CultureInfo.InvariantCulture, $"    void B{at}()\n    {{\n        {(at == 59 ? "File.Delete(int.Parse(a[0]));" : "int.Parse(a[0]);")}\n    }}\n");
+        StringBuilder text = new("class A\n{\n    void Short() => Save();\n");
+        for (int at = 0; at < 120; at++)
+            _ = text.Append(CultureInfo.InvariantCulture, $"    void B{at}()\n    {{\n        int.Parse(a[0]);\n    }}\n");
 
-        IReadOnlyList<MethodQuestions> asked = await AskAsync("src/A.cs", text.Append("}\n").ToString(), [.. Enumerable.Range(1, 242)]);
+        IReadOnlyList<MethodQuestions> asked = await AskAsync("src/A.cs", text.Append("}\n").ToString(), [.. Enumerable.Range(1, 484)]);
 
-        Assert.Equal(49, asked.Count);
-        Assert.Equal("B59", asked[^1].Name);
-        Assert.Contains("11 of 60 changed methods", Assert.Single(_notes), StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task AVeryLargeChangeLeavesOutTheShortestMethodsThatNothingFits()
-    {
-        StringBuilder text = new("class A\n{\n    void Short() => Save();\n    void Fits()\n    {\n        File.Delete(x);\n    }\n");
-        for (int at = 0; at < 99; at++)
-            _ = text.Append(CultureInfo.InvariantCulture, $"    void B{at}()\n    {{\n        Save();\n    }}\n");
-
-        IReadOnlyList<MethodQuestions> asked = await AskAsync("src/A.cs", text.Append("}\n").ToString(), [.. Enumerable.Range(1, 404)]);
-
-        Assert.Equal(100, asked.Count);
-        Assert.Equal(("Fits", "d"), (asked[0].Name, asked[0].Letters));
-        Assert.Contains("1 of 101 changed methods", Assert.Single(_notes), StringComparison.Ordinal);
+        Assert.Equal(121, asked.Count);
+        Assert.Equal(("Short", "m"), (asked[0].Name, asked[0].Letters));
+        Assert.Empty(_notes);
     }
 
     [Fact]
@@ -144,6 +130,6 @@ public sealed class MethodQuestionFinderTests : ISourceIndex, IDisposable
         ReviewedChange change = new(
             "base123", [new ReviewChangedFile(path, null, ReviewChangeKind.Modified, [.. changed.Select(line => new ReviewChangeHunk(line, line, [], ["added"]))])]);
         IReadOnlyList<ChangedSource> sources = await new ChangedSourceReader(_services.Files, this).ReadAsync(_services.Root, change, _notes, TestContext.Current.CancellationToken);
-        return _services.Get<MethodQuestionFinder>().Find(_services.Root, listed, sources, _notes);
+        return _services.Get<MethodQuestionFinder>().Find(_services.Root, listed, sources);
     }
 }

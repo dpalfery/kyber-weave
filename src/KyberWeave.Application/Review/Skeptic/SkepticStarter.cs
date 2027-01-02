@@ -22,9 +22,9 @@ public sealed class SkepticStarter(
     SkepticWorkFolder folder,
     SkepticSteps steps)
 {
-    // Measured with the worker model of this repository: $2.69 for 0.67 MB of assignments. That is the whole bill, so it
-    // also holds settling and what the workers read on their own, such as change.md.
-    private const decimal DollarsPerCharacter = 4m / 1_000_000m;
+    // Measured in two whole reviews: 12.9 million tokens for 521,000 characters of first assignments. A worker sends all it
+    // has read again with every step, so 99% is input. Settling, and what the workers read on their own, is in it.
+    private const long TokensPerCharacter = 25;
 
     /// <summary>Starts a review.</summary>
     /// <param name="root">The repository root.</param>
@@ -70,7 +70,7 @@ public sealed class SkepticStarter(
 
         List<string> missing = [.. found.Missing];
         IReadOnlyList<WrittenJob> fromGuidance = commit is null ? await rules.AskAsync(root, request.Review.Config, cancellationToken).ConfigureAwait(false) : [];
-        IReadOnlyList<WrittenJob> jobs = Affordable([.. assignments.Write(found, brief), .. fromGuidance], found.Settings.MaxCostUsd, missing);
+        IReadOnlyList<WrittenJob> jobs = Affordable([.. assignments.Write(found, brief), .. fromGuidance], found.Settings.MaxTokens, missing);
 
         SkepticReviewState state = new(root, request.Review, found.Code.Id, found.Settings, SkepticStage.Reading, [])
         {
@@ -95,14 +95,14 @@ public sealed class SkepticStarter(
     }
 
     /// <summary>Leaves out the last assignments, which are the least important ones, until the rest fits the limit. That can be all of them.</summary>
-    private static IReadOnlyList<WrittenJob> Affordable(IReadOnlyList<WrittenJob> jobs, decimal limit, List<string> missing)
+    private static IReadOnlyList<WrittenJob> Affordable(IReadOnlyList<WrittenJob> jobs, long limit, List<string> missing)
     {
         int kept = jobs.Count;
-        while (kept > 0 && jobs.Take(kept).Sum(job => (decimal)job.Job.Size) * DollarsPerCharacter > limit)
+        while (kept > 0 && jobs.Take(kept).Sum(job => (long)job.Job.Size) * TokensPerCharacter > limit)
             kept--;
         missing.AddRange(jobs.Skip(kept).Select(job => string.Create(
             CultureInfo.InvariantCulture,
-            $"{ReviewSkepticOutcome.Unfinished}: `{job.Job.Name}` was left out, because a review may cost ${limit:0.##} at most ({string.Join(", ", job.Job.Items)})")));
+            $"{ReviewSkepticOutcome.Unfinished}: `{job.Job.Name}` was left out, because a review may use {limit:N0} tokens at most ({string.Join(", ", job.Job.Items)})")));
         return [.. jobs.Take(kept)];
     }
 }

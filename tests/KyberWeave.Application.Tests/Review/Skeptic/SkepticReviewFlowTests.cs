@@ -443,7 +443,7 @@ public sealed class SkepticReviewFlowTests : IDisposable
     [Fact]
     public async Task WhatTheLimitDoesNotPayForIsNamed()
     {
-        _services.Write(".kyber-weave/kyber-weave.yml", "review:\n  skeptic:\n    max-cost-usd: 0.03\n");
+        _services.Write(".kyber-weave/kyber-weave.yml", "review:\n  skeptic:\n    max-tokens: 190000\n");
 
         string output = await StartAsync(Intent);
         Assert.Equal(["promises"], Names(output, "start"));
@@ -452,19 +452,19 @@ public sealed class SkepticReviewFlowTests : IDisposable
         string report = await NextAsync();
 
         Assert.StartsWith("STATUS: INCOMPLETE", report, StringComparison.Ordinal);
-        Assert.Contains("`code1` was left out, because a review may cost $0.03 at most (src/Upload.cs, M1m, M2m)", report, StringComparison.Ordinal);
+        Assert.Contains("`code1` was left out, because a review may use 190,000 tokens at most (src/Upload.cs, M1m, M2m)", report, StringComparison.Ordinal);
     }
 
     [Fact]
     public async Task WhenNotEvenTheFirstAssignmentFitsNoWorkerStarts()
     {
-        _services.Write(".kyber-weave/kyber-weave.yml", "review:\n  skeptic:\n    max-cost-usd: 0.01\n");
+        _services.Write(".kyber-weave/kyber-weave.yml", "review:\n  skeptic:\n    max-tokens: 60000\n");
 
         string report = await StartAsync(Intent);
 
         Assert.Empty(Names(report, "start"));
         Assert.StartsWith("STATUS: INCOMPLETE", report, StringComparison.Ordinal);
-        Assert.Contains("`promises` was left out, because a review may cost $0.01 at most", report, StringComparison.Ordinal);
+        Assert.Contains("`promises` was left out, because a review may use 60,000 tokens at most", report, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -642,6 +642,22 @@ public sealed class SkepticReviewFlowTests : IDisposable
         Assert.Equal(["code1", "code2", "documents1"], Names(output, "start"));
         Assert.Contains("class A;", Read("code1.md"), StringComparison.Ordinal);
         Assert.Contains("class C;", Read("code1.md"), StringComparison.Ordinal);
+    }
+
+    /// <summary>Forty questions for one worker, so sixty need two, and each is asked once.</summary>
+    [Fact]
+    public async Task ManyQuestionsGetMoreWorkers()
+    {
+        string[] paths = ["src/A.cs", "src/B.cs", "src/C.cs"];
+        foreach (string path in paths)
+            _services.Write(path, $"class {path[4]}\n{{\n{string.Concat(Enumerable.Repeat("    void Go() => Save();\n", 20))}}}\n");
+
+        string output = await StartAsync(null, isNone: true, isPullRequest: false, paths);
+
+        Assert.Equal(["code1", "code2", "documents1"], Names(output, "start"));
+        string[] asked = [.. $"{Read("code1.md")}\n{Read("code2.md")}".Split('\n').Where(line => line.Contains(" m: `Go` at ", StringComparison.Ordinal))];
+        Assert.Equal(60, asked.Length);
+        Assert.Equal(60, asked.Distinct(StringComparer.Ordinal).Count());
     }
 
     [Theory]

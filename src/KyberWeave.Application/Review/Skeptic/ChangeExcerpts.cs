@@ -29,7 +29,8 @@ public sealed partial class ChangeExcerpts(IFileSystem files)
     /// <param name="root">The repository root.</param>
     /// <param name="change">The change.</param>
     /// <param name="longest">The most characters in one excerpt.</param>
-    internal IEnumerable<(string Title, ReviewChangedFile File, string Text)> Of(string root, ReviewedChange change, int longest)
+    /// <param name="isDivided">Whether a long hunk of a file is cut too. A new file is one hunk, however long it is, and a file with data is not worth a reader for every part.</param>
+    internal IEnumerable<(string Title, ReviewChangedFile File, string Text)> Of(string root, ReviewedChange change, int longest, Predicate<string>? isDivided = null)
     {
         foreach (ReviewChangedFile file in change.Files.Where(file => file.Hunks.Count > 0 && !MadeByATool().IsMatch(file.Path)))
         {
@@ -40,7 +41,8 @@ public sealed partial class ChangeExcerpts(IFileSystem files)
             }
 
             int around = IsText(file.Path) ? AroundText : AroundCode;
-            List<List<ReviewChangeHunk>> pieces = Cut(source, file.Hunks, longest, around);
+            IReadOnlyList<ReviewChangeHunk> hunks = isDivided?.Invoke(file.Path) == true ? [.. file.Hunks.SelectMany(hunk => Halve(hunk, longest / 2))] : file.Hunks;
+            List<List<ReviewChangeHunk>> pieces = Cut(source, hunks, longest, around);
             for (int piece = 0; piece < pieces.Count; piece++)
             {
                 string title = file.Path
@@ -88,6 +90,26 @@ public sealed partial class ChangeExcerpts(IFileSystem files)
             int first = Math.Max(alreadyShown + 1, hunk.NewStart - around);
             return source.Take(LastShown(hunk)).Skip(first - 1).Concat(hunk.Removed).Sum(line => line.Length + NumberWidth);
         }
+    }
+
+    private static IEnumerable<ReviewChangeHunk> Halve(ReviewChangeHunk hunk, int longest)
+    {
+        int removed = hunk.Removed.Count;
+        int added = hunk.Added.Count;
+        if (removed + added < 2 || hunk.Removed.Concat(hunk.Added).Sum(line => line.Length + NumberWidth) <= longest)
+            return [hunk];
+
+        // Git names the line that removed lines stood after, when nothing came in their place.
+        int goneAfter = added > 0 ? hunk.NewStart - 1 : hunk.NewStart;
+        int cut = removed > 0 && added > 0 ? removed : (removed + added) / 2;
+        ReviewChangeHunk[] halves = removed > 0
+            ?
+            [
+                new(hunk.OldStart, goneAfter, [.. hunk.Removed.Take(cut)], []),
+                added > 0 ? hunk with { Removed = [] } : new(hunk.OldStart + cut, goneAfter, [.. hunk.Removed.Skip(cut)], [])
+            ]
+            : [hunk with { Added = [.. hunk.Added.Take(cut)] }, hunk with { NewStart = hunk.NewStart + cut, Added = [.. hunk.Added.Skip(cut)] }];
+        return halves.SelectMany(half => Halve(half, longest));
     }
 
     private string[]? Read(string path)

@@ -855,7 +855,7 @@ review:
     test-command: [bash, scripts/unit-tests-with-coverage.sh]
     coverage: true
     deliberate-mistakes: true
-    max-cost-usd: 6.00
+    max-tokens: 30000000
     # Where this project wrote its rules down: files, folders or patterns. ! leaves out. The first place wins.
     rule-sources: [REVIEW.md, docs/standards, docs/rules, "!docs/standards/skills", "!**/README.md"]
 

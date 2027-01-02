@@ -135,8 +135,9 @@ method that a worker had read. So code looks at what each changed method uses, a
 Questions **i**, **j** and **k** name the lines that code found. Without workers, the report lists them under **LOOKS WRONG**.
 
 Each question needs an answer: what handles it, why it cannot happen, or what goes wrong. Code checks that the place exists
-and asks once more for what is missing. Every changed method gets at least one question. A change gets at most 100, the
-methods with the most first and then the longest, and the report says how many methods got none.
+and asks once more for what is missing. Every changed method gets at least one question, however large the change is. Files
+are divided so that a worker gets about 50,000 characters of changed code and 40 questions at most, and a larger change gets
+more workers. Only a single part of a file with more questions than that stays with one worker.
 
 ### The project's own tools
 
@@ -237,9 +238,13 @@ from the base branch, no test, script or analysis tool runs, and a change to the
 
 ## What it costs
 
-`max-cost-usd` is held before the first worker starts, with an estimate from the size of the assignments. What does not fit
-is left out, the least important part first, and the report then starts with `INCOMPLETE` and names it. When not even the first
-assignment fits, no worker starts, and the report holds what code found. The estimate was measured once, with this repository's worker model, so another model costs something else. Every setting is in
+`max-tokens` is held before the first worker starts. The command does not run the model itself, so it cannot count tokens while
+they are spent. It estimates them from the size of the assignments: 25 tokens for each character, measured in two whole reviews.
+About 99% of that is input, because a worker sends everything it has read again with every step, and most providers charge less
+for that repeated part. So one number covers input and output. In those two reviews a million tokens cost about $0.20.
+
+What does not fit is left out, the least important part first, and the report then starts with `INCOMPLETE` and names it. When
+not even the first assignment fits, no worker starts, and the report holds what code found. Every setting is in
 [configuration](../configuration.md#reviewskeptic).
 
 ## What the workers can look up
