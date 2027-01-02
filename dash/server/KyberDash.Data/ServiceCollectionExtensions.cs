@@ -142,7 +142,7 @@ public static class ServiceCollectionExtensions
 
     /// <summary>Registers each reader of the store, and the wide contract that combines them.</summary>
     /// <remarks>
-    /// A host that registered its own <see cref="IRelationalStoreReader"/> first gets it from each of the six
+    /// A host that registered its own <see cref="IRelationalStoreReader"/> first gets it from each of the seven
     /// narrow contracts too, unless it registered that one itself, so no narrow read opens the built-in store.
     /// </remarks>
     /// <param name="services">Service collection to populate.</param>
@@ -156,6 +156,7 @@ public static class ServiceCollectionExtensions
             services.TryAddSingleton<ISessionSectionReader>(static provider => provider.GetRequiredService<IRelationalStoreReader>());
             services.TryAddSingleton<ISessionToolReader>(static provider => provider.GetRequiredService<IRelationalStoreReader>());
             services.TryAddSingleton<ISessionFigureReader>(static provider => provider.GetRequiredService<IRelationalStoreReader>());
+            services.TryAddSingleton<IModelUsageReader>(static provider => provider.GetRequiredService<IRelationalStoreReader>());
         }
 
         services.TryAddSingleton<SessionRecordReader>();
@@ -166,8 +167,8 @@ public static class ServiceCollectionExtensions
         services.TryAddSingleton<ISessionSectionReader, SessionSectionReader>();
         services.TryAddSingleton<ISessionToolReader, SessionToolReader>();
         services.TryAddSingleton<ISessionFigureReader, SessionFigureReader>();
-        services.TryAddSingleton<IRelationalStoreReader, RelationalStoreReader>();
         services.TryAddSingleton<IModelUsageReader, ModelUsageReader>();
+        services.TryAddSingleton<IRelationalStoreReader, RelationalStoreReader>();
     }
 
     /// <summary>

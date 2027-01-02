@@ -49,6 +49,11 @@ public interface IModelWindowSource
     Task<ModelWindowDownload> FetchAsync(CancellationToken cancellationToken);
 }
 
+/// <summary>A model that ran in at least one turn for which the tool gave no context size.</summary>
+/// <param name="Harness">Tool that ran the model.</param>
+/// <param name="Model">Model name as the tool wrote it.</param>
+public record UnsizedModel(string Harness, string Model);
+
 /// <summary>A session that ran a model in at least one turn for which the tool gave no context size.</summary>
 /// <param name="Harness">Tool that ran the model.</param>
 /// <param name="Model">Model name as the tool wrote it.</param>
@@ -58,6 +63,10 @@ public record UnsizedModelUse(string Harness, string Model, string SessionKey);
 /// <summary>Reads which models ran without a context size from the tool.</summary>
 public interface IModelUsageReader
 {
+    /// <summary>Lists each tool and model with such a turn once.</summary>
+    IReadOnlyList<UnsizedModel> ListUnsizedModels();
+
     /// <summary>Lists each tool, model and session with such a turn once.</summary>
-    IReadOnlyList<UnsizedModelUse> ListUnsizedModelUse();
+    /// <param name="models">Model names to look for, as the tools wrote them.</param>
+    IReadOnlyList<UnsizedModelUse> ListUnsizedModelUse(IReadOnlyCollection<string> models);
 }

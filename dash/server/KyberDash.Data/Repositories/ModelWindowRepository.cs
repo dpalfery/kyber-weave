@@ -34,16 +34,18 @@ public class ModelWindowRepository : IModelWindowRepository
             .Where(static vendor => string.Equals(vendor.Vendor, ModelWindowList.Name, StringComparison.Ordinal))
             .Select(static vendor => ReadTime(vendor.LastRefreshAtUtc))
             .FirstOrDefault();
-        IReadOnlyList<ModelWindowEntry> entries = refreshedAt > BundledAt && stored.Entries.Count > 0
+        bool isStoredNewer = refreshedAt > BundledAt && stored.Entries.Count > 0;
+        IReadOnlyList<ModelWindowEntry> entries = isStoredNewer
             ? [.. stored.Entries.Select(static entry => new ModelWindowEntry(entry.LookupId, entry.Vendor, entry.ContextWindow))]
             : Bundled.Value;
-        return new ModelWindowCatalog(new ModelWindowLookup(entries), entries.Count, refreshedAt);
+        return new ModelWindowCatalog(new ModelWindowLookup(entries), entries.Count, isStoredNewer ? refreshedAt : null);
     }
 
     /// <inheritdoc />
     public void Save(IReadOnlyList<ModelWindowEntry> entries, DateTimeOffset retrievedAt)
     {
         ArgumentNullException.ThrowIfNull(entries);
+        ArgumentOutOfRangeException.ThrowIfZero(entries.Count);
         string at = retrievedAt.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
         store.ReplaceModelContextWindowCatalog(new StoredModelCatalogSnapshot(
             "refreshed",

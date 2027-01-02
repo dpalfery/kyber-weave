@@ -1,3 +1,4 @@
+using System.Text.Json;
 using KyberDash.Application.Tests.Fakes;
 using KyberDash.Contracts.Repositories;
 using KyberDash.Core.Resilience;
@@ -11,6 +12,7 @@ namespace KyberDash.Data.Tests.Repositories;
 public class ModelWindowRepositoryTests
 {
     private const int ShippedRows = 5_518;
+    private const string ShippedListResource = "KyberDash.Data.Pricing.litellm-model-windows.json";
     private static readonly IReadOnlyList<ModelWindowEntry> Downloaded = [new ModelWindowEntry("claude-opus-5-5", "anthropic", 123_456)];
 
     [Fact]
@@ -21,6 +23,15 @@ public class ModelWindowRepositoryTests
         Assert.Equal(ShippedRows, catalog.RowCount);
         Assert.Null(catalog.LastRefreshAt);
         Assert.NotNull(catalog.Lookup.SizeOf("claude-code", "claude-opus-5-5"));
+    }
+
+    [Fact]
+    public void ShippedFile_HasNoRowThatIsNotUsed()
+    {
+        using Stream file = Assert.IsType<Stream>(typeof(ModelWindowRepository).Assembly.GetManifestResourceStream(ShippedListResource), exactMatch: false);
+        using JsonDocument document = JsonDocument.Parse(file);
+
+        Assert.Equal(ShippedRows, document.RootElement.EnumerateObject().Count());
     }
 
     [Fact]
@@ -39,6 +50,18 @@ public class ModelWindowRepositoryTests
     }
 
     [Fact]
+    public void Save_RefusesAnEmptyList()
+    {
+        InMemoryRelationalStore store = new();
+        ModelWindowRepository repository = new(store);
+        repository.Save(Downloaded, ModelWindowRepository.BundledAt.AddDays(1));
+
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => repository.Save([], ModelWindowRepository.BundledAt.AddDays(2)));
+
+        Assert.Equal(1, repository.Load().RowCount);
+    }
+
+    [Fact]
     public void Load_AfterAnUpgrade_PrefersTheNewerShippedList()
     {
         InMemoryRelationalStore store = new();
@@ -48,6 +71,6 @@ public class ModelWindowRepositoryTests
         ModelWindowCatalog catalog = new ModelWindowRepository(store).Load();
 
         Assert.Equal(ShippedRows, catalog.RowCount);
-        Assert.Equal(at, catalog.LastRefreshAt);
+        Assert.Null(catalog.LastRefreshAt);
     }
 }

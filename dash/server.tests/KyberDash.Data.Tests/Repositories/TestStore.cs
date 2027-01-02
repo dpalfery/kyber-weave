@@ -680,4 +680,12 @@ public sealed class TestStore :
     /// <inheritdoc />
     public IReadOnlyList<RecordProvenanceRow> ListRecordProvenance(string harnessId, string sourceKey) =>
         operational.ListRecordProvenance(harnessId, sourceKey);
+
+    /// <inheritdoc />
+    public IReadOnlyList<UnsizedModel> ListUnsizedModels() =>
+        reader.ListUnsizedModels();
+
+    /// <inheritdoc />
+    public IReadOnlyList<UnsizedModelUse> ListUnsizedModelUse(IReadOnlyCollection<string> models) =>
+        reader.ListUnsizedModelUse(models);
 }

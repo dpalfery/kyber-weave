@@ -17,11 +17,24 @@ internal sealed class ModelUsageReader : IModelUsageReader
     }
 
     /// <inheritdoc />
-    public IReadOnlyList<UnsizedModelUse> ListUnsizedModelUse() =>
+    public IReadOnlyList<UnsizedModel> ListUnsizedModels() =>
         database.QueryRows(
-            new UnsizedModelUses(),
-            static reader => new UnsizedModelUse(
+            new UnsizedModels(),
+            static reader => new UnsizedModel(
                 reader.GetString(reader.GetOrdinal("harness_id")),
-                reader.GetString(reader.GetOrdinal("model_id")),
-                reader.GetString(reader.GetOrdinal("session_key"))));
+                reader.GetString(reader.GetOrdinal("model_id"))));
+
+    /// <inheritdoc />
+    public IReadOnlyList<UnsizedModelUse> ListUnsizedModelUse(IReadOnlyCollection<string> models)
+    {
+        ArgumentNullException.ThrowIfNull(models);
+        return models.Count == 0
+            ? []
+            : database.QueryRows(
+                new UnsizedModelUses { Models = models },
+                static reader => new UnsizedModelUse(
+                    reader.GetString(reader.GetOrdinal("harness_id")),
+                    reader.GetString(reader.GetOrdinal("model_id")),
+                    reader.GetString(reader.GetOrdinal("session_key"))));
+    }
 }

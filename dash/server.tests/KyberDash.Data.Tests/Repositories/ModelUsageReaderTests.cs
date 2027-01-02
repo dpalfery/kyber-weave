@@ -1,3 +1,4 @@
+using KyberDash.Application.Tests.Fakes;
 using KyberDash.Contracts.Repositories;
 using KyberDash.Core.Resilience;
 using KyberDash.Data.Collector;
@@ -23,7 +24,8 @@ public sealed class ModelUsageReaderTests : IDisposable
             PhysicalRelationalStoreFileSystem.Instance);
         TestStore store = new(database, PhysicalRelationalStoreFileSystem.Instance);
         store.EnsureInitialized();
-        store.WriteBatch(new CollectedBatch(
+        InMemoryRelationalStore memory = new();
+        CollectedBatch batch = new(
             Source: new CollectedSource("claude-code", SourceKind.File, "/session.jsonl"),
             Sessions: [new CollectedSession("one", "claude-code", "one", Workspace: null, Title: null, ReportedUsage: [])],
             Records:
@@ -34,10 +36,18 @@ public sealed class ModelUsageReaderTests : IDisposable
                 Record("declared", "declared", declared: 1_000),
                 Record("synthetic", "synthetic", tokens: 0),
                 Record("no-model", model: null),
+                Record("total-only", "total", tokens: 0, reportedInput: 10),
             ],
-            Problems: []));
+            Problems: []);
+        store.WriteBatch(batch);
+        memory.WriteBatch(batch);
 
-        Assert.Equal([new UnsizedModelUse("claude-code", "silent", "one")], new ModelUsageReader(database).ListUnsizedModelUse());
+        foreach (IModelUsageReader reader in new IModelUsageReader[] { store, memory })
+        {
+            Assert.Equal([new UnsizedModel("claude-code", "silent"), new UnsizedModel("claude-code", "total")], reader.ListUnsizedModels());
+            Assert.Equal([new UnsizedModelUse("claude-code", "silent", "one")], reader.ListUnsizedModelUse(["silent", "reported", "declared"]));
+            Assert.Empty(reader.ListUnsizedModelUse([]));
+        }
     }
 
     private static CollectedRecord Record(
@@ -45,7 +55,8 @@ public sealed class ModelUsageReaderTests : IDisposable
         string? model,
         CollectedContextWindow? reported = null,
         long? declared = null,
-        long tokens = 10) => new(
+        long tokens = 10,
+        long? reportedInput = null) => new(
         RecordId: id,
         HarnessId: "claude-code",
         Op: RecordOp.LlmInvoke,
@@ -70,5 +81,6 @@ public sealed class ModelUsageReaderTests : IDisposable
         Signals: new CollectedRecordSignals(ErrorMessage: null, EditFailures: null, CorrectionRule: null, DeclaredContextWindow: declared)
         {
             ReportedContextWindow = reported,
-        });
+        },
+        ReportedInputTokens: reportedInput);
 }
