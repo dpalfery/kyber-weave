@@ -137,9 +137,9 @@ public class ReportedContextSizeFieldTests
             ModelTurnSizes(batch));
     }
 
-    /// <summary>A turn written before the file names a model does not keep the size from the model named next.</summary>
+    /// <summary>A turn written before the file names a model has the size, and the model named next has it too.</summary>
     [Fact]
-    public void Codex_ATurnWithoutAModelDoesNotClaimTheSize()
+    public void Codex_ATurnWithoutAModelLeavesTheSizeToTheNextModel()
     {
         const string Count = """{"timestamp":"2026-12-30T10:00:09.000Z","type":"event_msg","payload":{"type":"token_count","info":{"last_token_usage":{"input_tokens":50,"output_tokens":10}}}}""";
         string[] lines =
