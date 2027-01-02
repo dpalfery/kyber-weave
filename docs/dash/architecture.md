@@ -289,8 +289,9 @@ record with no token rows, and a per-class object whose omitted classes are null
 reported. The session overview shows an em dash for a null total. `fmtMeasuredTokens` prints
 `not measured` for a null figure. The turn inspector honors the API reported total and does not add reasoning into
 output. The keyed whole-turn drawer reads the per-turn route. An output-only payload has `tokens: null` and
-`output: 20`; the drawer shows that output, leaves missing classes as not recorded, and displays no invented
-total. A reported total appears only when the route sent one. The span inspector renders `result.tokens`. The store already treated a missing child row as not reported
+`output: 20`; the drawer shows that output and leaves missing classes as not recorded. A total is shown only when
+the route sent one: the browser never adds the classes up, and an absent total reads as not recorded like any other
+figure. The span inspector renders `result.tokens`, and says so when that read fails. The store already treated a missing child row as not reported
 ([ADR 0090](../adr/0090-kyberdash-relational-store.md)); the live receiver and the OTLP collectors now write that shape.
 
 ## High-level architecture
@@ -1598,10 +1599,16 @@ mapper does not read are not measurements. A malformed OpenCode cache-read besid
 cache-read zero. Antigravity does not write a cache-creation row from the generic cache-creation alias.
 Cache-only Codex keeps the cache row and invents no input row. When Codex input is present, cache greater
 than reported input is rejected and is not reinterpreted as exclusive. OpenCode rejects a negative reasoning
-counter even when output is absent; positive or zero reasoning without output writes no reasoning row. An omitted
-sibling class stays omitted. A reported zero stays a zero row, including a reasoning zero. Collectors do not
-clamp a negative counter to zero: `MapSpans` records a `TOKEN_NEGATIVE_*` problem and writes no record. Droid
-and Antigravity read the reasoning counter, including a measured zero.
+counter even when output is absent; positive or zero OpenCode reasoning without output writes no reasoning row,
+because OpenCode adds the two counters up. If that sum does not fit in a 64-bit counter, output is not measured. The
+other mappers keep a reasoning row whose output was not reported. An omitted sibling class stays omitted. A reported
+zero stays a zero row, including a reasoning zero. Collectors do not clamp a negative counter to zero, and a negative
+fraction rounds down: `MapSpans` records a `TOKEN_NEGATIVE_*` problem, or `TOKEN_REASONING_EXCEEDS_OUTPUT` for the
+reasoning counter, and writes no record. Droid and Antigravity read the reasoning counter, including a measured zero.
+
+A span with no token counter and no operation name is a model call only when its name is one a harness uses for
+nothing else (`CanonAdapters.IsModelCallName`); containing `llm` or ending in `.response` is not enough. Hydration
+marks each token class measured when the record has a row for it and not measurable when it has none.
 
 `OtlpLogMapper.ToCollectedRecord` follows the same per-class rule. It writes a token row only for a class the
 selected adapter marked measured. A present but malformed value, or an alias the adapter does not read, is not
@@ -1613,10 +1620,11 @@ name is `llm.invoke`. The production exported name of Codex `handle_responses` r
 in the telemetry inventory.
 
 The live JSON and protobuf decoders reject a span that lacks `startTimeUnixNano` or `endTimeUnixNano` before
-mapping; they do not persist a span with a null timestamp. The batch span mapper, given a constructed span whose
-start cannot be parsed, records `OTLP_SPAN_INVALID_TIMESTAMP` and writes no record. Collectors on this path do
-not stamp `1970-01-01`. A missing or non-finite duration stays `ReportedDurationMs = null` and writes no
-`record_reported_duration` row. The timeline API serializes that missing duration as null. File-side import-time
+mapping; they do not persist a span with a null timestamp. A start that cannot be parsed, or that is `0` (an unset
+protobuf field), records `OTLP_SPAN_INVALID_TIMESTAMP` and writes no record, in the live receiver and in the batch
+span mapper. Collectors on this path do not stamp `1970-01-01`. `SpanTiming` decides both rules. A duration that is
+missing, non-finite, negative or ends past the last calendar date stays `ReportedDurationMs = null` and writes no
+`record_reported_duration` row; the rest of the span is kept. The timeline API serializes that missing duration as null. File-side import-time
 timestamp fallbacks, invented prices, default model ids and nested identity redaction stay on their own issues.
 
 ### The SQLite source reader
