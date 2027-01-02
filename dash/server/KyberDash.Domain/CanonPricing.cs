@@ -1259,32 +1259,22 @@ public static partial class CanonPricing
 
     /// <summary>
     /// Derives a record group's context window: the reported window of its fullest turn wins
-    /// (<see cref="ReportedContextWindows"/>), else the first usable declared window, else <c>absent</c> for pure Antigravity bridge spans, else
-    /// <see cref="DefaultContextLimit"/> (<c>default</c>).
+    /// (<see cref="ReportedContextWindows"/>), else the first usable declared window, else <c>absent</c> for
+    /// pure Antigravity bridge spans, else <see cref="DefaultContextLimit"/> (<c>default</c>). A value that is
+    /// not a usable size counts as none.
     /// </summary>
     public static ContextWindowResult ContextLimitOf(IReadOnlyList<CanonicalRecord> records)
     {
         ArgumentNullException.ThrowIfNull(records);
-        ReportedContextWindows reported = new(records);
-        if (reported.AnyNamed)
-        {
-            return reported.SizeOfFullestTurn is long size
-                ? new ContextWindowResult(size, "reported")
-                : new ContextWindowResult(DefaultContextLimit, "default");
-        }
+        if (new ReportedContextWindows(records).SizeOfFullestTurn is long reported)
+            return new ContextWindowResult(reported, "reported");
 
-        string? firstDeclared = records
+        long? declared = records
             .Where(static record => string.Equals(record.Op, "llm.invoke", StringComparison.Ordinal))
-            .Select(DeclaredLimitOf)
-            .FirstOrDefault(static declared => declared is not null);
-
-        if (firstDeclared is not null)
-        {
-            long? limit = UsableLimit(firstDeclared);
-            return limit.HasValue
-                ? new ContextWindowResult(limit.Value, "declared")
-                : new ContextWindowResult(DefaultContextLimit, "default");
-        }
+            .Select(static record => UsableSizeAt(record, DeclaredContextLimitKey))
+            .FirstOrDefault(static size => size is not null);
+        if (declared.HasValue)
+            return new ContextWindowResult(declared.Value, "declared");
 
         if (AntigravityBridgeGroup(records))
             return new ContextWindowResult(0, "absent");
@@ -1695,48 +1685,33 @@ public static partial class CanonPricing
         return map;
     }
 
-    internal static string? ReportedLimitOf(CanonicalRecord record) =>
-        ReadNumericOrStringAttribute(record.Raw, ContextLimitKeys);
-
-    private static string? DeclaredLimitOf(CanonicalRecord record) =>
-        ReadNumericOrStringAttribute(record.Raw, [DeclaredContextLimitKey]);
-
-    private static string? ReadNumericOrStringAttribute(
-        IReadOnlyDictionary<string, JsonElement>? raw,
-        IReadOnlyList<string> keys)
+    /// <summary>
+    /// The context size a tool reported for <paramref name="record"/>: the first usable value under
+    /// <see cref="ContextLimitKeys"/>, or <see langword="null"/> when there is none.
+    /// </summary>
+    /// <param name="record">A model turn.</param>
+    public static long? ReportedSizeOf(CanonicalRecord record)
     {
-        if (raw is null)
-            return null;
-
-        foreach (string key in keys)
-        {
-            if (!raw.TryGetValue(key, out JsonElement value))
-                continue;
-
-            if (value.ValueKind == JsonValueKind.String)
-            {
-                string? s = value.GetString();
-                if (!string.IsNullOrEmpty(s))
-                    return s;
-            }
-            else if (value.ValueKind == JsonValueKind.Number && value.TryGetDouble(out double d) && double.IsFinite(d))
-            {
-                return d.ToString(CultureInfo.InvariantCulture);
-            }
-        }
-
-        return null;
+        ArgumentNullException.ThrowIfNull(record);
+        return ContextLimitKeys.Select(key => UsableSizeAt(record, key)).FirstOrDefault(static size => size is not null);
     }
 
-    internal static long? UsableLimit(string named)
+    private static long? UsableSizeAt(CanonicalRecord record, string key)
     {
-        if (double.TryParse(named, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.InvariantCulture, out double d) &&
-            d >= 1 && d < long.MaxValue)
-        {
-            return (long)d;
-        }
+        if (record.Raw is null || !record.Raw.TryGetValue(key, out JsonElement value))
+            return null;
 
-        return null;
+        double? size = value.ValueKind switch
+        {
+            JsonValueKind.Number when value.TryGetDouble(out double number) => number,
+            JsonValueKind.String when double.TryParse(
+                value.GetString(),
+                NumberStyles.Float | NumberStyles.AllowThousands,
+                CultureInfo.InvariantCulture,
+                out double text) => text,
+            _ => null,
+        };
+        return size is >= 1 and < long.MaxValue ? (long)size.Value : null;
     }
 
     private static bool IsAntigravityBridgeSpan(CanonicalRecord record) =>
