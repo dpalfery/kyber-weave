@@ -4,6 +4,7 @@ using KyberWeave.Contracts.Paths;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Squad.Deployment;
+using KyberWeave.Domain.Host;
 using KyberWeave.Domain.StatusLine;
 
 namespace KyberWeave.Application.Utilities;
@@ -45,20 +46,61 @@ public sealed class StatusLineHostService(
         string? path = environment.GetVariable("PATH");
         if (string.IsNullOrEmpty(path)) return false;
 
-        foreach (string directory in path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+        bool isWindows = environment.OperatingSystem == OperatingSystemKind.Windows;
+        char pathSeparator = isWindows ? ';' : ':';
+        string[] windowsExtensions = isWindows ? ResolveWindowsPathExtensions() : [];
+        bool hasExtension = isWindows && Path.HasExtension(executable);
+
+        foreach (string directory in path.Split(pathSeparator, StringSplitOptions.RemoveEmptyEntries))
         {
             string candidate = Path.Combine(directory, executable);
-            if (IsExecutableFile(candidate)) return true;
+            if (!isWindows)
+            {
+                if (IsExecutableFile(candidate, isWindows: false)) return true;
+                continue;
+            }
+
+            if (hasExtension && IsExecutableFile(candidate, isWindows: true))
+                return true;
+
+            foreach (string extension in windowsExtensions)
+            {
+                if (IsExecutableFile(candidate + extension, isWindows: true))
+                    return true;
+            }
         }
 
         return false;
     }
 
-    private bool IsExecutableFile(string candidate)
+    private string[] ResolveWindowsPathExtensions()
+    {
+        string? raw = environment.GetVariable("PATHEXT");
+        if (string.IsNullOrWhiteSpace(raw))
+            return [".exe", ".cmd", ".bat", ".com", ".EXE", ".CMD", ".BAT", ".COM"];
+
+        List<string> extensions = [];
+        foreach (string entry in raw.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            string normalized = entry.StartsWith('.') ? entry : "." + entry;
+            extensions.Add(normalized);
+            string lower = System.Globalization.CultureInfo.InvariantCulture.TextInfo.ToLower(normalized);
+            if (!string.Equals(lower, normalized, StringComparison.Ordinal))
+                extensions.Add(lower);
+        }
+
+        return extensions.Count > 0
+            ? [.. extensions]
+            : [".exe", ".cmd", ".bat", ".com", ".EXE", ".CMD", ".BAT", ".COM"];
+    }
+
+    private bool IsExecutableFile(string candidate, bool isWindows)
     {
         try
         {
-            return files.FileExists(candidate) && files.HasUserExecuteBit(candidate);
+            return isWindows
+                ? files.FileExists(candidate)
+                : files.FileExists(candidate) && files.HasUserExecuteBit(candidate);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -96,6 +138,9 @@ public sealed class StatusLineHostService(
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(physicalPath);
 
+        if (environment.OperatingSystem == OperatingSystemKind.Windows)
+            return true;
+
         return files.HasUserExecuteBit(physicalPath);
     }
 
@@ -109,11 +154,12 @@ public sealed class StatusLineHostService(
         ArgumentException.ThrowIfNullOrWhiteSpace(stagingRoot);
         ArgumentNullException.ThrowIfNull(deployed);
 
-        if (OperatingSystem.IsWindows()) return;
+        if (environment.OperatingSystem == OperatingSystemKind.Windows) return;
 
         foreach (StatusLineDeploymentFile file in deployed)
         {
-            if (!UtilitiesStatusLineArtifacts.RequiresExecutableBit(file.RelativePath)) continue;
+            if (!UtilitiesStatusLineArtifacts.RequiresExecutableBit(file.RelativePath, environment.OperatingSystem))
+                continue;
 
             string physicalPath = SquadPathPolicy.ResolveFile(stagingRoot, file.RelativePath, pathSemantics);
             if (!files.FileExists(physicalPath)) continue;

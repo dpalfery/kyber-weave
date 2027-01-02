@@ -234,7 +234,7 @@ export function renderStatusBarLines(summary: StatusLineSummary, columns: number
 /** Basename of a path, used as the repo label. */
 function basename(p: string | undefined): string | undefined {
   if (!p) return undefined;
-  const parts = p.replace(/\/+$/, '').split('/');
+  const parts = p.replace(/[/\\]+$/, '').split(/[/\\]/);
   return parts[parts.length - 1] || undefined;
 }
 

@@ -84,10 +84,12 @@ public sealed class UtilitiesCliCommandTests : IDisposable
 
     /// <summary>Every executable doctor probes, other than the optional <c>kyberdash</c> (C8).</summary>
     private static readonly string[] StubExecutables =
-        ["claude", "agy", "pi", "cmd", "bash", "jq", "git", "awk", "python3", "node"];
+        ["claude", "agy", "pi", "cmd", "bash", "jq", "git", "awk", "python3", "python", "pwsh", "node"];
 
     /// <summary>Every runtime prerequisite the T0 inventory declares, for the healthy-doctor case.</summary>
-    private static readonly string[] DeclaredPrerequisites = ["bash", "jq", "git", "awk", "python3", "node"];
+    private static readonly string[] DeclaredPrerequisites = OperatingSystem.IsWindows()
+        ? ["pwsh", "git", "python", "node"]
+        : ["bash", "jq", "git", "awk", "python3", "node"];
 
     /// <summary>
     /// The harness settings files this slice must never create, open, or modify, relative to the
@@ -199,6 +201,11 @@ public sealed class UtilitiesCliCommandTests : IDisposable
             AssertFileBytes(DeployedPath(token), ArtifactContent(token));
             Assert.Contains(Compact(StagingRoot(token)), output, StringComparison.Ordinal);
         }
+
+        string nonHostClaude = Path.Combine(
+            StagingRoot("claude"),
+            OperatingSystem.IsWindows() ? "statusline.sh" : "statusline.ps1");
+        Assert.False(File.Exists(nonHostClaude), $"Non-host Claude artifact '{nonHostClaude}' must not be staged.");
     }
 
     [Theory]
@@ -216,6 +223,13 @@ public sealed class UtilitiesCliCommandTests : IDisposable
 
         AssertExitCode(0, run);
         AssertFileBytes(DeployedPath(token), ArtifactContent(token));
+        if (token == "claude")
+        {
+            string nonHostClaude = Path.Combine(
+                StagingRoot("claude"),
+                OperatingSystem.IsWindows() ? "statusline.sh" : "statusline.ps1");
+            Assert.False(File.Exists(nonHostClaude), $"Non-host Claude artifact '{nonHostClaude}' must not be staged.");
+        }
         foreach (string other in HarnessTokens.Where(candidate =>
                      !string.Equals(candidate, token, StringComparison.Ordinal)))
             Assert.False(
@@ -237,11 +251,33 @@ public sealed class UtilitiesCliCommandTests : IDisposable
 
         // The snippet values, not merely the paths somewhere in the output: this is what the operator
         // copies into their own settings, so it is the value that must be absolute.
-        Assert.Contains(Compact($"\"command\": \"{DeployedPath("claude")}\""), output, StringComparison.Ordinal);
-        Assert.Contains(Compact($"\"command\": \"{DeployedPath("agy")}\""), output, StringComparison.Ordinal);
-        Assert.Contains(Compact($"\"extensions\": [\"{DeployedPath("pi")}\"]"), output, StringComparison.Ordinal);
-        Assert.Contains(Compact(DeployedPath("commandcode")), output, StringComparison.Ordinal);
-        Assert.Contains(Compact("~/.commandcode/mods/"), output, StringComparison.Ordinal);
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.Contains(
+                Compact(System.Text.Json.JsonSerializer.Serialize($"pwsh -File \"{DeployedPath("claude")}\"")),
+                output,
+                StringComparison.Ordinal);
+            Assert.Contains(
+                Compact(System.Text.Json.JsonSerializer.Serialize($"python \"{DeployedPath("agy")}\"")),
+                output,
+                StringComparison.Ordinal);
+            Assert.Contains(
+                Compact($"\"extensions\": [{System.Text.Json.JsonSerializer.Serialize(DeployedPath("pi"))}]"),
+                output,
+                StringComparison.Ordinal);
+            Assert.Contains(Compact(DeployedPath("commandcode")), output, StringComparison.Ordinal);
+            Assert.Contains(Compact(Path.Combine(_home, ".pi", "agent", "extensions")), output, StringComparison.Ordinal);
+            Assert.Contains(Compact(Path.Combine(_home, ".commandcode", "mods")), output, StringComparison.Ordinal);
+            Assert.DoesNotContain("%USERPROFILE%", output, StringComparison.Ordinal);
+        }
+        else
+        {
+            Assert.Contains(Compact($"\"command\": \"{DeployedPath("claude")}\""), output, StringComparison.Ordinal);
+            Assert.Contains(Compact($"\"command\": \"{DeployedPath("agy")}\""), output, StringComparison.Ordinal);
+            Assert.Contains(Compact($"\"extensions\": [\"{DeployedPath("pi")}\"]"), output, StringComparison.Ordinal);
+            Assert.Contains(Compact(DeployedPath("commandcode")), output, StringComparison.Ordinal);
+            Assert.Contains(Compact("~/.commandcode/mods/"), output, StringComparison.Ordinal);
+        }
         Assert.Contains(Compact(ApplyYourselfLine), output, StringComparison.Ordinal);
         Assert.DoesNotContain("\"command\":\"~", output, StringComparison.Ordinal);
         Assert.DoesNotContain("\"extensions\":[\"~", output, StringComparison.Ordinal);
@@ -251,7 +287,7 @@ public sealed class UtilitiesCliCommandTests : IDisposable
     public async Task DeployMarksTheCommandVariantsExecutableForTheirHarness()
     {
         if (OperatingSystem.IsWindows())
-            Assert.Skip("Kyber Utilities status-line artifacts are macOS and Linux only (D4).");
+            Assert.Skip("Windows has no POSIX executable bit.");
 
         AssertExitCode(0, await Run("utilities", "statusline", "deploy"));
 
@@ -414,11 +450,12 @@ public sealed class UtilitiesCliCommandTests : IDisposable
     {
         AssertExitCode(0, await Run("utilities", "statusline", "deploy"));
 
-        CliResult run = await RunIn(_checkout, StubBinWithout("jq"), "utilities", "statusline", "doctor");
+        string missingPrerequisite = OperatingSystem.IsWindows() ? "pwsh" : "jq";
+        CliResult run = await RunIn(_checkout, StubBinWithout(missingPrerequisite), "utilities", "statusline", "doctor");
 
         AssertExitCode(1, run);
         string output = Compact(run.Output);
-        Assert.Contains("jq", output, StringComparison.Ordinal);
+        Assert.Contains(missingPrerequisite, output, StringComparison.Ordinal);
         Assert.Contains("fail", output, StringComparison.Ordinal);
     }
 
@@ -426,7 +463,7 @@ public sealed class UtilitiesCliCommandTests : IDisposable
     public async Task DoctorExitsOneWhenAnOwnedCommandScriptLostItsExecutableBit()
     {
         if (OperatingSystem.IsWindows())
-            Assert.Skip("Kyber Utilities status-line artifacts are macOS and Linux only (D4).");
+            Assert.Skip("Windows has no POSIX executable bit.");
 
         AssertExitCode(0, await Run("utilities", "statusline", "deploy"));
         ClearExecutableBit(DeployedPath("claude"));
@@ -493,7 +530,7 @@ public sealed class UtilitiesCliCommandTests : IDisposable
         await File.WriteAllTextAsync(probe, "probe\n");
 
         if (!TryRemoveDeletePermission(stagingRoot, out UnixFileMode originalMode))
-            Assert.Skip("Kyber Utilities status-line artifacts are macOS and Linux only (D4).");
+            Assert.Skip("Windows has no POSIX directory-mode delete restriction.");
 
         try
         {
@@ -532,6 +569,12 @@ public sealed class UtilitiesCliCommandTests : IDisposable
             string directory = Path.Combine(_checkout, ToNative(ProductRelativePath), ProductDirectory(token));
             Directory.CreateDirectory(directory);
             File.WriteAllText(Path.Combine(directory, PrimaryFileName(token)), ArtifactContent(token));
+            if (token == "claude")
+            {
+                // Seed both POSIX and Windows variants beside each other, matching products/kyber-utilities/statusline/claude/.
+                File.WriteAllText(Path.Combine(directory, "statusline.sh"), ArtifactContent("claude", isWindows: false));
+                File.WriteAllText(Path.Combine(directory, "statusline.ps1"), ArtifactContent("claude", isWindows: true));
+            }
         }
     }
 
@@ -541,12 +584,18 @@ public sealed class UtilitiesCliCommandTests : IDisposable
         Directory.CreateDirectory(directory);
         foreach (string executable in executables)
         {
+            if (OperatingSystem.IsWindows())
+            {
+                string cmdPath = Path.Combine(directory, executable + ".cmd");
+                File.WriteAllText(cmdPath, $"@echo off\r\necho {executable} 9.9.9\r\n");
+                continue;
+            }
+
             string path = Path.Combine(directory, executable);
             File.WriteAllText(path, $"#!/bin/sh\necho \"{executable} 9.9.9\"\n");
-            if (!OperatingSystem.IsWindows())
-                File.SetUnixFileMode(
-                    path,
-                    UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            File.SetUnixFileMode(
+                path,
+                UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         }
     }
 
@@ -597,6 +646,11 @@ public sealed class UtilitiesCliCommandTests : IDisposable
             currentDirectory: workingDirectory,
             homeDirectory: _home,
             tempDirectory: Path.GetTempPath(),
+            operatingSystem: OperatingSystem.IsWindows()
+                ? KyberWeave.Domain.Host.OperatingSystemKind.Windows
+                : OperatingSystem.IsMacOS()
+                    ? KyberWeave.Domain.Host.OperatingSystemKind.MacOS
+                    : KyberWeave.Domain.Host.OperatingSystemKind.Linux,
             readVariable: name => variables.TryGetValue(name, out string? value) ? value : Environment.GetEnvironmentVariable(name));
         Func<ProcessStartInfo, string, CancellationToken, Task<ProcessResult>> versionProbe = async (startInfo, _, _) =>
         {
@@ -700,7 +754,7 @@ public sealed class UtilitiesCliCommandTests : IDisposable
     {
         return token switch
         {
-            "claude" => "statusline.sh",
+            "claude" => OperatingSystem.IsWindows() ? "statusline.ps1" : "statusline.sh",
             "agy" => "statusline.py",
             "pi" => "statusbar.ts",
             "commandcode" => "statusbar.ts",
@@ -711,11 +765,13 @@ public sealed class UtilitiesCliCommandTests : IDisposable
         };
     }
 
-    private static string ArtifactContent(string token)
+    private static string ArtifactContent(string token, bool? isWindows = null)
     {
         return token switch
         {
-            "claude" => "#!/bin/sh\necho synthetic-claude-statusline\n",
+            "claude" => (isWindows ?? OperatingSystem.IsWindows())
+                ? "#Requires -Version 7.0\nWrite-Output 'synthetic-claude-statusline'\n"
+                : "#!/bin/sh\necho synthetic-claude-statusline\n",
             "agy" => "#!/usr/bin/env python3\nprint(\"synthetic-agy-statusline\")\n",
             "pi" => "export default function activate() { /* synthetic pi status bar */ }\n",
             "commandcode" => "export default function (cmd) { /* synthetic commandcode status bar */ }\n",

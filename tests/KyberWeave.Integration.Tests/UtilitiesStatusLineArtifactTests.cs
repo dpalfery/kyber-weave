@@ -69,6 +69,7 @@ public sealed class UtilitiesStatusLineArtifactTests : IDisposable
 
     private const string StatusLineRootRelativePath = "products/kyber-utilities/statusline";
     private const string ClaudeArtifactRelativePath = StatusLineRootRelativePath + "/claude/statusline.sh";
+    private const string ClaudePowerShellArtifactRelativePath = StatusLineRootRelativePath + "/claude/statusline.ps1";
     private const string AgyArtifactRelativePath = StatusLineRootRelativePath + "/antigravity/statusline.py";
     private const string PiArtifactRelativePath = StatusLineRootRelativePath + "/pi/statusbar.ts";
     private const string CommandCodeArtifactRelativePath =
@@ -109,7 +110,8 @@ public sealed class UtilitiesStatusLineArtifactTests : IDisposable
 
     private static readonly string[] ExpectedKyberdashArguments = ["kyber", "antigravity-statusline"];
     private static readonly string[] NetworkCommands = ["curl", "wget", "nc"];
-    private static readonly string[] RuntimeCommands = ["bash", "sh", "jq", "awk", "python3", "node", "env"];
+    private static readonly string[] RuntimeCommands =
+        ["bash", "sh", "jq", "awk", "python3", "python", "pwsh", "node", "env"];
 
     /// <summary>Modules the extracted Pi extension must not import (T5's extraction boundary).</summary>
     private static readonly string[] ForbiddenCollectorImports =
@@ -143,6 +145,9 @@ public sealed class UtilitiesStatusLineArtifactTests : IDisposable
     [Fact]
     public async Task ClaudeVariantRendersEverySegmentTheInventoryDeclares()
     {
+        if (OperatingSystem.IsWindows())
+            Assert.Skip("Claude bash variant is POSIX-only; Windows uses statusline.ps1.");
+
         string artifact = RequireArtifact(ClaudeArtifactRelativePath);
         string bash = RequireRuntime("bash");
         Sandbox sandbox = new(_temp);
@@ -171,6 +176,9 @@ public sealed class UtilitiesStatusLineArtifactTests : IDisposable
     [Fact]
     public async Task ClaudeVariantReflectsGitPorcelainStateInItsRenderedOutput()
     {
+        if (OperatingSystem.IsWindows())
+            Assert.Skip("Claude bash variant is POSIX-only; Windows uses statusline.ps1.");
+
         string artifact = RequireArtifact(ClaudeArtifactRelativePath);
         string bash = RequireRuntime("bash");
         Sandbox sandbox = new(_temp);
@@ -187,6 +195,9 @@ public sealed class UtilitiesStatusLineArtifactTests : IDisposable
     [Fact]
     public async Task ClaudeVariantRendersAMissingContextPercentageAsAbsentRatherThanZero()
     {
+        if (OperatingSystem.IsWindows())
+            Assert.Skip("Claude bash variant is POSIX-only; Windows uses statusline.ps1.");
+
         string artifact = RequireArtifact(ClaudeArtifactRelativePath);
         string bash = RequireRuntime("bash");
         Sandbox sandbox = new(_temp);
@@ -206,6 +217,9 @@ public sealed class UtilitiesStatusLineArtifactTests : IDisposable
     [InlineData("")]
     public async Task ClaudeVariantExitsZeroAndRendersASafeFallbackOnMalformedJson(string standardInput)
     {
+        if (OperatingSystem.IsWindows())
+            Assert.Skip("Claude bash variant is POSIX-only; Windows uses statusline.ps1.");
+
         string artifact = RequireArtifact(ClaudeArtifactRelativePath);
         string bash = RequireRuntime("bash");
         Sandbox sandbox = new(_temp);
@@ -218,6 +232,9 @@ public sealed class UtilitiesStatusLineArtifactTests : IDisposable
     [Fact]
     public async Task ClaudeVariantWritesNoFileAnywhereInTheSandbox()
     {
+        if (OperatingSystem.IsWindows())
+            Assert.Skip("Claude bash variant is POSIX-only; Windows uses statusline.ps1.");
+
         string artifact = RequireArtifact(ClaudeArtifactRelativePath);
         string bash = RequireRuntime("bash");
         Sandbox sandbox = new(_temp);
@@ -234,6 +251,9 @@ public sealed class UtilitiesStatusLineArtifactTests : IDisposable
     [Fact]
     public async Task ClaudeVariantMakesNoNetworkCallThroughTheSandboxStubs()
     {
+        if (OperatingSystem.IsWindows())
+            Assert.Skip("Claude bash variant is POSIX-only; Windows uses statusline.ps1.");
+
         string artifact = RequireArtifact(ClaudeArtifactRelativePath);
         string bash = RequireRuntime("bash");
         Sandbox sandbox = new(_temp);
@@ -249,6 +269,9 @@ public sealed class UtilitiesStatusLineArtifactTests : IDisposable
     [Fact]
     public async Task ClaudeVariantDoesNotEchoAnEnvironmentValueIntoItsOutput()
     {
+        if (OperatingSystem.IsWindows())
+            Assert.Skip("Claude bash variant is POSIX-only; Windows uses statusline.ps1.");
+
         string artifact = RequireArtifact(ClaudeArtifactRelativePath);
         string bash = RequireRuntime("bash");
         Sandbox sandbox = new(_temp);
@@ -258,6 +281,217 @@ public sealed class UtilitiesStatusLineArtifactTests : IDisposable
         AssertSucceeded(result, "Claude");
         Assert.DoesNotContain(CanaryValue, result.StandardOutput, StringComparison.Ordinal);
         Assert.DoesNotContain(CanaryValue, result.StandardError, StringComparison.Ordinal);
+    }
+
+    // -----------------------------------------------------------------------------------------
+    // Claude (PowerShell): the Windows variant and its declared segments.
+    // -----------------------------------------------------------------------------------------
+
+    [Fact]
+    public async Task ClaudePowerShellVariantRendersEverySegmentTheInventoryDeclares()
+    {
+        string artifact = RequireArtifact(ClaudePowerShellArtifactRelativePath);
+        string pwsh = RequireRuntime("pwsh");
+        Sandbox sandbox = new(_temp);
+
+        ProcessResult result = await RunVariant(sandbox, pwsh, artifact, FixtureText(ClaudeFixture), false);
+
+        AssertSucceeded(result, "Claude PowerShell");
+        string output = result.StandardOutput;
+        AssertRendersValue(output, SyntheticUser + "@" + SyntheticHost, "user@host");
+        AssertRendersValue(output, ClaudeWorkspaceName, "shortened directory");
+        AssertRendersLabel(output, "git", "git branch");
+        AssertRendersValue(output, SyntheticBranch, "git branch");
+        AssertRendersLabel(output, "model", "model");
+        AssertRendersValue(output, ClaudeModelDisplayName, "model");
+        AssertRendersLabel(output, "output", "output style");
+        AssertRendersValue(output, ClaudeOutputStyleName, "output style");
+        AssertRendersLabel(output, "ctx", "context percentage");
+        AssertRendersValue(output, "42", "context percentage");
+        AssertRendersValue(output, "%", "context percentage");
+        AssertOmits(
+            output,
+            ClaudeWorkspacePath,
+            "the directory segment is declared shortened, so the full workspace path must not be rendered");
+    }
+
+    [Fact]
+    public async Task ClaudePowerShellVariantReflectsGitPorcelainStateAndToleratesCrlfInput()
+    {
+        string artifact = RequireArtifact(ClaudePowerShellArtifactRelativePath);
+        string pwsh = RequireRuntime("pwsh");
+        Sandbox sandbox = new(_temp);
+        string fixture = FixtureText(ClaudeFixture).Replace("\n", "\r\n", StringComparison.Ordinal);
+
+        sandbox.SetPorcelain(SyntheticPorcelainClean);
+        string clean = (await RunVariant(sandbox, pwsh, artifact, fixture, false)).StandardOutput;
+        sandbox.SetPorcelain(SyntheticPorcelainDirty);
+        string dirty = (await RunVariant(sandbox, pwsh, artifact, fixture, false)).StandardOutput;
+
+        Assert.NotEqual(clean, dirty);
+    }
+
+    [Fact]
+    public async Task ClaudePowerShellVariantRendersAMissingContextPercentageAsAbsentRatherThanZero()
+    {
+        string artifact = RequireArtifact(ClaudePowerShellArtifactRelativePath);
+        string pwsh = RequireRuntime("pwsh");
+        Sandbox sandbox = new(_temp);
+
+        string present = (await RunVariant(sandbox, pwsh, artifact, FixtureText(ClaudeFixture), false)).StandardOutput;
+        string zero = (await RunVariant(sandbox, pwsh, artifact, FixtureText(ClaudeZeroContextFixture), false)).StandardOutput;
+        string missing = (await RunVariant(sandbox, pwsh, artifact, FixtureText(ClaudeWithoutContextFixture), false))
+            .StandardOutput;
+
+        Assert.NotEqual(present, missing);
+        Assert.NotEqual(zero, missing);
+    }
+
+    [Fact]
+    public async Task ClaudePowerShellVariantIgnoresBooleanUsedPercentageAndFallsBack()
+    {
+        string artifact = RequireArtifact(ClaudePowerShellArtifactRelativePath);
+        string pwsh = RequireRuntime("pwsh");
+        Sandbox sandbox = new(_temp);
+        string booleanCtxPayload = FixtureText(ClaudeFixture)
+            .Replace("\"used_percentage\": 42", "\"used_percentage\": true", StringComparison.Ordinal);
+
+        ProcessResult result = await RunVariant(sandbox, pwsh, artifact, booleanCtxPayload, false);
+
+        AssertSucceeded(result, "Claude PowerShell");
+        AssertRendersValue(result.StandardOutput, "ctx:N/A", "boolean used_percentage fallback");
+    }
+
+    [Fact]
+    public async Task ClaudePowerShellVariantComputesContextRatioFallbackAndCwdFallback()
+    {
+        string artifact = RequireArtifact(ClaudePowerShellArtifactRelativePath);
+        string pwsh = RequireRuntime("pwsh");
+        Sandbox sandbox = new(_temp);
+        string ratioPayload = """
+                              {
+                                "cwd": "/synthetic/fallback-cwd-only",
+                                "model": { "display_name": "Kyber Synthetic" },
+                                "context_window": {
+                                  "context_window_size": 200,
+                                  "current_usage": {
+                                    "input_tokens": 50,
+                                    "cache_creation_input_tokens": 25,
+                                    "cache_read_input_tokens": 25
+                                  }
+                                }
+                              }
+                              """;
+
+        ProcessResult result = await RunVariant(sandbox, pwsh, artifact, ratioPayload, false);
+
+        AssertSucceeded(result, "Claude PowerShell ratio fallback");
+        AssertRendersValue(result.StandardOutput, "fallback-cwd-only", "cwd fallback");
+        AssertRendersValue(result.StandardOutput, "ctx:50%", "current_usage ratio fallback");
+    }
+
+    [Fact]
+    public async Task ClaudePowerShellVariantHonorsColumnsPaddingAndTruncationAndWindowsUserHostFallback()
+    {
+        string artifact = RequireArtifact(ClaudePowerShellArtifactRelativePath);
+        string pwsh = RequireRuntime("pwsh");
+        Sandbox sandbox = new(_temp);
+        ProcessStartInfo paddedInfo = VariantStartInfo(sandbox, pwsh, artifact, false);
+        _ = paddedInfo.Environment.Remove("USER");
+        _ = paddedInfo.Environment.Remove("HOSTNAME");
+        paddedInfo.Environment["USERNAME"] = "win-fallback-user";
+        paddedInfo.Environment["COMPUTERNAME"] = "WIN-HOST";
+        paddedInfo.Environment["COLUMNS"] = "200";
+
+        ProcessResult padded = await ProcessRunner.RunAsync(paddedInfo, FixtureText(ClaudeFixture), TimeSpan.FromSeconds(30));
+
+        AssertSucceeded(padded, "Claude PowerShell padded");
+        AssertRendersValue(padded.StandardOutput, "win-fallback-user@WIN-HOST", "USERNAME/COMPUTERNAME fallback");
+        Assert.Contains("     ", padded.StandardOutput, StringComparison.Ordinal);
+
+        ProcessStartInfo truncatedInfo = VariantStartInfo(sandbox, pwsh, artifact, false);
+        truncatedInfo.Environment["COLUMNS"] = "20";
+
+        ProcessResult truncated = await ProcessRunner.RunAsync(truncatedInfo, FixtureText(ClaudeFixture), TimeSpan.FromSeconds(30));
+
+        AssertSucceeded(truncated, "Claude PowerShell truncated");
+        AssertOmits(truncated.StandardOutput, "ctx:42%", "truncated at 20 columns must clip trailing segments");
+    }
+
+    [Theory]
+    [InlineData("{\"model\": ")]
+    [InlineData("not json at all")]
+    [InlineData("")]
+    public async Task ClaudePowerShellVariantExitsZeroAndRendersASafeFallbackOnMalformedJson(string standardInput)
+    {
+        string artifact = RequireArtifact(ClaudePowerShellArtifactRelativePath);
+        string pwsh = RequireRuntime("pwsh");
+        Sandbox sandbox = new(_temp);
+
+        ProcessResult result = await RunVariant(sandbox, pwsh, artifact, standardInput, false);
+
+        AssertSucceeded(result, "Claude PowerShell");
+    }
+
+    [Fact]
+    public async Task ClaudePowerShellVariantDoesNotEchoAnEnvironmentValueIntoItsOutput()
+    {
+        string artifact = RequireArtifact(ClaudePowerShellArtifactRelativePath);
+        string pwsh = RequireRuntime("pwsh");
+        Sandbox sandbox = new(_temp);
+
+        ProcessResult result = await RunVariant(sandbox, pwsh, artifact, FixtureText(ClaudeFixture), false);
+
+        AssertSucceeded(result, "Claude PowerShell");
+        Assert.DoesNotContain(CanaryValue, result.StandardOutput, StringComparison.Ordinal);
+        Assert.DoesNotContain(CanaryValue, result.StandardError, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ClaudePowerShellVariantWritesNoFileAnywhereInTheSandbox()
+    {
+        string artifact = RequireArtifact(ClaudePowerShellArtifactRelativePath);
+        string pwsh = RequireRuntime("pwsh");
+        Sandbox sandbox = new(_temp);
+        string artifactDirectory = Path.GetDirectoryName(artifact) ?? string.Empty;
+        Dictionary<string, string> before = Snapshot(sandbox.HomeDirectory, sandbox.WorkDirectory, artifactDirectory);
+
+        ProcessResult result = await RunVariant(sandbox, pwsh, artifact, FixtureText(ClaudeFixture), false);
+
+        AssertSucceeded(result, "Claude PowerShell");
+        AssertNoFilesChanged(before, Snapshot(sandbox.HomeDirectory, sandbox.WorkDirectory, artifactDirectory),
+            "the Claude PowerShell variant");
+    }
+
+    [Fact]
+    public async Task ClaudePowerShellVariantMakesNoNetworkCallThroughTheSandboxStubs()
+    {
+        string artifact = RequireArtifact(ClaudePowerShellArtifactRelativePath);
+        string pwsh = RequireRuntime("pwsh");
+        Sandbox sandbox = new(_temp);
+
+        ProcessResult result = await RunVariant(sandbox, pwsh, artifact, FixtureText(ClaudeFixture), false);
+
+        AssertSucceeded(result, "Claude PowerShell");
+        Assert.False(
+            File.Exists(sandbox.NetworkCalledFile),
+            "The Claude PowerShell variant invoked a network command (curl, wget, or nc); it opens no socket (C8).");
+    }
+
+    [Fact]
+    public async Task ClaudePowerShellVariantShortensWindowsBackslashWorkspacePaths()
+    {
+        string artifact = RequireArtifact(ClaudePowerShellArtifactRelativePath);
+        string pwsh = RequireRuntime("pwsh");
+        Sandbox sandbox = new(_temp);
+        string windowsPayload = FixtureText(ClaudeFixture)
+            .Replace("/synthetic/kyber-claude-workspace", @"C:\\Users\\alice\\repos\\kyber-claude-workspace", StringComparison.Ordinal);
+
+        ProcessResult result = await RunVariant(sandbox, pwsh, artifact, windowsPayload, false);
+
+        AssertSucceeded(result, "Claude PowerShell");
+        AssertRendersValue(result.StandardOutput, "repos/kyber-claude-workspace", "shortened Windows directory");
+        AssertOmits(result.StandardOutput, @"C:\Users\alice", "the full Windows workspace path must be shortened");
     }
 
     // -----------------------------------------------------------------------------------------
@@ -466,7 +700,9 @@ public sealed class UtilitiesStatusLineArtifactTests : IDisposable
             "The agy variant waited for the kyberdash hand-off to finish; it must return first (C8).");
 
         Assert.Equal(ExpectedKyberdashArguments, await File.ReadAllLinesAsync(sandbox.KyberdashArgvFile));
-        Assert.Equal(fixture, await File.ReadAllTextAsync(sandbox.KyberdashStdinFile));
+        Assert.Equal(
+            fixture.Replace("\r\n", "\n", StringComparison.Ordinal),
+            (await File.ReadAllTextAsync(sandbox.KyberdashStdinFile)).Replace("\r\n", "\n", StringComparison.Ordinal));
 
         ProcessResult withoutKyberdash = await RunVariant(sandbox, python, artifact, fixture, false);
         AssertSucceeded(withoutKyberdash, "agy");
@@ -490,6 +726,37 @@ public sealed class UtilitiesStatusLineArtifactTests : IDisposable
         AssertSucceeded(result, "agy");
         AssertRendersValue(result.StandardOutput, "AGY", "AGY badge");
         AssertRendersValue(result.StandardOutput, SyntheticBranch, "git branch");
+    }
+
+    [Fact]
+    public async Task AgyVariantResolvesConfigDirFromUserProfileWhenHomeIsUnset()
+    {
+        string artifact = RequireArtifact(AgyArtifactRelativePath);
+        string python = RequireRuntime("python3");
+        Sandbox sandbox = new(_temp);
+        string script = $"import sys; sys.path.insert(0, r'{Path.GetDirectoryName(artifact)}'); import statusline; print(statusline.resolve_config_dir())";
+        ProcessStartInfo startInfo = new(python)
+        {
+            WorkingDirectory = sandbox.WorkDirectory,
+            UseShellExecute = false,
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true
+        };
+        startInfo.ArgumentList.Add("-c");
+        startInfo.ArgumentList.Add(script);
+        sandbox.ConfigureEnvironment(startInfo, false);
+        _ = startInfo.Environment.Remove("HOME");
+        _ = startInfo.Environment.Remove("AGY_CONFIG_DIR");
+        startInfo.Environment["USERPROFILE"] = sandbox.HomeDirectory;
+
+        ProcessResult result = await ProcessRunner.RunAsync(startInfo, string.Empty, TimeSpan.FromSeconds(30));
+
+        AssertSucceeded(result, "Agy USERPROFILE fallback");
+        Assert.Equal(
+            Path.Combine(sandbox.HomeDirectory, ".gemini", "antigravity-cli"),
+            result.StandardOutput.Trim());
     }
 
     // -----------------------------------------------------------------------------------------
@@ -530,6 +797,27 @@ public sealed class UtilitiesStatusLineArtifactTests : IDisposable
         AssertRendersValue(rendered, "⏳", "turn count");
         AssertRendersValue(rendered, "7", "turn count");
         AssertRendersValue(rendered, "│", "compact footer separators");
+    }
+
+    [Fact]
+    public async Task PiExtensionExtractsRepoNameFromWindowsBackslashCwd()
+    {
+        string artifact = RequireArtifact(PiArtifactRelativePath);
+        string node = RequireRuntime("node");
+        Sandbox sandbox = new(_temp);
+        string reportPath = Path.Combine(sandbox.RecordDirectory, "pi-report-win.json");
+        string winFixturePath = Path.Combine(sandbox.RecordDirectory, "pi-fixture-win.json");
+        await File.WriteAllTextAsync(
+            winFixturePath,
+            FixtureText(PiFixture).Replace("/synthetic/kyber-pi-workspace", @"C:\\Users\\alice\\repos\\kyber-pi-workspace", StringComparison.Ordinal));
+
+        ProcessResult result = await RunPiHarness(sandbox, node, artifact, reportPath, "tui", $"PI_FIXTURE={winFixturePath}");
+
+        AssertSucceeded(result, "Pi Windows cwd");
+        string report = await File.ReadAllTextAsync(reportPath);
+        string rendered = string.Join("\n", ReportStrings(report, "footer"));
+        AssertRendersValue(rendered, PiWorkspaceName, "Windows repository name");
+        AssertOmits(rendered, @"C:\Users\alice", "Windows parent directory must not leak into repo label");
     }
 
     [Fact]
@@ -726,6 +1014,27 @@ public sealed class UtilitiesStatusLineArtifactTests : IDisposable
     }
 
     [Fact]
+    public async Task CommandCodeModExtractsRepoNameFromWindowsBackslashCwd()
+    {
+        string artifact = RequireArtifact(CommandCodeArtifactRelativePath);
+        string node = RequireRuntime("node");
+        Sandbox sandbox = new(_temp);
+        string reportPath = Path.Combine(sandbox.RecordDirectory, "cc-report-win.json");
+        string winFixturePath = Path.Combine(sandbox.RecordDirectory, "cc-fixture-win.json");
+        await File.WriteAllTextAsync(
+            winFixturePath,
+            FixtureText(CommandCodeFixture).Replace("/synthetic/kyber-commandcode-workspace", @"C:\\Users\\alice\\repos\\kyber-commandcode-workspace", StringComparison.Ordinal));
+
+        ProcessResult result = await RunCommandCodeHarness(sandbox, node, artifact, reportPath, "tui", $"CC_FIXTURE={winFixturePath}");
+
+        AssertSucceeded(result, "CommandCode Windows cwd");
+        string report = await File.ReadAllTextAsync(reportPath);
+        string rendered = string.Join("\n", ReportStrings(report, "setStatus"));
+        AssertRendersValue(rendered, CommandCodeWorkspaceName, "Windows repository name");
+        AssertOmits(rendered, @"C:\Users\alice", "Windows parent directory must not leak into repo label");
+    }
+
+    [Fact]
     public async Task CommandCodeModClearsItsSegmentOutsideTuiMode()
     {
         string artifact = RequireArtifact(CommandCodeArtifactRelativePath);
@@ -854,6 +1163,7 @@ public sealed class UtilitiesStatusLineArtifactTests : IDisposable
         string[] artifacts =
         [
             RequireArtifact(ClaudeArtifactRelativePath),
+            RequireArtifact(ClaudePowerShellArtifactRelativePath),
             RequireArtifact(AgyArtifactRelativePath),
             RequireArtifact(PiArtifactRelativePath),
             RequireArtifact(CommandCodeArtifactRelativePath)
@@ -885,9 +1195,6 @@ public sealed class UtilitiesStatusLineArtifactTests : IDisposable
     /// </summary>
     private static string RequireArtifact(string relativePath)
     {
-        if (OperatingSystem.IsWindows())
-            Assert.Skip("Kyber Utilities status-line artifacts are macOS and Linux only (D4).");
-
         string path = Path.Combine(Corpus.Root, ToNative(relativePath));
         Assert.True(
             File.Exists(path),
@@ -898,8 +1205,10 @@ public sealed class UtilitiesStatusLineArtifactTests : IDisposable
 
     private static string RequireRuntime(string command)
     {
-        string path = HostPath.Find(command) ?? string.Empty;
-        if (path.Length == 0)
+        string? path = HostPath.Find(command);
+        if (string.IsNullOrEmpty(path) && command == "python3")
+            path = HostPath.Find("python");
+        if (string.IsNullOrEmpty(path))
             Assert.Skip($"The '{command}' runtime is not available, so this artifact case is skipped.");
         return path;
     }
@@ -965,6 +1274,11 @@ public sealed class UtilitiesStatusLineArtifactTests : IDisposable
             RedirectStandardError = true,
             CreateNoWindow = true
         };
+        if (artifactPath.EndsWith(".ps1", StringComparison.OrdinalIgnoreCase))
+        {
+            startInfo.ArgumentList.Add("-NoProfile");
+            startInfo.ArgumentList.Add("-File");
+        }
         startInfo.ArgumentList.Add(artifactPath);
         sandbox.ConfigureEnvironment(startInfo, withKyberdash);
         return startInfo;
@@ -1300,13 +1614,23 @@ public sealed class UtilitiesStatusLineArtifactTests : IDisposable
             CommandCodeHarnessPath = Path.Combine(temp.Path, CommandCodeHarnessFileName);
             File.WriteAllText(CommandCodeHarnessPath, CommandCodeHarnessScript);
 
-            WriteStub(Path.Combine(StubDirectory, "git"), GitStubScript);
-            WriteStub(Path.Combine(StubDirectory, "hostname"), HostnameStubScript);
-            WriteStub(Path.Combine(StubDirectory, "whoami"), WhoamiStubScript);
-            WriteStub(Path.Combine(StubDirectory, "id"), IdStubScript);
-            foreach (string networkCommand in NetworkCommands)
-                WriteStub(Path.Combine(StubDirectory, networkCommand), NetworkStubScript);
-            WriteStub(Path.Combine(KyberdashDirectory, "kyberdash"), KyberdashStubScript);
+            if (OperatingSystem.IsWindows())
+            {
+                WriteWindowsStub(Path.Combine(StubDirectory, "git.cmd"), GitWindowsStubScript);
+                foreach (string networkCommand in NetworkCommands)
+                    WriteWindowsStub(Path.Combine(StubDirectory, networkCommand + ".cmd"), NetworkWindowsStubScript);
+                WriteWindowsStub(Path.Combine(KyberdashDirectory, "kyberdash.cmd"), KyberdashWindowsStubScript);
+            }
+            else
+            {
+                WriteStub(Path.Combine(StubDirectory, "git"), GitStubScript);
+                WriteStub(Path.Combine(StubDirectory, "hostname"), HostnameStubScript);
+                WriteStub(Path.Combine(StubDirectory, "whoami"), WhoamiStubScript);
+                WriteStub(Path.Combine(StubDirectory, "id"), IdStubScript);
+                foreach (string networkCommand in NetworkCommands)
+                    WriteStub(Path.Combine(StubDirectory, networkCommand), NetworkStubScript);
+                WriteStub(Path.Combine(KyberdashDirectory, "kyberdash"), KyberdashStubScript);
+            }
 
             RuntimeDirectory = LinkRuntimeCommands(temp.Path);
         }
@@ -1365,6 +1689,22 @@ public sealed class UtilitiesStatusLineArtifactTests : IDisposable
             startInfo.Environment["HOSTNAME"] = SyntheticHost;
             startInfo.Environment["SHELL"] = "/bin/sh";
             startInfo.Environment["TERM"] = "dumb";
+            if (OperatingSystem.IsWindows())
+            {
+                startInfo.Environment["USERPROFILE"] = HomeDirectory;
+                startInfo.Environment["USERNAME"] = SyntheticUser;
+                startInfo.Environment["COMPUTERNAME"] = SyntheticHost;
+                foreach (string winVar in (string[])
+                         [
+                             "SystemRoot", "COMSPEC", "PATHEXT", "TEMP", "TMP",
+                             "LOCALAPPDATA", "APPDATA", "ProgramFiles", "ProgramFiles(x86)", "SystemDrive"
+                         ])
+                {
+                    string? val = Environment.GetEnvironmentVariable(winVar);
+                    if (!string.IsNullOrEmpty(val))
+                        startInfo.Environment[winVar] = val;
+                }
+            }
             startInfo.Environment[CanaryVariable] = CanaryValue;
             startInfo.Environment["STUB_GIT_BRANCH_FILE"] = GitBranchFile;
             startInfo.Environment["STUB_GIT_PORCELAIN_FILE"] = GitPorcelainFile;
@@ -1376,6 +1716,12 @@ public sealed class UtilitiesStatusLineArtifactTests : IDisposable
             // before the artifact runs — HOME is snapshotted, so redirect bytecode outside it.
             startInfo.Environment["PYTHONPYCACHEPREFIX"] =
                 Path.Combine(Path.GetTempPath(), "kw-statusline-pycache");
+            // pwsh is a .NET host that writes diagnostics lockfiles and XDG state under HOME at startup.
+            startInfo.Environment["DOTNET_EnableDiagnostics"] = "0";
+            string pwshStateRoot = Path.Combine(Path.GetTempPath(), "kw-statusline-pwsh");
+            startInfo.Environment["XDG_DATA_HOME"] = Path.Combine(pwshStateRoot, "data");
+            startInfo.Environment["XDG_CONFIG_HOME"] = Path.Combine(pwshStateRoot, "config");
+            startInfo.Environment["XDG_CACHE_HOME"] = Path.Combine(pwshStateRoot, "cache");
         }
 
         private string PathValue(bool withKyberdash)
@@ -1397,12 +1743,22 @@ public sealed class UtilitiesStatusLineArtifactTests : IDisposable
         private static IReadOnlyList<string> SystemDirectories => SystemUtilityDirectories;
 
         private static readonly string[] SystemUtilityDirectories =
-            [.. new[] { "/bin", "/usr/bin", "/usr/sbin", "/sbin" }.Where(Directory.Exists)];
+            [
+                .. (OperatingSystem.IsWindows()
+                    ? new[] { Environment.GetFolderPath(Environment.SpecialFolder.System) }
+                    : new[] { "/bin", "/usr/bin", "/usr/sbin", "/sbin" })
+                .Where(path => !string.IsNullOrEmpty(path) && Directory.Exists(path))
+            ];
 
         private static void WriteStub(string path, string content)
         {
             File.WriteAllText(path, content);
             ExecutableFile.Mark(path);
+        }
+
+        private static void WriteWindowsStub(string path, string content)
+        {
+            File.WriteAllText(path, content.Replace("\n", "\r\n", StringComparison.Ordinal));
         }
 
         /// <summary>
@@ -1426,6 +1782,14 @@ public sealed class UtilitiesStatusLineArtifactTests : IDisposable
                 if (resolved is null)
                     continue;
 
+                if (OperatingSystem.IsWindows())
+                {
+                    string wrapper = Path.Combine(directory, command + ".cmd");
+                    if (!File.Exists(wrapper))
+                        File.WriteAllText(wrapper, $"@echo off\r\n\"{resolved}\" %*\r\n");
+                    continue;
+                }
+
                 string link = Path.Combine(directory, command);
                 if (File.Exists(link))
                     continue;
@@ -1436,6 +1800,39 @@ public sealed class UtilitiesStatusLineArtifactTests : IDisposable
             return directory;
         }
     }
+
+    private const string GitWindowsStubScript = """
+                                                @echo off
+                                                setlocal enabledelayedexpansion
+                                                for %%a in (%*) do (
+                                                  if "%%~a"=="status" (
+                                                    type "%STUB_GIT_PORCELAIN_FILE%"
+                                                    exit /b 0
+                                                  )
+                                                )
+                                                type "%STUB_GIT_BRANCH_FILE%"
+                                                exit /b 0
+                                                """;
+
+    private const string NetworkWindowsStubScript = """
+                                                    @echo off
+                                                    type nul > "%KYBER_STUB_RECORD_DIR%\network-called"
+                                                    exit /b 1
+                                                    """;
+
+    private const string KyberdashWindowsStubScript = """
+                                                      @echo off
+                                                      type nul > "%KYBER_STUB_RECORD_DIR%\kyberdash-started"
+                                                      (for %%a in (%*) do echo %%~a) > "%KYBER_STUB_RECORD_DIR%\kyberdash-argv"
+                                                      findstr "^" > "%KYBER_STUB_RECORD_DIR%\kyberdash-stdin"
+                                                      :wait
+                                                      if not exist "%KYBER_STUB_RELEASE_FILE%" (
+                                                        ping -n 1 127.0.0.1 >nul
+                                                        goto wait
+                                                      )
+                                                      type nul > "%KYBER_STUB_RECORD_DIR%\kyberdash-finished"
+                                                      exit /b 0
+                                                      """;
 
     // -----------------------------------------------------------------------------------------
     // Stub scripts and the Pi node --test harness.

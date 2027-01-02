@@ -1234,13 +1234,15 @@ jobs:
 
       # GateProgramPathTests is here because it starts a program by a path without .exe, which only
       # Windows can answer. A Windows-only test this filter does not name runs nowhere.
+      # UtilitiesStatusLineArtifactTests and UtilitiesCliCommandTests prove the PowerShell/Windows
+      # status-line artifacts and CLI deployment/doctor/guidance on windows-latest and macos-latest.
       - name: Run Squad filesystem contract
         if: steps.verdict.outputs.skip != 'true'
         run: >
           dotnet test tests/KyberWeave.Integration.Tests/KyberWeave.Integration.Tests.csproj
           -c ${{ env.CONFIGURATION }}
           --no-restore
-          --filter "FullyQualifiedName~SquadDeploymentState|FullyQualifiedName~PhysicalFileSystemContractTests|FullyQualifiedName~SelfUpdate|FullyQualifiedName~GateProgramPathTests"
+          --filter "FullyQualifiedName~SquadDeploymentState|FullyQualifiedName~PhysicalFileSystemContractTests|FullyQualifiedName~SelfUpdate|FullyQualifiedName~GateProgramPathTests|FullyQualifiedName~UtilitiesStatusLineArtifactTests|FullyQualifiedName~UtilitiesCliCommandTests"
 
       # The receipt is written only on the miss path, so a hit never refreshes saved_at_epoch and a job
       # that keeps hitting ages out on schedule. A cache-reserve race must not fail a green job: the

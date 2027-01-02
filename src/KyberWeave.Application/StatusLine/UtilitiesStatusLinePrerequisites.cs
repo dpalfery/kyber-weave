@@ -1,3 +1,4 @@
+using KyberWeave.Domain.Host;
 using KyberWeave.Domain.StatusLine;
 
 namespace KyberWeave.Application.StatusLine;
@@ -14,17 +15,60 @@ public static class UtilitiesStatusLinePrerequisites
     public const string KyberDashExecutable = "kyberdash";
 
     /// <summary>
-    ///     The runtime prerequisites for <paramref name="target" />.
+    ///     The runtime prerequisites for <paramref name="target" /> on POSIX hosts.
+    /// </summary>
+    public static IReadOnlyList<UtilitiesStatusLinePrerequisite> For(StatusLineTarget target) =>
+        For(target, OperatingSystemKind.Linux);
+
+    /// <summary>
+    ///     The runtime prerequisites for <paramref name="target" /> on <paramref name="operatingSystem" />.
     /// </summary>
     /// <remarks>
-    ///     The lists come from the plan's T0 inventory, not from guesswork: Claude's bash script needs
-    ///     <c>bash</c>, <c>jq</c>, <c>git</c>, and <c>awk</c>; the <c>agy</c> Python script needs
-    ///     <c>python3</c> and <c>git</c>; the Pi extension needs the Node runtime. A variant whose
-    ///     runtime is missing degrades to a printed fallback rather than failing a status line, which is
-    ///     why doctor reports a missing prerequisite with a remedy instead of aborting.
+    ///     On POSIX, Claude's bash script needs <c>bash</c>, <c>jq</c>, <c>git</c>, and <c>awk</c>, and
+    ///     <c>agy</c> needs <c>python3</c> and <c>git</c>. On Windows, Claude's PowerShell script needs
+    ///     <c>pwsh</c> and <c>git</c>, and <c>agy</c> needs <c>python</c> and <c>git</c>.
     /// </remarks>
-    public static IReadOnlyList<UtilitiesStatusLinePrerequisite> For(StatusLineTarget target)
+    public static IReadOnlyList<UtilitiesStatusLinePrerequisite> For(
+        StatusLineTarget target,
+        OperatingSystemKind operatingSystem)
     {
+        if (operatingSystem == OperatingSystemKind.Windows)
+        {
+            return target switch
+            {
+                StatusLineTarget.Claude =>
+                [
+                    new UtilitiesStatusLinePrerequisite("pwsh",
+                        "Install PowerShell 7+, for example 'winget install Microsoft.PowerShell'."),
+                    new UtilitiesStatusLinePrerequisite("git",
+                        "Install Git for Windows, for example 'winget install Git.Git'.")
+                ],
+                StatusLineTarget.Agy =>
+                [
+                    new UtilitiesStatusLinePrerequisite("python",
+                        "Install Python 3, for example 'winget install Python.Python.3.12'."),
+                    new UtilitiesStatusLinePrerequisite("git",
+                        "Install Git for Windows, for example 'winget install Git.Git'.")
+                ],
+                StatusLineTarget.Pi =>
+                [
+                    new UtilitiesStatusLinePrerequisite("node",
+                        "Install Node.js, the Pi extension runtime, for example 'winget install OpenJS.NodeJS.LTS'.")
+                ],
+                StatusLineTarget.CommandCode =>
+                [
+                    new UtilitiesStatusLinePrerequisite("node",
+                        "Install Node.js, the CommandCode mod runtime, for example 'winget install OpenJS.NodeJS.LTS'."),
+                    new UtilitiesStatusLinePrerequisite("git",
+                        "Install Git for Windows, for example 'winget install Git.Git'.")
+                ],
+                _ => throw new ArgumentOutOfRangeException(
+                    nameof(target),
+                    target,
+                    "No prerequisite list exists for this target.")
+            };
+        }
+
         return target switch
         {
             StatusLineTarget.Claude =>

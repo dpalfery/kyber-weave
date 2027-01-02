@@ -13,8 +13,8 @@ status: draft
 
 `kyber-weave utilities statusline` deploys Kyber-owned status-line artifacts to per-user
 locations, records them in its own receipt, and prints the exact snippet you apply to your own
-harness settings. It is **per-user scope, macOS and Linux only**, and it never touches a shared
-settings file.
+harness settings. It is **per-user scope** on macOS, Linux, and Windows, and it never touches a
+shared settings file.
 
 This guide covers the four commands, the per-harness activation snippets, the import and
 privacy-review process, and what `doctor` checks. Read
@@ -50,9 +50,9 @@ kyber-weave utilities statusline remove
   states that **you** apply it.
 - **`status`** compares each owned file against its recorded digest and reports ok, missing, or
   drift.
-- **`doctor`** checks receipt checksums and the executable bit for each owned file, and checks
-  runtime prerequisites. It exits `0` when healthy, `1` on issues, and `2` on a client-input
-  error — the same convention as `squad doctor`.
+- **`doctor`** checks receipt checksums and the executable bit (macOS/Linux only) for each owned
+  file, and checks runtime prerequisites. It exits `0` when healthy, `1` on issues, and `2` on
+  a client-input error — the same convention as `squad doctor`.
 - **`remove`** deletes only files the receipt owns and that still match their digest.
 
 ### Exit codes
@@ -145,9 +145,14 @@ host exposes no cost API, and `/statusline off` hides the whole row.
 
 `doctor` checks:
 
-- receipt checksum health and the executable bit for each owned file;
-- runtime prerequisites where the import inventory declares them: `jq`, `git`, and `awk` for
-  Claude Code; `python3` and `git` for `agy`; `node` for Pi; `node` and `git` for Command Code;
+- receipt checksum health (existence, readability, and SHA-256 verification) for each owned file,
+  plus the executable bit on macOS/Linux (Windows skips the POSIX executable-bit check and relies
+  on `pwsh` on `PATH` plus a readable `.ps1` without invoking `pwsh -File` during `doctor`);
+- runtime prerequisites where the import inventory declares them:
+  - macOS/Linux: `bash`, `jq`, `git`, and `awk` for Claude Code; `python3` and `git` for `agy`;
+    `node` for Pi; `node` and `git` for Command Code;
+  - Windows: `pwsh` (Claude Code only, with version probe) and `git` for Claude Code; `python` and
+    `git` for `agy`; `node` for Pi; `node` and `git` for Command Code;
 - each harness binary and its version;
 - for `agy`, whether `kyberdash` is present — a **warning**, not a failure, because the hand-off
   is optional;
@@ -212,7 +217,7 @@ implementations. Nothing enters the repository until it has been reviewed and sc
 | **No settings ownership** | Kyber Utilities never creates, edits, merges, backs up, restores, or reads a shared harness settings file, for any harness or command, including `--dry-run`. |
 | **No auto-load deployment** | Deployed files go to a Kyber-owned staging location. Nothing is written into a directory a harness auto-loads (Pi `~/.pi/agent/extensions/`, Command Code `~/.commandcode/mods/`). |
 | **Manual activation** | The tool prints guidance; you edit your own settings. A deployed file is inert until you do. |
-| **Per-user scope** | macOS and Linux only. Project-scope deployment is out of scope. |
+| **Per-user scope** | macOS, Linux, and Windows. Project-scope deployment is out of scope. |
 | **Own receipt** | Kyber Utilities records its owned files in its own receipt, separate from Kyber-Squad's. |
 | **No wider platform** | No plugin registry, no generic utility schema, no second utility type. |
 | **Recorder is the only side effect** | The imported scripts open no sockets and write no files, except the background `kyberdash` hand-off. |
@@ -223,12 +228,19 @@ implementations. Nothing enters the repository until it has been reviewed and sc
 
 ## Windows
 
-**Windows: not supported; see [issue #163](https://github.com/dpalfery/kyber-weave/issues/163).**
-This slice is per-user scope on macOS and Linux only. Issue #163 records how Windows support would
-be built: PowerShell variants for the command-type status lines, Windows roots for each harness,
-forward-slash or escaped JSON paths in activation guidance, `pwsh -File` instead of the executable
-bit, line-ending handling, a `pwsh` prerequisite check, and a Windows CI leg for the artifact
-tests.
+On Windows, `kyber-weave utilities statusline`:
+
+- stages `claude/statusline.ps1` (PowerShell 7+) instead of `claude/statusline.sh` for Claude Code,
+  while `agy` (`statusline.py`), Pi (`statusbar.ts`), and Command Code (`statusbar.ts`) run their
+  cross-platform scripts;
+- resolves `PATHEXT` extensions (`.COM`, `.EXE`, `.BAT`, `.CMD`) on `PATH` and skips POSIX
+  execute-bit checks;
+- emits JSON-escaped absolute Windows paths (never `~`), using `pwsh -File "<path>"` for Claude
+  Code and `python "<path>"` for `agy`;
+- checks `pwsh` (and its version) plus `git` for Claude Code, and `python` plus `git` for `agy`;
+- resolves the `agy` Windows root to `%USERPROFILE%\.gemini\antigravity-cli` with
+  `AGY_CONFIG_DIR` as the override (matching the repository's `antigravity-cli` convention;
+  issue #163 noted an unverified `%APPDATA%\antigravity-cli` hypothesis that is not used).
 
 ---
 
@@ -240,4 +252,3 @@ tests.
 - [Kyber-Squad architecture](../kyber-squad/architecture.md) — the sibling boundary that rejects owning settings files
 - [KyberDash runbook](../dash/runbook.md) — the `kyberdash kyber antigravity-statusline` stream contract
 - [Honest unobservability](../rules/honest-unobservability.md) — missing values render as absent, never zero
-- [Windows support](https://github.com/dpalfery/kyber-weave/issues/163)

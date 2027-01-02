@@ -1,5 +1,6 @@
 using KyberWeave.Application.StatusLine;
 using KyberWeave.Core.Squad.Deployment;
+using KyberWeave.Domain.Host;
 using KyberWeave.Domain.StatusLine;
 using Spectre.Console;
 
@@ -17,14 +18,28 @@ internal static class UtilitiesStatusLineOutput
     /// <param name="console">Receives the snippet.</param>
     /// <param name="target">The harness the snippet activates.</param>
     /// <param name="commandAbsolutePath">The absolute path of the deployed artifact.</param>
-    public static void PrintActivationGuidance(IAnsiConsole console, StatusLineTarget target, string commandAbsolutePath)
+    /// <param name="operatingSystem">The host operating system family.</param>
+    /// <param name="roots">Resolved per-user roots, used to name absolute auto-load directories on Windows.</param>
+    public static void PrintActivationGuidance(
+        IAnsiConsole console,
+        StatusLineTarget target,
+        string commandAbsolutePath,
+        OperatingSystemKind operatingSystem = OperatingSystemKind.Linux,
+        StatusLineTargetRoots? roots = null)
     {
         ArgumentNullException.ThrowIfNull(console);
 
+        string? autoLoadDirectory = roots is not null && roots.ResolveAutoLoadDirectories(target) is { Count: > 0 } autoLoadDirs
+            ? autoLoadDirs[0]
+            : null;
         string token = UtilitiesStatusLineTargetCatalog.GetToken(target);
         console.WriteLine();
         console.MarkupLine($"[bold]Activation — {Markup.Escape(token)}[/]");
-        foreach (string line in UtilitiesStatusLineActivationGuidance.Build(target, commandAbsolutePath))
+        foreach (string line in UtilitiesStatusLineActivationGuidance.Build(
+                     target,
+                     commandAbsolutePath,
+                     operatingSystem,
+                     autoLoadDirectory))
             console.WriteLine(line);
 
         console.WriteLine(UtilitiesStatusLineActivationGuidance.ApplyYourselfLine);
@@ -38,16 +53,18 @@ internal static class UtilitiesStatusLineOutput
     /// <param name="stagingRoot">The harness staging root the deployment writes beneath.</param>
     /// <param name="files">The artifacts the deployment owns.</param>
     /// <param name="semantics">The filesystem's containment rules.</param>
+    /// <param name="operatingSystem">The host operating system family.</param>
     /// <returns>The absolute path, or null when the set does not carry the primary file.</returns>
     public static string? ResolvePrimaryCommandPath(
         StatusLineTarget target,
         string stagingRoot,
         IReadOnlyList<StatusLineDeploymentFile> files,
-        IFileSystemPathSemantics semantics)
+        IFileSystemPathSemantics semantics,
+        OperatingSystemKind operatingSystem = OperatingSystemKind.Linux)
     {
         ArgumentNullException.ThrowIfNull(files);
 
-        string primaryFileName = UtilitiesStatusLineArtifacts.PrimaryFileName(target);
+        string primaryFileName = UtilitiesStatusLineArtifacts.PrimaryFileName(target, operatingSystem);
         foreach (StatusLineDeploymentFile file in files)
             if (string.Equals(Path.GetFileName(file.RelativePath), primaryFileName, StringComparison.Ordinal))
                 return SquadPathPolicy.ResolveFile(stagingRoot, file.RelativePath, semantics);

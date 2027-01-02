@@ -12,10 +12,10 @@ last-reviewed: 2026-09-28
 > **Deploy Kyber-owned per-harness utility artifacts to per-user locations, record them in a receipt, and hand the user a snippet to activate — without ever touching their settings files.**
 
 A developer runs several coding harnesses side by side — Claude Code, the Antigravity CLI
-(`agy`), and Pi — and each keeps its own copy of the same small utilities: a status
-line, a footer, a context readout. Every harness activates that utility through a **settings key
-the user owns**, so the artifact and its activation live in two different places, and nothing
-keeps the artifact versioned, diagnosed, or honest about what it renders.
+(`agy`), Pi, and Command Code — and each keeps its own copy of the same small utilities: a status
+line, a footer, a context readout. Each harness activates that utility through a **settings key
+or mod directory the user owns**, so the artifact and its activation live in two different places,
+and nothing keeps the artifact versioned, diagnosed, or honest about what it renders.
 
 **Kyber Utilities** is the deployment control plane for those artifacts. It stages Kyber-owned
 files at per-user locations, records every file it owns with a SHA-256 digest in its own receipt,
@@ -38,11 +38,12 @@ A status line lives as a loose script somewhere under `$HOME`, copied by hand in
 versioned nowhere. When it breaks, there is no receipt to say which files were deployed, no digest
 to say whether they changed, and no command to diagnose or remove them.
 
-### 2. Activation is a settings edit the user owns
-Each harness turns a utility on through a settings key: Claude and `agy` `statusLine`, and Pi
-`settings.json` `extensions`. A deployment tool that writes that key
-has taken ownership of the user's state, in a format that drifts across harness versions. Kyber
-Utilities refuses to, and prints the snippet instead.
+### 2. Activation is a manual edit the user owns
+Claude, `agy`, and Pi turn a utility on through a settings key (Claude and `agy` `statusLine`,
+and Pi `settings.json` `extensions`), while Command Code activates by copying the staged mod into
+`~/.commandcode/mods/` and running `/reload`. A deployment tool that writes those settings keys
+or auto-load directories has taken ownership of the user's state, in a format that drifts across
+harness versions. Kyber Utilities refuses to, and prints the snippet or copy command instead.
 
 ### 3. A deployed file must not be an active file
 Pi auto-discovers extensions in `~/.pi/agent/extensions/`. A file placed there is active the
@@ -58,7 +59,7 @@ changes a harness's behaviour on its own.
 | **Owned-file deployment** | Stages Kyber-owned artifacts at per-user locations and records every file with its SHA-256 digest in a Kyber Utilities receipt — separate from Kyber-Squad's. | `kyber-weave utilities statusline deploy` |
 | **Manual activation guidance** | Prints the exact per-harness snippet, with absolute paths, for the user to apply to their own settings. Never writes a settings file. | `kyber-weave utilities statusline deploy` |
 | **Receipt-aware status** | Reports ok, missing, or drift for each owned file by comparing it against its recorded digest. | `kyber-weave utilities statusline status` |
-| **Owned-file and prerequisite doctor** | Checks receipt checksums and the executable bit, plus runtime prerequisites, then prints the activation snippet. Never reads a settings file. | `kyber-weave utilities statusline doctor` |
+| **Owned-file and prerequisite doctor** | Checks receipt checksums and the executable bit (macOS/Linux only), plus runtime prerequisites, then prints the activation snippet. Never reads a settings file. | `kyber-weave utilities statusline doctor` |
 | **Ownership-aware removal** | Deletes only receipt-owned, unmodified files. | `kyber-weave utilities statusline remove` |
 
 ---
@@ -88,8 +89,7 @@ Gemini CLI is out of scope; the Gemini-family target is `agy`.
 
 **OpenCode: not supported in this slice; see [issue #165](https://github.com/dpalfery/kyber-weave/issues/165).**
 
-**Windows: not supported; see [issue #163](https://github.com/dpalfery/kyber-weave/issues/163).**
-This slice is per-user scope on macOS and Linux only.
+**Windows:** supported per-user across all four harnesses (`claude` via `statusline.ps1` and `pwsh -File`, `agy` via `statusline.py` and `python`, `pi` via JSON-escaped absolute paths, and `commandcode` via a PowerShell `Copy-Item` command). On Windows, `agy` defaults to `%USERPROFILE%\.gemini\antigravity-cli` with `AGY_CONFIG_DIR` as the override (issue #163 noted an unverified `%APPDATA%\antigravity-cli` hypothesis, not used here so all harness roots match the repository's `antigravity-cli` convention).
 
 ---
 
@@ -103,5 +103,3 @@ Explore the Kyber Utilities documentation:
   files and never owns harness settings, and why activation is manual.
 - **[Status-line slice plan](../archive/plans/2026-09-28-kyber-utilities-status-line-slice.md)** — the
   approved slice that ships this component.
-- **[Windows support](https://github.com/dpalfery/kyber-weave/issues/163)** — how Windows support
-  would be built (deferred).

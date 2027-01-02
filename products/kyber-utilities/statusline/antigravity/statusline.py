@@ -32,7 +32,7 @@ def resolve_config_dir():
     override = os.environ.get("AGY_CONFIG_DIR")
     if override:
         return override
-    home = os.environ.get("HOME")
+    home = os.environ.get("HOME") or os.environ.get("USERPROFILE")
     if home:
         return os.path.join(home, ".gemini", "antigravity-cli")
     return os.path.dirname(os.path.abspath(__file__))
@@ -160,12 +160,21 @@ def hand_off_to_kyberdash(raw):
     if not exe:
         return
     try:
+        popen_kwargs = {
+            "stdin": subprocess.PIPE,
+            "stdout": subprocess.DEVNULL,
+            "stderr": subprocess.DEVNULL,
+        }
+        if os.name == "nt":
+            popen_kwargs["creationflags"] = (
+                getattr(subprocess, "DETACHED_PROCESS", 0)
+                | getattr(subprocess, "CREATE_NO_WINDOW", 0)
+            )
+        else:
+            popen_kwargs["start_new_session"] = True
         proc = subprocess.Popen(
             [exe, "kyber", "antigravity-statusline"],
-            stdin=subprocess.PIPE,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            start_new_session=True,
+            **popen_kwargs,
         )
     except Exception:
         return
@@ -181,6 +190,11 @@ def hand_off_to_kyberdash(raw):
 
 
 def main():
+    if hasattr(sys.stdout, "reconfigure"):
+        try:
+            sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
     try:
         raw = sys.stdin.buffer.read()
     except Exception:
