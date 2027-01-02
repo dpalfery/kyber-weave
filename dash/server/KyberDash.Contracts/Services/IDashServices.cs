@@ -66,7 +66,7 @@ public interface IOtlpCollectorService
     /// <summary>Current number of queued plus in-flight telemetry items.</summary>
     int PendingCount { get; }
 
-    /// <summary>Whether OTLP ingestion is currently paused by administrative command or wipe.</summary>
+    /// <summary>Whether OTLP ingestion is paused, by a person, by a running clean, or by both.</summary>
     bool IsPaused { get; }
 
     /// <summary>UTC timestamp of the most recent batch that was written to the store, when any.</summary>
@@ -101,11 +101,17 @@ public interface IOtlpCollectorService
     /// <summary>Flushes queued telemetry items into the canonical store and returns flushed item count.</summary>
     int FlushPending();
 
-    /// <summary>Pauses ingestion and drains active flushes.</summary>
+    /// <summary>Pauses ingestion because a person asked for it, and drains active flushes.</summary>
     void PauseIngestion();
 
-    /// <summary>Resumes OTLP admission.</summary>
+    /// <summary>Ends a person's pause. OTLP admission starts again at once, or when a running clean ends.</summary>
     void ResumeIngestion();
+
+    /// <summary>Pauses ingestion while a clean runs, and drains active flushes. A person's own pause is kept apart.</summary>
+    void PauseForClean();
+
+    /// <summary>Ends the clean's pause. Ingestion stays paused when a person paused it before or during the clean.</summary>
+    void ResumeAfterClean();
 }
 
 /// <summary>
@@ -479,10 +485,10 @@ public interface IAnalyticsService
 /// <summary>Database wipe application service contract pausing ingest cleanly around wipes.</summary>
 public interface ICleanService
 {
-    /// <summary>Validates scope and executes a pause -> wipe -> optional reingest -> project -> resume cycle.</summary>
+    /// <summary>Validates scope and executes a pause -> wipe -> optional reingest -> project -> end of pause cycle.</summary>
     /// <param name="scope">What to wipe, and the optional window to import again.</param>
     /// <param name="pauseIngestion">Called before the wipe.</param>
-    /// <param name="resumeIngestion">Called when the clean ends, also when it fails.</param>
+    /// <param name="resumeIngestion">Called when the clean ends, also when the pause or the wipe fails. It ends the clean's pause, not a person's.</param>
     /// <param name="reingest">Replaces the import; takes the harnesses and the weeks, and returns how many sources it could not read.</param>
     /// <returns>What was wiped and whether the history came back.</returns>
     CleanReport CleanDatabase(
