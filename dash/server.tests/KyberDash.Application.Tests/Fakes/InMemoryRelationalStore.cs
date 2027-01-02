@@ -6625,17 +6625,18 @@ public class InMemoryRelationalStore :
         string? correctionRule = ReadOptionalSingleString(currentState, "record_correction_rule", "span_id", spanId, "correction_rule");
         long? declaredWindow = ReadOptionalSingleInt64(currentState, "record_declared_context_window", "span_id", spanId, "declared_context_window");
 
-        object?[]? windowRow = FindRowByKey(currentState, "record_reported_context_window", [("span_id", spanId)]);
-        TableMetadata windowMeta = GetTableMetadata("record_reported_context_window");
-
         return new CollectedRecordSignals(errorMsg, editFailures, correctionRule, declaredWindow)
         {
-            ReportedContextWindow = windowRow is null
-                ? null
-                : new CollectedContextWindow(
-                    GetInt64(windowMeta, windowRow, "context_window"),
-                    GetString(windowMeta, windowRow, "window_source")),
+            ReportedContextWindow = ReadReportedContextWindow(currentState, spanId),
         };
+    }
+
+    private static CollectedContextWindow? ReadReportedContextWindow(StoreState currentState, string spanId)
+    {
+        TableMetadata meta = GetTableMetadata("record_reported_context_window");
+        return FindRowByKey(currentState, "record_reported_context_window", [("span_id", spanId)]) is { } row
+            ? new CollectedContextWindow(GetInt64(meta, row, "context_window"), GetString(meta, row, "window_source"))
+            : null;
     }
 
     private static StoredSessionProjection MaterializeSessionProjection(StoreState currentState, object?[] row)
@@ -7421,7 +7422,7 @@ public class InMemoryRelationalStore :
 
     /// <summary>
     /// Materializes the record-header columns the timeline tree's nodes read — the span, parent,
-    /// harness, timestamp, duration, kind, name, status, cost, model, declared window and source
+    /// harness, timestamp, duration, kind, name, status, cost, model, declared and reported window and source
     /// — with every other child row absent, matching the SQLite timeline read row for row.
     /// </summary>
     private static CollectedRecord MaterializeRecordTimeline(StoreState currentState, object?[] recordRow)
@@ -7472,7 +7473,10 @@ public class InMemoryRelationalStore :
             SkillsInvoked: [],
             AgentInstanceId: null,
             ToolDefinitions: [],
-            new CollectedRecordSignals(ErrorMessage: null, EditFailures: null, CorrectionRule: null, declaredWindow),
+            new CollectedRecordSignals(ErrorMessage: null, EditFailures: null, CorrectionRule: null, declaredWindow)
+            {
+                ReportedContextWindow = ReadReportedContextWindow(currentState, spanId),
+            },
             ReportedInputTokens: null,
             ReportedOutputTokens: null,
             SourceName: ReadRecordSourceName(currentState, recordRow),

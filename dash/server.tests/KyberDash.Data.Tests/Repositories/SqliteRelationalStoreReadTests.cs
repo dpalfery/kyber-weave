@@ -1159,7 +1159,7 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
     /// <summary>
     /// The timeline records read scopes to the record-header columns the timeline tree's nodes
     /// carry: every statement it issues references just the record header, its session link,
-    /// parent link, model, reported duration, reported cost and declared window — and never a
+    /// parent link, model, reported duration, reported cost, and declared and reported window — and never a
     /// content-text, token, tool, skill, or trace table. Its rows match
     /// <see cref="InMemoryRelationalStore"/> on a projected, an unprojected, and an unknown
     /// session.
@@ -1866,6 +1866,7 @@ public sealed class SqliteRelationalStoreReadTests : IDisposable
         "record_reported_duration",
         "record_reported_cost",
         "record_declared_context_window",
+        "record_reported_context_window",
     ];
 
     /// <summary>

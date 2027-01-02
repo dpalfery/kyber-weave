@@ -618,7 +618,10 @@ internal sealed class SessionRecordReader : ISessionRecordReader, ISessionRecord
                     SkillsInvoked: [],
                     AgentInstanceId: null,
                     ToolDefinitions: [],
-                    new CollectedRecordSignals(ErrorMessage: null, EditFailures: null, CorrectionRule: null, SqlText.ReadNullableInt64(reader, "declared_context_window")),
+                    new CollectedRecordSignals(ErrorMessage: null, EditFailures: null, CorrectionRule: null, SqlText.ReadNullableInt64(reader, "declared_context_window"))
+                    {
+                        ReportedContextWindow = RecordColumnSql.ReadContextWindow(reader),
+                    },
                     ReportedInputTokens: null,
                     ReportedOutputTokens: null,
                     SourceName: sourceName,
