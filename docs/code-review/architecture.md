@@ -669,9 +669,9 @@ repository has no Go or Python project for one to check. `cargo test` has no tas
 only, because a whole-crate test run per task would fail on another worker's concurrent edit.
 
 This repository's `docs-dev` task gates run `docs validate .` and `docs drift .` for
-Markdown under `docs/`, including `docs/archive/`, and for the root `AGENTS.md` and
-`CLAUDE.md`. Both commands check the configured corpus, and the task report counts the gates
-that ran. A configuration-only edit selects `review-config`. These paths are repository-local;
+Markdown under `docs/`, including `docs/archive/`, and for the root `AGENTS.md`. Both
+commands check the configured corpus, and the task report counts the gates that ran. A
+configuration-only edit selects `review-config`. These paths are repository-local;
 the shipped catalogue is configured separately by each host. Merge-ready validation runs at
 closeout, after the active plan is archived.
 
