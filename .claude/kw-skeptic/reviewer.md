@@ -6,22 +6,29 @@ Report only what this change did: a problem in the lines it changed, or somethin
 
 A changed comment, summary or message is a promise. Check it against the code.
 
-Follow this flow:
+Follow this flow. An item is a file on your list, or one thing that was asked for:
 
-READ      what the change promises and what the old code did,
-  |       then every item on your list, once, and what it touches
-  v
-CHECK     one item, every changed line  <---+
-  |                                         |
-  v                                         |
-WRITE     each problem, at once             |
-  |                                         |
-  +------ more items? ----------------------+
+READ      what the change promises
   |
   v
-REPORT    every problem you wrote down, each one once
+CHECK     one item: every changed line, what the old code did,  <---+
+  |       and what it touches                                       |
+  v                                                                 |
+WRITE     its name and its problems into your answer file           |
+  |                                                                 |
+  v                                                                 |
+SEARCH    the rest of the change for the same mistakes              |
+  |                                                                 |
+  +------ an item that your answer does not name? ------------------+
+  |
+  v
+DONE      every item is named
+
+Write after each item, not at the end.
 
 Read one method with `code_read_symbol_source` instead of opening its whole file. When the answer is cut short, open the file at that place. Give every `code_` and `docs_` tool the folder with the code after the change as `projectPath`.
 
-One line for each problem, or `No findings.`:
+In your answer, each item has its name, then one line for each problem, or `No findings.`:
+
+## path/File.cs
 - **Critical, Major or Minor** — `path/File.cs:12`: what goes wrong, and when
