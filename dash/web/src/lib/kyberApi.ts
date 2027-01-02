@@ -1608,8 +1608,9 @@ export interface UnknownModelWindow {
 
 /** The public model list in use. */
 export interface ModelWindowStatus {
-  rowCount: number
-  /** When the list was last downloaded; null while the copy that came with KyberDash was never refreshed. */
+  /** Null when the server did not report a count: unknown must not read as an empty list. */
+  rowCount: number | null
+  /** When the list in use was downloaded; null when it is the copy that came with KyberDash. */
   lastRefreshAt: string | null
   unknownModels: UnknownModelWindow[]
 }
@@ -1618,7 +1619,10 @@ export interface ModelWindowStatus {
 export interface ModelCatalogRefreshResult extends ModelWindowStatus {
   vendorsUpdated: string[]
   vendorsFailed: { vendor: string; reason: string | null }[]
-  derivedRebuildCount: number
+  /** Null when the server did not report a count. */
+  derivedRebuildCount: number | null
+  /** Sessions that still show the old size; null when the server did not report a count. */
+  notRebuiltCount: number | null
 }
 
 function stringList(value: unknown): string[] {
@@ -1633,7 +1637,7 @@ function recordList(value: unknown): Record<string, unknown>[] {
 
 function readModelWindowStatus(body: Record<string, unknown>): ModelWindowStatus {
   return {
-    rowCount: typeof body.rowCount === 'number' ? body.rowCount : 0,
+    rowCount: servedCount(body.rowCount),
     lastRefreshAt: typeof body.lastRefreshAt === 'string' ? body.lastRefreshAt : null,
     unknownModels: recordList(body.unknownModels).flatMap(({ harness, model }) =>
       typeof harness === 'string' && typeof model === 'string' ? [{ harness, model }] : [],
@@ -1660,7 +1664,8 @@ export async function refreshModelWindows(): Promise<ModelCatalogRefreshResult> 
         ? [{ vendor, reason: typeof reason === 'string' ? reason : null }]
         : [],
     ),
-    derivedRebuildCount: typeof body.derivedRebuildCount === 'number' ? body.derivedRebuildCount : 0,
+    derivedRebuildCount: servedCount(body.derivedRebuildCount),
+    notRebuiltCount: servedCount(body.notRebuiltCount),
   }
 }
 

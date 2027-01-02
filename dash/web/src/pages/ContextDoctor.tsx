@@ -419,7 +419,7 @@ export function FindingsBrowserView({
         <p data-testid="unknown-window-banner" className="text-density-xs text-muted-foreground mt-density-hair">
           {unknownWindowSessions} session{unknownWindowSessions === 1 ? '' : 's'} with unknown context window
           {' '}— pressure unmeasurable, not zero. Findings are suppressed for these sessions until the tool
-          reports a window or one can be looked up for the model.
+          reports or declares a window, or one can be looked up for the model.
         </p>
       )}
       {unknownWindowSessions === undefined && error !== null && (

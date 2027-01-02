@@ -90,7 +90,7 @@ export function HarnessDetail({
   const scorecardData: ScorecardData = useMemo(() => {
     const hasPressure = typeof harness?.contextPressureMedian === 'number'
     const pressureBasis =
-      harness?.measurability.context_pressure_median === 'derived' ? 'Derived across runs' : 'Measured across runs'
+      harness?.measurability?.context_pressure_median === 'derived' ? 'Derived across runs' : 'Measured across runs'
     const hasCache = typeof harness?.cacheHitRate === 'number'
     const hasYield = typeof harness?.toolYield === 'number'
     const hasDelegation = typeof harness?.delegationOverhead === 'number'

@@ -1597,7 +1597,7 @@ export function ContextCompositionChart({
       100
     : 0
   const omissionSummary = buildOmissionSummary(context.missingBuckets, context.residualReasons)
-  const limitUnknown = context.contextLimitSource === 'default'
+  const limitUnknown = context.contextLimitSource === 'default' || context.contextLimitSource === 'absent'
 
   return (
     <div

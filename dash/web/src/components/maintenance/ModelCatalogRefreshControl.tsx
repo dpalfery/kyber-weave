@@ -19,12 +19,13 @@ import { ACTION_BUTTON, HELPER_TEXT } from './controls.js'
 
 const STATUS_KEY = ['kyber-model-windows']
 
-const FAILURE_TEXT: Record<string, string> = {
-  unreachable: 'the list could not be reached',
-  timed_out: 'the download took too long',
-  too_large: 'the file is larger than allowed',
-  unusable: 'the file is not a usable model list',
-}
+// A Map, because a reason such as "toString" would find an inherited member of an object.
+const FAILURE_TEXT = new Map([
+  ['unreachable', 'the list could not be reached'],
+  ['timed_out', 'the download took too long'],
+  ['too_large', 'the file is larger than allowed'],
+  ['unusable', 'the file is not a usable model list'],
+])
 
 function plural(count: number, noun: string): string {
   return `${count} ${noun}${count === 1 ? '' : 's'}`
@@ -33,10 +34,14 @@ function plural(count: number, noun: string): string {
 function refreshLine(result: ModelCatalogRefreshResult): string {
   const [failed] = result.vendorsFailed
   if (failed !== undefined) {
-    const why = FAILURE_TEXT[failed.reason ?? ''] ?? 'the download failed'
+    const why = FAILURE_TEXT.get(failed.reason ?? '') ?? 'the download failed'
     return `Not refreshed: ${why}. The stored list was left as it was.`
   }
-  return `List updated. ${plural(result.derivedRebuildCount, 'session')} recalculated.`
+  if (result.derivedRebuildCount === null || result.notRebuiltCount === null) {
+    return 'List updated. The server did not say how many sessions were recalculated.'
+  }
+  const left = result.notRebuiltCount === 0 ? '' : ` ${plural(result.notRebuiltCount, 'session')} could not be, and may show the old size.`
+  return `List updated. ${plural(result.derivedRebuildCount, 'session')} recalculated.${left}`
 }
 
 function refusalLine(error: unknown): string {
@@ -44,13 +49,14 @@ function refusalLine(error: unknown): string {
     return `${jobRefusalLine(error.refusal)} The stored list was left as it was.`
   }
   return error instanceof KyberApiError && error.status === 403
-    ? 'KyberDash refused the refresh because it came from a browser page. The stored list was left as it was.'
+    ? 'KyberDash refused the refresh: it accepts one only from a program on its own machine, not from a browser page or another machine. The stored list was left as it was.'
     : 'The refresh failed. See the KyberDash log for the cause.'
 }
 
 function listLine(status: ModelWindowStatus): string {
-  const age = status.lastRefreshAt === null ? 'never refreshed since installation' : `last refreshed ${status.lastRefreshAt}`
-  return `${plural(status.rowCount, 'model')} listed, ${age}.`
+  const origin = status.lastRefreshAt === null ? 'from the copy that came with KyberDash' : `downloaded ${status.lastRefreshAt}`
+  const size = status.rowCount === null ? 'Unknown number of models' : plural(status.rowCount, 'model')
+  return `${size} listed, ${origin}.`
 }
 
 export function ModelCatalogRefreshControl() {
@@ -63,6 +69,8 @@ export function ModelCatalogRefreshControl() {
     setInFlight(true)
     try {
       const result = await refreshModelWindows()
+      // A status read that started before the refresh would put the old list back on the page.
+      await queryClient.cancelQueries({ queryKey: STATUS_KEY })
       queryClient.setQueryData<ModelWindowStatus>(STATUS_KEY, result)
       setOutcome(refreshLine(result))
     } catch (error) {
@@ -91,7 +99,7 @@ export function ModelCatalogRefreshControl() {
           {listLine(status)}
         </p>
       )}
-      {isError && (
+      {isError && status === undefined && (
         <p data-testid="model-catalog-list" className={`${HELPER_TEXT} mt-density-hair`}>
           The state of the list could not be read.
         </p>
