@@ -114,12 +114,14 @@ internal static class IngestSpanNormalizer
             IOperationalStore operationalStore,
             ILoadedModelSizes? loadedModels)
         {
+            // Asked before the first write, so that an error here stores nothing instead of half the pass.
+            IReadOnlyList<CollectedBatch> batches = LoadedContextWindows.Apply(RelationalBatches, Records, loadedModels);
             foreach (StoredQuarantinedSpan quarantinedSpan in QuarantinedSpans)
             {
                 operationalStore.PutQuarantinedSpan(quarantinedSpan);
             }
 
-            foreach (CollectedBatch batch in LoadedContextWindows.Apply(RelationalBatches, Records, loadedModels))
+            foreach (CollectedBatch batch in batches)
             {
                 writer.WriteBatch(batch);
             }

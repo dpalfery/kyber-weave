@@ -30,13 +30,16 @@ loaded.
 
 ## Decision
 
-1. **Ask only for a turn whose provider is LM Studio.** OpenCode names its provider on the turn
-   (`opencode.model.provider`, value `lmstudio` or `lm-studio`). The model name alone is not enough: a remote service
-   can serve the same model name with another size. A turn that names no such provider is never asked about, so a
-   local run from a tool that names no provider keeps an unknown size.
-2. **Read at ingest, and only for a turn under five minutes old.** The size exists only while the model is loaded.
-   Read later, or for a replayed turn, it could be the size of a later load. The read happens just before the turn is
-   written, so normalization itself stays free of a network call, and old runs are not repaired.
+1. **Ask only for a model call whose provider is LM Studio.** OpenCode names its provider on the turn
+   (`opencode.model.provider`, value `lmstudio` or `lm-studio` in any letter case). The model name alone is not enough:
+   a remote service can serve the same model name with another size. A turn that names no such provider is never asked
+   about and keeps what its tool sent, so a local run from a tool that names no provider and sends no size stays
+   unknown.
+2. **Read at ingest, and only for a turn dated at most five minutes from now.** The size exists only while the model is
+   loaded. Read later, or for a replayed turn, it could be the size of a later load. A turn is dated by its end, or by
+   its start when it has no end. One dated more than five minutes ahead comes from a wrong clock and is not asked about
+   either. The read happens before anything of the batch is written, so normalization itself stays free of a network
+   call, and old runs are not repaired.
 3. **The loaded size replaces the size the tool sent.** The server that runs the model knows its size best. It is
    stored in `record_reported_context_window` with the source `lm-studio:loaded_instances.config.context_length`,
    or `lm-studio:loaded_context_length` from the older model list. No table or rank is added: ADR 0101 stores the
@@ -49,9 +52,9 @@ loaded.
    or the failure, is kept for 15 seconds, so an LM Studio that is off does not slow each batch on the one ingest
    loop.
 6. **The address is a process setting, and no token is sent.** The address comes from `KYBERDASH_LM_STUDIO_URL`
-   (see the [runbook](../dash/runbook.md#lm-studio-address)). It must be http or https and hold no user name or
-   password, so a credential never reaches a log. An LM Studio that asks for a token leaves the size unknown, and
-   no token is stored or logged.
+   (see the [runbook](../dash/runbook.md#lm-studio-address)). It must be http or https and hold only a host and a port.
+   The reader uses nothing else, so a path or a query would be dropped without a word, and a user name or password
+   could reach a log. An LM Studio that asks for a token leaves the size unknown, and no token is stored or logged.
 
 ## Alternatives rejected
 

@@ -9,9 +9,9 @@ namespace KyberDash.Application;
 internal static class LoadedContextWindows
 {
     /// <summary>
-    /// Returns <paramref name="batches"/> with the loaded size on each turn whose provider is LM Studio. It replaces a
-    /// size the tool sent: that one is configured by hand, and the server runs the model with its own. A turn of
-    /// another provider is never asked about, because a remote service can serve a model of the same name.
+    /// Returns <paramref name="batches"/> with the loaded size on each model call whose provider is LM Studio. It
+    /// replaces a size the tool sent: that one is configured by hand, and the server runs the model with its own. A turn
+    /// of another provider is never asked about, because a remote service can serve a model of the same name.
     /// </summary>
     /// <param name="batches">Batches about to be written.</param>
     /// <param name="records">Records the batches were built from, which still name the provider.</param>
@@ -27,7 +27,9 @@ internal static class LoadedContextWindows
             return batches;
         }
 
+        // A batch keeps the first of the records that share an id, so only that one's provider counts.
         HashSet<string> localTurns = records
+            .DistinctBy(static record => record.SpanId, StringComparer.Ordinal)
             .Where(static record => IsLmStudioTurn(record))
             .Select(static record => record.SpanId)
             .ToHashSet(StringComparer.Ordinal);
@@ -37,14 +39,14 @@ internal static class LoadedContextWindows
     }
 
     private static bool IsLmStudioTurn(CanonicalRecord record) =>
-        record.Raw is not null
+        string.Equals(record.Op, "llm.invoke", StringComparison.Ordinal)
         && SafeAttributeText.ReadFirst(record.Raw, [OtlpSpanNative.OpenCodeModelProviderKey]) is string provider
-        && OtlpSpanNative.LmStudioProviders.Contains(provider);
+        && OtlpSpanNative.LmStudioProviders.Contains(provider.Trim());
 
     private static CollectedRecord WithLoadedSize(CollectedRecord record, HashSet<string> localTurns, ILoadedModelSizes loadedModels) =>
-        record.Model is string model
-        && localTurns.Contains(record.RecordId)
-        && loadedModels.Find(model, record.EndedAt ?? record.StartedAt) is CollectedContextWindow size
+        localTurns.Contains(record.RecordId)
+        && !string.IsNullOrWhiteSpace(record.Model)
+        && loadedModels.Find(record.Model.Trim(), record.EndedAt ?? record.StartedAt) is { Tokens: > 0 } size
             ? record with { Signals = (record.Signals ?? new CollectedRecordSignals(null, null, null, null)) with { ReportedContextWindow = size } }
             : record;
 }

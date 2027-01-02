@@ -13,9 +13,9 @@ last-reviewed: 2026-11-18
 ## The finding
 
 CI runs the unit and content projects on Ubuntu only. The integration job has a Windows leg with a
-narrow filter (`SquadDeploymentState`, `PhysicalFileSystemContractTests`, `SelfUpdate`), but no unit
-project runs on Windows at all. So a test that hard-codes a POSIX root passes every CI run and would
-fail on a Windows developer's machine.
+narrow filter (`SquadDeploymentState`, `PhysicalFileSystemContractTests`, `SelfUpdate`,
+`GateProgramPathTests`), but no unit project runs on Windows at all. So a test that hard-codes a
+POSIX root passes every CI run and would fail on a Windows developer's machine.
 
 The known literals:
 
