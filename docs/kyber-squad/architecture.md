@@ -204,8 +204,8 @@ Kyber-Squad treats `products/kyber-squad/` as the immutable, canonical source of
 - **Strict Invariants**: Loaders reject undeclared profiles, missing capabilities, invalid invocation modes, path traversal attempts, or unrecognized frontmatter keys.
 - **Canonical Skills and Resources**: `SquadSourceLoader` loads the top-level `SKILL.md`
   identities under `products/kyber-squad/skills/`. The canonical tree separately retains
-  supplemental files beside them; `SquadPacker` carries that complete recursive tree into both
-  package formats. No count is stated here: the directories on disk are the inventory, so a
+  supplemental files beside them; `SquadPacker` carries that recursive tree into both
+  package formats, subject to the fail-closed secret denylist below. No count is stated here: the directories on disk are the inventory, so a
   skill added later changes no prose.
 - **Composed Squad tree**: Pack and the checkout release source add the Kyber-Weave skills authored
   in `.apm/skills/` to the Squad tree as `skills/<name>/**`. Each release archive therefore holds the
@@ -214,20 +214,21 @@ Kyber-Squad treats `products/kyber-squad/` as the immutable, canonical source of
   `<repo>/products/kyber-squad`, and it takes every directory there that holds a `SKILL.md`. The
   companion skills are never copied into `products/kyber-squad/`, and `bundles/full.yml` lists only the
   Squad skills.
-- **Fail-closed names and links**: A companion skill whose name equals a Squad skill directory or an
+- **Fail-closed names, links, and secret denylist**: A companion skill whose name equals a Squad skill directory or an
   `agents/<name>.md` file, ignoring letter case, is refused, and the error names both paths. A symbolic
   link at `.apm`, `.apm/skills`, a companion skill's directory, its `SKILL.md`, or any file or folder
-  inside a companion skill is refused, and the error names the link. `squad pack` exits 1 and writes no
-  archive. The checkout release source throws before it writes anything; a copy failure after that can
+  inside a companion skill is refused, and the error names the link. `SquadPacker` also refuses, among the
+  files it would pack, every linked file and every file named like a secret: `.env*`, `*.pem`, `*.key`,
+  `id_rsa*`, or `credentials*`, ignoring letter case. Files it never packs, such as those under `.git/` or
+  `.claude/`, are left out without a check. A refusal happens before any archive is created: `squad pack`
+  exits 1 and writes no archive. The checkout release source throws before it writes anything; a copy failure after that can
   leave partial files, which the Squad installer removes along with the destination.
 - **Pack validation**: `squad pack` loads the real Squad tree, then packs the composed tree into a
   scratch folder, extracts it, and loads it. The scratch folder is removed on every path. A refused pack
   leaves the previous archive at the output path, and so does a failed write: each archive goes to a
   temporary file beside its target and replaces it only when complete.
-- **Known limitation**: A symbolic link inside `products/kyber-squad/` that points outside the repository
-  is still packed when no loaded file references it. The pack walk follows links, and the loader checks
-  only the files it reads. The gap predates the composed tree. Closing it is a separate follow-up, not
-  part of this design.
+- **Links inside `products/kyber-squad/`**: A linked file that would be packed is refused, wherever it
+  points. A linked folder is not followed, so nothing behind it reaches an archive.
 - **Domain Models and IR Construction**: Markdown files parse into `SquadAgent` and `SquadSkill`
   domain models; frontmatter fields validate against strict schemas (e.g. `model-profile`,
   `capability-profile`, `tools`, `delegates-to`); concrete `AgentIR` / `SkillIR` representations

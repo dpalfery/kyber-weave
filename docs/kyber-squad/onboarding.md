@@ -1759,9 +1759,10 @@ on every path. Pack exits 1 and writes no archive when a companion skill's name 
 or agent, ignoring letter case (the message names both paths), or when a symbolic link sits at `.apm`,
 `.apm/skills`, a companion skill's directory, its `SKILL.md`, or any file or folder inside that skill.
 A refused pack leaves the archive from the last successful pack in place, and so does a failed write:
-each archive is written to a temporary file beside its target and replaces it only when complete. Known
-gap, not introduced here: a symbolic link inside `products/kyber-squad/` that points outside the repository
-is still packed when no loaded file references it. See the
+each archive is written to a temporary file beside its target and replaces it only when complete. Pack also
+refuses a linked file that it would pack from `products/kyber-squad/`, wherever the link points. Files it never
+packs, such as those under `.claude/`, are left out without a check, and so is everything behind a linked folder.
+See the
 [architecture section on canonical source](architecture.md#1-canonical-source-normalization-and-ir-construction).
 
 Both archive formats recurse through each skill directory. They contain all canonical `SKILL.md`

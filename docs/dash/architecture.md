@@ -3127,7 +3127,7 @@ All `/api/kyber/*` responses are JSON (`content-type: application/json; charset=
 
 #### Who may change something
 
-Every route that changes something, except the three that [receive telemetry](#telemetry-is-accepted-without-this-check), asks `DashHttp.IsAllowedMutation` first and answers 403 `{ error }` when one of these is not met:
+Every route that changes something, except the three that [receive telemetry](#telemetry-has-its-own-check), asks `DashHttp.IsAllowedMutation` first and answers 403 `{ error }` when one of these is not met:
 
 1. The request comes from this machine.
 2. Its `Host` header names this machine: `127.0.0.1`, `localhost` or `[::1]`, with any port. A website can point its own name at 127.0.0.1 (DNS rebinding); the browser then sends that name as the `Host`, and the request is refused.
@@ -3139,14 +3139,16 @@ The Vite development server is the one other page that passes. It serves the pag
 
 Reads are not checked: a `GET` is answered whatever its `Host` says.
 
-##### Telemetry is accepted without this check
+##### Telemetry has its own check
 
-`/v1/traces`, `/v1/logs` and `/v1/metrics` add records to the store and do not ask `DashHttp.IsAllowedMutation`. This is on purpose: a tool that exports telemetry may reach this machine under another name, such as `host.docker.internal` from a container, and a refusal would lose its records. Two other things limit who can send:
+`/v1/traces`, `/v1/logs` and `/v1/metrics` add records to the store. They ask `DashHttp.IsAllowedTelemetry` and answer 403 `{ error }` to a request from another machine and to one with an `Origin` header. A browser adds that header to every `POST`, so no page can add records, not even one of a website that points its own name at 127.0.0.1. A tool that exports telemetry sends no `Origin`.
+
+The `Host` is not checked, on purpose: a tool may reach this machine under another name, such as `host.docker.internal` from a container, and a refusal would lose its records.
+
+Two other things limit who can send:
 
 - The server listens on 127.0.0.1 only, so another machine cannot connect.
-- The routes accept only JSON and protobuf and answer 415 to anything else. A browser asks for permission before it sends either type to another address, and the server never gives it, so an ordinary website cannot send records.
-
-A website that points its own name at 127.0.0.1 is not stopped here: to the browser it is calling its own address, so it can add false records. It cannot change a setting, delete anything or pause the collector.
+- The routes accept only JSON and protobuf and answer 415 to anything else.
 
 ### Conversational analytics over MCP (`kyberdash mcp`)
 

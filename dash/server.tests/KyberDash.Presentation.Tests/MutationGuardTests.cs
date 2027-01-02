@@ -129,6 +129,25 @@ public class MutationGuardTests
         Assert.Equal(StatusCodes.Status200OK, status);
     }
 
+    /// <summary>A website can point its own name at this machine. The browser then sends that name in both headers.</summary>
+    [Theory]
+    [InlineData("/v1/traces", OwnHost, "https://example.com", "127.0.0.1")]
+    [InlineData("/v1/logs", OwnHost, "https://example.com", "127.0.0.1")]
+    [InlineData("/v1/metrics", OwnHost, "https://example.com", "127.0.0.1")]
+    [InlineData("/v1/traces", "rebound.example.com", "http://rebound.example.com", "127.0.0.1")]
+    [InlineData("/v1/traces", OwnHost, "null", "127.0.0.1")]
+    [InlineData("/v1/traces", OwnHost, null, "192.0.2.1")]
+    public async Task Telemetry_FromABrowserPageOrAnotherMachine_IsForbidden(string path, string host, string? origin, string peer)
+    {
+        await using StartedTestHost server = await StartedTestHost.StartAsync();
+
+        Assert.Equal(StatusCodes.Status403Forbidden, await SendAsync(server, "POST", path, host, origin, IPAddress.Parse(peer)));
+
+        server.Builder.Otlp.Verify(static service => service.AdmitTraces(It.IsAny<ReadOnlyMemory<byte>>(), It.IsAny<string>()), Times.Never);
+        server.Builder.Otlp.Verify(static service => service.AdmitLogs(It.IsAny<ReadOnlyMemory<byte>>(), It.IsAny<string>()), Times.Never);
+        server.Builder.Otlp.Verify(static service => service.AdmitMetrics(It.IsAny<ReadOnlyMemory<byte>>(), It.IsAny<string>()), Times.Never);
+    }
+
     /// <summary>Sends one request with headers and a peer address that <see cref="HttpClient"/> would not let a test choose.</summary>
     private static async Task<int> SendAsync(StartedTestHost server, string method, string path, string host, string? origin, IPAddress peer)
     {

@@ -42,16 +42,31 @@ internal static class DashHttp
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        IPAddress? remote = request.HttpContext.Connection.RemoteIpAddress;
-        if (remote is not null && !IPAddress.IsLoopback(remote))
-            return false;
-
-        if (!LocalHosts.Contains(request.Host.Host, StringComparer.OrdinalIgnoreCase))
+        if (!IsFromThisMachine(request) || !LocalHosts.Contains(request.Host.Host, StringComparer.OrdinalIgnoreCase))
             return false;
 
         return !request.Headers.TryGetValue("Origin", out Microsoft.Extensions.Primitives.StringValues origin)
             || string.Equals(origin.ToString(), $"{request.Scheme}://{request.Host.Value}", StringComparison.Ordinal);
     }
+
+    /// <summary>The one answer to a request <see cref="IsAllowedTelemetry"/> refuses.</summary>
+    public const string TelemetryForbiddenMessage = "Only a program on this machine may send telemetry here, not a browser page";
+
+    /// <summary>Whether the request may add telemetry: it comes from this machine, and no browser page sent it.</summary>
+    /// <remarks>
+    /// A browser adds <c>Origin</c> to every <c>POST</c>, also when a website points its own name at 127.0.0.1, and an
+    /// exporter sends none. <c>Host</c> is not asked, because an exporter in a container names this machine
+    /// <c>host.docker.internal</c>, and a refusal would lose its records.
+    /// </remarks>
+    public static bool IsAllowedTelemetry(HttpRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        return IsFromThisMachine(request) && !request.Headers.ContainsKey("Origin");
+    }
+
+    private static bool IsFromThisMachine(HttpRequest request) =>
+        request.HttpContext.Connection.RemoteIpAddress is not { } remote || IPAddress.IsLoopback(remote);
 
     /// <summary>Writes the standard <c>{"error":"…"}</c> body with <paramref name="statusCode"/>.</summary>
     public static IResult Error(int statusCode, string message)

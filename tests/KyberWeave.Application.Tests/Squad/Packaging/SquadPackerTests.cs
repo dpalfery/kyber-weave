@@ -119,6 +119,101 @@ public sealed class SquadPackerTests
         Assert.Equal(first, _files.ReadAllBytes(Path.GetFullPath("/repo/artifacts-again/kyber-squad-1.2.3.zip")));
     }
 
+    [Theory]
+    [InlineData(".env")]
+    [InlineData(".ENV")]
+    [InlineData(".env.local")]
+    [InlineData("nested/server.pem")]
+    [InlineData("nested/SERVER.PEM")]
+    [InlineData("nested/private.key")]
+    [InlineData("nested/Private.KEY")]
+    [InlineData("id_rsa")]
+    [InlineData("ID_RSA")]
+    [InlineData("id_rsa.pub")]
+    [InlineData("credentials.json")]
+    [InlineData("Credentials.JSON")]
+    [InlineData("nested/credentials")]
+    public void PackApmRefusesStraySecretFilesAndWritesNoArchive(string secretRelativePath)
+    {
+        WriteSourceFile("squad.yml", "name: demo\n");
+        WriteSourceFile(secretRelativePath, "SECRET=do-not-pack\n");
+
+        InvalidOperationException ex = Assert.Throws<InvalidOperationException>(
+            () => Packer().PackApm(Source, Out, "1.2.3"));
+
+        Assert.Contains(secretRelativePath, ex.Message, StringComparison.Ordinal);
+        Assert.False(_files.FileExists(ArchivePath("1.2.3")));
+    }
+
+    [Fact]
+    public void PackApmRefusesSecretFilesFromCompanionSkillsAndWritesNoArchive()
+    {
+        WriteSourceFile("squad.yml", "name: demo\n");
+        string companionRoot = Path.GetFullPath("/repo/.apm/skills");
+        string secretFile = Path.Combine(companionRoot, "kyber-docs", ".env.production");
+        _files.CreateDirectory(Path.GetDirectoryName(secretFile)!);
+        _files.WriteAllText(secretFile, "SECRET=do-not-pack\n");
+        FakeSquadCompanionSkills companions = new(("skills/kyber-docs/.env.production", secretFile));
+
+        InvalidOperationException ex = Assert.Throws<InvalidOperationException>(
+            () => new SquadPacker(_files, companions).PackApm(Source, Out, "1.2.3", companionRoot));
+
+        Assert.Contains(".env.production", ex.Message, StringComparison.Ordinal);
+        Assert.False(_files.FileExists(ArchivePath("1.2.3")));
+    }
+
+    [Theory]
+    [InlineData("skills/demo/.env")]
+    [InlineData("skills/demo/cert.pem")]
+    [InlineData("skills/demo/private.key")]
+    [InlineData("skills/demo/id_rsa")]
+    [InlineData("skills/demo/credentials.json")]
+    public void PackPluginsRefusesStraySecretFilesUnderSkillsAndWritesNoArchive(string secretRelativePath)
+    {
+        WriteSourceFile("squad.yml", "name: demo\n");
+        WriteSourceFile("skills/demo/SKILL.md", "---\nname: demo\n---\nbody\n");
+        WriteSourceFile(secretRelativePath, "SECRET=do-not-pack\n");
+
+        InvalidOperationException ex = Assert.Throws<InvalidOperationException>(
+            () => Packer().PackPlugins(Source, Out, "1.2.3"));
+
+        Assert.Contains(secretRelativePath, ex.Message, StringComparison.Ordinal);
+        Assert.False(_files.FileExists(Path.Combine(Out, "kyber-squad-plugin-1.2.3.zip")));
+    }
+
+    /// <summary>The name of a link can be harmless while the file it leads to is a secret.</summary>
+    [Theory]
+    [InlineData("skills/demo/notes.md")]
+    [InlineData("mcp.json")]
+    public void BothArchivesRefuseALinkedFile(string link)
+    {
+        WriteSourceFile("squad.yml", "name: demo\n");
+        WriteSourceFile("skills/demo/SKILL.md", "---\nname: demo\n---\nbody\n");
+        string secret = Path.GetFullPath("/repo/.env");
+        _files.WriteAllText(secret, "SECRET=do-not-pack\n");
+        _files.CreateFileLink(Path.Combine(Source, link), secret);
+
+        InvalidOperationException apm = Assert.Throws<InvalidOperationException>(() => Packer().PackApm(Source, Out, "1.2.3"));
+        InvalidOperationException plugins = Assert.Throws<InvalidOperationException>(() => Packer().PackPlugins(Source, Out, "1.2.3"));
+
+        Assert.Contains(link, apm.Message, StringComparison.Ordinal);
+        Assert.Contains(link, plugins.Message, StringComparison.Ordinal);
+        Assert.False(_files.DirectoryExists(Out));
+    }
+
+    /// <summary>A file that never reaches the archive is skipped, whatever its name is.</summary>
+    [Fact]
+    public void ASecretFileInAFolderThatIsNotPackedIsLeftOut()
+    {
+        WriteSourceFile("squad.yml", "name: demo\n");
+        WriteSourceFile(".claude/.env", "SECRET=do-not-pack\n");
+
+        string archive = Packer().PackApm(Source, Out, "1.2.3");
+
+        using ZipArchive zip = new(new MemoryStream(_files.ReadAllBytes(archive)));
+        Assert.Equal(["squad.yml"], zip.Entries.Select(entry => entry.FullName));
+    }
+
     [Fact]
     public void ARefusedAtomicWriteKeepsThePreviousArchiveAndLeavesNoTemporaryFile()
     {
