@@ -119,7 +119,8 @@ Four facts constrain the choice:
 - **Known gap, not introduced here (D17).** A symbolic link inside `products/kyber-squad/` that
   points outside the repository is still packed when nothing loaded references it. The pack walk
   follows links, and the loader checks only the files it reads. The gap predates this decision and
-  is out of scope for it. A follow-up is proposed, and no todo is filed yet.
+  is out of scope for it. A follow-up is proposed, and no todo is filed yet. *Amended 2027-01-02:* closed.
+  Pack refuses every linked file it would pack, and it does not follow a linked folder.
 - **Known gap, introduced here (case).** Two companion skill folders whose names differ only by
   case, such as `Foo` and `foo` on a case-sensitive checkout, are both packed and would collide on a
   case-insensitive install; the fix is deferred as a follow-up.

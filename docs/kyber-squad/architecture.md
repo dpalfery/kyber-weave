@@ -227,10 +227,8 @@ Kyber-Squad treats `products/kyber-squad/` as the immutable, canonical source of
   scratch folder, extracts it, and loads it. The scratch folder is removed on every path. A refused pack
   leaves the previous archive at the output path, and so does a failed write: each archive goes to a
   temporary file beside its target and replaces it only when complete.
-- **Known limitation**: A symbolic link inside `products/kyber-squad/` that points outside the repository
-  is still packed when no loaded file references it. The pack walk follows links, and the loader checks
-  only the files it reads. The gap predates the composed tree. Closing it is a separate follow-up, not
-  part of this design.
+- **Links inside `products/kyber-squad/`**: A linked file is refused, as above, wherever it points. A linked
+  folder is not followed, so nothing behind it reaches an archive.
 - **Domain Models and IR Construction**: Markdown files parse into `SquadAgent` and `SquadSkill`
   domain models; frontmatter fields validate against strict schemas (e.g. `model-profile`,
   `capability-profile`, `tools`, `delegates-to`); concrete `AgentIR` / `SkillIR` representations
