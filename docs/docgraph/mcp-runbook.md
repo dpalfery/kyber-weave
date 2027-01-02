@@ -6,7 +6,7 @@ status: current
 component: DocGraph
 source-root: src/KyberWeave.Mcp
 owner: dpalfery
-last-reviewed: 2026-12-30
+last-reviewed: 2027-01-01
 decided-by:
   - adr/0051-dotnet-cli-spawns-stdio-children-through-one-bounded-session
   - adr/0052-docs-branch-writes-repository-scope-mcp-configuration
@@ -1420,8 +1420,11 @@ no shell to go and read the file with.
 1000–120000 and defaulting to 12000. One technology can be answered by more than one
 standard — a README and an appendix beside it — and they share that one budget, ordered by
 path so the same request answers the same way twice. The rule-id list and the KW skill names
-come first, because they are what a worker acts on; the rule bodies and section prose are
-shortened or dropped before them.
+come first, because they are what a worker acts on. When the caller names a topic, the
+matching sections of the standard come next, so a budget that cannot hold the whole bundle
+cuts the shared and technology rules rather than the section the caller asked for. With no
+topic the rules still come before the standard's sections. The remaining prose is shortened
+or dropped to fit, and one closing line names what was left out.
 
 The provenance line is emitted whole and counted against the budget, so what did not fit is
 named instead of silently dropped, and the reply says which of the two kinds of omission it
@@ -1451,10 +1454,7 @@ in order:
 2. `bundle: <technology>`
 3. the rule-id index: every `KW-*` id the standard states, in document order, capped with the
    remainder counted. It comes first so that no budget can clip it.
-4. `## Shared rules`: the `shared-rules.md` file beside the folders, if the corpus has one.
-5. `## Parent rules (<technology>)`: present only when the standard's frontmatter names a parent
-   with `builds-on`.
-6. `## <technology> rules`, then `## KW skills`: the same list the task prompt's `<kw-skills>` part
+4. `## KW skills`: the same list the task prompt's `<kw-skills>` part
    carries (the opening instruction line, then `- <name>: <description>` per skill, the parent's
    first), omitted when none is assigned and the lists have no problems. The list is capped at the
    first 20 skills with the remainder counted as an omission line under it. A problem reading the
@@ -1463,7 +1463,14 @@ in order:
    counted), and the section appears for that reason alone when no skill survived the lists. The section
    comes from one shared renderer, so the answer and the prompt cannot disagree. Read a listed
    skill with [`load_skill`](#load_skillname-projectpath--null).
-7. `## <technology> standard`: a `###` heading with the standard's title, then the identity
+5. When the caller named a topic: `## <technology> standard`, with the identity block and
+   matching sections described in step 8. A topic is what the caller asked for, so those
+   sections spend the budget before the general rules.
+6. `## Shared rules`: the `shared-rules.md` file beside the folders, if the corpus has one.
+7. `## Parent rules (<technology>)`: present only when the standard's frontmatter names a parent
+   with `builds-on`. Then `## <technology> rules`.
+8. When the caller named no topic: `## <technology> standard`. In either case the standard
+   block is a `###` heading with the standard's title, then the identity
    block — `path:`, `id:`, `doc-type:`, `status:`, `component:` — and a `technology:` line
    echoing the corpus value verbatim, not the caller's spelling. The declared value is what a
    later lookup is defined against, so echoing the request would hide a standard that answers
@@ -1472,7 +1479,7 @@ in order:
    the enum member's name, so a coding standard reads `doc-type: CODING-STANDARD` — the value a
    reader can look up, not `CODINGSTANDARD`, which no document or rule id uses. Then the
    chosen sections, with the `[complete document]` marker when nothing was omitted.
-8. The omission markers below when a standard section was cut.
+9. The omission markers below when a standard section was cut.
 
 Rules are never cut: an id or a hard rule the caller cannot see is worse than a section it
 can ask for again. The KW skills list is capped at 20 entries with the remainder counted, so
