@@ -237,6 +237,8 @@ public sealed class CodeGraphIndexStaleness
                 RedirectStandardError = true,
                 WorkingDirectory = root
             };
+            startInfo.ArgumentList.Add("-c");
+            startInfo.ArgumentList.Add("core.fsmonitor=false");
             foreach (string argument in arguments)
                 startInfo.ArgumentList.Add(argument);
 
@@ -261,7 +263,7 @@ public sealed class CodeGraphIndexStaleness
         {
             ProcessResult result = await git.RunAsync(
                 "git",
-                arguments,
+                ["-c", "core.fsmonitor=false", .. arguments],
                 root,
                 GitTimeout,
                 maxOutputBytes: null,

@@ -79,6 +79,9 @@ public static class OtlpEndpointMappings
         ArgumentNullException.ThrowIfNull(collector);
         ArgumentNullException.ThrowIfNull(runtime);
 
+        if (!DashHttp.IsAllowedMutation(context.Request))
+            return DashHttp.Error(StatusCodes.Status403Forbidden, "OTLP ingest routes accept loopback requests without browser Origin headers only");
+
         if (collector.IsPaused)
         {
             return DashHttp.JsonWithHeaders(

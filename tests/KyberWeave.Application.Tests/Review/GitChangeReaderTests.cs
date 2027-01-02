@@ -22,12 +22,13 @@ public sealed class GitChangeReaderTests
     /// <summary>The reader the asynchronous members are proven through: no synchronous hook, so only the injected runner can answer.</summary>
     private GitChangeReader AsyncReader() => new(_git);
 
+    private ScriptedProcessRunner ScriptGit(ProcessRunResult result, params string[] arguments) =>
+        _git.Script("git", result, ["-c", "core.fsmonitor=false", .. arguments]);
+
     [Fact]
     public async Task ResolveAsyncCombinesChangedAndUntrackedPathsOnceInOrdinalOrderThroughTheInjectedRunner()
     {
-        _ = _git
-            .Script(
-                "git",
+        _ = ScriptGit(
                 new ProcessRunResult(0, "src/b.cs\0src/a.cs\0", false),
                 "diff",
                 "-z",
@@ -35,9 +36,8 @@ public sealed class GitChangeReaderTests
                 "--relative",
                 "--diff-filter=ACMRT",
                 "main",
-                "--")
-            .Script(
-                "git",
+                "--");
+        _ = ScriptGit(
                 new ProcessRunResult(0, "src/z.cs\0src/a.cs\0", false),
                 "ls-files",
                 "-z",
@@ -51,16 +51,15 @@ public sealed class GitChangeReaderTests
         Assert.Equal(2, _git.Calls.Count);
         Assert.All(_git.Calls, call => Assert.Equal(Root, call.WorkingDirectory));
         Assert.All(_git.Calls, call => Assert.Equal("git", call.Program));
+        Assert.All(_git.Calls, call => Assert.Equal(["-c", "core.fsmonitor=false"], call.Arguments.Take(2)));
         Assert.All(_git.Calls, call => Assert.Equal(TimeSpan.FromSeconds(60), call.Timeout));
     }
 
     [Fact]
     public async Task ResolveSinceMergeBaseAsyncKeepsTheKindOfEachChangeAndNamesARenamesNewPath()
     {
-        _ = _git
-            .Script("git", new ProcessRunResult(0, "abc123\n", false), "merge-base", "main", "HEAD")
-            .Script(
-                "git",
+        _ = ScriptGit(new ProcessRunResult(0, "abc123\n", false), "merge-base", "main", "HEAD");
+        _ = ScriptGit(
                 new ProcessRunResult(0, "M\0src/a.cs\0A\0src/b.cs\0R100\0old.cs\0new.cs\0D\0gone.cs\0", false),
                 "diff",
                 "-z",
@@ -68,9 +67,8 @@ public sealed class GitChangeReaderTests
                 "-M",
                 "--relative",
                 "abc123",
-                "--")
-            .Script(
-                "git",
+                "--");
+        _ = ScriptGit(
                 new ProcessRunResult(0, "src/untracked.cs\0", false),
                 "ls-files",
                 "-z",
@@ -94,18 +92,15 @@ public sealed class GitChangeReaderTests
     [Fact]
     public void ResolveSinceKeepsADeletedPathBecauseTheCallerComparesAgainstAKnownCommit()
     {
-        _ = _git
-            .Script(
-                "git",
+        _ = ScriptGit(
                 new ProcessRunResult(0, "src/gone.cs\0src/kept.cs\0", false),
                 "diff",
                 "-z",
                 "--name-only",
                 "--relative",
                 "abc123",
-                "--")
-            .Script(
-                "git",
+                "--");
+        _ = ScriptGit(
                 new ProcessRunResult(0, "src/untracked.cs\0", false),
                 "ls-files",
                 "-z",
@@ -119,9 +114,8 @@ public sealed class GitChangeReaderTests
     [Fact]
     public void HeadAndMergeBaseCommitsAreTheTrimmedCommitNames()
     {
-        _ = _git
-            .Script("git", new ProcessRunResult(0, "abc123\n", false), "rev-parse", "--verify", "HEAD")
-            .Script("git", new ProcessRunResult(0, "def456\n", false), "merge-base", "main", "HEAD");
+        _ = ScriptGit(new ProcessRunResult(0, "abc123\n", false), "rev-parse", "--verify", "HEAD");
+        _ = ScriptGit(new ProcessRunResult(0, "def456\n", false), "merge-base", "main", "HEAD");
 
         Assert.Equal("abc123", Reader().HeadCommit(Root));
         Assert.Equal("def456", Reader().MergeBaseCommit(Root, "main"));
@@ -130,8 +124,7 @@ public sealed class GitChangeReaderTests
     [Fact]
     public async Task DiffSinceAsyncAsksForTheDiffAgainstTheCommitItWasGiven()
     {
-        _ = _git.Script(
-            "git",
+        _ = ScriptGit(
             new ProcessRunResult(0, "diff --git a/x.cs b/x.cs\n", false),
             "diff",
             "--no-color",
@@ -145,10 +138,8 @@ public sealed class GitChangeReaderTests
     [Fact]
     public async Task ACopyAndATypeChangeKeepTheirOwnKinds()
     {
-        _ = _git
-            .Script("git", new ProcessRunResult(0, "abc123\n", false), "merge-base", "main", "HEAD")
-            .Script(
-                "git",
+        _ = ScriptGit(new ProcessRunResult(0, "abc123\n", false), "merge-base", "main", "HEAD");
+        _ = ScriptGit(
                 new ProcessRunResult(0, "C075\0src/old.cs\0src/copy.cs\0T\0src/mode.cs\0", false),
                 "diff",
                 "-z",
@@ -156,9 +147,8 @@ public sealed class GitChangeReaderTests
                 "-M",
                 "--relative",
                 "abc123",
-                "--")
-            .Script(
-                "git",
+                "--");
+        _ = ScriptGit(
                 new ProcessRunResult(0, string.Empty, false),
                 "ls-files",
                 "-z",
@@ -174,8 +164,7 @@ public sealed class GitChangeReaderTests
     [Fact]
     public async Task ADiffFailureSurfacesRatherThanReturningAnEmptyPatch()
     {
-        _ = _git.Script(
-            "git",
+        _ = ScriptGit(
             new ProcessRunResult(128, string.Empty, false) { StandardError = "fatal: bad revision\n" },
             "diff",
             "--no-color",
@@ -192,10 +181,8 @@ public sealed class GitChangeReaderTests
     [Fact]
     public async Task DiffSinceMergeBaseAsyncReportsTheMergeBaseItDiffedFrom()
     {
-        _ = _git
-            .Script("git", new ProcessRunResult(0, "abc123\n", false), "merge-base", "main", "HEAD")
-            .Script(
-                "git",
+        _ = ScriptGit(new ProcessRunResult(0, "abc123\n", false), "merge-base", "main", "HEAD");
+        _ = ScriptGit(
                 new ProcessRunResult(0, "diff --git a/x.cs b/x.cs\n", false),
                 "diff",
                 "--no-color",
@@ -212,10 +199,8 @@ public sealed class GitChangeReaderTests
     [Fact]
     public async Task DiffMatchingSinceMergeBaseAsyncAsksOnlyForThePathspecInAFixedFormat()
     {
-        _ = _git
-            .Script("git", new ProcessRunResult(0, "abc123\n", false), "merge-base", "main", "HEAD")
-            .Script(
-                "git",
+        _ = ScriptGit(new ProcessRunResult(0, "abc123\n", false), "merge-base", "main", "HEAD");
+        _ = ScriptGit(
                 new ProcessRunResult(0, "diff --git a/x.md b/x.md\n", false),
                 "-c",
                 "core.quotePath=false",
@@ -241,7 +226,7 @@ public sealed class GitChangeReaderTests
     [Fact]
     public async Task DiffMatchingSinceMergeBaseAsyncRefusesHistoriesWithNoCommonCommit()
     {
-        _ = _git.Script("git", new ProcessRunResult(0, string.Empty, false), "merge-base", "main", "HEAD");
+        _ = ScriptGit(new ProcessRunResult(0, string.Empty, false), "merge-base", "main", "HEAD");
 
         InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(
             () => AsyncReader().DiffMatchingSinceMergeBaseAsync(Root, "main", "*.md", CancellationToken.None));
@@ -252,7 +237,7 @@ public sealed class GitChangeReaderTests
     [Fact]
     public void ACurrentBranchIsTheTrimmedName()
     {
-        _ = _git.Script("git", new ProcessRunResult(0, "feature/x\n", false), "branch", "--show-current");
+        _ = ScriptGit(new ProcessRunResult(0, "feature/x\n", false), "branch", "--show-current");
 
         Assert.Equal("feature/x", Reader().CurrentBranch(Root));
     }
@@ -261,8 +246,7 @@ public sealed class GitChangeReaderTests
     [Fact]
     public async Task LogOnelineAsyncAsksForTheCommitsOnTheGivenPathsAfterTheGivenCommit()
     {
-        _ = _git.Script(
-            "git",
+        _ = ScriptGit(
             new ProcessRunResult(0, "abc1234 one fix\ndef5678 another\n", false),
             "--literal-pathspecs",
             "log",
@@ -285,8 +269,7 @@ public sealed class GitChangeReaderTests
     [Fact]
     public async Task LogOnelineAsyncRunsWithLiteralPathspecsAndDropsPathsOutsideTheRepository()
     {
-        _ = _git.Script(
-            "git",
+        _ = ScriptGit(
             new ProcessRunResult(0, "abc1234 one fix\n", false),
             "--literal-pathspecs",
             "log",
@@ -314,7 +297,7 @@ public sealed class GitChangeReaderTests
     [Fact]
     public void ADetachedHeadHasNoCurrentBranch()
     {
-        _ = _git.Script("git", new ProcessRunResult(0, string.Empty, false), "branch", "--show-current");
+        _ = ScriptGit(new ProcessRunResult(0, string.Empty, false), "branch", "--show-current");
 
         Assert.Equal(string.Empty, Reader().CurrentBranch(Root));
     }
@@ -322,8 +305,7 @@ public sealed class GitChangeReaderTests
     [Fact]
     public void AGitFailureNamesTheCommandItRanAndItsErrorMessage()
     {
-        _ = _git.Script(
-            "git",
+        _ = ScriptGit(
             new ProcessRunResult(128, string.Empty, false) { StandardError = "fatal: not a git repository\n" },
             "rev-parse",
             "--verify",
@@ -339,8 +321,7 @@ public sealed class GitChangeReaderTests
     [Fact]
     public void AnUnknownCommitIsNotAnAncestorOfHeadRatherThanAnError()
     {
-        _ = _git.Script(
-            "git",
+        _ = ScriptGit(
             new ProcessRunResult(1, string.Empty, false) { StandardError = "fatal: Not a valid commit name\n" },
             "merge-base",
             "--is-ancestor",
@@ -353,8 +334,7 @@ public sealed class GitChangeReaderTests
     [Fact]
     public async Task AnAsyncReadWithNoMergeBaseIsRefusedWithAHintToFetchTheHistory()
     {
-        _ = _git.Script(
-            "git",
+        _ = ScriptGit(
             new ProcessRunResult(1, string.Empty, false) { StandardError = "fatal: Not a valid object name\n" },
             "merge-base",
             "origin/main",
@@ -370,7 +350,7 @@ public sealed class GitChangeReaderTests
     [Fact]
     public void AMergeBaseThatResolvesNoCommitIsRefusedWithAHintToFetchTheHistory()
     {
-        _ = _git.Script("git", new ProcessRunResult(0, string.Empty, false), "merge-base", "origin/main", "HEAD");
+        _ = ScriptGit(new ProcessRunResult(0, string.Empty, false), "merge-base", "origin/main", "HEAD");
 
         InvalidOperationException error = Assert.Throws<InvalidOperationException>(
             () => Reader().ResolveSinceMergeBase(Root, "origin/main"));
@@ -382,8 +362,7 @@ public sealed class GitChangeReaderTests
     [Fact]
     public async Task AnAsyncGitFailureNamesTheCommandItRanAndItsErrorMessage()
     {
-        _ = _git.Script(
-            "git",
+        _ = ScriptGit(
             new ProcessRunResult(128, string.Empty, false) { StandardError = "fatal: not a git repository\n" },
             "diff",
             "-z",
@@ -403,7 +382,7 @@ public sealed class GitChangeReaderTests
     [Fact]
     public async Task ARunThatOutlivesTheGitTimeoutSurfacesAsATimeout()
     {
-        _ = _git.ScriptTimeout("git", "diff", "--no-color", "--relative", "abc123", "--");
+        _ = _git.ScriptTimeout("git", "-c", "core.fsmonitor=false", "diff", "--no-color", "--relative", "abc123", "--");
 
         _ = await Assert.ThrowsAsync<TimeoutException>(
             () => AsyncReader().DiffSinceAsync(Root, "abc123", CancellationToken.None));

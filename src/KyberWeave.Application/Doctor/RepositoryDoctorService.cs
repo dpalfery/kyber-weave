@@ -241,6 +241,8 @@ public sealed class RepositoryDoctorService(
             RedirectStandardError = true,
             WorkingDirectory = root
         };
+        startInfo.ArgumentList.Add("-c");
+        startInfo.ArgumentList.Add("core.fsmonitor=false");
         startInfo.ArgumentList.Add("rev-parse");
         startInfo.ArgumentList.Add("--show-toplevel");
 

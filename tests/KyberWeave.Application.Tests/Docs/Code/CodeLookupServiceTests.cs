@@ -548,7 +548,7 @@ public sealed class CodeLookupServiceTests
         Assert.Contains(
             runner.Calls,
             call => call.Argv.SequenceEqual(
-                ["git", "grep", "-l", "-w", "-e", "_value", "--", "*.cs", "*.ts", "*.tsx", "*.js", "*.py", "*.go", "*.java"]));
+                ["git", "-c", "core.fsmonitor=false", "grep", "-l", "-w", "-e", "_value", "--", "*.cs", "*.ts", "*.tsx", "*.js", "*.py", "*.go", "*.java"]));
     }
 
     [Fact]
@@ -596,7 +596,7 @@ public sealed class CodeLookupServiceTests
         FakeCodeGraphCli cli = FakeByCommand(query: "[]", callers: "ℹ Symbol \"Value\" not found");
         FakeProcessRunner runner = new(new FakeClock())
         {
-            Respond = argv => argv.Count > 1 && argv[0] == "git" && argv[1] == "grep"
+            Respond = argv => argv.Count > 3 && argv[0] == "git" && argv[1] == "-c" && argv[2] == "core.fsmonitor=false" && argv[3] == "grep"
                 ? new ProcessRunResult(128, string.Empty, false) { StandardError = "fatal: not a git repository" }
                 : new ProcessRunResult(1, string.Empty, false),
         };
@@ -614,7 +614,7 @@ public sealed class CodeLookupServiceTests
         FakeCodeGraphCli cli = FakeByCommand(query: "[]", callers: "ℹ Symbol \"Value\" not found");
         FakeProcessRunner runner = new(new FakeClock())
         {
-            Respond = argv => argv.Count > 1 && argv[0] == "git" && argv[1] == "grep"
+            Respond = argv => argv.Count > 3 && argv[0] == "git" && argv[1] == "-c" && argv[2] == "core.fsmonitor=false" && argv[3] == "grep"
                 ? new ProcessRunResult(0, string.Empty, true)
                 : new ProcessRunResult(1, string.Empty, false),
         };
@@ -827,7 +827,7 @@ public sealed class CodeLookupServiceTests
         Assert.Contains(
             runner.Calls,
             call => call.Argv.SequenceEqual(
-                ["git", "grep", "-l", "-w", "-e", "Value", "--", "*.cs", "*.ts", "*.tsx", "*.js", "*.py", "*.go", "*.java"]));
+                ["git", "-c", "core.fsmonitor=false", "grep", "-l", "-w", "-e", "Value", "--", "*.cs", "*.ts", "*.tsx", "*.js", "*.py", "*.go", "*.java"]));
     }
 
     [Fact]
@@ -1626,7 +1626,7 @@ public sealed class CodeLookupServiceTests
         _ = await Service(Fake(callers: NoCallers), runner: runner).CallersAsync(symbol, null, 20, 4_000);
 
         Assert.Equal(
-            ["git", "grep", "--untracked", "-n", "-z", "-I", "-w", "-F", "-e", "Writer", "--", ":(icase)*.cs", ":(icase)*.razor", ":(icase)*.cshtml", ":(icase)*.xaml", ":(icase)*.axaml"],
+            ["git", "-c", "core.fsmonitor=false", "grep", "--untracked", "-n", "-z", "-I", "-w", "-F", "-e", "Writer", "--", ":(icase)*.cs", ":(icase)*.razor", ":(icase)*.cshtml", ":(icase)*.xaml", ":(icase)*.axaml"],
             Assert.Single(runner.Calls).Argv);
     }
 
@@ -2294,7 +2294,7 @@ public sealed class CodeLookupServiceTests
     private static FakeProcessRunner ProcessRunner(string gitGrep) =>
         new(new FakeClock())
         {
-            Respond = argv => argv.Count > 1 && argv[0] == "git" && argv[1] == "grep"
+            Respond = argv => argv.Count > 3 && argv[0] == "git" && argv[1] == "-c" && argv[2] == "core.fsmonitor=false" && argv[3] == "grep"
                 ? new ProcessRunResult(0, gitGrep, false)
                 : new ProcessRunResult(1, string.Empty, false),
         };

@@ -30,6 +30,8 @@ public sealed class FileRepositoryFileListerTests
         _git.Script(
             "git",
             new ProcessRunResult(0, output, false),
+            "-c",
+            "core.fsmonitor=false",
             "ls-files",
             "-z",
             "--cached",
@@ -59,6 +61,7 @@ public sealed class FileRepositoryFileListerTests
 
         ProcessRunRequest call = Assert.Single(_git.Calls);
         Assert.Equal(Root, call.WorkingDirectory);
+        Assert.Equal(["-c", "core.fsmonitor=false"], call.Arguments.Take(2));
         Assert.Equal(TimeSpan.FromSeconds(60), call.Timeout);
     }
 
@@ -103,7 +106,7 @@ public sealed class FileRepositoryFileListerTests
     public async Task ListWalksTheFileSystemWhenTheDirectoryIsNotAWorkTree()
     {
         WriteFile("a.cs");
-        _ = _git.Script("git", new ProcessRunResult(128, string.Empty, false), "ls-files", "-z", "--cached", "--others", "--exclude-standard");
+        _ = _git.Script("git", new ProcessRunResult(128, string.Empty, false), "-c", "core.fsmonitor=false", "ls-files", "-z", "--cached", "--others", "--exclude-standard");
 
         IReadOnlyList<string> files = await Lister().ListAsync(Root, CancellationToken.None);
 

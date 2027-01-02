@@ -14,8 +14,8 @@ namespace KyberWeave.Application.Tests.Docs.Mcp;
 public sealed class GitCheckoutProbeTests
 {
     private const string Root = "/work/repo";
-    private static readonly string[] RevisionArgv = ["rev-parse", "--short", "HEAD"];
-    private static readonly string[] StatusArgv = ["status", "--porcelain", "--untracked-files=no"];
+    private static readonly string[] RevisionArgv = ["-c", "core.fsmonitor=false", "rev-parse", "--short", "HEAD"];
+    private static readonly string[] StatusArgv = ["-c", "core.fsmonitor=false", "status", "--porcelain", "--untracked-files=no"];
 
     private readonly InMemoryFileSystem _files = new();
     private readonly ScriptedProcessRunner _git = new();

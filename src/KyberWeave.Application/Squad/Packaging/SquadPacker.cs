@@ -129,6 +129,8 @@ public sealed class SquadPacker(IWritableFileSystem files, ISquadCompanionSkills
                 continue;
             }
 
+            ThrowIfSecretFile(relPath, sourcePath);
+
             byte[] content = ReadNormalizedFile(filePath);
             entries.Add((relPath, content));
         }
@@ -172,6 +174,7 @@ public sealed class SquadPacker(IWritableFileSystem files, ISquadCompanionSkills
             foreach (string filePath in EnumerateTree(skillsDir))
             {
                 string relPath = Path.GetRelativePath(sourcePath, filePath).Replace('\\', '/');
+                ThrowIfSecretFile(relPath, sourcePath);
                 entries.Add((relPath, ReadNormalizedFile(filePath)));
             }
         }
@@ -189,8 +192,31 @@ public sealed class SquadPacker(IWritableFileSystem files, ISquadCompanionSkills
         string? companionSkillsRoot)
     {
         return companionSkills.Collect(sourcePath, companionSkillsRoot)
-            .Select(file => (file.RelativePath, ReadNormalizedFile(file.SourcePath)))
+            .Select(file =>
+            {
+                ThrowIfSecretFile(file.RelativePath, sourcePath);
+                return (file.RelativePath, ReadNormalizedFile(file.SourcePath));
+            })
             .ToList();
+    }
+
+    private static void ThrowIfSecretFile(string relativePath, string sourcePath)
+    {
+        if (IsDeniedSecretFile(relativePath))
+        {
+            throw new InvalidOperationException(
+                $"Refusing to pack secret file '{relativePath}' in Squad source '{sourcePath}'.");
+        }
+    }
+
+    private static bool IsDeniedSecretFile(string relativePath)
+    {
+        string fileName = Path.GetFileName(relativePath);
+        return fileName.StartsWith(".env", StringComparison.OrdinalIgnoreCase)
+            || fileName.EndsWith(".pem", StringComparison.OrdinalIgnoreCase)
+            || fileName.EndsWith(".key", StringComparison.OrdinalIgnoreCase)
+            || fileName.StartsWith("id_rsa", StringComparison.OrdinalIgnoreCase)
+            || fileName.StartsWith("credentials", StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>

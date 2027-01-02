@@ -1028,6 +1028,67 @@ public class MinimalApiEndpointTests
             Times.Never);
     }
 
+    [Theory]
+    [InlineData("/v1/traces")]
+    [InlineData("/v1/logs")]
+    [InlineData("/v1/metrics")]
+    public async Task OtlpIngestRejectsABrowserOrigin(string path)
+    {
+        await using StartedTestHost host = await StartedTestHost.StartAsync();
+
+        using HttpRequestMessage request = new(HttpMethod.Post, path)
+        {
+            Content = new StringContent("{}", Encoding.UTF8, "application/json"),
+        };
+        request.Headers.Add("Origin", "https://evil.example");
+        HttpResponseMessage response = await host.Client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("/v1/traces")]
+    [InlineData("/v1/logs")]
+    [InlineData("/v1/metrics")]
+    [InlineData("/v1/admin/pause")]
+    public async Task OtlpRoutesRejectANonLoopbackHostHeader(string path)
+    {
+        await using StartedTestHost host = await StartedTestHost.StartAsync();
+
+        using HttpRequestMessage request = new(HttpMethod.Post, path)
+        {
+            Content = new StringContent("{}", Encoding.UTF8, "application/json"),
+        };
+        request.Headers.Host = "evil.example:4318";
+        HttpResponseMessage response = await host.Client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("127.0.0.1:4318")]
+    [InlineData("localhost:4318")]
+    [InlineData("[::1]:4318")]
+    public async Task TracesAcceptsHeaderlessLoopbackExporterHosts(string hostHeader)
+    {
+        await using StartedTestHost host = await StartedTestHost.StartAsync(b =>
+            b.Otlp
+                .Setup(o => o.AdmitTraces(It.IsAny<ReadOnlyMemory<byte>>(), It.IsAny<string>()))
+                .Returns(new IngestAdmissionResult(true, 200)));
+
+        using HttpRequestMessage request = new(HttpMethod.Post, "/v1/traces")
+        {
+            Content = new StringContent("{\"resourceSpans\":[]}", Encoding.UTF8, "application/json"),
+        };
+        request.Headers.Host = hostHeader;
+        HttpResponseMessage response = await host.Client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        host.Builder.Otlp.Verify(
+            o => o.AdmitTraces(It.IsAny<ReadOnlyMemory<byte>>(), "application/json"),
+            Times.Once);
+    }
+
     [Fact]
     public async Task AnalyticsPostReturnsTheServiceEnvelopeWithNoStore()
     {

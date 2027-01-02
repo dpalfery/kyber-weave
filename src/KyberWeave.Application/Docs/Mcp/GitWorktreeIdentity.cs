@@ -19,7 +19,7 @@ public sealed class GitWorktreeIdentity(IProcessRunner process, IPathResolver pa
         ProcessRunRequest request = new()
         {
             Program = "git",
-            Arguments = ["rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir"],
+            Arguments = ["-c", "core.fsmonitor=false", "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir"],
             WorkingDirectory = directory,
             Timeout = GitTimeout,
             StandardInput = string.Empty,

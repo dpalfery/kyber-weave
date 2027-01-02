@@ -164,6 +164,8 @@ public sealed class AnalysisCacheSafety
             RedirectStandardError = true,
             UseShellExecute = false
         };
+        startInfo.ArgumentList.Add("-c");
+        startInfo.ArgumentList.Add("core.fsmonitor=false");
         startInfo.ArgumentList.Add("ls-files");
         startInfo.ArgumentList.Add("--cached");
         startInfo.ArgumentList.Add("--");

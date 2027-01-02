@@ -23,8 +23,9 @@ internal static class DashHttp
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     /// <summary>
-    /// Returns <see langword="true"/> when the request may mutate state: it arrived on loopback and
-    /// carries no <c>Origin</c> header, so it cannot be a browser page making a cross-site write.
+    /// Returns <see langword="true"/> when the request may mutate state: it arrived on loopback,
+    /// targets a loopback <c>Host</c> when present, and carries no <c>Origin</c> header, so it
+    /// cannot be a browser page making a cross-site write or DNS-rebinding call.
     /// </summary>
     public static bool IsAllowedMutation(HttpRequest request)
     {
@@ -32,8 +33,30 @@ internal static class DashHttp
         if (request.Headers.ContainsKey("Origin"))
             return false;
 
+        if (!IsAllowedLoopbackHost(request.Host))
+            return false;
+
         IPAddress? remote = request.HttpContext.Connection.RemoteIpAddress;
         return remote is null || IPAddress.IsLoopback(remote);
+    }
+
+    /// <summary>
+    /// Returns <see langword="true"/> when <paramref name="host"/> is absent or names a loopback
+    /// authority (<c>localhost</c>, <c>127.0.0.1</c>, or <c>::1</c>).
+    /// </summary>
+    public static bool IsAllowedLoopbackHost(HostString host)
+    {
+        if (!host.HasValue)
+            return true;
+
+        string hostName = host.Host;
+        if (string.IsNullOrWhiteSpace(hostName))
+            return false;
+
+        if (string.Equals(hostName, "localhost", StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        return IPAddress.TryParse(hostName, out IPAddress? address) && IPAddress.IsLoopback(address);
     }
 
     /// <summary>Writes the standard <c>{"error":"…"}</c> body with <paramref name="statusCode"/>.</summary>

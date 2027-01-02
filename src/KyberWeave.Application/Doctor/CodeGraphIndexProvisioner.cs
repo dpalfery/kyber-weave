@@ -561,7 +561,7 @@ public sealed class CodeGraphIndexProvisioner(
         try
         {
             ProcessResult result = await executor.RunAsync(
-                StartInfo("git", root, "status", "--porcelain", "-uno"),
+                StartInfo("git", root, "-c", "core.fsmonitor=false", "status", "--porcelain", "-uno"),
                 string.Empty,
                 timeout,
                 cancellationToken).ConfigureAwait(false);

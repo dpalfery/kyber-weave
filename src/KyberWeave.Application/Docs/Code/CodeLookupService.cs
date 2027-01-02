@@ -1013,7 +1013,7 @@ public sealed class CodeLookupService
                 new ProcessRunRequest
                 {
                     Program = "git",
-                    Arguments = ["grep", .. arguments],
+                    Arguments = ["-c", "core.fsmonitor=false", "grep", .. arguments],
                     WorkingDirectory = _repositoryRoot,
                     Timeout = GitGrepTimeout,
                     MaxOutputBytes = ProcessRunRequest.DefaultMaxOutputBytes,

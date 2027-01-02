@@ -119,6 +119,46 @@ public sealed class SquadPackerTests
         Assert.Equal(first, _files.ReadAllBytes(Path.GetFullPath("/repo/artifacts-again/kyber-squad-1.2.3.zip")));
     }
 
+    [Theory]
+    [InlineData(".env")]
+    [InlineData(".env.local")]
+    [InlineData("nested/server.pem")]
+    [InlineData("nested/private.key")]
+    [InlineData("id_rsa")]
+    [InlineData("id_rsa.pub")]
+    [InlineData("credentials.json")]
+    [InlineData("nested/credentials")]
+    public void PackApmRefusesStraySecretFilesAndWritesNoArchive(string secretRelativePath)
+    {
+        WriteSourceFile("squad.yml", "name: demo\n");
+        WriteSourceFile(secretRelativePath, "SECRET=do-not-pack\n");
+
+        InvalidOperationException ex = Assert.Throws<InvalidOperationException>(
+            () => Packer().PackApm(Source, Out, "1.2.3"));
+
+        Assert.Contains(secretRelativePath, ex.Message, StringComparison.Ordinal);
+        Assert.False(_files.FileExists(ArchivePath("1.2.3")));
+    }
+
+    [Theory]
+    [InlineData("skills/demo/.env")]
+    [InlineData("skills/demo/cert.pem")]
+    [InlineData("skills/demo/private.key")]
+    [InlineData("skills/demo/id_rsa")]
+    [InlineData("skills/demo/credentials.json")]
+    public void PackPluginsRefusesStraySecretFilesUnderSkillsAndWritesNoArchive(string secretRelativePath)
+    {
+        WriteSourceFile("squad.yml", "name: demo\n");
+        WriteSourceFile("skills/demo/SKILL.md", "---\nname: demo\n---\nbody\n");
+        WriteSourceFile(secretRelativePath, "SECRET=do-not-pack\n");
+
+        InvalidOperationException ex = Assert.Throws<InvalidOperationException>(
+            () => Packer().PackPlugins(Source, Out, "1.2.3"));
+
+        Assert.Contains(secretRelativePath, ex.Message, StringComparison.Ordinal);
+        Assert.False(_files.FileExists(Path.Combine(Out, "kyber-squad-plugin-1.2.3.zip")));
+    }
+
     [Fact]
     public void ARefusedAtomicWriteKeepsThePreviousArchiveAndLeavesNoTemporaryFile()
     {

@@ -931,6 +931,8 @@ public sealed class GitFacts(
                 CreateNoWindow = true,
                 WorkingDirectory = workingDirectory,
             };
+            startInfo.ArgumentList.Add("-c");
+            startInfo.ArgumentList.Add("core.fsmonitor=false");
             foreach (string argument in args)
                 startInfo.ArgumentList.Add(argument);
 
@@ -963,7 +965,7 @@ public sealed class GitFacts(
             ProcessRunRequest request = new()
             {
                 Program = gitExecutable,
-                Arguments = args,
+                Arguments = ["-c", "core.fsmonitor=false", .. args],
                 WorkingDirectory = workingDirectory,
                 StandardInput = standardInput,
                 Timeout = GitTimeout,

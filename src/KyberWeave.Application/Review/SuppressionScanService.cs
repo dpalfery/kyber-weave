@@ -176,7 +176,7 @@ public sealed class SuppressionScanService(
         try
         {
             ProcessResult result = await programs.RunAsync(
-                "git", arguments, workingDirectory, GitTimeout, maxOutputBytes, cancellationToken).ConfigureAwait(false);
+                "git", ["-c", "core.fsmonitor=false", .. arguments], workingDirectory, GitTimeout, maxOutputBytes, cancellationToken).ConfigureAwait(false);
             return ToGitRunResult(arguments, result);
         }
         catch (OutputLimitExceededException ex)
