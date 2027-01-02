@@ -851,16 +851,17 @@ In `CursorMapper`, each turn maps to one `CollectedRecord`: a turn is a user bub
 Bubbles are read in time order (`createdAt`, then rowid), because Cursor writes a message again under a new rowid. Cursor
 keeps a turn's model and its context size in different places:
 
-- **Model.** Cursor names it on the user's message (`modelInfo.modelName`), not on the answers. A message Cursor sent itself
+- **Model.** Cursor names it on the user's message (`modelInfo.modelName`). A message Cursor sent itself
   (`isSimulatedMsg`, such as the end of a background task) and names no model keeps the model in use. The first message of
   a subagent conversation that names none takes the model the subagent was started with (`modelConfig.modelName` of
-  `composerData:<composerId>`, read only when `subagentInfo` is present). Any other message without a model, or with
-  `default`, leaves the model unknown (`cursor-auto`).
+  `composerData:<composerId>`, read only when `subagentInfo` is present). After any other message without a model, or with
+  `default`, the turn takes the first model one of its answers names, which the real store checked never has, and
+  otherwise its model is unknown (`cursor-auto`).
 - **Context size.** Cursor has one context meter per conversation: a size and the tokens in use. It copies the meter onto the
   next message when that message is sent (`contextWindowStatusAtCreation`), and keeps the latest reading on the
   conversation (`contextTokenLimit`, `contextTokensUsed`). The reading on a message is therefore that of the turns
   *before* it. The turns from one message the user sent to the next share one model, and the reading that ends them
-  gives each its size. The size stays unknown when the model is unknown, when there is no reading, or when the meter did
+  gives each its size. The size stays unknown when the model is unknown or comes only from an answer, when there is no reading, or when the meter did
   not move since those turns began, because it then still shows the model before.
 
 | Native type | Property | Disposition | Target mapping | Reason |

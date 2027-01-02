@@ -144,6 +144,22 @@ public sealed class CursorSqliteConversationSourceSqliteTests : IDisposable
         Assert.Equal(["1-3-256000-41000", "1-4"], ListConversations(path).Select(static conversation => conversation.RevisionToken));
     }
 
+    /// <summary>A meter with only one of its numbers still has to change the revision when that number changes.</summary>
+    /// <param name="conversation">The conversation row.</param>
+    /// <param name="expected">The expected revision.</param>
+    [Theory]
+    [InlineData("""{"contextTokenLimit":256000}""", "1-2-256000-")]
+    [InlineData("""{"contextTokensUsed":41000}""", "1-2--41000")]
+    [InlineData("{}", "1-2")]
+    public void ListConversations_PutsAHalfWrittenContextMeterInTheRevision(string conversation, string expected)
+    {
+        string path = CreateDatabase(
+            Statement("composerData:composer-1", conversation),
+            Statement("bubbleId:composer-1:b1", Bubble(1, 1, 1)));
+
+        Assert.Equal(expected, Assert.Single(ListConversations(path)).RevisionToken);
+    }
+
     [Fact]
     public void WriteExport_ExportRoundTripsThroughCursorMapperToReportedTokens()
     {

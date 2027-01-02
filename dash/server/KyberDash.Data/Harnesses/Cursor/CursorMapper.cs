@@ -1167,14 +1167,15 @@ public partial class CursorMapper : IHarnessMapper
         /// <summary>Takes the model of a user message, which ends the turns of the message before it.</summary>
         public void ReceiveMessage(CursorBubbleRow message)
         {
-            bool keepsModel = message.Simulated == 1 || !hasMessage;
+            MeterReading reading = new(message.OpeningContextLimit, message.OpeningContextUsed);
+            bool isFirst = !hasMessage;
             hasMessage = true;
-            if (string.IsNullOrWhiteSpace(message.Model) && keepsModel)
+            if (string.IsNullOrWhiteSpace(message.Model) && (isFirst || message.Simulated == 1))
             {
+                openingReading ??= reading;
                 return;
             }
 
-            MeterReading reading = new(message.OpeningContextLimit, message.OpeningContextUsed);
             EndTurnsOfModel(reading, "contextWindowStatusAtCreation.tokenLimit");
             model = NamedModel(message.Model);
             openingReading = reading;

@@ -1593,8 +1593,9 @@ conversations and writes one conversation's export; the reader owns discovery, t
   session with no messages, a Devin session with an empty time, a Warp conversation whose time is empty or not a date. In
   Kilo and Devin a time that is not usable is a recorded problem instead, and the conversation is not read. Cursor lists
   every composer from the bubble keys, because the table has no activity column and discovery does not read the messages.
-- **What each harness reports.** A Cursor turn is one user bubble plus the assistant bubbles that follow it in time. Its
-  model is on the user's message and its context size on Cursor's context meter, never on an answer
+- **What each harness reports.** A Cursor turn is one user bubble plus the assistant bubbles that follow it in time;
+  assistant bubbles before any user bubble form one leading turn. Its model comes from the user's message, or from an
+  answer when the message gives none, and its context size from Cursor's context meter only
   ([rules](field-register.md#cursor)). The meter is part of the revision token, because Cursor can move it after the last
   message. A Cursor workspace with no `composer.composerData` row stays silent. Kilo's reported input is fresh plus cache-read plus
   cache-write tokens. Warp exports one total per model, so there is no input/output split, and its blocks are read once per

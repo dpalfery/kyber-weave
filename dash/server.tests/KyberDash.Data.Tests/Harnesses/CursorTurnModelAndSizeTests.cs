@@ -119,6 +119,43 @@ public class CursorTurnModelAndSizeTests
         Assert.Equal([Size(256_000, MessageSize), null, Size(1_048_576, ConversationSize)], Sizes(batch));
     }
 
+    /// <summary>A meter moved when either of its two numbers changed.</summary>
+    /// <param name="limit">Size the meter shows after the turn; it was 256,000 before.</param>
+    /// <param name="used">Tokens in use the meter shows after the turn; it was 500 before.</param>
+    [Theory]
+    [InlineData(256_000L, 900L)]
+    [InlineData(300_000L, 500L)]
+    public void Map_MeterOfWhichOneNumberMoved_GivesTheSize(long limit, long used)
+    {
+        CollectedBatch batch = Map(Conversation(limit, used), Message("model-a", 256_000, 500), Answer());
+
+        Assert.Equal([Size(limit, ConversationSize)], Sizes(batch));
+    }
+
+    /// <summary>The first message names no model here, but its reading still says where the meter stood.</summary>
+    [Fact]
+    public void Map_SubagentWhoseMeterDidNotMoveSinceItsFirstMessage_LeavesTheSizeUnknown()
+    {
+        CollectedBatch batch = Map(
+            new ConversationFacts { SubagentModel = "model-s", Limit = 200_000, Used = 500 },
+            Message(null, 200_000, 500), Answer());
+
+        Assert.Equal(["model-s"], Models(batch));
+        Assert.Equal([null], Sizes(batch));
+    }
+
+    /// <summary>The meter moved after the model was chosen, so a reading on a message in between does not undo that.</summary>
+    [Fact]
+    public void Map_MeterThatMovedBeforeAMessageCursorSentItself_StillGivesTheSize()
+    {
+        CollectedBatch batch = Map(
+            Conversation(300_000, 900),
+            Message("model-a", 256_000, 500), Answer(),
+            Message(null, 300_000, 900, simulated: true), Answer());
+
+        Assert.Equal([Size(300_000, ConversationSize), Size(300_000, ConversationSize)], Sizes(batch));
+    }
+
     [Fact]
     public void Map_LastTurnWhoseMeterDidNotMove_LeavesTheSizeUnknown()
     {

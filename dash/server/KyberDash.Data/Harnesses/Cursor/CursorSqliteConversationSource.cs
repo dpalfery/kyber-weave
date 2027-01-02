@@ -13,8 +13,9 @@ namespace KyberDash.Data.Harnesses.Cursor;
 /// range scan over the unique key index, so discovery never reads a bubble value, and a composer whose
 /// <c>composerData:</c> row is missing is still listed. There is no time filter, because the table has no
 /// activity column. The revision token is the bubble count, the largest rowid and, when the composer has one, its
-/// context meter: Cursor can move the meter after the last message, and that is the size of the last turn. The
-/// export is the D10 array that <see cref="CursorMapper"/> reads; a bubble without a value is written as JSON
+/// context meter: Cursor can move the meter after the last message, and that is the size of the last turn. A
+/// subagent's model is left out on purpose: only its first turns take it, and a later change cannot have affected
+/// them. The export is the D10 array that <see cref="CursorMapper"/> reads; a bubble without a value is written as JSON
 /// <c>null</c>, never a default (D9).
 /// </remarks>
 public class CursorSqliteConversationSource : ISqliteConversationSource

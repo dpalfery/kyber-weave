@@ -5,12 +5,13 @@ namespace KyberDash.Data.Harnesses.Cursor;
 
 /// <summary>
 /// Lists the composers. A composer id is the text between the first and second <c>:</c> of a bubble key.
-/// <c>context_reading</c> is the composer's context meter, its size and the tokens in use.
+/// <c>context_reading</c> is the composer's context meter, its size and the tokens in use, either of which can be missing.
 /// </summary>
 [HarnessSql("""
     SELECT composer_id, bubble_count, max_rowid,
            (SELECT CASE WHEN json_valid(value)
-                        THEN json_extract(value, '$.contextTokenLimit') || '-' || json_extract(value, '$.contextTokensUsed')
+                        THEN nullif(ifnull(json_extract(value, '$.contextTokenLimit'), '') || '-' ||
+                                    ifnull(json_extract(value, '$.contextTokensUsed'), ''), '-')
                    END
             FROM cursorDiskKV
             WHERE key = 'composerData:' || composer_id) AS context_reading
