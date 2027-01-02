@@ -169,7 +169,7 @@ public static class SymbolMentionScanner
         return mentions;
     }
 
-    /// <summary>Keeps the mentions that are code, are not a definition and are not already linked.</summary>
+    /// <summary>Keeps the mentions that are code, are not only a definition and are not already linked.</summary>
     /// <param name="name">The symbol's name, as written in source.</param>
     /// <param name="mentions">Every line that names the symbol.</param>
     /// <param name="linked">The lines the index links to the symbol.</param>
@@ -198,6 +198,7 @@ public static class SymbolMentionScanner
             .. definitions
                 .Select(definition => Declaration(name, definition, code))
                 .OfType<SymbolMention>()
+                .Where(mention => Occurrences(CodeOnly(mention.Source), name) <= 1)
                 .Select(mention => mention.Location)
         ];
 
@@ -284,6 +285,22 @@ public static class SymbolMentionScanner
 
     private static int OpenBrackets(string code) =>
         code.Count(character => character is '[' or '(') - code.Count(character => character is ']' or ')');
+
+    private static int Occurrences(string code, string name)
+    {
+        int count = 0;
+        for (int index = code.IndexOf(name, StringComparison.Ordinal);
+             index >= 0;
+             index = code.IndexOf(name, index + 1, StringComparison.Ordinal))
+        {
+            int end = index + name.Length;
+            bool wholeName = (index == 0 || !IsWordCharacter(code[index - 1]))
+                && (end == code.Length || !IsWordCharacter(code[end]));
+            if (wholeName) count++;
+        }
+
+        return count;
+    }
 
     private static bool IsWordCharacter(char character) => char.IsLetterOrDigit(character) || character is '_' or '$';
 

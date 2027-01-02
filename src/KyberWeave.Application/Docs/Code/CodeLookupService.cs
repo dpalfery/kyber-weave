@@ -48,6 +48,8 @@ public sealed class CodeLookupService
 
     private const int MaxMentionSourceLength = 160;
 
+    private const int MaxOtherMentionLines = 10;
+
     private const int MaxSummaryNameLength = 80;
 
     private const int MaxSummaryDetailLength = 300;
@@ -220,7 +222,9 @@ public sealed class CodeLookupService
         string? narrower = Narrower(
             Several(answer.Definitions.Select(definition => definition.FilePath)),
             Several(answer.Definitions.Select(definition => definition.QualifiedName)));
-        return FitWithTail(provenance, [.. note, .. answer.Lines(symbol, shown), .. unlinked.Lines], unlinked.Summary, budget, narrower);
+        string countLines = answer.CountLines(shown);
+        string tail = countLines.Length == 0 ? unlinked.Summary : countLines + "\n" + unlinked.Summary;
+        return FitWithTail(provenance, [.. note, .. answer.Lines(symbol, shown), .. unlinked.Lines], tail, budget, narrower);
     }
 
     /// <summary>One symbol's location and line-numbered source, with the follow-on trail removed.</summary>
@@ -708,11 +712,17 @@ public sealed class CodeLookupService
     {
         SymbolMention first = file.First();
         string source = Clip(first.Source, MaxMentionSourceLength);
+        int[] rest = [.. file.Skip(1).Select(mention => mention.Location.Line)];
+        if (rest.Length == 0)
+            return string.Create(CultureInfo.InvariantCulture, $"{file.Key}:{first.Location.Line}  {source}");
+
         string others = string.Join(
             ", ",
-            file.Skip(1).Select(mention => mention.Location.Line.ToString(CultureInfo.InvariantCulture)));
-        return string.Create(CultureInfo.InvariantCulture, $"{file.Key}:{first.Location.Line}  {source}")
-            + (others.Length == 0 ? string.Empty : $"  (also lines {others})");
+            rest.Take(MaxOtherMentionLines).Select(line => line.ToString(CultureInfo.InvariantCulture)));
+        string extra = rest.Length > MaxOtherMentionLines
+            ? string.Create(CultureInfo.InvariantCulture, $" and {rest.Length - MaxOtherMentionLines} more")
+            : string.Empty;
+        return string.Create(CultureInfo.InvariantCulture, $"{file.Key}:{first.Location.Line}  {source}  (also lines {others}{extra})");
     }
 
     /// <summary>The call path among two to four named symbols, without their source.</summary>
@@ -1789,17 +1799,20 @@ public sealed class CodeLookupService
                     lines.Add("tests:");
                     lines.AddRange(tests.Select(Format));
                 }
-
-                if (definition.Total > limit)
-                {
-                    lines.Add(string.Create(
-                        CultureInfo.InvariantCulture,
-                        $"… {definition.Total - limit} more callers of this definition; {(limit < MaxLimit ? "raise limit" : $"{MaxLimit} is the most this tool lists")}."));
-                }
             }
 
             return lines;
         }
+
+        public string CountLines(int limit) => string.Join(
+            '\n',
+            Definitions
+                .Where(definition => definition.Total > 0)
+                .Select(definition => definition.Total <= limit
+                    ? string.Create(CultureInfo.InvariantCulture, $"{definition.QualifiedName}: {definition.Total} linked caller(s).")
+                    : string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"{definition.QualifiedName}: {definition.Total} linked callers; at most {limit} are listed above, {definition.Total - limit} more past limit; {(limit < MaxLimit ? "raise limit" : $"{MaxLimit} is the most this tool lists")}.")));
 
         private static string Format(Caller caller) =>
             $"{caller.Kind} {caller.Name} — {caller.FilePath}:{caller.StartLine.ToString(CultureInfo.InvariantCulture)}";

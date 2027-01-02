@@ -301,6 +301,24 @@ public sealed class SymbolMentionScannerTests
         Assert.All(extensions, extension => Assert.Equal(extensions, SymbolMentionScanner.Extensions(["a" + extension.ToUpperInvariant()])));
     }
 
+    [Fact]
+    public void ADefinitionLineWithASecondUseInCodeIsKept()
+    {
+        SymbolMention declarationAndUse = new(Definition, "class Writer { static object X = typeof(Writer); }");
+
+        Assert.Equal([declarationAndUse], Unlinked(declarationAndUse));
+    }
+
+    [Theory]
+    [InlineData("public sealed class Writer")]
+    [InlineData("class Writer { } // Writer")]
+    public void ADefinitionLineWithOnlyOneUseInCodeIsRemoved(string source)
+    {
+        SymbolMention declarationOnly = new(Definition, source);
+
+        Assert.Empty(Unlinked(declarationOnly));
+    }
+
     private static IReadOnlyList<SymbolMention> Unlinked(params SymbolMention[] mentions) =>
         SymbolMentionScanner.Unlinked("Writer", mentions, new HashSet<SourceLocation>(), [Definition]);
 }
