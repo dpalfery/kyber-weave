@@ -17,7 +17,10 @@ public class LmStudioLoadedModels : ILoadedModelSizes, IDisposable
     /// <summary>How long an answer, or a failure, is used before the server is asked again.</summary>
     public static readonly TimeSpan AnswerLifetime = TimeSpan.FromSeconds(15);
 
-    /// <summary>Oldest turn the current size is used for. The model may have been loaded differently before that.</summary>
+    /// <summary>
+    /// Farthest a turn may be from now for the current size to be used. Before that the model may have been loaded
+    /// differently; a turn farther ahead was dated by a wrong clock.
+    /// </summary>
     public static readonly TimeSpan LiveTurnAge = TimeSpan.FromMinutes(5);
 
     /// <summary>Largest answer that is read.</summary>
@@ -29,27 +32,33 @@ public class LmStudioLoadedModels : ILoadedModelSizes, IDisposable
     private const string OlderSizeSource = "lm-studio:loaded_context_length";
 
     private readonly HttpClient client;
-    private readonly Uri address;
+    private readonly Uri server;
     private readonly TimeProvider time;
     private readonly Lock gate = new();
     private IReadOnlyList<LoadedModel> loaded = [];
     private DateTimeOffset? askedAt;
 
     /// <summary>Initializes a reader of one LM Studio server.</summary>
-    /// <param name="address">Server address. Only its host and port are used.</param>
+    /// <param name="address">Server address, http or https. Only its scheme, host and port are used.</param>
     /// <param name="time">Clock that ages the remembered answer.</param>
     /// <param name="handler">
-    /// Network seam; this instance disposes it. When omitted, the network is used without a proxy or redirects.
+    /// Network seam for tests; this instance disposes it, and its own proxy and redirect settings apply. When omitted,
+    /// the network is used without a proxy or redirects.
     /// </param>
+    /// <exception cref="ArgumentException"><paramref name="address"/> is not an absolute http or https address.</exception>
     public LmStudioLoadedModels(Uri address, TimeProvider time, HttpMessageHandler? handler = null)
     {
         ArgumentNullException.ThrowIfNull(address);
         ArgumentNullException.ThrowIfNull(time);
+        if (!address.IsAbsoluteUri || (address.Scheme != Uri.UriSchemeHttp && address.Scheme != Uri.UriSchemeHttps))
+        {
+            throw new ArgumentException("The LM Studio address must be an absolute http or https address.", nameof(address));
+        }
 
         client = handler is null ? CreateDirectClient() : new HttpClient(handler, disposeHandler: true);
-        client.Timeout = RequestTimeout;
+        client.Timeout = Timeout.InfiniteTimeSpan;
         client.MaxResponseContentBufferSize = MaxAnswerBytes;
-        this.address = address;
+        server = new UriBuilder(address.Scheme, address.Host, address.Port).Uri;
         this.time = time;
     }
 
@@ -59,17 +68,16 @@ public class LmStudioLoadedModels : ILoadedModelSizes, IDisposable
         ArgumentException.ThrowIfNullOrWhiteSpace(modelId);
 
         DateTimeOffset now = time.GetUtcNow();
-        if (now - usedAt > LiveTurnAge)
+        if ((now - usedAt).Duration() > LiveTurnAge)
         {
             return null;
         }
 
         IReadOnlyList<LoadedModel> models = LoadedAt(now);
-        return models
-            .Where(model => string.Equals(model.InstanceId, modelId, StringComparison.Ordinal))
-            .Select(static model => model.Size)
-            .FirstOrDefault()
-            ?? OnlySize(models.Where(model => string.Equals(model.Key, modelId, StringComparison.Ordinal)));
+        List<LoadedModel> instances = [.. models.Where(model => string.Equals(model.InstanceId, modelId, StringComparison.Ordinal))];
+        return OnlySize(instances.Count > 0
+            ? instances
+            : models.Where(model => string.Equals(model.Key, modelId, StringComparison.Ordinal)));
     }
 
     /// <inheritdoc />
@@ -89,9 +97,12 @@ public class LmStudioLoadedModels : ILoadedModelSizes, IDisposable
         }
     }
 
+    /// <summary>Creates the network transport used when none is given: it goes to the one address and nowhere else.</summary>
+    internal static SocketsHttpHandler CreateTransport() => new() { AllowAutoRedirect = false, UseProxy = false };
+
     private static HttpClient CreateDirectClient()
     {
-        SocketsHttpHandler? direct = new() { AllowAutoRedirect = false, UseProxy = false };
+        SocketsHttpHandler? direct = CreateTransport();
         try
         {
             HttpClient created = new(direct, disposeHandler: true);
@@ -104,7 +115,7 @@ public class LmStudioLoadedModels : ILoadedModelSizes, IDisposable
         }
     }
 
-    /// <summary>The one size all the loaded copies share. A copy whose size cannot be read counts as another size.</summary>
+    /// <summary>The one size all the given copies share. A copy whose size cannot be read counts as another size.</summary>
     private static CollectedContextWindow? OnlySize(IEnumerable<LoadedModel> models)
     {
         List<CollectedContextWindow?> sizes = [.. models.Select(static model => model.Size).Distinct()];
@@ -115,7 +126,7 @@ public class LmStudioLoadedModels : ILoadedModelSizes, IDisposable
     {
         lock (gate)
         {
-            if (askedAt is not DateTimeOffset asked || now - asked >= AnswerLifetime)
+            if (askedAt is not DateTimeOffset asked || (now - asked).Duration() >= AnswerLifetime)
             {
                 loaded = Ask();
                 askedAt = now;
@@ -132,8 +143,9 @@ public class LmStudioLoadedModels : ILoadedModelSizes, IDisposable
             (HttpStatusCode status, IReadOnlyList<LoadedModel> models) = Read(ModelListPath, ReadModels);
             return status == HttpStatusCode.NotFound ? Read(OlderModelListPath, ReadOlderModels).Models : models;
         }
-        catch (Exception exception) when (exception is HttpRequestException or OperationCanceledException or IOException or JsonException)
+        catch (Exception exception) when (exception is HttpRequestException or OperationCanceledException or IOException or JsonException or InvalidOperationException)
         {
+            // InvalidOperationException covers a reader disposed during the call and text that is not valid Unicode.
             return [];
         }
     }
@@ -142,8 +154,9 @@ public class LmStudioLoadedModels : ILoadedModelSizes, IDisposable
         string path,
         Func<JsonElement, IEnumerable<LoadedModel>> read)
     {
-        using HttpRequestMessage request = new(HttpMethod.Get, new Uri(address, path));
-        using HttpResponseMessage response = client.Send(request);
+        using CancellationTokenSource limit = new(RequestTimeout, time);
+        using HttpRequestMessage request = new(HttpMethod.Get, new Uri(server, path));
+        using HttpResponseMessage response = client.Send(request, limit.Token);
         if (response.StatusCode != HttpStatusCode.OK)
         {
             return (response.StatusCode, []);
