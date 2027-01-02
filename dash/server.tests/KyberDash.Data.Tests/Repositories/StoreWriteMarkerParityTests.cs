@@ -260,6 +260,20 @@ public sealed class StoreWriteMarkerParityTests : IDisposable
     [Theory]
     [InlineData("sqlite")]
     [InlineData("memory")]
+    public void ReplaceSource_WithSessionsAndZeroRecordsOnEmptySource_MarksSessionsDirtyAndAdvancesMarker(string kind)
+    {
+        StoreUnderTest store = Create(kind);
+        store.Writer.WriteBatch(FileBatch("claude-code", "/t/empty.jsonl", [], []));
+
+        store.Writer.ReplaceSource(FileBatch("claude-code", "/t/empty.jsonl", ["sess-a", "sess-b"], []));
+
+        Assert.Equal(1L, store.Operational.GetWriteMarker());
+        AssertDirty(store.Operational, 0, 1, ["sess-a", "sess-b"]);
+    }
+
+    [Theory]
+    [InlineData("sqlite")]
+    [InlineData("memory")]
     public void ReplaceSource_WhenPriorSourceHadUnlinkedRecord_MarksWildcard(string kind)
     {
         StoreUnderTest store = Create(kind);
