@@ -52,12 +52,12 @@ KyberDash already keeps two vocabularies apart. Availability (`measured`, `deriv
    `inferred` and a "declared window" caveat.** Under ADR 0013 decision 2 (D6), it therefore
    ranks below deterministic findings of comparable volume.
 6. **Window precedence is reported, then declared, then default — and a default window is
-   never used for pressure.** *ADR 0103 puts a looked-up size after the declared one and ahead of
-   the unknown; the default is still never used. Where a looked-up size applies, pressure is `derived` and the
-   finding fires as `inferred`; the rest of this decision holds for a session that has none of the three.* The #181 refusal to fabricate a window stands: with neither a
-   reported nor a declared window, pressure stays `not_measurable` and the session stays an
-   unknown-window session. The compaction-hazard finding fires only against a declared or
-   reported window, never a default one.
+   never used for pressure.** *Amended by [ADR 0103](0103-kyberdash-looks-up-a-context-size-last-in-a-public-model-list.md):
+   a looked-up size comes after the declared one and ahead of the default. Pressure against it is `derived`, and the
+   finding fires against it as `inferred`. Until ADR 0103 only a reported or a declared window counted.* The #181
+   refusal to fabricate a window stands: with no reported, declared or looked-up window, pressure stays
+   `not_measurable` and the session stays an unknown-window session. The compaction-hazard finding never fires
+   against a default window.
 
 ## Alternatives Considered
 

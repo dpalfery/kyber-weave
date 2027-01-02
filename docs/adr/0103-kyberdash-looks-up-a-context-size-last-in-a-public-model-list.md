@@ -52,7 +52,9 @@ The rule did not hold:
    tool whose services are fixed and known is looked up: Claude Code through `anthropic`, Codex through `openai` and
    `chatgpt`, where the size is unknown unless both have the model and agree. Every other tool keeps an unknown size for its models. Copilot reports its own size, and which service
    it uses changes that size, so a listed one would be a guess. A model with no entry, or with entries that
-   disagree, is unknown. A service named in front of the model name is dropped, not trusted. Names match exactly after a fixed normal form; nothing is matched by similarity.
+   disagree, is unknown. One of the tool's own services named in front of the model name, such as `openai/` for
+   Codex, is dropped and proves nothing; a name with any other service in front matches no entry and is unknown. Names
+   match exactly after a fixed normal form; nothing is matched by similarity.
 4. **All or nothing for a session.** The list is used only when no turn of the session has a usable reported or
    declared size, and only when it knows every turn that sent input. The store keeps one source for a session, and a
    turn without a size is compared with the session's. Filling some turns would label a looked-up size as reported, or
@@ -70,6 +72,8 @@ The rule did not hold:
 8. **A refresh recalculates what it changed, and only that.** Sessions that used a model whose looked-up size changed
    are rebuilt. They are chosen, queued and rebuilt while no other projection runs, so telemetry can keep arriving and
    a refresh that stops part-way leaves them for the next pass. The answer says how many could not be rebuilt.
+   When a size changed, the refresh runs a normal maintenance pass: besides those sessions it reads the outline of
+   every stored session and recalculates all totals, so its time also grows with the store.
    Sessions stored before this change stay unknown until
    they get new records or a refresh changes their size.
 
@@ -101,8 +105,8 @@ The rule did not hold:
 
 ## Consequences
 
-- A Claude Code or Codex session that reports no size gets a fullness, labelled "looked up", when the list gives a
-  size for every model it used (decisions 3 and 4). Otherwise it stays unknown.
+- A Claude Code or Codex session with no reported and no declared size gets a fullness, labelled "looked up", when the
+  list gives a size for every model it used (decisions 3 and 4). When the list does not, it stays unknown.
 - A refresh that cannot run says why and leaves everything as it was.
 - A local model, or one reached through a router, stays unknown. The maintenance panel lists the models that have no
   known size.
@@ -110,7 +114,8 @@ The rule did not hold:
   A browser adds that header to every `POST`, so the button on the dashboard page is refused and the page says so. The
   route works for a local program such as `curl`. Whether the server may accept its own page is not decided here.
 - A session whose captured text was deleted and that gets no new records is not rebuilt by a refresh, so its size
-  stays as it was until it does.
+  stays as it was until it does. A session whose id two tools use is not rebuilt either. The refresh counts both as not
+  rebuilt.
 
 ## Related
 

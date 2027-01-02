@@ -1541,19 +1541,23 @@ an `/api/kyber/*` call; the panel holds no scheduler of its own
   was downloaded, or "from the copy that came with KyberDash" while that copy is the newer one.
   After a refresh it says how many sessions were recalculated, and how many could not be and may
   show the old size: a broken session is tried again on the next refresh of the dashboard's data,
-  and one whose text was deleted keeps its size until it gets new records. A failed
-  refresh leaves the stored list as it was and says why: the list could not be reached, the
+  one whose text was deleted keeps its size until it gets new records, and one whose id two tools
+  use keeps it. A failed
+  download leaves the stored list as it was and says why: the list could not be reached, the
   download took too long, the file is larger than allowed, or the file is not a usable model
-  list. The reason is one of those four, never text from the remote side. If a job is already
+  list. The reason is one of those four, never text from the remote side. If the store itself
+  fails, the page says that the refresh failed and the log has the cause. The new list can then
+  already be stored: the panel shows the list now in use, and the sessions it changes are
+  recalculated on the next refresh of the dashboard's data. If a job is already
   running, or another KyberDash process runs the jobs, the refresh is refused with that reason. A
   pause of the jobs does not stop it. The panel also lists
   the models that ran without any known size.
 
   **A browser page is refused.** The route answers 403 to any request that carries an `Origin`
   header, and a browser adds one to every `POST`, the dashboard's own page included. The button
-  then shows "KyberDash refused the refresh: it accepts one only from a program on its own machine,
-  not from a browser page or another machine", and nothing changes. The route works from a local
-  program (port 4747, unless `--port`, `KYBER_DASH_PORT` or the dashboard port setting changes it):
+  then shows "KyberDash refused the refresh: it refuses a request that comes from another machine or
+  has an Origin header, and a browser page always sends that header", and nothing changes. The route
+  works from a local program that sends no such header (port 4747, unless `--port`, `KYBER_DASH_PORT` or the dashboard port setting changes it):
 
   ```bash
   curl -X POST http://127.0.0.1:4747/api/kyber/model-catalog/refresh
