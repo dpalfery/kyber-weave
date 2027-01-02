@@ -71,7 +71,8 @@ the whole session gives a percentage that no turn had.
 ## Consequences
 
 - A tool that reports a size in its files gains fullness and the compaction warning for new runs.
-- A tool that reports none stays unknown: no number is invented for it.
+- A tool that reports none stays unknown in the report and gets no compaction warning. The charts answer still
+  carries figures worked out from the default, marked `default`.
 - A Copilot CLI session known only from its file has sizes but no fullness, because the importer does not read the
   prompt tokens of the same record. Importing its files gives a telemetry session no size: see the
   [known limit](../dash/architecture.md#sessions-seen-under-two-names).

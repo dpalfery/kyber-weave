@@ -2539,8 +2539,10 @@ read from are in the [field register](field-register.md) and the [telemetry inve
   the size and the declared size when it has none of its own (`TwinDeduplicator.WithDonorSkills`). Some tools write their size
   only to their own files. The merge happens only for a tool stored under one name from both sources; see
   [sessions seen under two names](#sessions-seen-under-two-names).
-- **A tool that reports none has no size.** Its window is unknown and its fullness is not measured; a default is
-  never used for fullness ([ADR 0030](../adr/0030-kyberdash-declared-context-window-provenance.md) decision 6).
+- **A tool that reports none has no size.** The report gives neither a size nor a fullness for the session, and no
+  compaction warning fires ([ADR 0030](../adr/0030-kyberdash-declared-context-window-provenance.md) decision 6). The
+  stored turns and the charts answer still hold figures worked out from the default of 200,000, next to
+  `contextLimitSource: default`, so a reader must check the source before it shows them.
 
 ### Telemetry-Grounded Finding Contracts and Waste Ranking (ADR 0013)
 
