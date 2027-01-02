@@ -51,7 +51,8 @@ public sealed class StatusLineHostServiceTests
     {
         PathFiles files = new(
             dangling: string.Empty,
-            executable: Path.Combine(Real, "pwsh.exe"));
+            executable: Path.Combine(Real, "pwsh.exe"),
+            allowPosixExecuteBitProbe: false);
         StatusLineHostService service = new(
             files,
             new FakeProcessEnvironment(
@@ -94,7 +95,8 @@ public sealed class StatusLineHostServiceTests
     {
         PathFiles files = new(
             dangling: string.Empty,
-            executable: Path.Combine(Real, "pwsh.exe"));
+            executable: Path.Combine(Real, "pwsh.exe"),
+            allowPosixExecuteBitProbe: false);
         StatusLineHostService noDots = new(
             files,
             new FakeProcessEnvironment(
@@ -205,12 +207,16 @@ public sealed class StatusLineHostServiceTests
             ]);
     }
 
-    private sealed class PathFiles(string dangling, string executable) : IStatusLineFiles
+    private sealed class PathFiles(string dangling, string executable, bool allowPosixExecuteBitProbe = true) : IStatusLineFiles
     {
         public bool FileExists(string path) => path == dangling || path == executable;
 
         public bool HasUserExecuteBit(string path) =>
-            path == executable ? true : throw new FileNotFoundException("The link target is missing.", path);
+            !allowPosixExecuteBitProbe
+                ? throw new NotSupportedException("Windows IsOnPath must not probe POSIX execute bits.")
+                : path == executable
+                    ? true
+                    : throw new FileNotFoundException("The link target is missing.", path);
 
         public bool DirectoryExists(string path) => throw new NotSupportedException();
 

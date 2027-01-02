@@ -103,7 +103,7 @@ Arbiter hook path is a separate decision, and it installs only by explicit user 
    snippets, and `commandcode` emits a PowerShell `Copy-Item` command with Windows-safe paths.
 7. **It is not a wider utility platform.** No plugin registry, no generic utility schema, and no
    second utility type. The slice is one utility — status lines — for four harnesses (Claude
-   Code, agy, Pi, and Command Code; OpenCode is deferred under issue #165).
+   Code, agy, Pi, and Command Code; OpenCode was dropped, and issue #165 was closed as not planned).
 
 ## Alternatives Considered
 
