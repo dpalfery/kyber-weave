@@ -358,7 +358,7 @@ public record CollectedAgentInvocation(
     bool? Succeeded,
     string? Error);
 
-/// <summary>Diagnostic signals attached to a record (<c>record_error</c>, <c>record_edit_failure</c>, <c>record_correction</c>, <c>record_correction_rule</c>, <c>record_declared_context_window</c>).</summary>
+/// <summary>Diagnostic signals attached to a record (<c>record_error</c>, <c>record_edit_failure</c>, <c>record_correction</c>, <c>record_correction_rule</c>, <c>record_declared_context_window</c>, <c>record_reported_context_window</c>).</summary>
 /// <param name="ErrorMessage">Optional error message (<c>record_error.message</c>).</param>
 /// <param name="EditFailures">Optional edit failure count (<c>record_edit_failure.failure_count</c>).</param>
 /// <param name="CorrectionRule">Optional correction rule identifier (<c>record_correction_rule.correction_rule</c>; implies <c>record_correction</c>).</param>
@@ -367,7 +367,23 @@ public record CollectedRecordSignals(
     string? ErrorMessage,
     long? EditFailures,
     string? CorrectionRule,
-    long? DeclaredContextWindow);
+    long? DeclaredContextWindow)
+{
+    /// <summary>Context size the tool reported for this turn, or <see langword="null"/> when it reported none.</summary>
+    public CollectedContextWindow? ReportedContextWindow { get; init; }
+}
+
+/// <summary>Context size a tool reported for one turn, and the field it came from (<c>record_reported_context_window</c>).</summary>
+/// <param name="Tokens">Positive size in tokens (<c>record_reported_context_window.context_window</c>).</param>
+/// <param name="Source">Name the tool gives the field (<c>record_reported_context_window.window_source</c>).</param>
+public record CollectedContextWindow(long Tokens, string Source)
+{
+    /// <summary>Wraps a size a tool wrote, or returns <see langword="null"/> when the value is missing or not positive.</summary>
+    /// <param name="tokens">Size the tool wrote.</param>
+    /// <param name="source">Name the tool gives the field.</param>
+    public static CollectedContextWindow? From(long? tokens, string source) =>
+        tokens is > 0 ? new CollectedContextWindow(tokens.Value, source) : null;
+}
 
 /// <summary>Collected telemetry record (<c>record</c> and its normalized child tables).</summary>
 /// <param name="RecordId">Canonical record/span identifier (<c>record.span_id</c>).</param>

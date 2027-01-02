@@ -745,6 +745,7 @@ public static partial class RelationalSchemaCatalog
         tables.Add(SingleChild("record_correction_rule", "span_id", "record_correction", [NonEmptyText("correction_rule")]));
         tables.Add(SingleChild("record_text_deletion", "span_id", "record", [PosInt("session_records")]));
         tables.Add(SingleChild("record_declared_context_window", "span_id", "record", [PosInt("declared_context_window")]));
+        tables.Add(SingleChild("record_reported_context_window", "span_id", "record", [PosInt("context_window"), NonEmptyText("window_source")]));
     }
 
     private static void AddContentPartTables(List<TableDefinition> tables)

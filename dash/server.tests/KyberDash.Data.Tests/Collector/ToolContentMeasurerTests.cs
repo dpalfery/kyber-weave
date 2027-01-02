@@ -257,10 +257,10 @@ public class ToolContentMeasurerTests
     }
 
     [Fact]
-    public void DefinedFieldList_EnforcesExactFifteenNumberedEntriesAndReportedTotals()
+    public void DefinedFieldList_EnforcesExactSixteenNumberedEntriesAndReportedTotals()
     {
-        Assert.Equal(15, DefinedFieldList.NumberedEntries.Count);
-        Assert.Equal(16, DefinedFieldList.Entries.Count);
+        Assert.Equal(16, DefinedFieldList.NumberedEntries.Count);
+        Assert.Equal(17, DefinedFieldList.Entries.Count);
 
         for (int i = 0; i < 15; i++)
         {
@@ -301,6 +301,7 @@ public class ToolContentMeasurerTests
         AssertColumns(DefinedFieldId.UserMessage, ("content_part", "bucket"));
         Assert.Equal("user_message", DefinedFieldList.Get(DefinedFieldId.UserMessage).RequiredBucketLiteral);
         AssertColumns(DefinedFieldId.DeclaredContextWindow, ("record_declared_context_window", "declared_context_window"));
+        AssertColumns(DefinedFieldId.ReportedContextWindow, ("record_reported_context_window", "context_window"), ("record_reported_context_window", "window_source"));
         AssertColumns(DefinedFieldId.ReportedTotals, ("record_reported_total", "direction"), ("record_reported_total", "token_count"));
     }
 

@@ -431,3 +431,25 @@ internal sealed record InsertRecordDeclaredContextWindow : IStoreStatement
         parameters.Add("$declaredContextWindow", SqliteType.Integer).Value = DeclaredContextWindow;
     }
 }
+
+/// <summary>Stores the context size a tool reported for a turn.</summary>
+[StoreSql("INSERT INTO record_reported_context_window (span_id, context_window, window_source) VALUES ($spanId, $contextWindow, $windowSource);")]
+internal sealed record InsertRecordContextWindow : IStoreStatement
+{
+    /// <summary>Span of the record.</summary>
+    public required string SpanId { get; init => field = StoreValue.Text("record_reported_context_window", "span_id", value); }
+
+    /// <summary>Size in tokens.</summary>
+    public required long ContextWindow { get; init; }
+
+    /// <summary>Name the tool gives the field.</summary>
+    public required string WindowSource { get; init => field = StoreValue.Text("record_reported_context_window", "window_source", value); }
+
+    /// <inheritdoc />
+    public void Bind(SqliteParameterCollection parameters)
+    {
+        parameters.Add("$spanId", SqliteType.Text).Value = SpanId;
+        parameters.Add("$contextWindow", SqliteType.Integer).Value = ContextWindow;
+        parameters.Add("$windowSource", SqliteType.Text).Value = WindowSource;
+    }
+}

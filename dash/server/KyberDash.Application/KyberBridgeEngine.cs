@@ -5970,7 +5970,7 @@ internal sealed class ReportBuilder
             ? new { value = pressureValue }
             : new { value = (double?)null, reason = "harness did not report model context window" };
         object contextWindow = windowKnown
-            ? new { value = context.ContextLimit, unit = "tokens" }
+            ? new { value = lastTurn.InputTokens + lastTurn.Headroom ?? context.ContextLimit, unit = "tokens" }
             : new { value = (long?)null, reason = "harness did not report model context window" };
 
         Dictionary<string, long> rawBuckets = new(lastTurn.Buckets.Count, StringComparer.Ordinal);

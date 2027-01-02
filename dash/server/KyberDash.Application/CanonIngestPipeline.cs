@@ -546,7 +546,12 @@ public static class CanonIngestPipeline
             SkillsInvoked: skillsInvoked,
             AgentInstanceId: null,
             ToolDefinitions: toolDefinitions,
-            Signals: new CollectedRecordSignals(errorMessage, null, null, null),
+            Signals: new CollectedRecordSignals(errorMessage, null, null, null)
+            {
+                ReportedContextWindow = record.Raw is not null && string.Equals(record.Op, "llm.invoke", StringComparison.Ordinal)
+                    ? OtlpSpanNative.ReadReportedContextWindow(record.Raw)
+                    : null,
+            },
             ReportedInputTokens: inputUnmeasured || record.Tokens.ReportedInput < 0 ? null : record.Tokens.ReportedInput,
             ReportedOutputTokens: outputUnmeasured || record.Tokens.ReportedOutput < 0 ? null : record.Tokens.ReportedOutput,
             ResponseId: joinIds.ResponseId,

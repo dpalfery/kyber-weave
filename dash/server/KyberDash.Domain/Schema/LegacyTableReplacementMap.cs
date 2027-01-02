@@ -109,6 +109,7 @@ public static class LegacyTableReplacementMap
                     "record_correction_rule",
                     "record_text_deletion",
                     "record_declared_context_window",
+                    "record_reported_context_window",
                     "content_part",
                     "content_part_text",
                     "content_part_withheld",
