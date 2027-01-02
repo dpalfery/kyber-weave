@@ -488,6 +488,7 @@ public class SqliteRelationalStoreWriteTests
         AssertRefusesJson(
             () => store.ReplacePrediction(new StoredPrediction("p-1", "f-1", "run-1", 10, 0.5, jsonText, "2026-11-19T00:00:00Z")),
             database);
+        AssertRefusesJson(() => store.DeleteExecutions([jsonText]), database);
 
         Assert.Empty(database.ExecutedSql);
         Assert.False(Directory.Exists(rootDir));
