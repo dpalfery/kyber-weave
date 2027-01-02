@@ -13,7 +13,7 @@ RATE      by the harm, not by how it is worded                     |
   +------ more reports? -------------------------------------------+
   |
   v
-REPORT    every number, each one once
+REPORT    every number, each one once, into your answer file
 
 Join two reports only when one fix would remove both. When in doubt, keep them apart.
 

@@ -122,7 +122,10 @@ internal sealed class SessionRecordReader : ISessionRecordReader, ISessionRecord
                 SqlText.ReadNullableString(reader, "error_message"),
                 SqlText.ReadNullableInt64(reader, "failure_count"),
                 SqlText.ReadNullableString(reader, "correction_rule"),
-                SqlText.ReadNullableInt64(reader, "declared_context_window")),
+                SqlText.ReadNullableInt64(reader, "declared_context_window"))
+            {
+                ReportedContextWindow = RecordColumnSql.ReadContextWindow(reader),
+            },
             SqlText.ReadNullableInt64(reader, "reported_input"),
             SqlText.ReadNullableInt64(reader, "reported_output"),
             ReadRecordSourceName(reader),
@@ -615,7 +618,10 @@ internal sealed class SessionRecordReader : ISessionRecordReader, ISessionRecord
                     SkillsInvoked: [],
                     AgentInstanceId: null,
                     ToolDefinitions: [],
-                    new CollectedRecordSignals(ErrorMessage: null, EditFailures: null, CorrectionRule: null, SqlText.ReadNullableInt64(reader, "declared_context_window")),
+                    new CollectedRecordSignals(ErrorMessage: null, EditFailures: null, CorrectionRule: null, SqlText.ReadNullableInt64(reader, "declared_context_window"))
+                    {
+                        ReportedContextWindow = RecordColumnSql.ReadContextWindow(reader),
+                    },
                     ReportedInputTokens: null,
                     ReportedOutputTokens: null,
                     SourceName: sourceName,

@@ -1,6 +1,7 @@
 using System.Globalization;
 using KyberDash.Contracts.Services;
 using KyberDash.Core;
+using KyberDash.Core.Exceptions;
 
 namespace KyberDash.Api;
 
@@ -14,6 +15,9 @@ namespace KyberDash.Api;
 /// </remarks>
 public class DashRuntimeSettings
 {
+    /// <summary>Environment variable that names the LM Studio server.</summary>
+    public const string LmStudioAddressVariable = "KYBERDASH_LM_STUDIO_URL";
+
     /// <summary>Port the web/REST/SPA listener binds; <c>0</c> asks the OS for an ephemeral port.</summary>
     public int WebPort { get; set; } = 4747;
 
@@ -50,6 +54,9 @@ public class DashRuntimeSettings
     /// <summary>Resolved canonical SQLite store path, or <see langword="null"/> to let the engine decide.</summary>
     public string? DatabasePath { get; set; }
 
+    /// <summary>LM Studio address from the environment, or <see langword="null"/> for the default.</summary>
+    public Uri? LmStudioAddress { get; set; }
+
     /// <summary>Reported engine version.</summary>
     public string Version { get; set; } = DashVersion.Current;
 
@@ -66,7 +73,7 @@ public class DashRuntimeSettings
     /// <summary>Builds the application-layer options passed to <c>AddDashApplication</c>.</summary>
     public DashOptions ToDashOptions()
     {
-        return new DashOptions
+        DashOptions options = new()
         {
             DatabasePath = DatabasePath,
             StateDirectory = StateDirectory,
@@ -75,6 +82,35 @@ public class DashRuntimeSettings
             MaxOtlpBodyBytes = MaxOtlpBodyBytes,
             OtlpPort = OtlpPort,
         };
+        options.LmStudioAddress = LmStudioAddress ?? options.LmStudioAddress;
+        return options;
+    }
+
+    /// <summary>
+    /// Parses the LM Studio address. It may hold only a host and a port: the reader uses nothing else, so a path or a
+    /// query would be dropped without a word. The refusal never repeats the value, because it may hold a credential.
+    /// </summary>
+    /// <param name="raw">Value of <see cref="LmStudioAddressVariable"/>.</param>
+    /// <returns>The address, or <see langword="null"/> when none is set.</returns>
+    /// <exception cref="DashValidationException">The value is not an http or https address, or it holds more than a host and a port.</exception>
+    public static Uri? ParseLmStudioAddress(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return null;
+        }
+
+        return Uri.TryCreate(raw.Trim(), UriKind.Absolute, out Uri? address)
+            && (address.Scheme == Uri.UriSchemeHttp || address.Scheme == Uri.UriSchemeHttps)
+            && address.Port > 0
+            && string.Equals(
+                address.AbsoluteUri,
+                new UriBuilder(address.Scheme, address.Host, address.Port).Uri.AbsoluteUri,
+                StringComparison.Ordinal)
+                ? address
+                : throw new DashValidationException(
+                    "INVALID_LM_STUDIO_URL",
+                    $"{LmStudioAddressVariable} must be an http or https address with only a host and a port, such as http://localhost:1234.");
     }
 
     /// <summary>Keeps the runtime copy in step with options an application layer may have adjusted.</summary>

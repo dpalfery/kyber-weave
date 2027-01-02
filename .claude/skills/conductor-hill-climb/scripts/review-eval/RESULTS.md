@@ -656,8 +656,45 @@ One call to `kw-skeptic` in Copilot, as a caller would make it: the parent start
 - **The last half of the time at max found nothing that Kilo has.** All eight matches were written down in the first 11.4 minutes. After that the workers mostly reworded what they had and added rare cases. In round 8 three matches came after minute 12, so this is not settled.
 - **Too many rare cases.** All four Critical findings of the two runs need an unusual setup, such as a linked folder or a path on another drive. The settler may drop what nobody here has, and dropped nothing in either run.
 - **The parent loads the old skill first.** The description of `kw-code-skeptic` fits the request, so Copilot loads it before anything else. A line that forbids it did not help and was taken out. It costs about $0.06, the workers never see it, and it ends when the new version takes over the name.
-- **The tools are used.** Round 10 made 578 look-ups in the code graph and 131 in the documents, next to 391 searches and opened files. Eight look-ups of a whole type failed: the docs tool cannot read the answer when the code graph gives a list of members. That bug gets its own pull request.
-
-Spent so far: 8,335.7 units.
+- **The tools are used.** Round 10 made 583 look-ups in the code graph and 133 in the documents, next to 456 searches and opened files, in all its sessions together. Eight look-ups of a whole type failed: the docs tool cannot read the answer when the code graph gives a list of members. That bug gets its own pull request.
 
 After these rounds Kilo reviewed the new version itself (pull request 882, 35 findings). The script is now stricter about the proof for a dropped finding, and the checklists say where a tool stops. Rounds 9 to 11 ran on the text and script from before that.
+
+## Round 12: both versions on 847, with Claude Haiku 5.5 at max effort
+
+The owner asked for both versions side by side on the cheapest fast model in the Copilot plan. One run each on 2027-01-01, at the same time, each on its own copy of the change. The new version ran with the text and script as merged in 882.
+
+| 847 | Old version, Haiku 5.5 | New version, Haiku 5.5 | Old version, GPT-6.1 Terra | New version, GPT-6.1 Terra |
+|---|---|---|---|---|
+| Kilo's 11 findings also reported | 3 | 4 | 5 | 8 |
+| Of its 2 warnings | 2 | 2 | 2 | 2 |
+| Findings reported | 10 | 16, from 24 | 34 | 26, from 52 |
+| Tokens written | 190,000 | 718,000 | not counted | 346,000 |
+| Time | 13.0 min | 20.3 min | 13.4 min | 37.8 min |
+| Cost | $0.91 | $2.81 | $1.23 | $4.83 |
+
+All four at effort `max`. The Terra columns are saved runs: a comparison run of round 4, matched again by hand, and round 10. The Terra run of the new version used the text from before 882. In `kilo-round1.json`, round 12 stands for the new version on Haiku.
+
+- **The new version finds one more, for three times the price.** It adds the `fix` key that the council gates do not have. With one run each, a difference of one can be chance.
+- **The old version has one loose match that is not counted:** it says that no test uses a backslash, which is a part of two of Kilo's test findings.
+- **No worker followed the loop.** Each of the five wrote its answer once, as its last step, and so did each worker of round 11. In round 10 they wrote 4 to 24 times. The text asked for that: it said to read every item first, and the worker agent said to write the answer after the work.
+- **Files went missing without a word.** In each of rounds 10, 11 and 12, eight to twelve of the 19 files on the lists are not named in an answer. Nobody can tell whether they were checked.
+- **The price step decides the cost.** Haiku 5.5 costs five times more in a request above 100,000 tokens. At the lower price the same tokens would have cost about $0.73 and $0.20.
+- **Haiku hardly uses the code graph:** 14 look-ups there and 11 in the documents, next to 255 opened files and searches. In round 10 it was 583 and 133.
+- **Its one Major is a false alarm.** It says that Windows does not add `.exe` to a program given as a path, so doctor would report a gate program that cannot start. A test on Windows settled it on 2027-01-01 (pull request 885): a gate starts `./check` with only `check.exe` there, and `./check.v2` with only `check.v2.exe`.
+
+**What changed after it.** A worker now writes after each item, under the name of the item. The script compares those names with the list, and sends a worker back once for only the files it left out. A file that is still missing makes the review incomplete. No run has tried this yet.
+
+Spent so far: 8,706.8 units.
+
+## A case from another repository: work-hours, pull request 1
+
+Added on 2027-01-01 at the owner's request. No model has run on it. It is the first change in Swift, shell and Python, and the reviewer's text was not written after reading it. The case is in `cases-work-hours.json` and Kilo's 29 findings are in `kilo-work-hours.json`. All 29 are on one commit, `eea1e6de3`, so later fixes do not change the case.
+
+- **The answer list is not finished.** `accepted` is `null` until the owner has fixed or rejected each finding. Fill it in before scoring.
+- **The whole change is too big for one cheap run:** 218 files and 14 workers, and their assignments are about 584,000 tokens, next to 96,000 on 847. At the same price per token, that is about $5 at effort `high` and $29 at `max`.
+- **One worker covers half of it.** The list of `code1`, 34 files and 51,000 tokens, holds 14 of the 29 findings. The kit cannot start one worker alone yet.
+- **Kilo did not see the first version.** The last commit before its review fixes three findings of an earlier skeptic review. What that review found is not in Kilo's list, so a low score here says less than one on 847.
+- **No repository rules.** The base has no `REVIEW.md`; the change adds it. Our reviewer takes the rules from the base, so it gets none.
+
+To prepare it, set `KW_REVIEW_CASES` to the case file, and `HC_WORK_HOURS_REPO` when the repository is not in `~/git/personal/work-hours`. Do not force-push that branch: the case needs the commit.

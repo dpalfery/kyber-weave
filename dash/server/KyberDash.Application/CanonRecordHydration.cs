@@ -48,11 +48,6 @@ public static class CanonRecordHydration
         ArgumentNullException.ThrowIfNull(record);
 
         Dictionary<string, JsonElement> raw = new(StringComparer.Ordinal);
-        if (record.Signals.DeclaredContextWindow is > 0)
-        {
-            raw[CanonPricing.DeclaredContextLimitKey] = JsonSerializer.SerializeToElement(record.Signals.DeclaredContextWindow.Value);
-        }
-
         if (!string.IsNullOrWhiteSpace(record.Model))
         {
             raw["gen_ai.response.model"] = JsonSerializer.SerializeToElement(record.Model);
@@ -68,6 +63,7 @@ public static class CanonRecordHydration
             raw[CompactBoundaryRawKey] = JsonSerializer.SerializeToElement(true);
         }
 
+        AddContextWindows(raw, record.Signals);
         AddJoinIds(raw, record);
         AddSkills(raw, record);
         AddToolCallId(raw, record);
@@ -161,6 +157,19 @@ public static class CanonRecordHydration
             Measurability = null,
             Raw = raw,
         };
+    }
+
+    private static void AddContextWindows(Dictionary<string, JsonElement> raw, CollectedRecordSignals signals)
+    {
+        if (signals.DeclaredContextWindow is > 0)
+        {
+            raw[CanonPricing.DeclaredContextLimitKey] = JsonSerializer.SerializeToElement(signals.DeclaredContextWindow.Value);
+        }
+
+        if (signals.ReportedContextWindow is { } reported)
+        {
+            raw[CanonPricing.ReportedContextLimitKey] = JsonSerializer.SerializeToElement(reported.Tokens);
+        }
     }
 
     /// <summary>

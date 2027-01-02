@@ -173,7 +173,8 @@
    3,
    4,
    5,
-   10
+   10,
+   12
   ],
   "url": "https://github.com/dpalfery/kyber-weave/pull/847#discussion_r5100911922"
  },
@@ -192,7 +193,8 @@
    4,
    5,
    10,
-   11
+   11,
+   12
   ],
   "url": "https://github.com/dpalfery/kyber-weave/pull/847#discussion_r5100911926"
  },
@@ -276,7 +278,8 @@
   "rounds": [
    2,
    4,
-   10
+   10,
+   12
   ],
   "url": "https://github.com/dpalfery/kyber-weave/pull/847#discussion_r5100911982"
  },
@@ -324,7 +327,8 @@
   "rounds": [
    4,
    10,
-   11
+   11,
+   12
   ],
   "url": "https://github.com/dpalfery/kyber-weave/pull/847#discussion_r5100912026"
  },

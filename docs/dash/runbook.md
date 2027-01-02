@@ -6,7 +6,7 @@ status: current
 component: KyberDash
 source-root: dash
 owner: dpalfery
-last-reviewed: 2026-12-31
+last-reviewed: 2027-01-01
 decided-by:
   - adr/0084-kyberdash-csharp-engine
   - adr/0031-kyberdash-capture-command-owns-harness-telemetry-keys
@@ -182,6 +182,14 @@ listens on `127.0.0.1:4318`. Pass `--otlp-port <n>` to choose another port; with
 `KYBER_OTLP_PORT`, a busy `4318` makes the receiver use a free port. It is loopback only, so there is
 no `--host` option. `kyberdash otel` holds the same engine lock as `kyberdash web` but serves no
 dashboard: stop it before you start `kyberdash web`.
+
+#### LM Studio address
+
+`kyberdash-api` reads the environment variable `KYBERDASH_LM_STUDIO_URL` when it starts. It is the address of the
+local LM Studio server, asked for the size a model is loaded with ([ADR 0102](../adr/0102-kyberdash-reads-the-loaded-context-size-from-lm-studio-at-ingest.md)).
+The default is `http://localhost:1234`. The value must be http or https and hold only a host and a port: no user name,
+password, path or query. A bad value stops the start with a message that does not repeat it. No token is sent. What the read does is in the
+[architecture](architecture.md#context-size-per-turn).
 
 ### 1a. Enabling Claude Code content on the sender
 
@@ -1527,9 +1535,33 @@ an `/api/kyber/*` call; the panel holds no scheduler of its own
   (`folderImportScheduled`), **Refresh cadence** (`refreshCadenceMinutes`), and the
   **OTLP receiver** (`receiverHosted`), alongside the job host's status — scheduled state,
   last success, last failure, next due.
-- **Model catalog refresh**: `POST /api/kyber/model-catalog/refresh` fetches nothing in the current
-  program. It returns the status `GET /api/kyber/model-catalog` returns: the embedded snapshot, and the
-  time of the last refresh the store recorded. The button's status line is built from that answer.
+- **Refresh model windows**: downloads the public model list that context sizes are looked up
+  in when a tool reports none ([ADR 0103](../adr/0103-kyberdash-looks-up-a-context-size-last-in-a-public-model-list.md)).
+  It runs only when you press it. The panel shows how many models are listed and when the list
+  was downloaded, or "from the copy that came with KyberDash" while that copy is the newer one.
+  After a refresh it says how many sessions were recalculated, and how many could not be and may
+  show the old size: a broken session is tried again on the next refresh of the dashboard's data,
+  one whose text was deleted keeps its size until it gets new records, and one whose id two tools
+  use keeps it. A failed
+  download leaves the stored list as it was and says why: the list could not be reached, the
+  download took too long, the file is larger than allowed, or the file is not a usable model
+  list. The reason is one of those four, never text from the remote side. If the store itself
+  fails, the page says that the refresh failed and the log has the cause. The new list can then
+  already be stored: the panel shows the list now in use, and the sessions it changes are
+  recalculated on the next refresh of the dashboard's data. If a job is already
+  running, or another KyberDash process runs the jobs, the refresh is refused with that reason. A
+  pause of the jobs does not stop it. The panel also lists
+  the models that ran without any known size.
+
+  **A browser page is refused.** The route answers 403 to any request that carries an `Origin`
+  header, and a browser adds one to every `POST`, the dashboard's own page included. The button
+  then shows "KyberDash refused the refresh: it refuses a request that comes from another machine or
+  has an Origin header, and a browser page always sends that header", and nothing changes. The route
+  works from a local program that sends no such header (port 4747, unless `--port`, `KYBER_DASH_PORT` or the dashboard port setting changes it):
+
+  ```bash
+  curl -X POST http://127.0.0.1:4747/api/kyber/model-catalog/refresh
+  ```
 - **Clean (database wipe)**: wipe all or per harness, confirmed, with the **Import folder
   history** checkbox carrying the post-wipe window (`reingestWeeks`); unchecked means no
   re-ingest ([§2b](#2b-database-clean-kyber-clean)). The confirmation and its scope are
@@ -1936,8 +1968,9 @@ listing are sent. It lives in `~/.kyberdash/opencode-plugin.json` (`{ "version":
 
 **Confirm it works.** Run one turn in OpenCode, then open the session in the dashboard. Usage, cost and
 the request list should show the turn. Under consent, the Context view shows the system prompt and tool
-definitions, and the Skills view shows the listing. The plugin sends no context window, so the window
-follows KyberDash's model-window catalog or its declared-window rules, and the view labels which. A green
+definitions, and the Skills view shows the listing. The plugin sends no context window, and OpenCode has no known
+service to look one up for. So the window is unknown, except for a live turn on LM Studio, which shows the size the
+model is loaded with ([LM Studio address](#lm-studio-address)). The view labels which. A green
 `capture enable` is still not capture: confirm with a turn, then with the live gate in §1b.
 
 **Engine check.** `kyberdash engine ensure --if-running` replaces a live engine of another version and

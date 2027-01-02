@@ -18,6 +18,12 @@ public class DashOptions
     /// <summary>Override dashboard SPA directory (<c>KYBERDASH_DASH_DIR</c> fallback when omitted).</summary>
     public string? DashboardDir { get; set; }
 
+    /// <summary>
+    /// Address of the LM Studio server that is asked for the size a local model is loaded with
+    /// (<c>KYBERDASH_LM_STUDIO_URL</c>).
+    /// </summary>
+    public Uri LmStudioAddress { get; set; } = new("http://localhost:1234");
+
     /// <summary>Reported binary/engine semantic version.</summary>
     public string Version { get; set; } = DashVersion.Current;
 
@@ -205,6 +211,67 @@ public interface ICanonProjectionService
 
     /// <summary>Executes both incremental session projection and run/harness rollups.</summary>
     (ProjectionPassReport Projection, IReadOnlyList<HarnessRollupRow> Rollups) ProjectAll();
+
+    /// <summary>
+    /// Makes a change that some sessions depend on, then rebuilds them, although their records did not change, and the
+    /// totals that follow. No other pass runs meanwhile.
+    /// </summary>
+    /// <param name="change">
+    /// Makes the change, such as storing a new model list. Before it does, it passes the sessions that depend on it to
+    /// the callback it is given, which queues them. So a failure after the change leaves them for the next pass.
+    /// </param>
+    ProjectionPassReport RebuildSessions(Action<Action<IReadOnlyCollection<string>>> change);
+}
+
+/// <summary>A model the tool gave no context size for and the public list does not know.</summary>
+/// <param name="Harness">Tool that ran the model.</param>
+/// <param name="Model">Model name as the tool wrote it.</param>
+public record UnknownModelWindow(string Harness, string Model);
+
+/// <summary>The public model list in use.</summary>
+/// <param name="RowCount">Models the list has a size for.</param>
+/// <param name="LastRefreshAt">When it was downloaded, or <see langword="null"/> when it is the copy shipped with KyberDash.</param>
+/// <param name="UnknownModels">Models that ran without any known size.</param>
+public record ModelWindowStatus(
+    int RowCount,
+    DateTimeOffset? LastRefreshAt,
+    IReadOnlyList<UnknownModelWindow> UnknownModels);
+
+/// <summary>A list that could not be refreshed.</summary>
+/// <param name="Vendor">Name of the list.</param>
+/// <param name="Reason">One of a fixed set of reasons; never text from the remote side.</param>
+public record ModelWindowRefreshFailure(string Vendor, string Reason);
+
+/// <summary>What a refresh of the model list did.</summary>
+/// <param name="RowCount">Models the list in use has a size for.</param>
+/// <param name="LastRefreshAt">When the list in use was downloaded, or <see langword="null"/> when it is the copy shipped with KyberDash.</param>
+/// <param name="VendorsUpdated">Lists that were replaced.</param>
+/// <param name="VendorsFailed">Lists that could not be downloaded; the stored one stays as it was.</param>
+/// <param name="DerivedRebuildCount">Sessions rebuilt because a size they use changed.</param>
+/// <param name="NotRebuiltCount">
+/// The other sessions with a changed size, which may still show the old one: a broken session, one whose text was deleted,
+/// or one whose id two tools use.
+/// </param>
+/// <param name="UnknownModels">Models that ran without any known size.</param>
+public record ModelWindowRefreshReport(
+    int RowCount,
+    DateTimeOffset? LastRefreshAt,
+    IReadOnlyList<string> VendorsUpdated,
+    IReadOnlyList<ModelWindowRefreshFailure> VendorsFailed,
+    int DerivedRebuildCount,
+    int NotRebuiltCount,
+    IReadOnlyList<UnknownModelWindow> UnknownModels);
+
+/// <summary>Shows and refreshes the public model list context sizes are looked up in.</summary>
+public interface IModelWindowService
+{
+    /// <summary>Returns the list in use and the models without a size.</summary>
+    ModelWindowStatus GetStatus();
+
+    /// <summary>Downloads the list, stores it and rebuilds the sessions whose looked-up size changed.</summary>
+    /// <param name="cancellationToken">Stops the download.</param>
+    /// <returns>The report, which also covers a failed download, and how the job ended. There is no report when the job did not run.</returns>
+    Task<(ModelWindowRefreshReport? Report, JobOutcome Job)> RefreshAsync(CancellationToken cancellationToken);
 }
 
 /// <summary>Dashboard read/query service contract consumed by Minimal APIs and reporting commands.</summary>
@@ -382,9 +449,6 @@ public interface IDashboardQueryService
 
     /// <summary>Returns prediction calibration payload.</summary>
     JsonElement GetCalibration();
-
-    /// <summary>Returns model context-window catalog payload.</summary>
-    JsonElement GetModelCatalog();
 
     /// <summary>
     /// Returns the content-free stored-fields inventory for a session — every catalog table's

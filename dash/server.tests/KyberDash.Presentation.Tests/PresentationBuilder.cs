@@ -39,6 +39,8 @@ public class PresentationBuilder
 
     public Mock<IE2eSeederService> Seeder { get; } = new();
 
+    public Mock<IModelWindowService> ModelWindows { get; } = new();
+
     public DashRuntimeSettings SettingsRuntime { get; } = new()
     {
         StateDirectory = Path.GetTempPath(),
@@ -65,6 +67,7 @@ public class PresentationBuilder
         Menubar.Object,
         Lifecycle.Object,
         Seeder.Object,
+        ModelWindows.Object,
     ];
 
     /// <summary>Answers every service call a test does not assert on.</summary>
@@ -111,7 +114,7 @@ public class PresentationBuilder
         Query.Setup(q => q.GetRuns(It.IsAny<string?>())).Returns(empty);
         Query.Setup(q => q.GetRunById(It.IsAny<string>())).Returns((JsonElement?)null);
         Query.Setup(q => q.GetTimeline(It.IsAny<string?>())).Returns(empty);
-        Query.Setup(q => q.GetModelCatalog()).Returns(empty);
+        ModelWindows.Setup(m => m.GetStatus()).Returns(new ModelWindowStatus(0, null, []));
         Query
             .Setup(q => q.TryRecordPrediction(
                 It.IsAny<JsonElement>(),

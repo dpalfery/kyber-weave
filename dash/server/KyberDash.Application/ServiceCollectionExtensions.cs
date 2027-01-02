@@ -67,7 +67,8 @@ public static class ServiceCollectionExtensions
             provider.GetRequiredService<IPricingRepository>(),
             provider.GetRequiredService<ITextTokenizer>(),
             provider.GetRequiredService<IRelationalStoreWriter>(),
-            time: provider.GetRequiredService<TimeProvider>()));
+            time: provider.GetRequiredService<TimeProvider>(),
+            modelWindows: provider.GetRequiredService<IModelWindowRepository>()));
 
         services.TryAddSingleton(provider => new CanonRollupsEngine(
             provider.GetRequiredService<IRelationalStoreReader>(),
@@ -166,7 +167,8 @@ public static class ServiceCollectionExtensions
             provider.GetRequiredService<TimeProvider>(),
             mappers: [.. provider.GetServices<IHarnessMapper>()],
             options: provider.GetService<DashOptions>(),
-            stateDirectory: StateDirectory(provider)));
+            stateDirectory: StateDirectory(provider),
+            loadedModels: provider.GetRequiredService<ILoadedModelSizes>()));
         services.TryAddSingleton<ITranscriptIngestionService>(provider => provider.GetRequiredService<TranscriptIngestionService>());
 
         services.TryAddSingleton<IBoundedIngestWriter>(provider =>
@@ -210,6 +212,8 @@ public static class ServiceCollectionExtensions
             provider.GetRequiredService<IOperationalStore>(),
             provider.GetRequiredService<ICanonProjectionService>(),
             provider.GetRequiredService<ITranscriptIngestionService>()));
+
+        services.TryAddSingleton<IModelWindowService, ModelWindowService>();
     }
 
     /// <summary>Registers settings, capture, scheduling, diagnostics, and operational services.</summary>
