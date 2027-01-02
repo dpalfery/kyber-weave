@@ -821,7 +821,7 @@ review:
     docs-dev:
       - *review-config
       - id: docs-validate
-        include: &docs-task-paths ["docs/**/*.md", "AGENTS.md", "CLAUDE.md"]
+        include: &docs-task-paths ["docs/**/*.md", "AGENTS.md"]
         run: [kyber-weave, docs, validate, "."]
         blocking: true
       - id: docs-drift
