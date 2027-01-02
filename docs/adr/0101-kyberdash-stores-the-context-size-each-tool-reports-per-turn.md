@@ -26,15 +26,15 @@ fullness. Decision 4 of ADR 0030, no model catalog, stays in force.
 
 ADR 0030 ranks a reported size first, but until now no importer stored a size that a tool wrote to its own files:
 some read it and dropped it, others did not read it. A session whose tool did report its size still showed an unknown
-window. The size can also
-change inside one session: a session that moves from a 200K model to a 983K one has no single size, and one size for
-the whole session gives a percentage that no turn had.
+window. The size can also change inside one session: a session that moves from a 200K model to a 983K one has no
+single size, and one size for the whole session gives a percentage that no turn had.
 
 ## Decision
 
 1. **A size a tool reports is one row per turn.** The table `record_reported_context_window` holds the size and
-   `window_source`, the tool's own name for the field, as text. It is not the declared table, because a reported size
-   and a declared one rank differently under ADR 0030. Text lets a later source be added without altering a table.
+   `window_source`, the tool's own name for the field, as text. Copilot CLI's has its event in front
+   (`session.usage_record:maxPromptTokens`). It is not the declared table, because a reported size and a declared one
+   rank differently under ADR 0030. Text lets a later source be added without altering a table.
 2. **The table is added with `CREATE TABLE IF NOT EXISTS`, and the schema version stays the same.** This departs from
    the written rule that a catalog change raises `RelationalStoreVersions.SchemaVersion`
    ([SQLite rules](../standards/sqlite/sqlite.rules.md#schema-changes)). A raise deletes `canon.db`, and with it the

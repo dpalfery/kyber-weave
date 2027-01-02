@@ -2526,7 +2526,7 @@ read from are in the [field register](field-register.md) and the [telemetry inve
 
 - **Telemetry.** `OtlpSpanNative.ReportedContextWindowKeys` lists the attribute keys. The first usable key wins and
   its name is the stored source. `OtlpSpanNative.ReadReportedContextWindow` is the one reader: live ingest
-  (`CanonIngestPipeline`) and the span mappers both call it.
+  (`CanonIngestPipeline`) and the span mappers both call it. Only a model call keeps a size.
 - **Each turn has its own size.** A turn's `Headroom` and `Pressure` use the size stored on that turn
   (`ContextTurn.ContextLimit`). A turn with none takes the one size its model reported elsewhere in the same
   session; a model that reported two sizes gives none, and the turn uses the session's.
