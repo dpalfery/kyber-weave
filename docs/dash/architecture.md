@@ -1323,15 +1323,20 @@ store or a budget-bounded read pass never does), so bumping the constant makes t
 full; unchanged session/run/execution rows also avoid redundant writes.
 
 - **Which writes move the marker.** Only `IRelationalStoreWriter.WriteBatch` (when it carries at least one
-  session or record) and `IRelationalStoreWriter.DeleteSource`. Problems, quarantine, provenance, metrics,
+  session or record), `IRelationalStoreWriter.ReplaceSource` (when the replacement batch carries at least one
+  session or record, or when the replaced source already held at least one record), and
+  `IRelationalStoreWriter.DeleteSource`. Problems, quarantine, provenance, metrics,
   checkpoints, settings and every projector output write leave it alone, so a projection pass never
   invalidates itself. The marker and the dirty range move in the same transaction as the record write
   (`RecordWriter`, and `InMemoryRelationalStore` in its lock), so a rejected write moves nothing
   and a caller cannot forget the bump.
-- **Which keys a write marks dirty.** `WriteBatch` marks the union of its session keys and its records'
-  session keys; a record with no session key, and every `DeleteSource` (the cascade removes records of
-  sessions the call does not name), make the write a wildcard: a range with no `projection_dirty_session`
-  rows, meaning every session.
+- **Which keys a write marks dirty.** `WriteBatch` marks the union of its session keys, its records'
+  session keys, and any prior session that owned a span the write took over. `ReplaceSource` marks the
+  union of the sessions the replaced source held before the write, the replacement batch's session keys and
+  records' session keys, and any prior owner of a span the replacement took over. A record with no session
+  key (in the batch, or in the replaced source before `ReplaceSource`), and every `DeleteSource` (the cascade
+  removes records of sessions the call does not name), make the write a wildcard: a range with no
+  `projection_dirty_session` rows, meaning every session.
 - **Merge rules.** A write continues the stored range when its `to_seq` equals the marker before the write:
   `from_seq` stays, `to_seq` becomes the new marker, a keyed write adds its keys (duplicates ignored) and a
   wildcard write drops the key rows. A keyed write never adds keys to a wildcard range. When the stored
