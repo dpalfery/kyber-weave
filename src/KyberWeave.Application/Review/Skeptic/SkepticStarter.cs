@@ -68,7 +68,7 @@ public sealed class SkepticStarter(
         if (intent is not null)
             folder.Write(work, "intent.md", intent);
 
-        List<string> missing = [.. found.Rules.Problems.Select(problem => $"{ReviewSkepticOutcome.Unfinished}: the rules of {problem.File} were not checked")];
+        List<string> missing = [.. found.Missing];
         IReadOnlyList<WrittenJob> fromGuidance = commit is null ? await rules.AskAsync(root, request.Review.Config, cancellationToken).ConfigureAwait(false) : [];
         IReadOnlyList<WrittenJob> jobs = Affordable([.. assignments.Write(found, brief), .. fromGuidance], found.Settings.MaxCostUsd, missing);
 

@@ -85,6 +85,7 @@ what is still missing then makes the review `INCOMPLETE`. A change to the code w
 | Untested lines | `review skeptic check` | Changed lines that no test ran |
 | Deliberate mistakes | `review test-proof` | Small mistakes made in the changed lines, in a copy of the project, that no test notices |
 | Named mistakes | `review skeptic next` | Whether a test notices the mistake that a worker named |
+| The project's own tools | `review skeptic check` | New results of the linters and analyzers that the project lists, such as its compiler, ESLint or ReSharper |
 | Questions per method | `review skeptic start` | Nothing by itself: it chooses what a worker must answer about each changed method |
 
 `review skeptic check` runs all of them and prints the report without any model. It costs nothing.
@@ -135,6 +136,15 @@ Questions **i**, **j** and **k** name the lines that code found. Without workers
 Each question needs an answer: what handles it, why it cannot happen, or what goes wrong. Code checks that the place exists
 and asks once more for what is missing. A change gets at most 100 questions, the methods with the most first, and the
 report says how many methods got none.
+
+### The project's own tools
+
+Any linter that writes a SARIF report can take part. A project lists it under
+[`review.skeptic.tools`](../configuration.md#analysis-tools), with the rules that matter to it. Code runs the tool on the code
+before and after the change and drops everything that was there before, also when it moved to another line or a renamed file.
+
+New results of a listed rule give one Minor finding per rule. All others are one line in the notes, because such a tool can have
+many opinions: on one change of this repository ReSharper had 47 new results, and none was worth a finding. Nothing runs by default.
 
 ### Structure rules
 
@@ -219,7 +229,7 @@ Both are tested against the real system, with Python and C# scripts.
 ## Code from someone else
 
 Pass `--pull-request` for a change whose code may not run on this machine. The rules, settings and instructions then come
-from the base branch, no test and no script runs, and a change to the rules is named in the report.
+from the base branch, no test, script or analysis tool runs, and a change to the rules is named in the report.
 
 ## What it costs
 

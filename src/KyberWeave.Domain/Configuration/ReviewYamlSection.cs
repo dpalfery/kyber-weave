@@ -60,6 +60,24 @@ internal sealed class ReviewSkepticYaml
     public decimal? MaxCostUsd { get; init; }
 
     public List<string>? RuleSources { get; init; }
+
+    public List<ReviewToolYaml>? Tools { get; init; }
+}
+
+/// <summary>One entry of <c>review.skeptic.tools</c>.</summary>
+internal sealed class ReviewToolYaml
+{
+    public string? Id { get; init; }
+
+    public List<string>? Run { get; init; }
+
+    public List<string>? Include { get; init; }
+
+    public int? TimeoutSeconds { get; init; }
+
+    public List<int>? ExitCodes { get; init; }
+
+    public List<string>? Findings { get; init; }
 }
 
 /// <summary>The <c>review.duplicates</c> mapping.</summary>

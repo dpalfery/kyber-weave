@@ -29,6 +29,9 @@ public sealed record SkepticFacts(
     /// <summary>What someone must answer about single methods. The first one has the number <c>M1</c>.</summary>
     public IReadOnlyList<MethodQuestions> Questions { get; init; } = [];
 
+    /// <summary>The checks that should have run and did not, each with the reason. With one of them a report is not complete.</summary>
+    public IReadOnlyList<string> Missing { get; init; } = [];
+
     /// <summary>What a reader must know about these checks.</summary>
     public IReadOnlyList<string> Notes { get; init; } = [];
 }

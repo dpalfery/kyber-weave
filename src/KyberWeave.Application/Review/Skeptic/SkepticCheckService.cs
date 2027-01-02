@@ -30,15 +30,13 @@ public sealed class SkepticCheckService(
             return new ReviewCommandResult(1, Epilogue: SkepticReportWriter.Lines(blocked));
         }
 
-        // A refused rule file is a check that did not run, so the report may not look complete.
-        string[] missing = [.. found.Rules.Problems.Select(problem => $"{ReviewSkepticOutcome.Unfinished}: the rules of {problem.File} were not checked")];
-        SkepticReport report = new(missing.Length == 0 ? SkepticStatus.Complete : SkepticStatus.Incomplete, missing, found.Findings)
+        SkepticReport report = new(found.Missing.Count == 0 ? SkepticStatus.Complete : SkepticStatus.Incomplete, found.Missing, found.Findings)
         {
             Similar = found.Similar,
             Suspicious = [.. found.Questions.Select(one => $"`{one.Name}` in `{one.Path}`: {string.Join("; ", one.Hints)}")],
             Notes = found.Notes
         };
-        bool fails = missing.Length > 0 || found.Findings.Any(finding => finding.Severity <= ReviewFixLevel.Major);
+        bool fails = found.Missing.Count > 0 || found.Findings.Any(finding => finding.Severity <= ReviewFixLevel.Major);
         return new ReviewCommandResult(fails ? 1 : 0, Epilogue: SkepticReportWriter.Lines(report));
     }
 }

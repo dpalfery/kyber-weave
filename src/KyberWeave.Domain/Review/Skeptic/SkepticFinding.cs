@@ -27,7 +27,10 @@ public enum SkepticKind
     Tests,
 
     /// <summary>A document says something that is not so.</summary>
-    Documents
+    Documents,
+
+    /// <summary>An analysis tool reports one of the rules that the project picked. No worker writes this kind.</summary>
+    Tool
 }
 
 /// <summary>One thing the review found.</summary>

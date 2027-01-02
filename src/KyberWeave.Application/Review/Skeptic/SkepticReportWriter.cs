@@ -89,6 +89,7 @@ internal static class SkepticReportWriter
         SkepticKind.Clarity => "clarity",
         SkepticKind.Tests => "tests",
         SkepticKind.Documents => "documents",
+        SkepticKind.Tool => "analysis tool",
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Not a kind of finding.")
     };
 }

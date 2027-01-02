@@ -29,6 +29,9 @@ public static class ProcessProbeProgram
     /// <summary>Sleeps for the number of milliseconds in the next argument.</summary>
     public const string Sleep = "sleep";
 
+    /// <summary>Writes the text in the third argument to the file in the second, its process id beside it, and never ends.</summary>
+    public const string Stay = "stay";
+
     /// <summary>The probe assembly, which sits beside every test assembly that references the testing library.</summary>
     public static string AssemblyPath { get; } = Path.Combine(AppContext.BaseDirectory, "KyberWeave.Testing.ProcessProbe.dll");
 

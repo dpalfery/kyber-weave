@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using KyberWeave.Domain.Processes;
 using KyberWeave.Tests.Fakes;
 using Xunit;
@@ -21,6 +22,17 @@ public sealed class ScriptedProcessRunnerRequestTests
 
         Assert.Equal("first", first.StandardOutput);
         Assert.Equal("second", second.StandardOutput);
+    }
+
+    /// <summary>Nothing can cancel a synchronous run, so a program that stays open would block the whole test run.</summary>
+    [Fact]
+    public void AProgramThatStaysOpenIsRefusedInASynchronousRun()
+    {
+        ScriptedProcessRunner runner = new ScriptedProcessRunner().ScriptOpenEnd("probe", _ => { });
+
+        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => runner.Run(new ProcessStartInfo("probe"), string.Empty));
+
+        Assert.Contains("'probe' stays open", refused.Message, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -7,6 +7,7 @@ using KyberWeave.Application.Review;
 using KyberWeave.Application.Review.Evidence;
 using KyberWeave.Application.Review.Rules;
 using KyberWeave.Application.Review.Skeptic;
+using KyberWeave.Application.Review.Tools;
 using KyberWeave.Application.RunIntegrate;
 using KyberWeave.Application.RunStart;
 using KyberWeave.Application.Skills;
@@ -374,6 +375,10 @@ internal static class ApplicationAdapterRegistration
         services.TryAddSingleton<TypedNumbers>();
         services.TryAddSingleton<RepeatedLineFinder>();
         services.TryAddSingleton<CodeFacts>();
+        services.TryAddSingleton<CommitCopy>();
+        services.TryAddSingleton<AnalysisToolRunner>();
+        services.TryAddSingleton<KeptToolResults>();
+        services.TryAddSingleton<ToolFacts>();
         services.TryAddSingleton<ISkepticFactCollector, SkepticFactCollector>();
         services.TryAddSingleton<ISkepticCheckService, SkepticCheckService>();
         services.TryAddSingleton<ChangeExcerpts>();

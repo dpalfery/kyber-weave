@@ -115,6 +115,50 @@ public sealed class ReviewSkepticCheckCommandTests : IDisposable
         Assert.StartsWith("STATUS: INCOMPLETE — KW-REVIEW-073", run.Output, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(false, 1, "STATUS: INCOMPLETE — KW-REVIEW-073: not checked with `lint`, because the program 'lint' was not found")]
+    [InlineData(true, 0, "- Not checked with `lint`, because an analysis tool can run the code of the change")]
+    public void AnAnalysisToolThatDidNotRunIsNeverAPass(bool isPullRequest, int exitCode, string says)
+    {
+        const string Settings = "review:\n  skeptic:\n    tools:\n      - id: lint\n        run: [lint, \"{report}\"]\n";
+        _services.Write(".kyber-weave/review-rules.json", """{ "rules": [] }""");
+        _services.Write(".kyber-weave/kyber-weave.yml", Settings);
+        _services.ScriptPatch(OneLineAdded);
+        _services.WriteAt("base123", ".kyber-weave/kyber-weave.yml", Settings);
+        _services.Processes.WithMissingProgram("lint");
+
+        CapturedConsoleExecution<int> run = Run(isPullRequest ? ["--pull-request"] : []);
+
+        Assert.Equal(exitCode, run.Result);
+        Assert.Contains(says, run.Output, StringComparison.Ordinal);
+        Assert.Equal(isPullRequest, !_services.Processes.Calls.Any(call => call.Program == "lint"));
+    }
+
+    [Fact]
+    public void AnAnalysisToolReportsWhatIsNew()
+    {
+        _services.Write(".kyber-weave/review-rules.json", """{ "rules": [] }""");
+        _services.Write(".kyber-weave/kyber-weave.yml", "review:\n  skeptic:\n    tools:\n      - id: lint\n        run: [lint, \"{report}\"]\n        findings: [Dead]\n");
+        _services.Processes
+            .Script("git", new ProcessRunResult(0, "/repo/.git\n", false), "rev-parse", "--absolute-git-dir")
+            .Script("git", new ProcessRunResult(0, string.Empty, false), "read-tree", "base123:./")
+            .Script("git", new ProcessRunResult(0, string.Empty, false), "checkout-index", "--all", "--quiet")
+            .Script("lint", request =>
+            {
+                const string one = """{"ruleId":"Dead","message":{"text":"`New` is not used"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"src/Contracts/Rows.cs"},"region":{"startLine":2}}}]}""";
+                string results = request.WorkingDirectory!.EndsWith("after", StringComparison.Ordinal) ? one : string.Empty;
+                _services.Files.WriteAllText(request.Arguments[0], """{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"Lint"}},"results":[RESULTS]}]}""".Replace("RESULTS", results, StringComparison.Ordinal));
+                return new ProcessRunResult(0, string.Empty, false);
+            });
+        _services.ScriptPatch(OneLineAdded);
+
+        CapturedConsoleExecution<int> run = Run();
+
+        Assert.StartsWith("STATUS: COMPLETE", run.Output, StringComparison.Ordinal);
+        Assert.Contains("FINDINGS: 0 critical, 0 major, 1 minor, 0 nitpick", run.Output, StringComparison.Ordinal);
+        Assert.Contains("- **Minor** — analysis tool — `src/Contracts/Rows.cs:2`: `New` is not used. Proof: rule `Dead` of `lint`", run.Output, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void WithoutAChangeNothingIsReviewed()
     {

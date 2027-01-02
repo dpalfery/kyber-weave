@@ -381,7 +381,53 @@ public class ReviewConfigTests
         Assert.True(read.RequireTestProof);
         Assert.False(read.Coverage);
         Assert.False(read.DeliberateMistakes);
+        Assert.Empty(read.Tools);
     }
+
+    [Fact]
+    public void AnAnalysisToolIsReadWithItsDefaults()
+    {
+        IReadOnlyList<ReviewTool> read = KyberWeaveConfigAssembler.FromYaml(
+            "review:\n  skeptic:\n    tools:\n      - id: lint\n        run: [lint, \"--out={report}\"]\n" +
+            "      - id: more\n        run: [more, \"{report-folder}\"]\n        include: [\"**/*.cs\"]\n        timeout-seconds: 5\n" +
+            "        exit-codes: [0, 1]\n        findings: [A1, B2]\n").Review.Skeptic.Tools;
+
+        Assert.Equal(("lint", 900), (read[0].Id, read[0].TimeoutSeconds));
+        Assert.Equal(["lint", "--out={report}"], read[0].Run);
+        Assert.Equal([0], read[0].ExitCodes);
+        Assert.Empty(read[0].Findings);
+        Assert.Equal(5, read[1].TimeoutSeconds);
+        Assert.Equal(["**/*.cs"], read[1].Include);
+        Assert.Equal([0, 1], read[1].ExitCodes);
+        Assert.Equal(["A1", "B2"], read[1].Findings);
+    }
+
+    [Fact]
+    public void SpacesAroundARuleOrAPatternAreNotPartOfIt()
+    {
+        ReviewTool read = Assert.Single(KyberWeaveConfigAssembler.FromYaml(
+            "review:\n  skeptic:\n    tools: [{ id: a, run: [a, \"{report}\"], findings: [\" A1 \"], include: [\" **/*.cs\"] }]\n").Review.Skeptic.Tools);
+
+        Assert.Equal(("A1", "**/*.cs"), (Assert.Single(read.Findings), Assert.Single(read.Include)));
+    }
+
+    /// <summary>A script has braces of its own, and only a word in braces looks like a token.</summary>
+    [Fact]
+    public void AScriptMayUseBraces()
+    {
+        const string script = "a \"${name}\" | awk '{ print $1 }' > \"$0\"";
+
+        ReviewTool read = Assert.Single(KyberWeaveConfigAssembler.FromYaml(
+            $"review:\n  skeptic:\n    tools:\n      - id: a\n        run:\n          - bash\n          - -c\n          - |-\n            {script}\n          - \"{{report}}\"\n").Review.Skeptic.Tools);
+
+        Assert.Equal(script, read.Run[2]);
+    }
+
+    [Fact]
+    public void AMisspelledKeyOfAnAnalysisToolIsReported() =>
+        Assert.Equal(
+            ["review.skeptic.tools 'a' has unknown key 'exit-code'; it is ignored."],
+            ReviewConfigParser.UnknownKeyWarnings("review:\n  skeptic:\n    tools: [{ id: a, run: [a], exit-code: [1], timeout-seconds: 5, exit-codes: [0], include: [b], findings: [c] }]\n"));
 
     [Theory]
     [InlineData("max-cost-usd: 0", "max-cost-usd")]
@@ -390,6 +436,24 @@ public class ReviewConfigTests
     [InlineData("mistake-test-projects: [\"\"]", "mistake-test-projects")]
     [InlineData("minimum-severity: huge", "review.skeptic.minimum-severity")]
     [InlineData("rule-sources: [docs/a, \"!\"]", "review.skeptic.rule-sources")]
+    [InlineData("tools: [{ run: [a, \"{report}\"] }]", "review.skeptic.tools id ''")]
+    [InlineData("tools: [{ id: ../a, run: [a, \"{report}\"] }]", "review.skeptic.tools id '../a'")]
+    [InlineData("tools: [{ id: a, run: [a, \"{report}\"] }, { id: a, run: [b, \"{report}\"] }]", "'a' more than once")]
+    [InlineData("tools: [{ id: a }]", "review.skeptic.tools 'a' needs a run command")]
+    [InlineData("tools: [{ id: a, run: [a, \"\", \"{report}\"] }]", "review.skeptic.tools 'a' needs a run command")]
+    [InlineData("tools: [{ id: a, run: [a, b] }]", "where its report goes")]
+    [InlineData("tools: [{ id: a, run: [a, \"{report}\", \"{report-folder}\"] }]", "only one of them")]
+    [InlineData("tools: [{ id: a, run: [\"{report}a\", \"{report}\"] }]", "brace in its program name")]
+    [InlineData("tools: [{ id: a, run: [a, \"{report}\", \"{changed}\"] }]", "unknown token '{changed}'")]
+    [InlineData("tools: [{ id: a, run: [a, \"{report}\", \"{report2}\"] }]", "unknown token '{report2}'")]
+    [InlineData("tools: [{ id: a, run: [a, \"{report}\", \"{Report}\"] }]", "unknown token '{Report}'")]
+    [InlineData("tools: [{ id: a, run: [a, \"{report}\", \"{report_folder}\"] }]", "unknown token '{report_folder}'")]
+    [InlineData("tools: [{ id: a, run: [a, \"{{report}}\"] }]", "unknown token '{{report}}'")]
+    [InlineData("tools: [{ id: a, run: [a, \"{report}\", \"${report-folder}\"] }]", "unknown token '${report-folder}'")]
+    [InlineData("tools: [{ id: a, run: [a, \"{report}\"], timeout-seconds: 0 }]", "timeout-seconds")]
+    [InlineData("tools: [{ id: a, run: [a, \"{report}\"], exit-codes: [] }]", "exit-codes")]
+    [InlineData("tools: [{ id: a, run: [a, \"{report}\"], findings: [\"\"] }]", "findings")]
+    [InlineData("tools: [{ id: a, run: [a, \"{report}\"], include: [\"\"] }]", "include")]
     public void AWrongSkepticSettingIsRefusedByName(string line, string named)
     {
         YamlException refused = Assert.Throws<YamlException>(() => KyberWeaveConfigAssembler.FromYaml($"review:\n  skeptic:\n    {line}\n"));
