@@ -23,6 +23,14 @@ public class LiteLlmModelWindowSourceTests
         Assert.Equal(["https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json"], handler.Requests);
     }
 
+    [Fact]
+    public void Transport_FollowsNoRedirect()
+    {
+        using SocketsHttpHandler transport = LiteLlmModelWindowSource.CreateTransport();
+
+        Assert.False(transport.AllowAutoRedirect);
+    }
+
     [Theory]
     [InlineData(HttpStatusCode.OK, "<html>login</html>", ModelWindowFetchFailure.Unusable)]
     [InlineData(HttpStatusCode.OK, "{}", ModelWindowFetchFailure.Unusable)]
@@ -40,10 +48,16 @@ public class LiteLlmModelWindowSourceTests
         _ = Assert.Single(handler.Requests);
     }
 
-    [Fact]
-    public async Task FetchAsync_DocumentOverTheCap_IsTooLarge()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task FetchAsync_DocumentOverTheCap_IsTooLarge(bool saysItsLength)
     {
-        using AnswerHandler handler = new((_, _) => Answer(HttpStatusCode.OK, new string(' ', LiteLlmModelWindowSource.MaxDocumentBytes + 1)));
+        byte[] body = new byte[LiteLlmModelWindowSource.MaxDocumentBytes + 1];
+        using AnswerHandler handler = new((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = saysItsLength ? new ByteArrayContent(body) : new UnknownLengthContent(body),
+        }));
         using LiteLlmModelWindowSource source = new(TimeProvider.System, handler);
 
         Assert.Equal(
@@ -51,15 +65,33 @@ public class LiteLlmModelWindowSourceTests
             (await source.FetchAsync(TestContext.Current.CancellationToken)).Failure);
     }
 
-    [Fact]
-    public async Task FetchAsync_NoConnection_IsUnreachable()
+    [Theory]
+    [InlineData(typeof(HttpRequestException))]
+    [InlineData(typeof(IOException))]
+    [InlineData(typeof(ObjectDisposedException))]
+    [InlineData(typeof(OperationCanceledException))]
+    public async Task FetchAsync_BrokenConnection_IsUnreachable(Type failure)
     {
-        using AnswerHandler handler = new((_, _) => throw new HttpRequestException("remote text"));
+        Exception broken = failure == typeof(ObjectDisposedException)
+            ? new ObjectDisposedException("connection")
+            : Assert.IsType<Exception>(Activator.CreateInstance(failure), exactMatch: false);
+        using AnswerHandler handler = new((_, _) => throw broken);
         using LiteLlmModelWindowSource source = new(TimeProvider.System, handler);
 
         Assert.Equal(
             ModelWindowFetchFailure.Unreachable,
             (await source.FetchAsync(TestContext.Current.CancellationToken)).Failure);
+    }
+
+    [Fact]
+    public async Task FetchAsync_CancelledByTheCaller_IsNotAFailedDownload()
+    {
+        using CancellationTokenSource caller = new();
+        await caller.CancelAsync();
+        using AnswerHandler handler = new((_, token) => Task.FromCanceled<HttpResponseMessage>(token));
+        using LiteLlmModelWindowSource source = new(TimeProvider.System, handler);
+
+        _ = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => source.FetchAsync(caller.Token));
     }
 
     [Fact]

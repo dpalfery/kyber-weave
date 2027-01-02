@@ -49,13 +49,13 @@ public class LiteLlmModelWindowSource : IModelWindowSource, IDisposable
                 ? ModelWindowFetchFailure.TooLarge
                 : ModelWindowFetchFailure.Unreachable);
         }
-        catch (IOException)
+        catch (Exception exception) when (exception is IOException or ObjectDisposedException)
         {
             return Failed(ModelWindowFetchFailure.Unreachable);
         }
-        catch (OperationCanceledException) when (limit.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            return Failed(ModelWindowFetchFailure.TimedOut);
+            return Failed(limit.IsCancellationRequested ? ModelWindowFetchFailure.TimedOut : ModelWindowFetchFailure.Unreachable);
         }
     }
 
@@ -78,9 +78,12 @@ public class LiteLlmModelWindowSource : IModelWindowSource, IDisposable
 
     private static ModelWindowDownload Failed(ModelWindowFetchFailure failure) => new([], failure);
 
+    /// <summary>Creates the network transport used when none is given: it follows no redirect away from the one address.</summary>
+    internal static SocketsHttpHandler CreateTransport() => new() { AllowAutoRedirect = false };
+
     private static HttpClient CreateClient()
     {
-        SocketsHttpHandler? direct = new() { AllowAutoRedirect = false };
+        SocketsHttpHandler? direct = CreateTransport();
         try
         {
             HttpClient created = new(direct, disposeHandler: true);
