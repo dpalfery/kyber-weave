@@ -463,6 +463,10 @@ public sealed class TestStore :
         projectionStore.DeleteExecutionsForRuns(runIds);
 
     /// <inheritdoc />
+    public void DeleteExecutions(IReadOnlyCollection<string> executionIds) =>
+        projectionStore.DeleteExecutions(executionIds);
+
+    /// <inheritdoc />
     public void ReplaceHarnessRollups(IEnumerable<StoredHarnessRollup> rollups) =>
         projectionStore.ReplaceHarnessRollups(rollups);
 

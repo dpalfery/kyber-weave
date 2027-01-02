@@ -2916,16 +2916,7 @@ public class InMemoryRelationalStore :
 
             foreach (StoredExecution execution in items)
             {
-                _ = DeleteRowsCore(working, "execution", [("execution_id", execution.ExecutionId)]);
-                InsertRowCore(
-                    working,
-                    "execution",
-                    [
-                        ("execution_id", execution.ExecutionId),
-                        ("run_id", execution.RunId),
-                        ("harness_id", execution.HarnessId),
-                        ("is_root", execution.IsRoot ? 1L : 0L),
-                    ]);
+                UpsertExecutionCore(working, execution);
             }
 
             foreach (StoredExecution execution in items)
@@ -2978,6 +2969,7 @@ public class InMemoryRelationalStore :
         foreach (string runId in runIds)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(runId, nameof(runIds));
+            RefuseJsonText("execution", "run_id", runId);
         }
 
         lock (syncRoot)
@@ -2986,6 +2978,28 @@ public class InMemoryRelationalStore :
             foreach (string runId in runIds)
             {
                 _ = DeleteRowsCore(working, "execution", [("run_id", runId)]);
+            }
+
+            state = working;
+        }
+    }
+
+    /// <inheritdoc />
+    public void DeleteExecutions(IReadOnlyCollection<string> executionIds)
+    {
+        ArgumentNullException.ThrowIfNull(executionIds);
+        foreach (string executionId in executionIds)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(executionId, nameof(executionIds));
+            RefuseJsonText("execution", "execution_id", executionId);
+        }
+
+        lock (syncRoot)
+        {
+            StoreState working = state.Clone();
+            foreach (string executionId in executionIds)
+            {
+                _ = DeleteRowsCore(working, "execution", [("execution_id", executionId)]);
             }
 
             state = working;
@@ -5895,6 +5909,45 @@ public class InMemoryRelationalStore :
         }
     }
 
+    private static void UpsertExecutionCore(StoreState working, StoredExecution execution)
+    {
+        TableMetadata meta = GetTableMetadata("execution");
+        object?[]? existing = FindRowByKey(working, "execution", [("execution_id", execution.ExecutionId)]);
+
+        if (existing is null)
+        {
+            InsertRowCore(
+                working,
+                "execution",
+                [
+                    ("execution_id", execution.ExecutionId),
+                    ("run_id", execution.RunId),
+                    ("harness_id", execution.HarnessId),
+                    ("is_root", execution.IsRoot ? 1L : 0L),
+                ]);
+        }
+        else
+        {
+            object?[] replacement = ValidateAndNormalizeRow(
+                working,
+                meta,
+                [
+                    ("execution_id", execution.ExecutionId),
+                    ("run_id", execution.RunId),
+                    ("harness_id", execution.HarnessId),
+                    ("is_root", execution.IsRoot ? 1L : 0L),
+                ],
+                skipPkDuplicateCheck: true,
+                existingRowForUniqueCheck: existing);
+            Array.Copy(replacement, existing, replacement.Length);
+
+            _ = DeleteRowsCore(working, "execution_session", [("execution_id", execution.ExecutionId)]);
+            _ = DeleteRowsCore(working, "execution_parent", [("execution_id", execution.ExecutionId)]);
+            _ = DeleteRowsCore(working, "execution_agent", [("execution_id", execution.ExecutionId)]);
+            _ = DeleteRowsCore(working, "execution_bounds", [("execution_id", execution.ExecutionId)]);
+        }
+    }
+
     private static Dictionary<string, object?> BuildValueLookup((string ColumnName, object? Value)[] values)
     {
         Dictionary<string, object?> map = new(values.Length, StringComparer.Ordinal);
@@ -6037,6 +6090,16 @@ public class InMemoryRelationalStore :
         return row;
     }
 
+    private static void RefuseJsonText(string tableName, string columnName, string text)
+    {
+        if (JsonDocumentText.IsDocument(text))
+        {
+            throw new DashValidationException(
+                JsonTextRefusedCode,
+                $"Refused JSON object or array text in '{tableName}.{columnName}'.");
+        }
+    }
+
     private static object NormalizeAndValidateValue(string tableName, ColumnDefinition col, object rawValue)
     {
         switch (col.Type)
@@ -6049,13 +6112,7 @@ public class InMemoryRelationalStore :
                         $"Expected TEXT value for '{tableName}.{col.Name}'.");
                 }
 
-                if (JsonDocumentText.IsDocument(text))
-                {
-                    throw new DashValidationException(
-                        JsonTextRefusedCode,
-                        $"Refused JSON object or array text in '{tableName}.{col.Name}'.");
-                }
-
+                RefuseJsonText(tableName, col.Name, text);
                 return text;
 
             case SqliteColumnType.SqliteInteger:
