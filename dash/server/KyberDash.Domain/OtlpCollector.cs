@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Buffers.Binary;
 using System.Globalization;
 using System.Numerics;
@@ -219,47 +220,66 @@ public static partial class OtlpCollector
         foreach (KeyValuePair<string, JsonElement> entry in attributes)
         {
             if (!IsIdentityAttribute(entry.Key))
-                stripped[entry.Key] = RedactIdentityInNestedValue(entry.Value, depth: 0);
+                stripped[entry.Key] = RedactIdentityInNestedValue(entry.Value);
         }
 
         return stripped;
     }
 
-    private static JsonElement RedactIdentityInNestedValue(JsonElement value, int depth)
+    // No depth cap here: the protobuf and JSON decoders already refuse input nested too deep, and a cap would
+    // store whatever identity lies below it.
+    private static JsonElement RedactIdentityInNestedValue(JsonElement value)
+    {
+        if (!ContainsIdentityKey(value))
+            return value.Clone();
+
+        ArrayBufferWriter<byte> buffer = new();
+        using (Utf8JsonWriter writer = new(buffer))
+        {
+            WriteWithoutIdentityKeys(writer, value);
+        }
+
+        Utf8JsonReader reader = new(buffer.WrittenSpan);
+        return JsonElement.ParseValue(ref reader);
+    }
+
+    private static bool ContainsIdentityKey(JsonElement value) => value.ValueKind switch
+    {
+        JsonValueKind.Object => value.EnumerateObject()
+            .Any(property => IsIdentityAttribute(property.Name) || ContainsIdentityKey(property.Value)),
+        JsonValueKind.Array => value.EnumerateArray().Any(ContainsIdentityKey),
+        _ => false,
+    };
+
+    private static void WriteWithoutIdentityKeys(Utf8JsonWriter writer, JsonElement value)
     {
         switch (value.ValueKind)
         {
             case JsonValueKind.Object:
+                writer.WriteStartObject();
+                foreach (JsonProperty property in value.EnumerateObject())
                 {
-                    Dictionary<string, JsonElement> map = new(StringComparer.Ordinal);
-                    foreach (JsonProperty property in value.EnumerateObject())
-                    {
-                        if (IsIdentityAttribute(property.Name))
-                            continue;
+                    if (IsIdentityAttribute(property.Name))
+                        continue;
 
-                        map[property.Name] = depth < MaxProtobufDepth
-                            ? RedactIdentityInNestedValue(property.Value, depth + 1)
-                            : property.Value.Clone();
-                    }
-
-                    return JsonSerializer.SerializeToElement(map);
+                    writer.WritePropertyName(property.Name);
+                    WriteWithoutIdentityKeys(writer, property.Value);
                 }
+
+                writer.WriteEndObject();
+                break;
 
             case JsonValueKind.Array:
-                {
-                    List<JsonElement> items = [];
-                    foreach (JsonElement item in value.EnumerateArray())
-                    {
-                        items.Add(depth < MaxProtobufDepth
-                            ? RedactIdentityInNestedValue(item, depth + 1)
-                            : item.Clone());
-                    }
+                writer.WriteStartArray();
+                foreach (JsonElement item in value.EnumerateArray())
+                    WriteWithoutIdentityKeys(writer, item);
 
-                    return JsonSerializer.SerializeToElement(items);
-                }
+                writer.WriteEndArray();
+                break;
 
             default:
-                return value.Clone();
+                value.WriteTo(writer);
+                break;
         }
     }
 
