@@ -4,7 +4,7 @@ title: CLI command surface
 doc-type: reference
 status: current
 owner: dpalfery
-last-reviewed: 2026-12-31
+last-reviewed: 2027-01-02
 ---
 
 # CLI command surface
@@ -604,7 +604,7 @@ verdict engine under [Review council architecture](code-review/architecture.md#h
 
 | Verb | Flags (beyond `[path]`) | What it does |
 |---|---|---|
-| [`review gates`](code-review/README.md#the-review-commands) | `-f\|--format`, `--no-info`, `-c\|--config`, `-o\|--out <PATH>`, `--stop-on-failure`, `--all`, `--gate <ID>` (repeatable), `--agent <NAME>`, `--paths <PATH>` (repeatable), `--base <REF>`, `--task <SLUG>`, `--technology <NAME>`, `--fix`, `--red`, `--council`, `--deadline`, `--full` | Run the deterministic gates declared under `review.gates` (with `--all`, run all declared gates unscoped; with `--gate`, run only the gates named); with `--agent`, run that developer agent's `review.task-gates` against its change instead. `--deadline` bounds the run by `review.council-deadline-seconds` and reports a gate stopped for time as not run (`KW-REVIEW-039`) instead of failed; without it nothing changes for CI. It is refused with `--gate` and `--agent` (exit `2`). With `--council` the run detects the review cycle from the recorded review folders (`.agent_scratchpad/<task-id>/review`, found from the `--out` path): in a cycle after the first it prints `cycle: <n> mode: verifier`, the `recheck:` findings and the `rerun:`/`carry:` gates, runs only the `rerun:` gates and writes the `carry:` gates' earlier passing results into the report (`KW-REVIEW-048`); `--full` runs every gate. A recorded cycle counts as prior only when it belongs to this change (`cycle.json`: same branch and base, head an ancestor of `HEAD`); any other is listed as `ignored: <folder> — <reason>` and the run is cycle 1, full. The output starts with `cycle: <n> mode: full\|verifier`, a `next:` line naming the `code-review` skill reference that cycle reads (`references/first-review.md` or `references/verifier-cycle.md`), the absolute `folder:` to write the cycle's files in, any `worktree:` line, the `ignored:` lines and the verifier lines, all printed before the first gate starts, and ends with a one-line `cycle: … ran: … carried: … failed: …` summary, preceded by `evidence: <path>` when `--out` is in a cycle folder: the run then also writes `review-diff.patch`, `evidence.md` (base, head, diff path, changed files with their diff line ranges, every gate's result, the coverage and the `review.coverage` floor) and `duplicates.json` there for the council's seats, and prints a `not-seated:` line for each gate-proven skip (`static-analysis-triage` when every gate that ran passed, `duplicate-implementation` when no duplicate cluster names a changed file) and `after-gates: send <lenses>`. The review folder is read in the git work tree that contains `[path]` (a linked worktree's own `.agent_scratchpad`, never the canonical checkout's); `--out` is recorded as the cycle's folder, and the change's branch, base and head are written to its `cycle.json`. At most `review.parallelism` gates run at once. |
+| [`review gates`](code-review/README.md#the-review-commands) | `-f\|--format`, `--no-info`, `-c\|--config`, `-o\|--out <PATH>`, `--stop-on-failure`, `--all`, `--gate <ID>` (repeatable), `--agent <NAME>`, `--paths <PATH>` (repeatable; one value may list several paths separated by commas), `--base <REF>`, `--task <SLUG>`, `--technology <NAME>`, `--fix`, `--red`, `--council`, `--deadline`, `--full` | Run the deterministic gates declared under `review.gates` (with `--all`, run all declared gates unscoped; with `--gate`, run only the gates named); with `--agent`, run that developer agent's `review.task-gates` against its change instead. `--deadline` bounds the run by `review.council-deadline-seconds` and reports a gate stopped for time as not run (`KW-REVIEW-039`) instead of failed; without it nothing changes for CI. It is refused with `--gate` and `--agent` (exit `2`). With `--council` the run detects the review cycle from the recorded review folders (`.agent_scratchpad/<task-id>/review`, found from the `--out` path): in a cycle after the first it prints `cycle: <n> mode: verifier`, the `recheck:` findings and the `rerun:`/`carry:` gates, runs only the `rerun:` gates and writes the `carry:` gates' earlier passing results into the report (`KW-REVIEW-048`); `--full` runs every gate. A recorded cycle counts as prior only when it belongs to this change (`cycle.json`: same branch and base, head an ancestor of `HEAD`); any other is listed as `ignored: <folder> — <reason>` and the run is cycle 1, full. The output starts with `cycle: <n> mode: full\|verifier`, a `next:` line naming the `code-review` skill reference that cycle reads (`references/first-review.md` or `references/verifier-cycle.md`), the absolute `folder:` to write the cycle's files in, any `worktree:` line, the `ignored:` lines and the verifier lines, all printed before the first gate starts, and ends with a one-line `cycle: … ran: … carried: … failed: …` summary, preceded by `evidence: <path>` when `--out` is in a cycle folder: the run then also writes `review-diff.patch`, `evidence.md` (base, head, diff path, changed files with their diff line ranges, every gate's result, the coverage and the `review.coverage` floor) and `duplicates.json` there for the council's seats, and prints a `not-seated:` line for each gate-proven skip (`static-analysis-triage` when every gate that ran passed, `duplicate-implementation` when no duplicate cluster names a changed file) and `after-gates: send <lenses>`. The review folder is read in the git work tree that contains `[path]` (a linked worktree's own `.agent_scratchpad`, never the canonical checkout's); `--out` is recorded as the cycle's folder, and the change's branch, base and head are written to its `cycle.json`. At most `review.parallelism` gates run at once. |
 | `review catalogue` | `[PATH]`, `--technology <SLUG>` (repeatable) | Print the catalogue `review:` block for the declared (or named) technologies to stdout, without writing any file. Exit `0` on success (including `no gates shipped for <tech>`), `1` on a configuration failure, `2` for an unknown `--technology`. |
 | [`review duplicates`](code-review/README.md#the-review-commands) | `-f\|--format`, `--no-info`, `-c\|--config`, `-o\|--out <PATH>` | Find duplicated symbol bodies from the CodeGraph index. |
 | [`review suppressions`](code-review/architecture.md#the-suppression-gate) | `-f\|--format`, `--no-info`, `-c\|--config`, `--base <REF>` | Fail a change that adds a warning suppression without a `reason:` on the same or the immediately preceding added line. History is never re-litigated; an unreadable change fails rather than passing. Added AI-slop scanner ignores and scanner-configuration edits are listed as warnings (`KW-REVIEW-064`), as is an untracked file too large or unreadable to scan (`KW-REVIEW-065`). |
@@ -647,12 +647,39 @@ as placeholders:
   gate is refused (`KW-REVIEW-028`, exit `1`) rather than reported as zero gates, which a
   reader could take as a pass. Exclusive with `--all` and with `--agent` (both exit `2`);
   combines with `--paths`, `--base` and `--council`.
-- `--paths <PATH>` names a changed file, relative to the repository root, and repeats for
-  several. Without `--agent` the paths are the council gates' changed set; with `--agent`
-  they are the agent's changed files. Without it the changed set is the diff against
-  `--base` plus untracked files (`--agent`, default `HEAD`), or the diff from the merge
-  base of `--base` to the working tree (council, default `origin/HEAD`). When git cannot
-  list the changes, council gates with `include` run unscoped (`KW-REVIEW-034`).
+- `--paths <PATH>` names a changed file, relative to the repository root. The option
+  repeats, and one value may list several paths separated by commas. Each segment is
+  trimmed; a path named more than once is kept once, in first-seen order. A comma always
+  separates, so a file whose name holds a comma cannot be named here: leave `--paths` out and
+  let git list the changed files. An empty
+  value, a whitespace-only value, or an empty comma segment is refused
+  (`KW-REVIEW-028`, exit `2`) before any gate starts. Without `--agent` the paths are
+  the council gates' changed set; with `--agent` they are the agent's changed files.
+  Without it the changed set is the diff against `--base` plus untracked files
+  (`--agent`, default `HEAD`), or the diff from the merge base of `--base` to the
+  working tree (council, default `origin/HEAD`). When git cannot list the changes,
+  council gates with `include` run unscoped (`KW-REVIEW-034`). When `--paths` named
+  files and no gate is admitted to run, the command fails with `KW-REVIEW-066` and
+  exit `1` before any gate process starts. When `--out` names an existing report, the
+  refusal updates that file through the same writer as a successful run: it drops stale
+  results for every gate the caller requested and keeps unrelated results. A run without `--gate`
+  requested every admitted gate; when no gate was admitted, it drops every result. Relative paths
+  resolve from the invocation directory. A refused `--agent` run with explicit `--paths` clears every
+  report path it would write: a custom `--out` (with or without `--task`), and the canonical passing report
+  when `--task` names a slug and that path is not the same file as `--out`. Each path gets the same
+  `.trust.json` sidecar and empty-report rewrite as a council refusal before the file is trusted again.
+  `KW-REVIEW-067` is emitted when the report rewrite fails or the report still shows a stale pass; its hint says
+  when the sidecar could not be written either. A sidecar that cannot be written is no error of its own, because
+  the rewritten report then shows no stale pass. A retry whose report write fails leaves any earlier refusal state intact.
+  A refusal also drops what an earlier one could not. The sidecar is deleted once the report shows no pass it covers
+  except those of the run that wrote the report, so running the refused gate again clears it. Delivery,
+  `gate.report.agrees`, `review verdict --gates` and the next review cycle treat a present unreadable or refused sidecar
+  as untrusted (not absent). For the next cycle a result the sidecar covers counts as not passed, so its gate runs again.
+  A run never deletes an unreadable one; remove it by hand after a good run. A symbolic link to a report shares the
+  report's sidecar; a hard link does not. When neither sidecar nor report can be updated, consumers fail closed only if a sidecar was written on an
+  earlier attempt — there is no other durable invalidation channel. A run whose changed set came from git may
+  skip every gate (`KW-REVIEW-026`) and still exit `0`. An `--agent` run whose agent
+  resolves no task gates still reports `KW-REVIEW-027`.
 - `--base <REF>` is the ref the working tree is diffed against when `--paths` is absent.
 - `--task <SLUG>` is substituted for `{task}` in the gate commands. It must be a lookup name:
   lowercase alphanumerics separated by single hyphens. Requires `--agent`.
@@ -822,8 +849,8 @@ risk. The three rules below mirror the contract in
 | `review cycle` | `0`; `1` when the config or the prior `findings.json` is unreadable; `2` for an unusable or ambiguous `--task` |
 | `review seats` | `0`; `1` when the config, the prior `findings.json` or a cycle-folder write fails; `2` for an unsafe `--base` or an unusable or ambiguous `--task` |
 | `review gates`, `review duplicates` | `1` on report errors, else `0` |
-| `review gates` | `--base` and `--paths` are accepted without `--agent`; an unsafe value refuses the run (`KW-REVIEW-028`, exit `1`) before any gate starts. `--all` runs all declared gates unscoped; combining `--all` with `--agent`, `--base`, `--paths` or `--gate` is a client-input error (`KW-REVIEW-028`, exit `2`). `--gate` naming no declared gate, or combining with `--agent`, is a client-input error (`KW-REVIEW-028`); an unknown id exits `1`, a bad combination exits `2`. A full-suite gate refused for lack of `--council` (`KW-REVIEW-033`, a gate that never started) is a blocking failure: exit `1`. Under `--all` that refusal ends the run with no gate started; in a scoped run the other gates still run. A gate whose `requires-paths` entry is absent is also `KW-REVIEW-033`, exitCode `-1`: exit `1` when blocking. |
-| `review gates --agent` | `1` on a blocking gate failure or a refused changed set, task slug or token (`KW-REVIEW-028`); `2` for `--task`, `--technology`, `--fix` or `--red` without `--agent`; else `0` |
+| `review gates` | `--base` and `--paths` are accepted without `--agent`; an unsafe value refuses the run (`KW-REVIEW-028`, exit `1`) before any gate starts. An empty `--paths` value, a whitespace-only value, or an empty comma segment is a client-input error (`KW-REVIEW-028`, exit `2`). When `--paths` named files and no gate is admitted to run, the command fails with `KW-REVIEW-066` and exit `1`. `--all` runs all declared gates unscoped; combining `--all` with `--agent`, `--base`, `--paths` or `--gate` is a client-input error (`KW-REVIEW-028`, exit `2`). `--gate` naming no declared gate, or combining with `--agent`, is a client-input error (`KW-REVIEW-028`); an unknown id exits `1`, a bad combination exits `2`. A full-suite gate refused for lack of `--council` (`KW-REVIEW-033`, a gate that never started) is a blocking failure: exit `1`. Under `--all` that refusal ends the run with no gate started; in a scoped run the other gates still run. A gate whose `requires-paths` entry is absent is also `KW-REVIEW-033`, exitCode `-1`: exit `1` when blocking. |
+| `review gates --agent` | `1` on a blocking gate failure, a refused changed set, task slug or token (`KW-REVIEW-028`), or explicit `--paths` that admit no gate (`KW-REVIEW-066`); `2` for `--task`, `--technology`, `--fix` or `--red` without `--agent`, and for an empty `--paths` value or empty comma segment (`KW-REVIEW-028`); else `0` |
 | `review catalogue` | `0` on success, `1` on a configuration failure, `2` for an unknown `--technology` |
 | [`review suppressions`](code-review/architecture.md#the-suppression-gate) | `0` when every suppression the change added states a reason, or the change adds none; `1` when one does not (`KW-REVIEW-036`) or the change against `--base` could not be read (`KW-REVIEW-037`), because an unreadable change is no evidence either way; `2` for a `--base` ref or a path refused before anything was read (`KW-REVIEW-028`) |
 | `review migrate-task-gates` | `0` for a preview, a completed migration, or nothing to do; `1` when no configuration is found, when the configuration does not load (`KW-CONFIG-001`), or when the rewrite would not load as a configuration — in each case with no byte written |

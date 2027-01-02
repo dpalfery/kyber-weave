@@ -20,7 +20,7 @@ internal static class ReviewReportWriter
     /// <param name="content">The document.</param>
     /// <param name="code">The rule id a failed write is reported under.</param>
     /// <param name="report">Receives the failure.</param>
-    internal static void TryWrite(
+    internal static bool TryWrite(
         IWritableFileSystem files,
         IPathResolver paths,
         IProcessEnvironment environment,
@@ -35,7 +35,7 @@ internal static class ReviewReportWriter
         ArgumentNullException.ThrowIfNull(report);
 
         if (path is null)
-            return;
+            return false;
 
         // An empty --out names no file; resolving it would throw rather than report.
         if (string.IsNullOrWhiteSpace(path))
@@ -46,7 +46,7 @@ internal static class ReviewReportWriter
                 "--out was given an empty value, so the report was not written.",
                 "review",
                 Hint: "Name the file to write, or drop --out."));
-            return;
+            return false;
         }
 
         string full = path;
@@ -58,6 +58,7 @@ internal static class ReviewReportWriter
                 files.CreateDirectory(directory);
 
             files.WriteAllText(full, content);
+            return true;
         }
         catch (Exception ex) when (FileFailure.Is(ex) || ex is ArgumentException or NotSupportedException
                                        or PathTooLongException or System.Security.SecurityException)
@@ -69,6 +70,7 @@ internal static class ReviewReportWriter
                 "review",
                 full,
                 Hint: "Check that the directory is writable, or drop --out."));
+            return false;
         }
     }
 }

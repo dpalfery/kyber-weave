@@ -158,6 +158,9 @@ public sealed partial class ReviewVerdictService(
             return null;
         }
 
+        if (request.Gates is not null)
+            gates = GateReportTrust.ApplyForVerdict(files, paths, environment, request.Gates, gates);
+
         IReadOnlyList<GateResult> gateResults = Cycle.CarriedGates(root, config, request, gates, report);
         if (report.HasErrors)
             return null;
