@@ -13,8 +13,8 @@ namespace KyberDash.Data.Harnesses.Otlp;
 /// Antigravity emits canonical <c>gen_ai.*</c> attributes with Gemini thought counters:
 /// <c>gen_ai.agent.name = "antigravity"</c> carries vendor evidence, usage-bearing spans map to
 /// <c>llm.invoke</c> with <see cref="CanonAdapters.ConvertInclusiveCounts"/> forcing
-/// <c>cache_creation</c> to zero (unexported, mirroring <c>AntigravityAdapter</c>), nonzero
-/// <c>gen_ai.usage.reasoning_tokens</c> wins over <c>gemini.usage.thoughts_tokens</c>,
+/// <c>cache_creation</c> to zero (unexported, mirroring <c>AntigravityAdapter</c>), a present
+/// <c>gen_ai.usage.reasoning_tokens</c>, including 0, wins over <c>gemini.usage.thoughts_tokens</c>,
 /// <c>gen_ai.tool.name</c> spans map to <c>tool.invoke</c>, and <c>invoke_agent</c> spans map to
 /// <c>agent.invoke</c>, mirroring <c>CanonAdapters.CanonicalOp</c>.
 /// </remarks>

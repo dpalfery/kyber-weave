@@ -1620,9 +1620,10 @@ name is `llm.invoke`. The production exported name of Codex `handle_responses` r
 in the telemetry inventory.
 
 The live JSON and protobuf decoders reject a span that lacks `startTimeUnixNano` or `endTimeUnixNano` before
-mapping; they do not persist a span with a null timestamp. A start that cannot be parsed, or that is `0` (an unset
-protobuf field), records `OTLP_SPAN_INVALID_TIMESTAMP` and writes no record, in the live receiver and in the batch
-span mapper. Collectors on this path do not stamp `1970-01-01`. `SpanTiming` decides both rules. A duration that is
+mapping; they do not persist a span with a null timestamp. A span without a usable start records
+`OTLP_SPAN_INVALID_TIMESTAMP` and writes no record. `SpanTiming` decides which timestamps are usable: one that cannot be
+parsed, or that is `0` (an unset protobuf field), is not. The batch span mapper then also accepts a positive
+`StartTimeUnixNano`. Collectors on this path do not stamp `1970-01-01`. `SpanTiming` decides durations too. A duration that is
 missing, non-finite, negative or ends past the last calendar date stays `ReportedDurationMs = null` and writes no
 `record_reported_duration` row; the rest of the span is kept. The timeline API serializes that missing duration as null. File-side import-time
 timestamp fallbacks, invented prices, default model ids and nested identity redaction stay on their own issues.
