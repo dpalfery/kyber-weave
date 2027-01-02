@@ -1286,13 +1286,27 @@ public sealed partial class CodeLookupService
         return string.Create(CultureInfo.InvariantCulture, $"… {remaining} more{(advice.Length == 0 ? string.Empty : "; ")}{advice}.");
     }
 
+    /// <summary>The most lines, short of all of them, that are within the budget on their own.</summary>
+    /// <remarks>A search for what fits starts here. From the end of a list that is far too long it would compose thousands of answers.</remarks>
+    private static int MostThatCouldFit(IReadOnlyList<string> lines, int budget)
+    {
+        int most = 0;
+        for (int used = 0; most < lines.Count - 1; most++)
+        {
+            used += lines[most].Length + 1;
+            if (used > budget) break;
+        }
+
+        return most;
+    }
+
     /// <summary>Fits as many whole lines as the budget allows, then names how many were dropped.</summary>
     private static string Fit(string provenance, IReadOnlyList<string> lines, int budget, string? narrower)
     {
         string full = provenance + "\n" + string.Join('\n', lines);
         if (full.Length <= budget) return full;
 
-        for (int shown = lines.Count - 1; shown > 0; shown--)
+        for (int shown = MostThatCouldFit(lines, budget); shown > 0; shown--)
         {
             string candidate = provenance
                 + "\n"
@@ -1332,7 +1346,7 @@ public sealed partial class CodeLookupService
         string full = Compose(provenance, lines, tail, lines.Count);
         if (full.Length <= budget) return full;
 
-        for (int shown = lines.Count - 1; shown >= 0 && tail.Length < budget; shown--)
+        for (int shown = MostThatCouldFit(lines, budget); shown >= 0 && tail.Length < budget; shown--)
         {
             string candidate = Compose(provenance, lines, tail, shown);
             if (candidate.Length <= budget) return candidate;
@@ -1380,15 +1394,7 @@ public sealed partial class CodeLookupService
         string full = Compose(provenance, answer, answer.Source.Count);
         if (full.Length <= budget) return full;
 
-        // Source read from a file can be far longer than the budget, so start at the most lines that could fit.
-        int most = 0;
-        for (int used = 0; most < answer.Source.Count - 1; most++)
-        {
-            used += answer.Source[most].Length + 1;
-            if (used > budget) break;
-        }
-
-        for (int shown = most; shown >= 0; shown--)
+        for (int shown = MostThatCouldFit(answer.Source, budget); shown >= 0; shown--)
         {
             string candidate = Compose(provenance, answer, shown);
             if (candidate.Length <= budget) return candidate;

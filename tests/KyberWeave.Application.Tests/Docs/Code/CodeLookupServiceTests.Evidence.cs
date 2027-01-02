@@ -153,6 +153,25 @@ public sealed partial class CodeLookupServiceTests
         Assert.Contains("reads 200 JSON field(s), and no recorded JSON belongs to it", response, StringComparison.Ordinal);
     }
 
+    /// <summary>A file of 1 MB can read this many fields. Composing an answer for each number of them would allocate gigabytes.</summary>
+    [Fact]
+    public async Task ManyFieldsAreFittedWithoutTryingEveryNumberOfThem()
+    {
+        const int Count = 20_000;
+        FakeFileSystem files = new FakeFileSystem()
+            .WithFile("src/Parser.cs", string.Join('\n', Enumerable.Range(0, Count).Select(at => $"a.GetProperty(\"f{at}\");")));
+        CodeLookupService service = Service(Fake(), files, ProcessRunner(string.Empty));
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        Task<string> answer = service.RecordedFieldsAsync("src/Parser.cs", null, 1_000);
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.True(answer.IsCompleted, "Only a run on this thread is measured.");
+        string response = await answer;
+        Assert.InRange(response.Length, 900, 1_000);
+        Assert.True(allocated < 1_000_000_000, $"{allocated} bytes");
+    }
+
     [Theory]
     [InlineData("src/Gone.cs", "could not be read in this checkout")]
     [InlineData("src/Plain.cs", "reads no JSON field by a name in quotes")]
