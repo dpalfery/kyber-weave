@@ -466,12 +466,12 @@ def answer_of(work, name):
     return found, odd, bool(found or NOTHING.search(text))
 
 
-def left_out(work, name, files):
+def left_out(work, name, files, tree):
     """The files on a worker's list that its answer does not name, in a heading or as the place of a finding."""
     path = work / f"{name}.answer.md"
     lines = path.read_text(errors="replace").splitlines() if path.is_file() else []
-    named = "\n".join(line for line in lines if line.startswith("#") or FOUND.match(line))
-    return [file for file in files if file not in named]
+    named = "\n".join(line if line.startswith("#") else found[2].split("`")[1] for line in lines if (found := FOUND.match(line)) or line.startswith("#")).replace(f"{tree}/", "")
+    return [file for file in files if not re.search(rf"(?<![\w./-])(?:\./)?{re.escape(file)}(?![\w/-]|\.\w)", named)]  # "docs/README.md" does not name "README.md"
 
 
 def number(args):
@@ -479,7 +479,7 @@ def number(args):
     state = saved(work)
     answers = {name: answer_of(work, name) for name in state["workers"]}
     unread = [name for name, (_, odd, usable) in answers.items() if odd or not usable]
-    skipped = {name: left for name, files in state.get("lists", {}).items() if name not in unread and (left := left_out(work, name, files))}  # an older script kept no lists
+    skipped = {name: left for name, files in state.get("lists", {}).items() if answers[name][2] and (left := left_out(work, name, files, state["repo"]))}  # an older script kept no lists
     if (unread or skipped) and not args.go_on:
         for name in answers:
             if name in unread:

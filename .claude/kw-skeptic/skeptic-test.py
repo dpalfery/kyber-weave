@@ -124,6 +124,23 @@ class Review(unittest.TestCase):
         self.call("number", self.work, "--go-on")
         self.assertTrue(self.call("report", self.work).startswith("STATUS: INCOMPLETE \u2014 code1 left out src/A.cs\n"))
 
+    def test_a_file_is_not_named_by_a_longer_path_or_by_the_text_of_a_finding(self):
+        self.put("README.md", "Read docs/README.md.\n")
+        self.put("docs/README.md", "one\n")
+        self.commit("more")
+        for answer in ("## docs/README.md\nNo findings.\n", "## docs/README.md\n- **Minor** \u2014 `docs/README.md:1`: not what README.md says\n"):
+            self.assertRegex(self.found(docs1=answer), r"again: docs1 \|.*Do only these, and add them to it: `README.md`")
+        self.answer("docs1", f"## {self.repo.resolve()}/docs/README.md\nNo findings.\n\n## ./README.md\nNo findings.\n")
+        self.assertIn("No findings to settle", self.call("number", self.work))
+
+    def test_a_file_left_out_is_reported_when_the_answer_also_has_a_line_in_another_form(self):
+        self.put("src/B.cs", "three\n")
+        self.commit("more")
+        self.found(code1="## src/A.cs\n- **Major** \u2014 `src/A.cs:2`: a\n- Critical: it loses data\n")
+        self.call("number", self.work, "--go-on")
+        self.answer("settle", "F001 | major | `src/A.cs:2` | a | b\n")
+        self.assertTrue(self.call("report", self.work).startswith("STATUS: INCOMPLETE \u2014 code1 left out src/B.cs\n"))
+
     def test_a_deleted_file_is_named_without_its_mark(self):
         self.git("rm", "-q", "src/A.cs")
         self.commit("gone")
