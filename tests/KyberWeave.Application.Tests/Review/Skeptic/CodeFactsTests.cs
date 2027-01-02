@@ -164,6 +164,7 @@ public sealed class CodeFactsTests : ISourceIndex, IDisposable
     [InlineData("src/a.ts", "function save(a = x > 3, b = y < 4, c = 1 << 2, {0}) {\n  go();\n}", "save", 3)]
     [InlineData("src/a.ts", "function save(a = x<y, {0}) {\n  go();\n}", "save", 1)]
     [InlineData("src/a.ts", "function save(a: Map<\n  string,\n  Array<number>>, b: <T, U>(one: T) => U, {0}) {\n  go();\n}", "save", 2)]
+    [InlineData("src/a.ts", "function save(a: Map < string, Map < string, number > >, b = x < 3, { c = 1 }: Map < string, number >, {0}) {\n  go();\n}", "save", 3)]
     public async Task TheOtherLanguagesAreCountedToo(string path, string code, string name, int extra = 0)
     {
         string now = With(code, 8);

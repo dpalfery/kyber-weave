@@ -91,6 +91,7 @@ internal static partial class MethodSizes
             return 0;
 
         int count = 0;
+        bool inDefault = false;
         int start = declared.Index + declared.Length;
         for (int at = start; at < code.Length; at++)
         {
@@ -100,25 +101,27 @@ internal static partial class MethodSizes
                 string one = code[start..at].Trim();
                 count += one.Length == 0 || Itself().IsMatch(one) ? 0 : 1;
                 start = at + 1;
+                inDefault = false;
                 if (code[at] == ')')
                     return count;
             }
 
-            if (code[at] is '(' or '[' or '{' || (code[at] == '<' && !Compares(code, at)))
-                at = EndOf(code, at);
+            inDefault |= code[at] == '=' && at + 1 < code.Length && code[at + 1] != '>';
+            if (code[at] is '(' or '[' or '{' || (code[at] == '<' && !Compares(code, at, inDefault)))
+                at = EndOf(code, at, inDefault);
         }
 
         return count;
     }
 
     /// <summary>Where the bracket closes, or where it starts when nothing closes it.</summary>
-    private static int EndOf(string code, int start)
+    private static int EndOf(string code, int start, bool inDefault)
     {
         Stack<char> open = new([code[start]]);
         for (int at = start + 1; at < code.Length; at++)
         {
             bool closesTypes = code[at] == '>' && code[at - 1] is not ('=' or '-') && open.Peek() == '<';
-            if (code[at] is '(' or '[' or '{' || (code[at] == '<' && !Compares(code, at)))
+            if (code[at] is '(' or '[' or '{' || (code[at] == '<' && !Compares(code, at, inDefault)))
             {
                 open.Push(code[at]);
             }
@@ -137,9 +140,9 @@ internal static partial class MethodSizes
         return start;
     }
 
-    /// <summary>Whether the sign compares or shifts values, as its spacing tells.</summary>
-    private static bool Compares(string code, int at) => at + 1 == code.Length || code[at - 1] == '<' || code[at + 1] == '='
-        || (code[at - 1] == ' ' && code[at + 1] is ' ' or '<');
+    /// <summary>Whether the sign compares or shifts values. Spaces around it tell so in a default value only: a type may have them too.</summary>
+    private static bool Compares(string code, int at, bool inDefault) => at + 1 == code.Length || code[at - 1] == '<' || code[at + 1] == '='
+        || (inDefault && code[at - 1] == ' ' && code[at + 1] is ' ' or '<');
 
     private static Regex Declaration(string name) => new(
         $$"""(?:\b(?:fn|func|function)\s*\*?\s*{{Regex.Escape(name)}}|\b(?:const|let|var)\s+{{Regex.Escape(name)}}\b[^=\n]*=\s*(?:async\b\s*)?(?:function\b\s*\*?\s*\w*)?|^[ \t]*(?:(?:public|private|protected|static|async|override|get|set)\s+)*{{Regex.Escape(name)}})\s*(?:<[^()]*>)?\s*\(""",
