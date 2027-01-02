@@ -1,3 +1,4 @@
+using KyberWeave.Application.Review.Skeptic;
 using KyberWeave.Contracts.Services;
 using KyberWeave.Core.FileSystem;
 using KyberWeave.Core.Review;
@@ -516,6 +517,25 @@ public sealed class SkepticReviewFlowTests : IDisposable
         _services.Files.CreateFileLink(Path.Combine(_work, "code1.answer.md"), Path.Combine(_services.Root, "elsewhere.md"));
 
         Assert.Equal(["code1"], Names(await NextAsync(), "again"));
+    }
+
+    /// <summary>A worker can also replace a folder above its answer. The link may stand anywhere below the repository's root.</summary>
+    [Theory]
+    [InlineData("")]
+    [InlineData("..")]
+    [InlineData("../../..")]
+    public async Task AnAnswerBehindALinkedFolderIsNoAnswer(string above)
+    {
+        await StartAsync(Intent);
+        Answer("promises", GoodPromises);
+        Answer("documents1", "No findings.");
+        Answer("code1", "## src/Upload.cs\nNo findings.");
+        string linked = Path.GetFullPath(Path.Combine(_work, above));
+        string moved = Path.Combine(_services.Root, "moved");
+        _services.Files.MoveDirectory(linked, moved);
+        _services.Files.CreateDirectoryLink(linked, moved);
+
+        Assert.Null(SkepticWorkFolder.ReadWritten(_services.Files, _work, "code1.answer.md"));
     }
 
     /// <summary>A device or a pipe has no length, and reading it may never end.</summary>

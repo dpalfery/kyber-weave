@@ -47,7 +47,7 @@ public sealed class SkepticProving(ClosedBox box, IFileSystem files)
             string? name = Endings.Select(ending => id + ending).FirstOrDefault(file => files.FileExists(Path.Combine(work, SkepticAssignments.ScriptFolder, file)));
             if (name is null)
                 continue;
-            if (SkepticWorkFolder.ReadWritten(files, Path.Combine(work, SkepticAssignments.ScriptFolder, name)) is { } text)
+            if (SkepticWorkFolder.ReadWritten(files, work, Path.Combine(SkepticAssignments.ScriptFolder, name)) is { } text)
                 scripts.Add((name, text));
             else
                 unread.Add(new ScriptRun(name, "it is empty or a link, it could not be read, or it is larger than 1 MB", HasRun: false));
