@@ -105,7 +105,7 @@ public sealed class ReviewGatesService(
     /// <param name="declared">The declared gates, in declaration order.</param>
     /// <param name="ran">The report this run produced.</param>
     /// <param name="path">Where the earlier report was written.</param>
-    /// <param name="invalidateGateIdsBeforeMerge">Gate ids to drop from the earlier report before this run's results are merged in.</param>
+    /// <param name="invalidated">Results to drop from the earlier report, beside those its sidecar names, before this run's are merged in.</param>
     internal static GateReport MergedWithExisting(
         IWritableFileSystem files,
         IPathResolver paths,
@@ -113,7 +113,7 @@ public sealed class ReviewGatesService(
         IReadOnlyList<ReviewGate> declared,
         GateReport ran,
         string path,
-        IReadOnlyList<string>? invalidateGateIdsBeforeMerge = null)
+        InvalidatedGates? invalidated = null)
     {
         GateReport existing;
         try
@@ -130,48 +130,42 @@ public sealed class ReviewGatesService(
             return ran;
         }
 
-        IReadOnlyList<string> pending = GateReportTrust.PendingInvalidatedGateIds(files, paths, environment, path);
-        IReadOnlyList<string> strip = invalidateGateIdsBeforeMerge is { Count: > 0 }
-            ? [.. pending.Concat(invalidateGateIdsBeforeMerge).Distinct(StringComparer.Ordinal)]
-            : pending;
-        if (strip.Count > 0)
-            existing = ReviewGateReporting.WithoutGateIds(existing, strip);
+        InvalidatedGates? pending = GateReportTrust.Pending(files, paths, environment, path);
+        InvalidatedGates? dropped = invalidated is null ? pending : pending?.With(invalidated) ?? invalidated;
+        if (dropped is not null)
+            existing = dropped.RemoveFrom(existing);
 
         return ReviewGateReporting.MergedWithExisting(declared, ran, existing);
     }
 
     /// <summary>
-    ///     Updates <paramref name="outPath"/> after a refusal: drops stale results for the requested gate ids and keeps
-    ///     unrelated results, or writes an empty report when none were named.
+    ///     Updates <paramref name="outPath"/> after a refusal: drops the results the refusal invalidates, and those an
+    ///     earlier refusal could not drop, and keeps the others.
     /// </summary>
     internal static void UpdateOutReportForRefusal(
         IWritableFileSystem files,
         IPathResolver paths,
         IProcessEnvironment environment,
         string? outPath,
-        IReadOnlyList<string> invalidateGateIds,
+        InvalidatedGates invalidated,
         DiagnosticReport report)
     {
         ArgumentNullException.ThrowIfNull(files);
         ArgumentNullException.ThrowIfNull(paths);
         ArgumentNullException.ThrowIfNull(environment);
         ArgumentNullException.ThrowIfNull(report);
-        ArgumentNullException.ThrowIfNull(invalidateGateIds);
+        ArgumentNullException.ThrowIfNull(invalidated);
 
         if (outPath is null)
             return;
 
         bool sidecarRecorded = GateReportTrust.TryRecordExplicitScopeRefusal(
-            files, paths, environment, outPath, invalidateGateIds);
+            files, paths, environment, outPath, invalidated);
 
-        GateReport toWrite;
-        if (invalidateGateIds.Count > 0 && TryReadGateReport(files, paths, environment, outPath, out GateReport existing))
-            toWrite = ReviewGateReporting.WithoutGateIds(existing, invalidateGateIds);
-        else
-            toWrite = new GateReport(GateReport.CurrentSchema, []);
-
-        int writeFailuresBefore = report.Items.Count(
-            diagnostic => diagnostic.Code == ReviewDiagnosticCodes.ReportWriteFailed);
+        InvalidatedGates dropped = GateReportTrust.Pending(files, paths, environment, outPath)?.With(invalidated) ?? invalidated;
+        GateReport toWrite = TryReadGateReport(files, paths, environment, outPath, out GateReport existing)
+            ? dropped.RemoveFrom(existing)
+            : new GateReport(GateReport.CurrentSchema, []);
 
         bool writeSucceeded = ReviewReportWriter.TryWrite(
             files,
@@ -182,21 +176,17 @@ public sealed class ReviewGatesService(
             ReviewDiagnosticCodes.ReportWriteFailed,
             report);
 
-        bool writeFailed = report.Items.Count(
-            diagnostic => diagnostic.Code == ReviewDiagnosticCodes.ReportWriteFailed) > writeFailuresBefore;
-
-        IReadOnlyList<string> pending = GateReportTrust.PendingInvalidatedGateIds(files, paths, environment, outPath);
-        if (writeSucceeded && !ReportStillShowsInvalidatedPasses(files, paths, environment, outPath, pending))
-            GateReportTrust.TryClearAfterVerifiedWrite(files, paths, environment, outPath, reportWriteSucceeded: true);
-        else if (writeFailed || ReportStillShowsInvalidatedPasses(files, paths, environment, outPath, pending))
-            AddStalePassEvidenceDiagnostic(report, outPath, sidecarRecorded, pending);
+        if (writeSucceeded && !ReportStillShowsInvalidatedPasses(files, paths, environment, outPath, dropped))
+            GateReportTrust.TryClearAfterVerifiedWrite(files, paths, environment, outPath, reportWriteSucceeded: true, fresh: []);
+        else
+            AddStalePassEvidenceDiagnostic(report, outPath, sidecarRecorded, dropped);
     }
 
     private static void AddStalePassEvidenceDiagnostic(
         DiagnosticReport report,
         string reportPath,
         bool sidecarRecorded,
-        IReadOnlyList<string> invalidateGateIds)
+        InvalidatedGates invalidated)
     {
         string hint = sidecarRecorded
             ? "Make the report path writable, then run the gate again."
@@ -204,7 +194,7 @@ public sealed class ReviewGatesService(
         report.Add(new Diagnostic(
             ReviewGateReporting.StaleTaskGateEvidenceNotCleared,
             Severity.Error,
-            invalidateGateIds.Count > 0
+            invalidated.Ids is not null
                 ? "Explicit-scope refusal could not replace every stale passing gate result at the report path, so delivery must not treat a PASS claim as corroborated."
                 : "Explicit-scope refusal could not clear stale passing gate results at the report path, so delivery must not treat a PASS claim as corroborated.",
             "review gates",
@@ -217,9 +207,9 @@ public sealed class ReviewGatesService(
         IPathResolver paths,
         IProcessEnvironment environment,
         string path,
-        IReadOnlyList<string> invalidateGateIds) =>
+        InvalidatedGates invalidated) =>
         TryReadGateReport(files, paths, environment, path, out GateReport remaining)
-        && remaining.Gates.Any(gate => gate.Passed && (invalidateGateIds.Count == 0 || invalidateGateIds.Contains(gate.Id)));
+        && remaining.Gates.Any(gate => gate.Passed && invalidated.Covers(gate.Id));
 
     /// <summary>Ends a run that cannot deliver the suite and updates <c>--out</c> when it names a report.</summary>
     internal static ReviewCommandResult RefuseWithEmptyReport(
@@ -228,8 +218,8 @@ public sealed class ReviewGatesService(
         IProcessEnvironment environment,
         ReviewGatesRequest request,
         DiagnosticReport report,
-        IReadOnlyList<string> invalidateGateIds) =>
-        RefuseWithEmptyReportCore(files, paths, environment, request, report, invalidateGateIds);
+        InvalidatedGates invalidated) =>
+        RefuseWithEmptyReportCore(files, paths, environment, request, report, invalidated);
 
     private static ReviewCommandResult RefuseWithEmptyReportCore(
         IWritableFileSystem files,
@@ -237,9 +227,9 @@ public sealed class ReviewGatesService(
         IProcessEnvironment environment,
         ReviewGatesRequest request,
         DiagnosticReport report,
-        IReadOnlyList<string> invalidateGateIds)
+        InvalidatedGates invalidated)
     {
-        UpdateOutReportForRefusal(files, paths, environment, request.Out, invalidateGateIds, report);
+        UpdateOutReportForRefusal(files, paths, environment, request.Out, invalidated, report);
         return ReviewCommandResultFactory.Reported(1, report);
     }
 
@@ -410,7 +400,7 @@ public sealed class ReviewGatesService(
                     && ReviewGateReporting.TryAddExplicitPathsExecuteNoGates(request.Paths, 0, report))
                 {
                     UpdateOutReportForRefusal(
-                        files, pathResolver, environment, request.Out, request.Gates, report);
+                        files, pathResolver, environment, request.Out, ReviewGatesCouncilPlan.RequestedBy(request, []), report);
                     failure = ReviewCommandResultFactory.Reported(1, report);
                     return null;
                 }
@@ -474,7 +464,7 @@ public sealed class ReviewGatesService(
             bool writeSucceeded = ReviewReportWriter.TryWrite(
                 files, pathResolver, environment, request.Out, ReviewJson.Write(written), ReviewDiagnosticCodes.ReportWriteFailed, report);
             if (request.Out is not null)
-                GateReportTrust.TryClearAfterVerifiedWrite(files, pathResolver, environment, request.Out, writeSucceeded);
+                GateReportTrust.TryClearAfterVerifiedWrite(files, pathResolver, environment, request.Out, writeSucceeded, gates.Gates);
             string? evidence = null;
             IReadOnlyDictionary<string, string>? gateProven = null;
             if (cycle is { WritesIdentity: true, Folder: { } cycleFolder } && request.Out is { } outPath)
@@ -525,13 +515,13 @@ public sealed class ReviewGatesService(
 
         /// <summary>
         /// Ends a run that cannot deliver the suite: the exit code is 1 and <c>--out</c> drops stale results for the
-        /// gate ids named in <paramref name="invalidateGateIds"/>, keeping unrelated evidence.
+        /// gates in <paramref name="invalidated"/>, keeping unrelated evidence.
         /// </summary>
         internal ReviewCommandResult RefuseWithEmptyReport(
             ReviewGatesRequest request,
             DiagnosticReport report,
-            IReadOnlyList<string> invalidateGateIds) =>
-            RefuseWithEmptyReportCore(files, pathResolver, environment, request, report, invalidateGateIds);
+            InvalidatedGates invalidated) =>
+            RefuseWithEmptyReportCore(files, pathResolver, environment, request, report, invalidated);
 
         /// <summary>The cycle detection, evidence and identity steps the gate run wraps around its gates.</summary>
         private sealed class CycleRun(
@@ -811,7 +801,7 @@ public sealed class ReviewGatesService(
                 // it may not have, and the report would read as a review that ran. A scoped run is the opposite case — the
                 // pre-push self-review reads the other gates as its evidence — so it keeps running them.
                 if (request.All && fullSuite.Refused.Count > 0)
-                    return (null, owner.RefuseWithEmptyReport(request, report, []));
+                    return (null, owner.RefuseWithEmptyReport(request, report, InvalidatedGates.All));
 
                 ReviewCommandResult? explicitPathsRefusal = ReviewGatesCouncilPlan.TryRefuseExplicitPaths(
                     files, pathResolver, environment, request, fullSuite, changed, report);
@@ -898,7 +888,7 @@ public sealed class ReviewGatesService(
                         execution.Inputs.Config.Review.Gates,
                         gates,
                         request.Out,
-                        request.Gates);
+                        InvalidatedGates.Of(request.Gates));
                     report.AddMetric("kept", written.Gates.Count - gates.Gates.Count);
                 }
 
@@ -1419,14 +1409,14 @@ public sealed class ReviewGatesService(
                 bool writeSucceeded = ReviewReportWriter.TryWrite(
                     files, pathResolver, environment, outPath, content, ReviewDiagnosticCodes.ReportWriteFailed, report);
                 if (outPath is not null)
-                    GateReportTrust.TryClearAfterVerifiedWrite(files, pathResolver, environment, outPath, writeSucceeded);
+                    GateReportTrust.TryClearAfterVerifiedWrite(files, pathResolver, environment, outPath, writeSucceeded, finalReport.Gates);
             }
 
             if (countingReport is not null && !SamePath(outPath, countingReport))
             {
                 bool countingWriteSucceeded = ReviewReportWriter.TryWrite(
                     files, pathResolver, environment, countingReport, content, ReviewDiagnosticCodes.ReportWriteFailed, report);
-                GateReportTrust.TryClearAfterVerifiedWrite(files, pathResolver, environment, countingReport, countingWriteSucceeded);
+                GateReportTrust.TryClearAfterVerifiedWrite(files, pathResolver, environment, countingReport, countingWriteSucceeded, finalReport.Gates);
             }
 
             // The run as it happened, not as --red re-judged it: an accepted compile failure is still a failed build to read.
@@ -1621,7 +1611,7 @@ public sealed class ReviewGatesService(
             if (setup.OutPath is not null)
             {
                 ReviewGatesService.UpdateOutReportForRefusal(
-                    files, pathResolver, environment, setup.OutPath, [], report);
+                    files, pathResolver, environment, setup.OutPath, InvalidatedGates.All, report);
             }
 
             if (setup.TaskSlug is null)
@@ -1632,7 +1622,7 @@ public sealed class ReviewGatesService(
                 return;
 
             ReviewGatesService.UpdateOutReportForRefusal(
-                files, pathResolver, environment, passingAtRepo, [], report);
+                files, pathResolver, environment, passingAtRepo, InvalidatedGates.All, report);
         }
 
         /// <summary>

@@ -75,6 +75,7 @@ internal sealed class RunDeliveryEvidence(
     string homeDirectory,
     ActivePlanFiles files,
     IRepositoryFileStore store,
+    IPathResolver paths,
     IReviewCycleStore cycles,
     TimeProvider time,
     Func<string[], CancellationToken, Task<ProcessResult>> runGitAsync)
@@ -159,7 +160,7 @@ internal sealed class RunDeliveryEvidence(
             try
             {
                 GateReport gates = ReviewJson.ReadGates(store.ReadAllTextBounded(file));
-                if (!GateReportTrust.PassClaimTrusted(store, file))
+                if (!GateReportTrust.PassClaimTrusted(store, paths, file))
                 {
                     string relative = Path.GetRelativePath(repoRoot, file).Replace('\\', '/');
                     notVerified.Add(

@@ -84,9 +84,9 @@ public sealed class GateReportFactsOverSeamsTests
             _paths,
             _environment,
             ReportPath,
-            ["build"]);
+            InvalidatedGates.Of(["build"]));
 
-        Assert.False(Facts().Agrees(Claim(ReportPath), Root) == true);
+        Assert.Equal(false, Facts().Agrees(Claim(ReportPath), Root));
     }
 
     [Fact]
@@ -95,7 +95,7 @@ public sealed class GateReportFactsOverSeamsTests
         _ = Write(ReportPath, Passing());
         _files.WriteAllText(GateReportTrust.SidecarPath(ReportPath), "not-json");
 
-        Assert.False(Facts().Agrees(Claim(ReportPath), Root) == true);
+        Assert.Equal(false, Facts().Agrees(Claim(ReportPath), Root));
     }
 
     [Fact]

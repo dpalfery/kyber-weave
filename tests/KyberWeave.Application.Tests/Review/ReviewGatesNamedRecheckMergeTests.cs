@@ -69,6 +69,6 @@ public sealed class ReviewGatesNamedRecheckMergeTests : IDisposable
         Assert.Equal(["csharp-lint", "untouched"], written.Gates.Select(gate => gate.Id).Order(StringComparer.Ordinal));
         Assert.Equal("kept", written.Gates.Single(gate => gate.Id == "untouched").Summary);
         Assert.DoesNotContain(written.Gates, gate => gate.Id == "markdown-lint");
-        Assert.Equal(0, written.Gates.Single(gate => gate.Id == "csharp-lint").ExitCode);
+        Assert.NotEqual("stale-cs", written.Gates.Single(gate => gate.Id == "csharp-lint").Summary);
     }
 }

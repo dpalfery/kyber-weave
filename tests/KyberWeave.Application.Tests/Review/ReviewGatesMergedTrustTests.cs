@@ -26,7 +26,7 @@ public sealed class ReviewGatesMergedTrustTests
                     new GateResult("markdown-lint", true, 0, "stale-md"),
                     new GateResult("untouched", true, 0, "kept"),
                 ])));
-        Assert.True(GateReportTrust.TryRecordExplicitScopeRefusal(files, paths, environment, report, ["markdown-lint"]));
+        Assert.True(GateReportTrust.TryRecordExplicitScopeRefusal(files, paths, environment, report, InvalidatedGates.Of(["markdown-lint"])));
 
         IReadOnlyList<ReviewGate> declared =
         [
@@ -43,10 +43,28 @@ public sealed class ReviewGatesMergedTrustTests
             declared,
             ran,
             report,
-            ["csharp-lint"]);
+            InvalidatedGates.Of(["csharp-lint"]));
 
         Assert.DoesNotContain(merged.Gates, gate => gate.Id == "markdown-lint");
         Assert.Equal("fresh", merged.Gates.Single(gate => gate.Id == "csharp-lint").Summary);
         Assert.Equal("kept", merged.Gates.Single(gate => gate.Id == "untouched").Summary);
+    }
+
+    /// <summary>A sidecar that cannot be read does not say which results are stale, so none of the earlier ones is kept.</summary>
+    [Fact]
+    public void AnUnreadableSidecarKeepsNoEarlierResult()
+    {
+        InMemoryFileSystem files = new();
+        FakeProcessEnvironment environment = new("/work", isFileSystemCaseInsensitive: false);
+        const string report = "/work/out/report.json";
+        files.CreateDirectory("/work/out");
+        files.WriteAllText(report, ReviewJson.Write(new GateReport(GateReport.CurrentSchema, [new GateResult("old", true, 0, "stale")])));
+        files.WriteAllText(GateReportTrust.SidecarPath(report), "{");
+        GateReport ran = new(GateReport.CurrentSchema, [new GateResult("new", true, 0, "fresh")]);
+
+        GateReport merged = ReviewGatesService.MergedWithExisting(
+            files, new FakePathResolver(files), environment, [new ReviewGate("old", ["echo"]), new ReviewGate("new", ["echo"])], ran, report);
+
+        Assert.Equal(["new"], merged.Gates.Select(gate => gate.Id));
     }
 }

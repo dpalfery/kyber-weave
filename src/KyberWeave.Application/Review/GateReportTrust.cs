@@ -18,16 +18,28 @@ internal static class GateReportTrust
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
 
     /// <summary>Whether a <c>PASS</c> claim may be corroborated from the report at <paramref name="reportPath"/>.</summary>
-    public static bool PassClaimTrusted(IRepositoryFileStore store, string reportPath)
+    /// <param name="store">Reads the sidecar.</param>
+    /// <param name="paths">Finds the report a linked path leads to.</param>
+    /// <param name="reportPath">The fully qualified path of the report.</param>
+    public static bool PassClaimTrusted(IRepositoryFileStore store, IPathResolver paths, string reportPath)
     {
         ArgumentNullException.ThrowIfNull(store);
+        ArgumentNullException.ThrowIfNull(paths);
         if (string.IsNullOrWhiteSpace(reportPath))
             return true;
 
-        return ReadMarker(store, reportPath) == MarkerState.Absent;
+        try
+        {
+            string sidecar = SidecarPath(paths.Canonicalize(reportPath));
+            return ReadMarker(() => store.FileExists(sidecar), () => store.ReadAllTextBounded(sidecar)) == MarkerState.Absent;
+        }
+        catch (Exception ex) when (IsPathFailure(ex))
+        {
+            return false;
+        }
     }
 
-    /// <summary>Strips untrusted gate rows from a <c>--gates</c> report before verdict rules read them.</summary>
+    /// <summary>Strips untrusted passes from a <c>--gates</c> report before verdict rules read them. A failure stays, because it blocks.</summary>
     public static GateReport? ApplyForVerdict(
         IWritableFileSystem files,
         IPathResolver paths,
@@ -35,47 +47,17 @@ internal static class GateReportTrust
         string gatesPath,
         GateReport? gates)
     {
-        ArgumentNullException.ThrowIfNull(files);
-        ArgumentNullException.ThrowIfNull(paths);
-        ArgumentNullException.ThrowIfNull(environment);
-        if (gates is null || string.IsNullOrWhiteSpace(gatesPath))
+        if (gates is null || Pending(files, paths, environment, gatesPath) is not { } invalidated)
             return gates;
 
-        try
-        {
-            string full = paths.GetFullPath(gatesPath, environment.CurrentDirectory);
-            if (ReadMarker(files, full) == MarkerState.Absent)
-                return gates;
-
-            if (ReadMarker(files, full) == MarkerState.Unreadable)
-            {
-                return gates with
-                {
-                    Gates = [.. gates.Gates.Where(gate => !gate.Passed)],
-                };
-            }
-
-            IReadOnlyList<string> pending = PendingInvalidatedGateIds(files, paths, environment, gatesPath);
-            return pending.Count == 0 ? gates : ReviewGateReporting.WithoutGateIds(gates, pending);
-        }
-        catch (Exception ex) when (FileFailure.Is(ex) || ex is ArgumentException or NotSupportedException or PathTooLongException)
-        {
-            return gates with { Gates = [.. gates.Gates.Where(gate => !gate.Passed)] };
-        }
+        return gates with { Gates = [.. gates.Gates.Where(gate => !gate.Passed || !invalidated.Covers(gate.Id))] };
     }
 
-    /// <summary>Gate ids the sidecar still treats as untrusted until a verified report rewrite clears them.</summary>
-    public static IReadOnlyList<string> PendingInvalidatedGateIds(IRepositoryFileStore store, string reportPath)
-    {
-        ArgumentNullException.ThrowIfNull(store);
-        if (string.IsNullOrWhiteSpace(reportPath))
-            return [];
-
-        return ReadMarker(store, reportPath) is MarkerState.Refused refused ? refused.InvalidatedGateIds : [];
-    }
-
-    /// <summary>Pending invalidated ids for a report path resolved through the writer's file system.</summary>
-    public static IReadOnlyList<string> PendingInvalidatedGateIds(
+    /// <summary>
+    ///     The results the sidecar still treats as untrusted until a verified report rewrite clears them, or null without
+    ///     a sidecar. One that cannot be read says nothing about which results it meant, so it covers every one.
+    /// </summary>
+    public static InvalidatedGates? Pending(
         IWritableFileSystem files,
         IPathResolver paths,
         IProcessEnvironment environment,
@@ -85,16 +67,15 @@ internal static class GateReportTrust
         ArgumentNullException.ThrowIfNull(paths);
         ArgumentNullException.ThrowIfNull(environment);
         if (string.IsNullOrWhiteSpace(reportPath))
-            return [];
+            return null;
 
         try
         {
-            string full = paths.GetFullPath(reportPath, environment.CurrentDirectory);
-            return ReadMarker(files, full) is MarkerState.Refused refused ? refused.InvalidatedGateIds : [];
+            return PendingOf(ReadMarker(files, Locate(paths, environment, reportPath)));
         }
-        catch (Exception ex) when (FileFailure.Is(ex) || ex is ArgumentException or NotSupportedException or PathTooLongException)
+        catch (Exception ex) when (IsPathFailure(ex))
         {
-            return [];
+            return InvalidatedGates.All;
         }
     }
 
@@ -104,73 +85,75 @@ internal static class GateReportTrust
         IPathResolver paths,
         IProcessEnvironment environment,
         string reportPath,
-        IReadOnlyList<string> invalidatedGateIds)
+        InvalidatedGates invalidated)
     {
         ArgumentNullException.ThrowIfNull(files);
         ArgumentNullException.ThrowIfNull(paths);
         ArgumentNullException.ThrowIfNull(environment);
-        ArgumentNullException.ThrowIfNull(invalidatedGateIds);
+        ArgumentNullException.ThrowIfNull(invalidated);
 
         if (string.IsNullOrWhiteSpace(reportPath))
             return false;
 
         try
         {
-            string full = paths.GetFullPath(reportPath, environment.CurrentDirectory);
-            string sidecar = SidecarPath(full);
-            IReadOnlyList<string> merged = MergeInvalidatedGateIds(ReadMarker(files, full), invalidatedGateIds);
-            TrustState state = new(TrustState.CurrentSchema, true, merged);
+            string sidecar = Locate(paths, environment, reportPath);
+            InvalidatedGates merged = PendingOf(ReadMarker(files, sidecar))?.With(invalidated) ?? invalidated;
             string? directory = Path.GetDirectoryName(sidecar);
             if (!string.IsNullOrEmpty(directory))
                 files.CreateDirectory(directory);
 
-            files.WriteAllText(sidecar, JsonSerializer.Serialize(state, JsonOptions));
+            files.WriteAllText(sidecar, JsonSerializer.Serialize(new TrustState(TrustState.CurrentSchema, true, merged.Ids ?? []), JsonOptions));
             return true;
         }
-        catch (Exception ex) when (FileFailure.Is(ex) || ex is JsonException or ArgumentException or NotSupportedException
-                                       or PathTooLongException)
+        catch (Exception ex) when (IsPathFailure(ex) || ex is JsonException)
         {
             return false;
         }
     }
 
     /// <summary>
-    ///     Clears the refusal marker only after an explicit successful report write left no stale passes for every
-    ///     pending invalidated gate id.
+    ///     Clears the refusal marker after a successful report write, unless the report still shows a pass the marker
+    ///     covers and this run did not produce.
     /// </summary>
+    /// <param name="files">Reads the report and removes the sidecar.</param>
+    /// <param name="paths">Finds the report a linked path leads to.</param>
+    /// <param name="environment">Names the working directory a relative path resolves against.</param>
+    /// <param name="reportPath">The report.</param>
+    /// <param name="reportWriteSucceeded">Whether the report was written.</param>
+    /// <param name="fresh">The results this run produced.</param>
     public static void TryClearAfterVerifiedWrite(
         IWritableFileSystem files,
         IPathResolver paths,
         IProcessEnvironment environment,
         string reportPath,
-        bool reportWriteSucceeded)
+        bool reportWriteSucceeded,
+        IReadOnlyList<GateResult> fresh)
     {
         ArgumentNullException.ThrowIfNull(files);
         ArgumentNullException.ThrowIfNull(paths);
         ArgumentNullException.ThrowIfNull(environment);
+        ArgumentNullException.ThrowIfNull(fresh);
         if (!reportWriteSucceeded || string.IsNullOrWhiteSpace(reportPath))
             return;
 
         try
         {
-            string full = paths.GetFullPath(reportPath, environment.CurrentDirectory);
-            if (ReadMarker(files, full) is not MarkerState.Refused refused)
+            string sidecar = Locate(paths, environment, reportPath);
+            if (ReadMarker(files, sidecar) is not MarkerState.Refused refused
+                || !TryReadGateReport(files, paths, environment, reportPath, out GateReport report))
+            {
                 return;
+            }
 
-            if (!TryReadGateReport(files, paths, environment, reportPath, out GateReport report))
-                return;
-
-            bool stale = report.Gates.Any(
-                gate => gate.Passed && refused.InvalidatedGateIds.Contains(gate.Id, StringComparer.Ordinal));
-            if (stale)
-                return;
-
-            string sidecar = SidecarPath(full);
-            if (files.FileExists(sidecar))
+            bool stale = report.Gates.Any(gate => gate.Passed
+                && refused.Gates.Covers(gate.Id)
+                && !fresh.Any(one => string.Equals(one.Id, gate.Id, StringComparison.Ordinal)));
+            if (!stale)
                 files.DeleteFile(sidecar);
         }
         // slopwatch-ignore: SW003 the marker stays when it cannot be removed, and every reader then distrusts the report
-        catch (Exception ex) when (FileFailure.Is(ex))
+        catch (Exception ex) when (IsPathFailure(ex))
         {
             // Best-effort; an uncleared marker keeps consumers fail-closed.
         }
@@ -178,15 +161,24 @@ internal static class GateReportTrust
 
     internal static string SidecarPath(string resolvedReportPath) => resolvedReportPath + SidecarSuffix;
 
-    private static MarkerState ReadMarker(IRepositoryFileStore store, string reportPath) => ReadMarkerCore(
-        sidecarExists: () => store.FileExists(SidecarPath(reportPath)),
-        readSidecar: () => store.ReadAllTextBounded(SidecarPath(reportPath)));
+    /// <summary>The one sidecar of a report, however the report's path is spelled and whichever links it goes through.</summary>
+    private static string Locate(IPathResolver paths, IProcessEnvironment environment, string reportPath) =>
+        SidecarPath(paths.Canonicalize(paths.GetFullPath(reportPath, environment.CurrentDirectory)));
 
-    private static MarkerState ReadMarker(IWritableFileSystem files, string resolvedReportPath) => ReadMarkerCore(
-        sidecarExists: () => files.FileExists(SidecarPath(resolvedReportPath)),
-        readSidecar: () => files.ReadAllText(SidecarPath(resolvedReportPath)));
+    private static bool IsPathFailure(Exception ex) =>
+        FileFailure.Is(ex) || ex is ArgumentException or NotSupportedException or PathTooLongException;
 
-    private static MarkerState ReadMarkerCore(Func<bool> sidecarExists, Func<string> readSidecar)
+    private static InvalidatedGates? PendingOf(MarkerState marker) => marker switch
+    {
+        MarkerState.Refused refused => refused.Gates,
+        MarkerState.AbsentState => null,
+        _ => InvalidatedGates.All
+    };
+
+    private static MarkerState ReadMarker(IWritableFileSystem files, string sidecar) =>
+        ReadMarker(() => files.FileExists(sidecar), () => files.ReadAllText(sidecar));
+
+    private static MarkerState ReadMarker(Func<bool> sidecarExists, Func<string> readSidecar)
     {
         if (!sidecarExists())
             return MarkerState.Absent;
@@ -194,25 +186,18 @@ internal static class GateReportTrust
         try
         {
             TrustState? state = JsonSerializer.Deserialize<TrustState>(readSidecar(), JsonOptions);
-            if (state is null || state.Schema != TrustState.CurrentSchema)
+            if (state is not { Schema: TrustState.CurrentSchema, ExplicitScopeRefusal: true, InvalidatedGateIds: { } ids }
+                || ids.Any(string.IsNullOrWhiteSpace))
+            {
                 return MarkerState.Unreadable;
+            }
 
-            return state.ExplicitScopeRefusal
-                ? new MarkerState.Refused(state.InvalidatedGateIds)
-                : MarkerState.Absent;
+            return new MarkerState.Refused(ids.Count == 0 ? InvalidatedGates.All : InvalidatedGates.Of(ids));
         }
-        catch (Exception ex) when (FileFailure.Is(ex) || ex is JsonException)
+        catch (Exception ex) when (FileFailure.Is(ex) || ex is JsonException or InvalidDataException)
         {
             return MarkerState.Unreadable;
         }
-    }
-
-    private static IReadOnlyList<string> MergeInvalidatedGateIds(MarkerState existing, IReadOnlyList<string> added)
-    {
-        if (existing is not MarkerState.Refused refused)
-            return [.. added];
-
-        return [.. refused.InvalidatedGateIds.Concat(added).Distinct(StringComparer.Ordinal)];
     }
 
     private static bool TryReadGateReport(
@@ -243,7 +228,7 @@ internal static class GateReportTrust
     {
         internal sealed record AbsentState : MarkerState;
 
-        internal sealed record Refused(IReadOnlyList<string> InvalidatedGateIds) : MarkerState;
+        internal sealed record Refused(InvalidatedGates Gates) : MarkerState;
 
         internal sealed record UnreadableState : MarkerState;
 
@@ -252,7 +237,8 @@ internal static class GateReportTrust
         internal static readonly MarkerState Unreadable = new UnreadableState();
     }
 
-    private sealed record TrustState(int Schema, bool ExplicitScopeRefusal, IReadOnlyList<string> InvalidatedGateIds)
+    /// <summary>The sidecar's document. An empty list of ids stands for every gate.</summary>
+    private sealed record TrustState(int Schema, bool ExplicitScopeRefusal, IReadOnlyList<string>? InvalidatedGateIds)
     {
         public const int CurrentSchema = 1;
     }

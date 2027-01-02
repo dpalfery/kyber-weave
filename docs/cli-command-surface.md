@@ -649,7 +649,9 @@ as placeholders:
   combines with `--paths`, `--base` and `--council`.
 - `--paths <PATH>` names a changed file, relative to the repository root. The option
   repeats, and one value may list several paths separated by commas. Each segment is
-  trimmed; a path named more than once is kept once, in first-seen order. An empty
+  trimmed; a path named more than once is kept once, in first-seen order. A comma always
+  separates, so a file whose name holds a comma cannot be named here: leave `--paths` out and
+  let git list the changed files. An empty
   value, a whitespace-only value, or an empty comma segment is refused
   (`KW-REVIEW-028`, exit `2`) before any gate starts. Without `--agent` the paths are
   the council gates' changed set; with `--agent` they are the agent's changed files.
@@ -660,16 +662,19 @@ as placeholders:
   files and no gate is admitted to run, the command fails with `KW-REVIEW-066` and
   exit `1` before any gate process starts. When `--out` names an existing report, the
   refusal updates that file through the same writer as a successful run: it drops stale
-  results for every gate the caller requested and keeps unrelated results; relative paths
+  results for every gate the caller requested and keeps unrelated results. A run without `--gate`
+  requested every admitted gate; when no gate was admitted, it drops every result. Relative paths
   resolve from the invocation directory. A refused `--agent` run with explicit `--paths` clears every
   report path it would write: a custom `--out` (with or without `--task`), and the canonical passing report
   when `--task` names a slug and that path is not the same file as `--out`. Each path gets the same
   `.trust.json` sidecar and empty-report rewrite as a council refusal before the file is trusted again.
-  `KW-REVIEW-067` is emitted when the sidecar cannot be written, the report rewrite fails, or a stale pass remains
-  for a gate id still listed in the sidecar; a retry whose report write fails leaves any earlier refusal state intact.
-  After a verified report rewrite removes every pending invalidated id, the sidecar is deleted. Delivery,
-  `gate.report.agrees`, and `review verdict --gates` treat a present unreadable or refused sidecar as untrusted (not
-  absent). When neither sidecar nor report can be updated, consumers fail closed only if a sidecar was written on an
+  `KW-REVIEW-067` is emitted when the report rewrite fails or the report still shows a stale pass; its hint says
+  when the sidecar could not be written either. A sidecar that cannot be written is no error of its own, because
+  the rewritten report then shows no stale pass. A retry whose report write fails leaves any earlier refusal state intact.
+  A refusal also drops what an earlier one could not. The sidecar is deleted once the report shows no pass it covers
+  except those of the run that wrote the report, so running the refused gate again clears it. Delivery,
+  `gate.report.agrees`, `review verdict --gates` and the next review cycle treat a present unreadable or refused sidecar
+  as untrusted (not absent). A run never deletes an unreadable one; remove it by hand after a good run. When neither sidecar nor report can be updated, consumers fail closed only if a sidecar was written on an
   earlier attempt — there is no other durable invalidation channel. A run whose changed set came from git may
   skip every gate (`KW-REVIEW-026`) and still exit `0`. An `--agent` run whose agent
   resolves no task gates still reports `KW-REVIEW-027`.

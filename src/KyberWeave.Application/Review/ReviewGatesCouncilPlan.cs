@@ -10,6 +10,18 @@ namespace KyberWeave.Application.Review;
 /// <summary>Council gate planning refusals extracted from <see cref="ReviewGatesService"/> to keep coupling bounded.</summary>
 internal static class ReviewGatesCouncilPlan
 {
+    /// <summary>
+    ///     The results a refused run asked to replace: those of the gates <c>--gate</c> names, else of every admitted gate.
+    ///     A run that asked for the whole suite and had no gate admitted leaves no earlier result to stand on.
+    /// </summary>
+    /// <param name="request">The run.</param>
+    /// <param name="admitted">The gates the full-suite rule admitted.</param>
+    internal static InvalidatedGates RequestedBy(ReviewGatesRequest request, IReadOnlyList<ReviewGate> admitted)
+    {
+        IReadOnlyList<string> ids = request.Gates.Count > 0 ? request.Gates : [.. admitted.Select(gate => gate.Id)];
+        return ids.Count > 0 ? InvalidatedGates.Of(ids) : InvalidatedGates.All;
+    }
+
     internal static ReviewCommandResult? TryRefuseExplicitPaths(
         IWritableFileSystem files,
         IPathResolver paths,
@@ -22,10 +34,8 @@ internal static class ReviewGatesCouncilPlan
         if (!ReviewGateReporting.TryRefuseExplicitPathsForCouncil(request.Paths, fullSuite.Admitted, changed, report))
             return null;
 
-        IReadOnlyList<string> invalidate = request.Gates.Count > 0
-            ? request.Gates
-            : [.. fullSuite.Admitted.Select(gate => gate.Id)];
-        return ReviewGatesService.RefuseWithEmptyReport(files, paths, environment, request, report, invalidate);
+        return ReviewGatesService.RefuseWithEmptyReport(
+            files, paths, environment, request, report, RequestedBy(request, fullSuite.Admitted));
     }
 
     internal static ReviewCommandResult? TryRefuseMissingRequirements(
@@ -59,9 +69,7 @@ internal static class ReviewGatesCouncilPlan
                 requirement.GateId));
         }
 
-        IReadOnlyList<string> invalidate = request.Gates.Count > 0
-            ? request.Gates
-            : [.. fullSuite.Admitted.Select(gate => gate.Id)];
-        return ReviewGatesService.RefuseWithEmptyReport(files, paths, environment, request, report, invalidate);
+        return ReviewGatesService.RefuseWithEmptyReport(
+            files, paths, environment, request, report, RequestedBy(request, fullSuite.Admitted));
     }
 }

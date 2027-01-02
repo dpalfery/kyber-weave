@@ -219,7 +219,7 @@ public sealed class GateReportFacts(
             return null;
 
         if (string.Equals(claim.Claimed, PassedStatus, StringComparison.Ordinal)
-            && !GateReportTrust.PassClaimTrusted(store, path))
+            && !GateReportTrust.PassClaimTrusted(store, paths, path))
         {
             return false;
         }

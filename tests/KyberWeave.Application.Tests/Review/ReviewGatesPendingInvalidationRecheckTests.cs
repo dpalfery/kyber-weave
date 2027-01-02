@@ -48,7 +48,7 @@ public sealed class ReviewGatesPendingInvalidationRecheckTests : IDisposable
             _services.Paths,
             _services.Environment,
             _report,
-            ["markdown-lint"]);
+            InvalidatedGates.Of(["markdown-lint"]));
         _services.ScriptProgram("echo", TimeSpan.Zero);
     }
 
@@ -70,6 +70,23 @@ public sealed class ReviewGatesPendingInvalidationRecheckTests : IDisposable
         GateReport written = ReviewJson.ReadGates(_services.Files.ReadAllText(_report));
         Assert.DoesNotContain(written.Gates, gate => gate.Id == "markdown-lint" || gate.Summary == "stale-md");
         Assert.NotEqual("stale-cs", written.Gates.Single(gate => gate.Id == "csharp-lint").Summary);
+        Assert.Equal("kept", written.Gates.Single(gate => gate.Id == "untouched").Summary);
+        Assert.False(_services.Files.FileExists(_report + GateReportTrust.SidecarSuffix));
+    }
+
+    /// <summary>Running the refused gate again is how a person recovers, so its fresh pass counts and the sidecar goes.</summary>
+    [Fact]
+    public void RunningTheRefusedGateAgainClearsTheSidecar()
+    {
+        _services.Files.WriteAllText(Path.Combine(_repo, "src/a.md"), "x\n");
+
+        CapturedConsoleExecution<int> run = _services.Run(
+            _services.ReviewGatesApp(),
+            ["review", "gates", _repo, "--gate", "markdown-lint", "--paths", "src/a.md", "--out", _report]);
+
+        Assert.Equal(0, run.Result);
+        GateReport written = ReviewJson.ReadGates(_services.Files.ReadAllText(_report));
+        Assert.NotEqual("stale-md", written.Gates.Single(gate => gate.Id == "markdown-lint").Summary);
         Assert.Equal("kept", written.Gates.Single(gate => gate.Id == "untouched").Summary);
         Assert.False(_services.Files.FileExists(_report + GateReportTrust.SidecarSuffix));
     }

@@ -33,7 +33,7 @@ public sealed class RunDeliveryTaskGateTrustTests
             review.Paths,
             review.Environment,
             report,
-            ["probe"]);
+            InvalidatedGates.Of(["probe"]));
 
         RunDeliveryEvidence evidence = new(
             repo,
@@ -41,6 +41,7 @@ public sealed class RunDeliveryTaskGateTrustTests
             Path.Combine(review.Files.Root, "home"),
             new ActivePlanFiles(repo, KyberWeaveConfigDefaults.Product, store, review.Processes),
             store,
+            review.Paths,
             review.Cycles,
             TimeProvider.System,
             (_, _) => Task.FromResult(new ProcessResult(0, "base\n", string.Empty)));

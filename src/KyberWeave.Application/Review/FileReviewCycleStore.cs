@@ -1,3 +1,4 @@
+using KyberWeave.Application.Review;
 using KyberWeave.Contracts.Paths;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core;
@@ -99,13 +100,17 @@ public sealed class FileReviewCycleStore(
     private string Resolve(string folder) =>
         string.IsNullOrWhiteSpace(folder) ? folder : paths.GetFullPath(folder, environment.CurrentDirectory);
 
-    private ReviewCycleRecord Read(int number, string folder) =>
-        ReviewCyclePlanning.Record(
+    private ReviewCycleRecord Read(int number, string folder)
+    {
+        string gates = Path.Combine(folder, ScratchLayout.GatesFileName);
+        return ReviewCyclePlanning.Record(
             number,
             folder,
             ReadText(Path.Combine(folder, ReviewCyclePlanning.HeadFile), failOnUnreadable: true),
             ReadText(Path.Combine(folder, ReviewCyclePlanning.IdentityFile)),
-            ReadText(Path.Combine(folder, ScratchLayout.GatesFileName)));
+            // A refused report can still show passes that no run stands behind, and a later cycle would carry them on.
+            GateReportTrust.Pending(files, paths, environment, gates) is null ? ReadText(gates) : null);
+    }
 
     private string? ReadText(string path, bool failOnUnreadable = false)
     {

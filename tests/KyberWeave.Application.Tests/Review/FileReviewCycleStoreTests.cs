@@ -1,3 +1,5 @@
+using KyberWeave.Application.Review;
+using KyberWeave.Core;
 using KyberWeave.Core.Review;
 using KyberWeave.Data.Review;
 using KyberWeave.Tests.Fakes;
@@ -36,6 +38,22 @@ public sealed class FileReviewCycleStoreTests
         IReadOnlyList<ReviewCycleRecord> cycles = Store().ReadFinished(Review);
 
         Assert.Equal([1, 3], cycles.Select(cycle => cycle.Number));
+    }
+
+    /// <summary>A later cycle carries the passes of this one, and a refused report can show passes that no run stands behind.</summary>
+    [Fact]
+    public void ACycleWithARefusedGateReportHasNoGateReport()
+    {
+        string folder = Path.Combine(Review, "cycle-1");
+        string gates = Path.Combine(folder, ScratchLayout.GatesFileName);
+        SeedFile(folder, ReviewCyclePlanning.FindingsFile, "[]");
+        SeedFile(folder, ScratchLayout.GatesFileName, ReviewJson.Write(new GateReport(GateReport.CurrentSchema, [new GateResult("x", true, 0, "ok")])));
+        Assert.NotNull(Assert.Single(Store().ReadFinished(Review)).Gates);
+
+        Assert.True(GateReportTrust.TryRecordExplicitScopeRefusal(
+            _files, new FakePathResolver(_files), new FakeProcessEnvironment(currentDirectory: "/"), gates, InvalidatedGates.Of(["x"])));
+
+        Assert.Null(Assert.Single(Store().ReadFinished(Review)).Gates);
     }
 
     [Fact]
