@@ -459,11 +459,111 @@ public sealed class SkepticReviewFlowTests : IDisposable
         Assert.Empty(_services.Files.EnumerateFiles(UserStatePaths.SkepticStatesDirectory(_services.Environment.HomeDirectory), "*", recursive: true));
     }
 
+    /// <summary>A locked test file can hold the test a worker named, so the report may not say that there is none.</summary>
+    [Fact]
+    public async Task ATestFileThatCannotBeReadLeavesOnlyItsOwnTestsOpen()
+    {
+        _services.Write("tests/UploadTests.cs", "class UploadTests { void StopsOnCancel() { } }");
+        _services.Write("tests/LockedTests.cs", "class LockedTests { void LogsEachStop() { } }");
+        _services.Write(".kyber-weave/kyber-weave.yml", "review:\n  skeptic:\n    require-test-proof: false\n");
+        Lock("LockedTests.cs");
+        await StartAsync("- Retry three times.\n- Stop when the user cancels.\n- Say so in the log.\n");
+        Answer("promises", "P1 | kept | src/Upload.cs:3 | none\nP2 | kept | src/Upload.cs:4 | StopsOnCancel\nP3 | kept | src/Upload.cs:5 | LogsEachStop");
+        Answer("code1", "## src/Upload.cs\nNo findings.");
+        Answer("tests1", "No findings. I read src/Upload.cs.");
+        Answer("documents1", "No findings.");
+
+        string report = await NextAsync();
+
+        Assert.StartsWith(
+            $"STATUS: INCOMPLETE — {ReviewSkepticOutcome.Unfinished}: nobody knows whether these tests exist: `LogsEachStop`, because `tests/LockedTests.cs` could not be read",
+            report,
+            StringComparison.Ordinal);
+        Assert.Contains("No test would fail if this promise broke", report, StringComparison.Ordinal);
+        Assert.Contains("Retry three times.", report, StringComparison.Ordinal);
+        Assert.DoesNotContain("no such test exists", report, StringComparison.Ordinal);
+    }
+
+    /// <summary>What nobody can check drops no report and makes none wrong.</summary>
+    [Fact]
+    public async Task AFileThatCannotBeReadDisprovesNothing()
+    {
+        _services.Write("src/Locked.cs", "class Locked { void Sends() { } }\n");
+        _services.Write("AGENTS.md", "A service never holds state between two calls.\n");
+        Lock("Locked.cs");
+        _services.Files.FailWhen(operation => _work.Length > 0 && operation is { Name: "ReadAllText", Path: { } path } && path.EndsWith("AGENTS.md", StringComparison.Ordinal), new IOException("locked"));
+
+        string report = await SettleAsync(
+            """
+            - Minor | bug | src/Locked.cs:1 | place one | the input 3 gives 4 sends
+            - Minor | bug | src/Upload.cs:4 | quote one | the input 3 gives 4 sends
+            - Minor | bug | src/Upload.cs:5 | nobody one | needs the setting `UPLOAD_TWICE` to be on
+            - Minor | structure | src/Upload.cs:3 | rule one | "A service never holds state between two calls." in AGENTS.md
+            """,
+            """
+            F001 | Minor | src/Locked.cs:1 | place one | a
+            F002 | dropped | handled | src/Locked.cs:1 | `class Locked { void Sends() { } }`
+            F003 | dropped | nobody | - | `UPLOAD_TWICE`
+            F004 | Minor | src/Upload.cs:3 | rule one | b
+            """);
+
+        Assert.Contains("0 critical, 0 major, 3 minor", report, StringComparison.Ordinal);
+        Assert.DoesNotContain("DROPPED", report, StringComparison.Ordinal);
+        Assert.Contains("Not proven: a file that can hold this rule could not be read.", report[report.IndexOf("OPINIONS: 1", StringComparison.Ordinal)..], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AScriptThatGetsNoCopyOfTheCodeDecidesNothing()
+    {
+        Sandbox(_ => "SHOWN: it\n");
+        await SettleAsync("- Major | bug | src/Upload.cs:3 | one | the input 3 gives 4 sends", "F001 | Major | src/Upload.cs:3 | one | a");
+        Write("scripts/F001.cs", "code");
+        Answer("prove", "F001 | F001.cs | 3");
+        _services.Files.FailWhen(operation => operation is { Name: "ReadAllBytes", Path: { } path } && path.EndsWith("uploads.md", StringComparison.Ordinal), new IOException("locked"));
+
+        Assert.Equal(["prove"], Names(await NextAsync(), "again"));
+        Assert.Contains("a file could not be read or written (locked)", Read("prove-again.md"), StringComparison.Ordinal);
+
+        string report = await NextAsync();
+
+        Assert.Contains("FINDINGS: 0 critical, 1 major", report, StringComparison.Ordinal);
+        Assert.Contains("These scripts did not run to their end, so they decided nothing: F001.cs.", report, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ABoxThatCannotBeDeletedCostsNoProof()
+    {
+        Sandbox(_ => "SHOWN: it\n");
+        await SettleAsync("- Major | bug | src/Upload.cs:3 | one | the input 3 gives 4 sends", "F001 | Major | src/Upload.cs:3 | one | a");
+        Write("scripts/F001.cs", "code");
+        Answer("prove", "F001 | F001.cs | 3");
+        _services.Files.FailWhen(operation => operation.Name == "DeleteTreeNoFollow", new IOException("in use"));
+
+        string report = await NextAsync();
+
+        Assert.Contains("Proof: `scripts/F001.cs` ran the code and got this: it.", report, StringComparison.Ordinal);
+        Assert.Contains("` of the scripts could not be deleted (in use).", report, StringComparison.Ordinal);
+    }
+
+    /// <summary>One old folder that stays would otherwise stop every review that comes after it.</summary>
+    [Fact]
+    public async Task AnOldReviewThatCannotBeDeletedStopsNoNewOne()
+    {
+        string old = Path.Combine(_services.Root, UserStatePaths.SkepticReviewsRelativeDirectory, SkepticWorkFolder.NameOf(_services.Time.GetUtcNow() - SkepticWorkFolder.Kept - TimeSpan.FromDays(1)));
+        _services.Files.CreateDirectory(old);
+        _services.Files.FailWhen(operation => operation.Name == "DeleteTreeNoFollow", new IOException("in use"));
+
+        string output = await StartAsync(Intent);
+
+        Assert.Equal(["promises", "code1", "documents1"], Names(output, "start"));
+        Assert.True(_services.Files.DirectoryExists(old));
+    }
+
     /// <summary>Someone else's program can hold a file closed. The lines that git gave are still there to read.</summary>
     [Fact]
     public async Task AChangedFileThatCannotBeReadDoesNotStopTheReview()
     {
-        _services.Files.FailWhen(operation => operation.Path?.EndsWith("Upload.cs", StringComparison.Ordinal) == true && operation.Name is ("ReadAllText" or "ReadAllBytes" or "OpenRead"), new IOException("locked"));
+        Lock("Upload.cs");
 
         string output = await StartAsync(Intent);
 
@@ -707,6 +807,10 @@ public sealed class SkepticReviewFlowTests : IDisposable
             _work = output[(output.LastIndexOf("next \"", StringComparison.Ordinal) + 6)..^1];
         return output;
     }
+
+    /// <summary>Makes every way to read a file fail, as a file that another program holds does.</summary>
+    private void Lock(string file) => _services.Files.FailWhen(
+        operation => operation.Path?.EndsWith(file, StringComparison.Ordinal) == true && operation.Name is ("ReadAllText" or "ReadAllBytes" or "OpenRead"), new IOException("locked"));
 
     private async Task<string> NextAsync()
     {

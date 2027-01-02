@@ -2,7 +2,6 @@ using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using KyberWeave.Contracts.Repositories;
-using KyberWeave.Core.FileSystem;
 using KyberWeave.Domain.Review.Rules;
 
 namespace KyberWeave.Application.Review.Skeptic;
@@ -90,17 +89,7 @@ public sealed partial class ChangeExcerpts(IFileSystem files)
         }
     }
 
-    private string[]? Read(string path)
-    {
-        try
-        {
-            return files.ReadAllText(path).ReplaceLineEndings("\n").Split('\n');
-        }
-        catch (Exception ex) when (FileFailure.Is(ex))
-        {
-            return null;
-        }
-    }
+    private string[]? Read(string path) => GuardedFiles.TextOf(files, path)?.ReplaceLineEndings("\n").Split('\n');
 
     /// <summary>The changed lines as git gave them, without the lines around them.</summary>
     private static string ShowOnly(IReadOnlyList<ReviewChangeHunk> hunks) => string.Join("\n...\n", hunks.Select(hunk => string.Join('\n',

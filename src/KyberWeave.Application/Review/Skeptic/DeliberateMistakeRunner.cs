@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Contracts.Services;
 using KyberWeave.Core.Configuration;
+using KyberWeave.Core.FileSystem;
 using KyberWeave.Domain.Processes;
 using KyberWeave.Domain.Review.Rules;
 using KyberWeave.Domain.Review.Skeptic;
@@ -98,9 +99,10 @@ public sealed partial class DeliberateMistakeRunner(
         if (targets.Count == 0)
             return new MistakeResult(0, 0, [], notes);
 
-        string copy = disk.CreateTemporaryDirectory("kw-mistakes-");
+        string? copy = null;
         try
         {
+            copy = disk.CreateTemporaryDirectory("kw-mistakes-");
             RepositoryCopy.Make(disk, root, files, copy);
             IReadOnlyList<PlantedMistake>? planted = await BuildAsync(root, copy, targets, notes, cancellationToken).ConfigureAwait(false);
             return planted is null or { Count: 0 }
@@ -108,9 +110,14 @@ public sealed partial class DeliberateMistakeRunner(
                 : await trials.RunAsync(
                     copy, planted, likely.Find(root, files, change, [.. targets.Select(target => (target.Path, target.Tests))]), notes, cancellationToken).ConfigureAwait(false);
         }
+        catch (Exception ex) when (FileFailure.Is(ex))
+        {
+            notes.Add($"No mistake was tried, because a file could not be read or written ({ex.Message}).");
+            return new MistakeResult(0, 0, [], notes);
+        }
         finally
         {
-            disk.DeleteTreeNoFollow(copy);
+            GuardedFiles.RemoveTemporary(disk, copy, "the deliberate mistakes", notes);
         }
     }
 

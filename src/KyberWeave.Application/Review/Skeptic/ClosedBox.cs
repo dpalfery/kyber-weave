@@ -1,5 +1,6 @@
 using System.Globalization;
 using KyberWeave.Contracts.Repositories;
+using KyberWeave.Core.FileSystem;
 using KyberWeave.Core.Processes;
 using KyberWeave.Domain.Host;
 using KyberWeave.Domain.Processes;
@@ -67,13 +68,16 @@ public sealed class ClosedBox(IWritableFileSystem disk, IProcessRunner programs,
     /// <param name="root">The repository root.</param>
     /// <param name="files">The repository's files.</param>
     /// <param name="scripts">The scripts: their names, which end in .cs, .py or .mjs, and their text.</param>
+    /// <param name="notes">Receives a box that could not be removed.</param>
     /// <param name="cancellationToken">Cancels the run.</param>
     internal async Task<IReadOnlyList<ScriptRun>> RunAsync(
-        string root, IReadOnlyList<string> files, IReadOnlyList<(string Name, string Text)> scripts, CancellationToken cancellationToken)
+        string root, IReadOnlyList<string> files, IReadOnlyList<(string Name, string Text)> scripts, List<string> notes, CancellationToken cancellationToken)
     {
-        string box = disk.CreateTemporaryDirectory("kw-box-");
+        string? box = null;
         try
         {
+            box = disk.CreateTemporaryDirectory("kw-box-");
+
             // The scripts stand beside the copy, so that the copy's own build settings do not apply to them.
             string folder = Path.Combine(box, "proof");
             disk.CreateDirectory(folder);
@@ -90,9 +94,13 @@ public sealed class ClosedBox(IWritableFileSystem disk, IProcessRunner programs,
                 runs.Add(await RunAsync(box, folder, name, cancellationToken).ConfigureAwait(false));
             return runs;
         }
+        catch (Exception ex) when (ex is not ArgumentException && FileFailure.Is(ex))
+        {
+            return [.. scripts.Select(script => new ScriptRun(script.Name, $"a file could not be read or written ({ex.Message})", HasRun: false))];
+        }
         finally
         {
-            disk.DeleteTreeNoFollow(box);
+            GuardedFiles.RemoveTemporary(disk, box, "the scripts", notes);
         }
     }
 

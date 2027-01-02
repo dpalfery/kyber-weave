@@ -180,6 +180,30 @@ public sealed class DeliberateMistakeRunnerTests : IDisposable
         Assert.Contains("`src/Broken/Broken.csproj` could not be read", Assert.Single(result.Notes), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task ACopyThatCannotBeMadeTriesNoMistakeAndSaysWhy()
+    {
+        _services.Write("tests/Shop.Tests/LockedTests.cs", "class LockedTests;");
+        _services.Files.FailWhen(operation => operation is { Name: "ReadAllBytes", Path: { } path } && path.EndsWith("LockedTests.cs", StringComparison.Ordinal), new IOException("locked"));
+
+        MistakeResult result = await RunAsync(new ReviewSkeptic(), files: [.. Files, "tests/Shop.Tests/LockedTests.cs"]);
+
+        Assert.Equal(0, result.Tried);
+        Assert.Equal("No mistake was tried, because a file could not be read or written (locked).", Assert.Single(result.Notes));
+        Assert.Empty(_services.Processes.Calls);
+    }
+
+    [Fact]
+    public async Task ACopyThatCannotBeDeletedCostsNoResults()
+    {
+        _services.Files.FailWhen(operation => operation.Name == "DeleteTreeNoFollow", new IOException("in use"));
+
+        MistakeResult result = await RunAsync(new ReviewSkeptic());
+
+        Assert.Equal(2, result.Tried);
+        Assert.Equal($"The temporary folder `{_copy}` of the deliberate mistakes could not be deleted (in use).", Assert.Single(result.Notes));
+    }
+
     /// <summary>The numbers say which mistake is which, also when one of them cannot be made.</summary>
     [Fact]
     public async Task OnlyTheNamedMistakesAreTriedAndTheResultSaysWhichWereNoticed()

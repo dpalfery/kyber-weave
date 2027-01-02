@@ -50,7 +50,7 @@ public sealed class ClosedBoxRunTests : IDisposable
         HeldRunner runner = new(_services.Processes, started, ended);
         ClosedBox box = new(_services.Files, runner, _services.Environment);
 
-        Task<IReadOnlyList<ScriptRun>> run = box.RunAsync(_services.Root, ["src/a.txt"], [("F001.py", "code")], TestContext.Current.CancellationToken);
+        Task<IReadOnlyList<ScriptRun>> run = box.RunAsync(_services.Root, ["src/a.txt"], [("F001.py", "code")], [], TestContext.Current.CancellationToken);
         bool isPooled;
         bool hasEnded;
         try
@@ -143,7 +143,7 @@ public sealed class ClosedBoxRunTests : IDisposable
     private void Script(Func<ProcessRunRequest, string> run) => _services.Processes.Script("bwrap", request => new ProcessRunResult(0, run(request), false));
 
     private Task<IReadOnlyList<ScriptRun>> RunAsync(string[] files, params string[] scripts) => _services.Get<ClosedBox>().RunAsync(
-        _services.Root, files, [.. scripts.Select(name => (name, "code"))], TestContext.Current.CancellationToken);
+        _services.Root, files, [.. scripts.Select(name => (name, "code"))], [], TestContext.Current.CancellationToken);
 
     /// <summary>A program that ends when the test says so.</summary>
     private sealed class HeldRunner(IProcessRunner path, TaskCompletionSource<Thread> started, TaskCompletionSource<ProcessRunResult> ended) : IProcessRunner

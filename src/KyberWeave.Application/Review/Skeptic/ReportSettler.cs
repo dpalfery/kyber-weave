@@ -118,11 +118,12 @@ public sealed partial class ReportSettler(IFileSystem files, ProofCheck proofs)
             && proofs.IsQuoteFrom(root, listed, place, shown);
     }
 
+    /// <summary>Whether no other file holds a text. One that cannot be read may hold it, so then nobody knows.</summary>
     private bool IsNowhereElse(string root, IReadOnlyList<string> listed, SkepticFinding report, string wanted) =>
         wanted.Length > 2
         && !listed.Where(path => path != FileOf(report.Place) && TextFile().IsMatch(path))
             .AsParallel()
-            .Any(path => files.ReadAllText(Path.Combine(root, path)).Contains(wanted, StringComparison.OrdinalIgnoreCase));
+            .Any(path => GuardedFiles.TextOf(files, Path.Combine(root, path)) is not { } text || text.Contains(wanted, StringComparison.OrdinalIgnoreCase));
 
     private static SkepticFinding? Find(IReadOnlyList<SkepticFinding> reports, string id) =>
         int.TryParse(id.AsSpan(1), out int number) && id[0] == 'F' && number >= 1 && number <= reports.Count ? reports[number - 1] : null;
