@@ -36,6 +36,20 @@ public static class CanonRecordHydration
     /// <summary>Canonical raw attribute key surfacing <see cref="CompactBoundaryAgentInstanceId"/> for projection reset.</summary>
     internal const string CompactBoundaryRawKey = "claude.compact_boundary";
 
+    private static readonly (TokenClass Class, string Metric, bool IsInputSide)[] TokenMetrics =
+    [
+        (TokenClass.Input, "input", true),
+        (TokenClass.CacheRead, "cache_read", true),
+        (TokenClass.CacheWrite, "cache_creation", true),
+        (TokenClass.Output, "output", false),
+        (TokenClass.Reasoning, "reasoning", false),
+    ];
+
+    // Shared by every record, so hydrating a session does not serialize the same declarations again.
+    private static readonly JsonElement Measured = JsonSerializer.SerializeToElement("measured");
+    private static readonly JsonElement CounterNotReported = NotMeasurable("The source did not report this token counter.");
+    private static readonly JsonElement DurationNotReported = NotMeasurable("The source did not report a duration.");
+
     /// <summary>
     /// Hydrates one relational <see cref="CollectedRecord"/> into the canonical analysis record:
     /// typed token, part, tool-definition, agent, and declared-window columns become the token
@@ -127,19 +141,11 @@ public static class CanonRecordHydration
 
         parts.Sort(static (left, right) => (left.Order ?? 0).CompareTo(right.Order ?? 0));
 
-        Dictionary<string, JsonElement>? measurability = null;
-        if (record.Tokens.Count == 0)
+        Dictionary<string, JsonElement> measurability = TokenMeasurability(record);
+        long? durationMs = MeasuredDurationMs(record);
+        if (durationMs is null)
         {
-            measurability = new Dictionary<string, JsonElement>(StringComparer.Ordinal)
-            {
-                ["token_usage"] = NotMeasurable("The source did not report token counters."),
-            };
-        }
-
-        if (record.ReportedDurationMs is null && record.EndedAt is null)
-        {
-            measurability ??= new Dictionary<string, JsonElement>(StringComparer.Ordinal);
-            measurability["duration"] = NotMeasurable("The source did not report a duration.");
+            measurability["duration"] = DurationNotReported;
         }
 
         return new CanonicalRecord
@@ -154,7 +160,7 @@ public static class CanonRecordHydration
             Op = CanonRecordVocabulary.FormatRecordOp(record.Op),
             Kind = CanonRecordVocabulary.FormatRecordKind(record.Kind),
             Timestamp = record.StartedAt.UtcDateTime.ToString(TimestampFormat, CultureInfo.InvariantCulture),
-            DurationMs = HydratedDurationMs(record),
+            DurationMs = durationMs ?? 0,
             Status = CanonRecordVocabulary.FormatRecordStatus(record.Status),
             Tokens = new TokenUsage(
                 FreshInput: freshInput,
@@ -174,19 +180,30 @@ public static class CanonRecordHydration
         };
     }
 
-    private static long HydratedDurationMs(CollectedRecord record)
+    /// <summary>A class is measured exactly when the record has a row for it.</summary>
+    private static Dictionary<string, JsonElement> TokenMeasurability(CollectedRecord record)
     {
-        if (record.ReportedDurationMs is long reported)
+        Dictionary<string, JsonElement> measurability = new(TokenMetrics.Length + 2, StringComparer.Ordinal);
+        bool inputSide = false;
+        foreach ((TokenClass tokenClass, string metric, bool isInputSide) in TokenMetrics)
         {
-            return reported;
+            bool stored = record.Tokens.Any(row => row.TokenClass == tokenClass);
+            measurability[metric] = stored ? Measured : CounterNotReported;
+            inputSide |= stored && isInputSide;
         }
 
-        if (record.EndedAt is DateTimeOffset endedAt)
-        {
-            return Math.Max(0L, (long)Math.Round((endedAt - record.StartedAt).TotalMilliseconds));
-        }
+        measurability["token_usage"] = inputSide ? Measured : CounterNotReported;
+        return measurability;
+    }
 
-        return 0;
+    private static long? MeasuredDurationMs(CollectedRecord record)
+    {
+        long? reported = record.ReportedDurationMs is long value
+            ? SpanTiming.MeasureDurationMs(record.StartedAt, value)
+            : null;
+        return reported ?? (record.EndedAt is DateTimeOffset endedAt
+            ? SpanTiming.MeasureDurationMs(record.StartedAt, (endedAt - record.StartedAt).TotalMilliseconds)
+            : null);
     }
 
     private static JsonElement NotMeasurable(string reason) =>

@@ -380,9 +380,7 @@ public record OtlpSpanNative(
 
         string source = FirstSafeString(resource, ["service.name"]) ?? UnnamedSource;
         bool hasStartTime = TryParseTimestamp(span.Timestamp, span.StartTimeUnixNano, out DateTimeOffset startedAt);
-        long? reportedDurationMs = double.IsFinite(span.DurationMs) && span.DurationMs >= 0
-            ? (long)Math.Round(span.DurationMs, MidpointRounding.AwayFromZero)
-            : null;
+        long? reportedDurationMs = SpanTiming.MeasureDurationMs(startedAt, span.DurationMs);
         DateTimeOffset? endedAt = reportedDurationMs is > 0
             ? startedAt.AddMilliseconds(reportedDurationMs.Value)
             : null;
@@ -638,10 +636,10 @@ public record OtlpSpanNative(
     }
 
     /// <summary>
-    /// Truncates <paramref name="value"/> toward zero when it fits in a 64-bit counter.
+    /// Rounds <paramref name="value"/> down to a whole count when it fits in a 64-bit counter.
     /// </summary>
     /// <param name="value">Floating-point counter candidate.</param>
-    /// <param name="result">The truncated value when this method returns <see langword="true"/>.</param>
+    /// <param name="result">The whole count when this method returns <see langword="true"/>.</param>
     /// <returns><see langword="true"/> when <paramref name="value"/> is finite and in <see cref="long"/> range.</returns>
     public static bool TryTruncateToCounter(double value, out long result) =>
         CanonAdapters.TryTruncateToCounter(value, out result);
@@ -712,20 +710,14 @@ public record OtlpSpanNative(
 
     private static bool TryParseTimestamp(string? timestamp, string? startTimeUnixNano, out DateTimeOffset startedAt)
     {
-        if (!string.IsNullOrWhiteSpace(timestamp)
-            && DateTimeOffset.TryParse(
-                timestamp,
-                CultureInfo.InvariantCulture,
-                DateTimeStyles.RoundtripKind | DateTimeStyles.AssumeUniversal,
-                out DateTimeOffset parsed))
+        if (SpanTiming.TryParseStart(timestamp, out startedAt))
         {
-            startedAt = parsed.ToUniversalTime();
             return true;
         }
 
         if (!string.IsNullOrWhiteSpace(startTimeUnixNano)
             && BigInteger.TryParse(startTimeUnixNano, NumberStyles.Integer, CultureInfo.InvariantCulture, out BigInteger nanos)
-            && nanos >= 0)
+            && nanos > 0)
         {
             BigInteger ticksFromEpoch = nanos / 100;
             if (ticksFromEpoch <= (BigInteger)(DateTimeOffset.MaxValue.Ticks - DateTimeOffset.UnixEpoch.Ticks))

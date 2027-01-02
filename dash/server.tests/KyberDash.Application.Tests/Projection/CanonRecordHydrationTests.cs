@@ -73,11 +73,14 @@ public class CanonRecordHydrationTests
     {
         CanonicalRecord hydrated = CanonRecordHydration.Hydrate(Record());
 
-        Assert.NotNull(hydrated.Measurability);
-        Assert.True(hydrated.Measurability.ContainsKey("token_usage"));
-        Assert.Equal(
-            "not_measurable",
-            hydrated.Measurability["token_usage"].GetProperty("availability").GetString());
+        string[] metrics = ["token_usage", "input", "cache_read", "cache_creation", "output", "reasoning"];
+        Assert.All(metrics, metric => Assert.True(CanonAdapters.IsNotMeasurable(hydrated.Measurability, metric), metric));
+        Assert.Equal(0, hydrated.Tokens.FreshInput);
+        Assert.Equal(0, hydrated.Tokens.CacheRead);
+        Assert.Equal(0, hydrated.Tokens.CacheCreation);
+        Assert.Equal(0, hydrated.Tokens.Output);
+        Assert.Equal(0, hydrated.Tokens.ReportedInput);
+        Assert.Equal(0, hydrated.Tokens.ReportedOutput);
         Assert.Null(hydrated.Tokens.Reasoning);
     }
 
@@ -97,9 +100,24 @@ public class CanonRecordHydrationTests
 
         Assert.Equal(0, hydrated.Tokens.FreshInput);
         Assert.Equal(0, hydrated.Tokens.Output);
-        Assert.True(
-            hydrated.Measurability is null
-            || !hydrated.Measurability.ContainsKey("token_usage"));
+        Assert.Equal(0, hydrated.Tokens.ReportedInput);
+        Assert.Equal(0, hydrated.Tokens.ReportedOutput);
+        string[] measured = ["token_usage", "input", "output"];
+        Assert.All(measured, metric => Assert.True(CanonAdapters.IsTokenClassMeasured(hydrated.Measurability, metric), metric));
+        string[] absent = ["cache_read", "cache_creation", "reasoning"];
+        Assert.All(absent, metric => Assert.True(CanonAdapters.IsNotMeasurable(hydrated.Measurability, metric), metric));
+    }
+
+    [Fact]
+    public void HydrateOutputAloneLeavesInputUnmeasured()
+    {
+        CanonicalRecord hydrated = CanonRecordHydration.Hydrate(Record() with
+        {
+            Tokens = [new CollectedTokenCount(TokenClass.Output, 20)],
+        });
+
+        Assert.True(CanonAdapters.IsTokenClassMeasured(hydrated.Measurability, "output"));
+        Assert.True(CanonAdapters.IsNotMeasurable(hydrated.Measurability, "token_usage"));
     }
 
     [Fact]
@@ -120,9 +138,24 @@ public class CanonRecordHydrationTests
         CanonicalRecord hydrated = CanonRecordHydration.Hydrate(Record() with { ReportedDurationMs = 0 });
 
         Assert.Equal(0, hydrated.DurationMs);
-        Assert.True(
-            hydrated.Measurability is null
-            || !hydrated.Measurability.ContainsKey("duration"));
+        Assert.False(CanonAdapters.IsNotMeasurable(hydrated.Measurability, "duration"));
+    }
+
+    [Fact]
+    public void HydrateDeclaresAnUnusableDurationNotMeasurable()
+    {
+        CollectedRecord[] records =
+        [
+            Record() with { ReportedDurationMs = -50, EndedAt = null },
+            Record() with { ReportedDurationMs = null, EndedAt = StartedAt.AddSeconds(-1) },
+        ];
+
+        Assert.All(records, static record =>
+        {
+            CanonicalRecord hydrated = CanonRecordHydration.Hydrate(record);
+            Assert.Equal(0, hydrated.DurationMs);
+            Assert.True(CanonAdapters.IsNotMeasurable(hydrated.Measurability, "duration"));
+        });
     }
 
     [Fact]

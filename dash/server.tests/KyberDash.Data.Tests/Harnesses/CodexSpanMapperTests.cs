@@ -569,6 +569,31 @@ public class CodexSpanMapperTests
         Assert.Equal(0L, Assert.Single(record.Tokens, static t => t.TokenClass == TokenClass.Input).Count);
         Assert.Equal(0L, Assert.Single(record.Tokens, static t => t.TokenClass == TokenClass.Output).Count);
         Assert.DoesNotContain(record.Tokens, static t => t.TokenClass == TokenClass.CacheRead);
+        Assert.DoesNotContain(record.Tokens, static t => t.TokenClass == TokenClass.CacheWrite);
+        Assert.Equal(0L, record.ReportedInputTokens);
+        Assert.Equal(0L, record.ReportedOutputTokens);
+    }
+
+    [Fact]
+    public void MapSpans_ReasoningWithoutOutput_StoresTheReasoningRow()
+    {
+        CollectedBatch batch = new CodexSpanMapper().MapSpans([
+            SpanWithUsage("span-codex-reason-only", null, "conv-codex-reason-only", 0, 0) with
+            {
+                Attributes = new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+                {
+                    ["conversation.id"] = Element("conv-codex-reason-only"),
+                    ["codex.usage.reasoning_output_tokens"] = Element(10),
+                },
+            },
+        ]);
+
+        Assert.Empty(batch.Problems);
+        CollectedRecord record = Assert.Single(batch.Records);
+        CollectedTokenCount row = Assert.Single(record.Tokens);
+        Assert.Equal(TokenClass.Reasoning, row.TokenClass);
+        Assert.Equal(10L, row.Count);
+        Assert.Null(record.ReportedOutputTokens);
     }
 
     private static JsonElement Element(object value) => JsonSerializer.SerializeToElement(value);

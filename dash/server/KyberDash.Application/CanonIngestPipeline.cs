@@ -312,6 +312,15 @@ public static class CanonIngestPipeline
             {
                 rejected++;
                 CollectedProblem timestampProblem = InvalidTimestampProblem(timed, harness, usedProblemKeys, index);
+                legacyProblems.Add(new SpanProblemRow(
+                    SpanId: timed.SpanId,
+                    Severity: timestampProblem.Severity,
+                    Code: timestampProblem.Code,
+                    Message: timestampProblem.Message,
+                    Location: timestampProblem.Location,
+                    SessionId: timed.SessionId,
+                    Harness: harness,
+                    Timestamp: otlpSpan.Timestamp));
                 allRelationalProblems.Add(timestampProblem);
                 problemAssignments.Add((harness, raw.Source, timestampProblem));
                 continue;

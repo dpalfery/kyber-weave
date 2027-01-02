@@ -175,7 +175,7 @@ public partial class OpenCodeSpanMapper : OtlpSpanMapperBase
             input.HasValue,
             cacheRead.HasValue,
             cacheCreation.HasValue,
-            output.HasValue,
+            output.HasValue && !outputOverflowed,
             adjustedReasoning.HasValue);
         return true;
     }

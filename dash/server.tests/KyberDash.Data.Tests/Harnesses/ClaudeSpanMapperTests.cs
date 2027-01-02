@@ -745,6 +745,8 @@ public class ClaudeSpanMapperTests
         Assert.Equal(0L, Assert.Single(record.Tokens, static t => t.TokenClass == TokenClass.Output).Count);
         Assert.DoesNotContain(record.Tokens, static t => t.TokenClass == TokenClass.CacheRead);
         Assert.DoesNotContain(record.Tokens, static t => t.TokenClass == TokenClass.CacheWrite);
+        Assert.Equal(0L, record.ReportedInputTokens);
+        Assert.Equal(0L, record.ReportedOutputTokens);
     }
 
     [Fact]
@@ -786,8 +788,10 @@ public class ClaudeSpanMapperTests
         Assert.Equal("span-claude-negative", problem.SpanId);
     }
 
-    [Fact]
-    public void MapSpans_MissingStartTime_RecordsProblemInsteadOfUnixEpoch()
+    [Theory]
+    [InlineData("", "")]
+    [InlineData("1970-01-01T00:00:00.000Z", "0")]
+    public void MapSpans_MissingStartTime_RecordsProblemInsteadOfUnixEpoch(string timestamp, string startTimeUnixNano)
     {
         OtlpSpan span = ClaudeModelSpan(
             "span-claude-untimed",
@@ -796,9 +800,8 @@ public class ClaudeSpanMapperTests
                 ["session.id"] = Element("sess-claude-untimed"),
             }) with
         {
-            Timestamp = "",
-            StartTimeUnixNano = "",
-            DurationMs = double.NaN,
+            Timestamp = timestamp,
+            StartTimeUnixNano = startTimeUnixNano,
         };
 
         CollectedBatch batch = new ClaudeSpanMapper().MapSpans([span]);
@@ -807,6 +810,66 @@ public class ClaudeSpanMapperTests
         CollectedProblem problem = Assert.Single(batch.Problems);
         Assert.Equal("OTLP_SPAN_INVALID_TIMESTAMP", problem.Code);
         Assert.Equal("span-claude-untimed", problem.SpanId);
+    }
+
+    [Theory]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    [InlineData(-1.0)]
+    [InlineData(1e15)]
+    [InlineData(1e19)]
+    public void MapSpans_UnusableDuration_KeepsTheRecordWithoutADuration(double durationMs)
+    {
+        OtlpSpan span = ClaudeModelSpan(
+            "span-claude-duration",
+            new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+            {
+                ["session.id"] = Element("sess-claude-duration"),
+                ["input_tokens"] = Element(10),
+            }) with
+        {
+            DurationMs = durationMs,
+        };
+
+        CollectedBatch batch = new ClaudeSpanMapper().MapSpans([span]);
+
+        Assert.Empty(batch.Problems);
+        CollectedRecord record = Assert.Single(batch.Records);
+        Assert.Null(record.ReportedDurationMs);
+        Assert.Null(record.EndedAt);
+    }
+
+    [Theory]
+    [InlineData("claude_code.llm_request", RecordOp.LlmInvoke)]
+    [InlineData("smallmodel.query", RecordOp.Unspecified)]
+    [InlineData("llm.safety.classifier", RecordOp.Unspecified)]
+    [InlineData("vendor.http.response", RecordOp.Unspecified)]
+    public void MapSpan_NameAlone_IsAModelCallOnlyForAKnownName(string name, RecordOp expected)
+    {
+        OtlpSpan span = ClaudeModelSpan("span-claude-name", new Dictionary<string, JsonElement>(StringComparer.Ordinal)) with
+        {
+            Name = name,
+        };
+
+        Assert.Equal(expected, new ClaudeSpanMapper().MapSpan(span).Op);
+    }
+
+    [Fact]
+    public void MapSpans_NegativeFraction_RecordsProblemInsteadOfAMeasuredZero()
+    {
+        OtlpSpan span = ClaudeModelSpan(
+            "span-claude-fraction",
+            new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+            {
+                ["session.id"] = Element("sess-claude-fraction"),
+                ["input_tokens"] = Element(10),
+                ["output_tokens"] = Element(-0.9),
+            });
+
+        CollectedBatch batch = new ClaudeSpanMapper().MapSpans([span]);
+
+        Assert.Empty(batch.Records);
+        Assert.Equal(CanonValidation.TokenNegativeClass, Assert.Single(batch.Problems).Code);
     }
 
     private static OtlpSpan ClaudeModelSpan(string spanId, Dictionary<string, JsonElement> attributes) =>

@@ -49,7 +49,7 @@ internal static partial class OtlpSpanMapperCore
             return RecordOp.LlmInvoke;
         }
 
-        if (IsModelCallName(native.Name)
+        if (CanonAdapters.IsModelCallName(native.Name)
             || string.Equals(native.OperationName, "chat", StringComparison.Ordinal)
             || string.Equals(native.OperationName, "generate_content", StringComparison.Ordinal)
             || string.Equals(native.OperationName, "text_completion", StringComparison.Ordinal))
@@ -59,12 +59,6 @@ internal static partial class OtlpSpanMapperCore
 
         return RecordOp.Unspecified;
     }
-
-    private static bool IsModelCallName(string name) =>
-        name.Contains("llm", StringComparison.OrdinalIgnoreCase)
-        || name.EndsWith(".model", StringComparison.OrdinalIgnoreCase)
-        || name.EndsWith(".response", StringComparison.OrdinalIgnoreCase)
-        || string.Equals(name, "factory.turn", StringComparison.Ordinal);
 
     /// <summary>Per-harness token-convention hook shared by the span mappers.</summary>
     internal delegate bool TryBuildTokenUsageHandler(
@@ -168,9 +162,9 @@ internal static partial class OtlpSpanMapperCore
                 continue;
             }
 
-            if (hooks.TryBuildTokenUsage(native, hooks.ResolveOp(native), out TokenUsage? usage, out _) && usage is not null)
+            if (hooks.TryBuildTokenUsage(native, hooks.ResolveOp(native), out TokenUsage? usage, out MappedTokenMeasurement measurement) && usage is not null)
             {
-                Problem? validationProblem = CanonValidation.ValidateTokens(usage, native.SpanId);
+                Problem? validationProblem = CanonValidation.ValidateTokens(usage, native.SpanId, outputUnmeasured: !measurement.Output);
                 if (validationProblem is not null)
                 {
                     string problemKey = CanonRecordVocabulary.UniqueProblemKey(usedProblemKeys, "otlp:", native.SpanId, validationProblem.Code, index);

@@ -311,6 +311,19 @@ public static class CanonAdapters
     private static readonly string[] CanonicalModelKeys = ["gen_ai.response.model", "gen_ai.request.model", "model"];
     private static readonly string[] DroidSessionKeys = ["factory.session.id", "factory.session_id", "factory.sessionId"];
     private static readonly string[] DroidModelKeys = ["factory.model.id", "factory.model"];
+
+    private static readonly HashSet<string> ModelCallNames = new(StringComparer.Ordinal)
+    {
+        "llm_request",
+        "claude.model",
+        "claude_code.llm_request",
+        "claude_code.llm.request",
+        "antigravity.response",
+        "codex.response",
+        "copilot_chat.response",
+        "factory.turn",
+        "pi.response",
+    };
     private static readonly string[] DroidToolNameKeys = ["factory.tool.name", "factory.tool_name"];
 
     /// <summary>Default ordered adapter list matching TS <c>ADAPTERS</c> tie-break priority.</summary>
@@ -462,7 +475,7 @@ public static class CanonAdapters
 
     /// <summary>
     /// Records which token classes the adapter actually parsed. Writers persist a row only for a
-    /// class marked measured here.
+    /// class marked measured here. A metric the adapter already declared keeps its declaration.
     /// </summary>
     /// <param name="measurability">Adapter measurability map to update.</param>
     /// <param name="input">Parsed input counter, or null when unread.</param>
@@ -481,18 +494,20 @@ public static class CanonAdapters
         ArgumentNullException.ThrowIfNull(measurability);
         if (input is null && cacheRead is null && cacheCreation is null && output is null && reasoning is null)
         {
-            measurability["token_usage"] = NotMeasurableElement("The source did not report token counters.");
+            measurability.TryAdd("token_usage", NotMeasurableElement("The source did not report token counters."));
             return;
         }
 
-        measurability["input"] = input.HasValue ? MeasuredElement() : NotMeasurableElement("The source did not report an input counter.");
-        measurability["cache_read"] = cacheRead.HasValue ? MeasuredElement() : NotMeasurableElement("The source did not report a cache-read counter.");
-        measurability["cache_creation"] = cacheCreation.HasValue ? MeasuredElement() : NotMeasurableElement("The source did not report a cache-creation counter.");
-        measurability["output"] = output.HasValue ? MeasuredElement() : NotMeasurableElement("The source did not report an output counter.");
-        measurability["reasoning"] = reasoning.HasValue ? MeasuredElement() : NotMeasurableElement("The source did not report a reasoning counter.");
-        measurability["token_usage"] = input.HasValue || cacheRead.HasValue || cacheCreation.HasValue
-            ? MeasuredElement()
-            : NotMeasurableElement("The source did not report input token usage for this span.");
+        measurability.TryAdd("input", input.HasValue ? MeasuredElement() : NotMeasurableElement("The source did not report an input counter."));
+        measurability.TryAdd("cache_read", cacheRead.HasValue ? MeasuredElement() : NotMeasurableElement("The source did not report a cache-read counter."));
+        measurability.TryAdd("cache_creation", cacheCreation.HasValue ? MeasuredElement() : NotMeasurableElement("The source did not report a cache-creation counter."));
+        measurability.TryAdd("output", output.HasValue ? MeasuredElement() : NotMeasurableElement("The source did not report an output counter."));
+        measurability.TryAdd("reasoning", reasoning.HasValue ? MeasuredElement() : NotMeasurableElement("The source did not report a reasoning counter."));
+        measurability.TryAdd(
+            "token_usage",
+            input.HasValue || cacheRead.HasValue || cacheCreation.HasValue
+                ? MeasuredElement()
+                : NotMeasurableElement("The source did not report input token usage for this span."));
     }
 
     /// <summary>True when <paramref name="measurability"/> marks <paramref name="metric"/> measured.</summary>
@@ -507,6 +522,27 @@ public static class CanonAdapters
         return element.ValueKind == JsonValueKind.String
             && string.Equals(element.GetString(), "measured", StringComparison.Ordinal);
     }
+
+    /// <summary>True when <paramref name="measurability"/> declares <paramref name="metric"/> not measurable.</summary>
+    /// <param name="measurability">Record or source measurability map.</param>
+    /// <param name="metric">Metric name.</param>
+    /// <returns>Whether the metric is declared not measurable, in the string or the object form.</returns>
+    public static bool IsNotMeasurable(IReadOnlyDictionary<string, JsonElement>? measurability, string metric)
+    {
+        if (measurability is null || !measurability.TryGetValue(metric, out JsonElement element))
+            return false;
+
+        if (element.ValueKind == JsonValueKind.Object && element.TryGetProperty("availability", out JsonElement availability))
+            element = availability;
+
+        return element.ValueKind == JsonValueKind.String
+            && string.Equals(element.GetString(), "not_measurable", StringComparison.Ordinal);
+    }
+
+    /// <summary>True when <paramref name="name"/> is a span name a harness uses only for a model call.</summary>
+    /// <param name="name">Span name.</param>
+    /// <returns>Whether the name alone identifies a model call.</returns>
+    public static bool IsModelCallName(string name) => ModelCallNames.Contains(name);
 
     private static bool HasNamespace(IReadOnlyDictionary<string, JsonElement> attributes, IReadOnlyList<string> namespaces)
     {
@@ -555,7 +591,7 @@ public static class CanonAdapters
     }
 
     /// <summary>
-    /// Truncates a finite double counter to <see langword="long"/>, refusing values outside long's
+    /// Rounds a finite double counter down to <see langword="long"/>, so a negative fraction stays negative, refusing values outside long's
     /// range: the cast itself wraps on x64, and a wrapped counter then reads as a real measurement.
     /// </summary>
     public static bool TryTruncateToCounter(double value, out long result)
@@ -568,7 +604,7 @@ public static class CanonAdapters
             return false;
         }
 
-        result = (long)Math.Truncate(value);
+        result = (long)Math.Floor(value);
         return true;
     }
 
@@ -1259,9 +1295,7 @@ public static class CanonAdapters
                 counters.Reasoning);
 
             if (string.Equals(op, "unspecified", StringComparison.Ordinal)
-                && (raw.Name.Contains("llm", StringComparison.OrdinalIgnoreCase)
-                    || raw.Name.EndsWith(".model", StringComparison.OrdinalIgnoreCase)
-                    || raw.Name.EndsWith(".response", StringComparison.OrdinalIgnoreCase)))
+                && IsModelCallName(raw.Name))
             {
                 op = "llm.invoke";
             }

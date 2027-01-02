@@ -444,6 +444,9 @@ public class CopilotSpanMapperTests
         Assert.Equal(0L, Assert.Single(record.Tokens, static t => t.TokenClass == TokenClass.Input).Count);
         Assert.Equal(0L, Assert.Single(record.Tokens, static t => t.TokenClass == TokenClass.Output).Count);
         Assert.DoesNotContain(record.Tokens, static t => t.TokenClass == TokenClass.CacheRead);
+        Assert.DoesNotContain(record.Tokens, static t => t.TokenClass == TokenClass.CacheWrite);
+        Assert.Equal(0L, record.ReportedInputTokens);
+        Assert.Equal(0L, record.ReportedOutputTokens);
     }
 
     private static JsonElement Element(object value) => JsonSerializer.SerializeToElement(value);

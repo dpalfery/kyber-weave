@@ -1279,10 +1279,17 @@ public class RelationalIngestTests
         MethodInfo? normalizeMethod = normalizerType.GetMethod("Normalize", BindingFlags.Public | BindingFlags.Static);
         Assert.NotNull(normalizeMethod);
 
-        object? batch = normalizeMethod.Invoke(null, [new[] { validSpan, unclaimedSpan }]);
+        OtlpSpan untimedSpan = validSpan with { SpanId = "8888888888888888", StartTimeUnixNano = "0", Timestamp = "1970-01-01T00:00:00.000Z" };
+
+        object? batch = normalizeMethod.Invoke(null, [new[] { validSpan, unclaimedSpan, untimedSpan }]);
         Assert.NotNull(batch);
 
         Type batchType = batch.GetType();
+        IReadOnlyList<SpanProblemRow> problems = Assert.IsAssignableFrom<IReadOnlyList<SpanProblemRow>>(batchType.GetProperty("Problems")?.GetValue(batch));
+        SpanProblemRow untimed = Assert.Single(problems);
+        Assert.Equal("8888888888888888", untimed.SpanId);
+        Assert.Equal("OTLP_SPAN_INVALID_TIMESTAMP", untimed.Code);
+
         PropertyInfo? relationalBatchesProp = batchType.GetProperty("RelationalBatches");
         PropertyInfo? quarantinedSpansProp = batchType.GetProperty("QuarantinedSpans");
         PropertyInfo? relationalProblemsProp = batchType.GetProperty("RelationalProblems");
@@ -1300,7 +1307,7 @@ public class RelationalIngestTests
         Assert.Equal("6666666666666666", collected.Records[0].RecordId);
         StoredQuarantinedSpan quarantined = Assert.Single(quarantinedSpans);
         Assert.Equal("7777777777777777", quarantined.SpanId);
-        Assert.Empty(relationalProblems);
+        Assert.Equal("OTLP_SPAN_INVALID_TIMESTAMP", Assert.Single(relationalProblems).Code);
     }
 
     /// <summary>

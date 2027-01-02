@@ -505,7 +505,7 @@ public class AntigravityOpenCodeSpanMapperTests
     }
 
     [Fact]
-    public void OpenCodeMapSpan_StepSpanWithOverflowingOutput_FoldsToZeroWithoutReasoningRow()
+    public void OpenCodeMapSpan_StepSpanWithOverflowingOutput_LeavesOutputUnmeasured()
     {
         OtlpSpan span = OpenCodeStepSpanWithUsage(
             "overflow-oc-1",
@@ -519,14 +519,11 @@ public class AntigravityOpenCodeSpanMapperTests
 
         CollectedRecord record = new OpenCodeSpanMapper().MapSpan(span);
 
-        Assert.Equal(2, record.Tokens.Count);
-        Assert.Equal(50L, Assert.Single(record.Tokens, static t => t.TokenClass == TokenClass.Input).Count);
-        Assert.Equal(0L, Assert.Single(record.Tokens, static t => t.TokenClass == TokenClass.Output).Count);
-        Assert.DoesNotContain(record.Tokens, static t => t.TokenClass == TokenClass.CacheRead);
-        Assert.DoesNotContain(record.Tokens, static t => t.TokenClass == TokenClass.CacheWrite);
-        Assert.DoesNotContain(record.Tokens, static t => t.TokenClass == TokenClass.Reasoning);
+        CollectedTokenCount row = Assert.Single(record.Tokens);
+        Assert.Equal(TokenClass.Input, row.TokenClass);
+        Assert.Equal(50L, row.Count);
         Assert.Equal(50L, record.ReportedInputTokens);
-        Assert.Equal(0L, record.ReportedOutputTokens);
+        Assert.Null(record.ReportedOutputTokens);
     }
 
     [Fact]
@@ -582,7 +579,7 @@ public class AntigravityOpenCodeSpanMapperTests
     }
 
     [Fact]
-    public void OpenCodeMapSpan_PositiveReasoningWithoutOutput_WritesNoReasoningRow()
+    public void OpenCodeMapSpans_PositiveReasoningWithoutOutput_WritesNoReasoningRow()
     {
         OtlpSpan span = OpenCodeStepSpanWithUsage("span-oc-reason-no-output", "sess-oc-reason-no-output", 40, 12) with
         {
@@ -596,11 +593,15 @@ public class AntigravityOpenCodeSpanMapperTests
             },
         };
 
-        CollectedRecord record = new OpenCodeSpanMapper().MapSpan(span);
+        CollectedBatch batch = new OpenCodeSpanMapper().MapSpans([span]);
 
+        Assert.Empty(batch.Problems);
+        CollectedRecord record = Assert.Single(batch.Records);
         Assert.Equal(40L, Assert.Single(record.Tokens, static t => t.TokenClass == TokenClass.Input).Count);
         Assert.DoesNotContain(record.Tokens, static t => t.TokenClass == TokenClass.Output);
         Assert.DoesNotContain(record.Tokens, static t => t.TokenClass == TokenClass.Reasoning);
+        Assert.Equal(40L, record.ReportedInputTokens);
+        Assert.Null(record.ReportedOutputTokens);
     }
 
     [Fact]
@@ -866,6 +867,7 @@ public class AntigravityOpenCodeSpanMapperTests
             new Dictionary<string, JsonElement>(StringComparer.Ordinal)
             {
                 ["gen_ai.usage.reasoning_tokens"] = Element(0),
+                ["gemini.usage.thoughts_tokens"] = Element(5),
             });
 
         CollectedRecord record = new AntigravitySpanMapper().MapSpan(span);

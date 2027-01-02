@@ -197,9 +197,9 @@ public class CodexSpanMapper : IHarnessMapper
                 continue;
             }
 
-            if (TryBuildTokenUsage(native, ResolveOp(native), out TokenUsage? usage, out _) && usage is not null)
+            if (TryBuildTokenUsage(native, ResolveOp(native), out TokenUsage? usage, out OtlpSpanMapperCore.MappedTokenMeasurement measurement) && usage is not null)
             {
-                Problem? validationProblem = CanonValidation.ValidateTokens(usage, native.SpanId);
+                Problem? validationProblem = CanonValidation.ValidateTokens(usage, native.SpanId, outputUnmeasured: !measurement.Output);
                 if (validationProblem is not null)
                 {
                     string problemKey = CanonRecordVocabulary.UniqueProblemKey(usedProblemKeys, "otlp:", native.SpanId, validationProblem.Code, index);

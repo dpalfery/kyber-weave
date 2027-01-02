@@ -820,7 +820,7 @@ public static class CanonContextAnalysis
                 SpanId = record.SpanId,
                 ParentId = record.ParentSpanId,
                 StartMs = hasTimestamp[i] ? Math.Max(0, timestamps[i] - sessionStart) : 0,
-                DurationMs = DurationIsUnmeasured(record) ? null : record.DurationMs,
+                DurationMs = CanonAdapters.IsNotMeasurable(record.Measurability, "duration") ? null : record.DurationMs,
                 Kind = record.Kind,
                 Op = record.Op,
                 Name = record.Name,
@@ -1136,20 +1136,6 @@ public static class CanonContextAnalysis
 
         CostTotalResult total = CanonPricing.SumCosts(costs);
         node.Cost = total.Ok && total.Total is not null ? total.Total : UnpricedCost;
-    }
-
-    private static bool DurationIsUnmeasured(CanonicalRecord record)
-    {
-        if (record.Measurability is null
-            || !record.Measurability.TryGetValue("duration", out JsonElement element))
-        {
-            return false;
-        }
-
-        return element.ValueKind == JsonValueKind.Object
-            && element.TryGetProperty("availability", out JsonElement availability)
-            && availability.ValueKind == JsonValueKind.String
-            && string.Equals(availability.GetString(), "not_measurable", StringComparison.Ordinal);
     }
 
     private record TimelineEntry(CanonicalRecord Record, TimelineNode Node, bool Auxiliary);

@@ -538,6 +538,8 @@ public class DroidPiSpanMapperTests
         Assert.Equal(0L, Assert.Single(record.Tokens, static t => t.TokenClass == TokenClass.Output).Count);
         Assert.DoesNotContain(record.Tokens, static t => t.TokenClass == TokenClass.CacheRead);
         Assert.DoesNotContain(record.Tokens, static t => t.TokenClass == TokenClass.CacheWrite);
+        Assert.Equal(0L, record.ReportedInputTokens);
+        Assert.Equal(0L, record.ReportedOutputTokens);
     }
 
     [Fact]
@@ -576,6 +578,29 @@ public class DroidPiSpanMapperTests
         Assert.Empty(batch.Records);
         CollectedProblem problem = Assert.Single(batch.Problems);
         Assert.Equal("span-droid-reason-neg", problem.SpanId);
+        Assert.Equal(CanonValidation.TokenReasoningExceedsOutput, problem.Code);
+    }
+
+    [Fact]
+    public void DroidMapSpans_ReasoningWithoutOutput_StoresTheReasoningRow()
+    {
+        CollectedBatch batch = new DroidSpanMapper().MapSpans([
+            MakeSpan(
+                "span-droid-reason-only",
+                "factory.turn",
+                new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+                {
+                    ["factory.session.id"] = Element("sess-droid-reason-only"),
+                    ["gen_ai.usage.reasoning_tokens"] = Element(10),
+                }),
+        ]);
+
+        Assert.Empty(batch.Problems);
+        CollectedRecord record = Assert.Single(batch.Records);
+        CollectedTokenCount row = Assert.Single(record.Tokens);
+        Assert.Equal(TokenClass.Reasoning, row.TokenClass);
+        Assert.Equal(10L, row.Count);
+        Assert.Null(record.ReportedOutputTokens);
     }
 
     [Fact]
