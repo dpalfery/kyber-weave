@@ -87,11 +87,12 @@ public class DashRuntimeSettings
     }
 
     /// <summary>
-    /// Parses the LM Studio address. The refusal never repeats the value, because it may hold a credential.
+    /// Parses the LM Studio address. It may hold only a host and a port: the reader uses nothing else, so a path or a
+    /// query would be dropped without a word. The refusal never repeats the value, because it may hold a credential.
     /// </summary>
     /// <param name="raw">Value of <see cref="LmStudioAddressVariable"/>.</param>
     /// <returns>The address, or <see langword="null"/> when none is set.</returns>
-    /// <exception cref="DashValidationException">The value is not an http or https address, or it holds a user name.</exception>
+    /// <exception cref="DashValidationException">The value is not an http or https address, or it holds more than a host and a port.</exception>
     public static Uri? ParseLmStudioAddress(string? raw)
     {
         if (string.IsNullOrWhiteSpace(raw))
@@ -101,11 +102,15 @@ public class DashRuntimeSettings
 
         return Uri.TryCreate(raw.Trim(), UriKind.Absolute, out Uri? address)
             && (address.Scheme == Uri.UriSchemeHttp || address.Scheme == Uri.UriSchemeHttps)
-            && address.UserInfo.Length == 0
+            && address.Port > 0
+            && string.Equals(
+                address.AbsoluteUri,
+                new UriBuilder(address.Scheme, address.Host, address.Port).Uri.AbsoluteUri,
+                StringComparison.Ordinal)
                 ? address
                 : throw new DashValidationException(
                     "INVALID_LM_STUDIO_URL",
-                    $"{LmStudioAddressVariable} must be an http or https address without a user name or password, such as http://localhost:1234.");
+                    $"{LmStudioAddressVariable} must be an http or https address with only a host and a port, such as http://localhost:1234.");
     }
 
     /// <summary>Keeps the runtime copy in step with options an application layer may have adjusted.</summary>
