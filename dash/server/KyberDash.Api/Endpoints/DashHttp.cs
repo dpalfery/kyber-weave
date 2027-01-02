@@ -30,7 +30,7 @@ internal static class DashHttp
 
     /// <summary>
     /// Whether the request may change something: it comes from this machine, it asks for this machine by a local name,
-    /// and a browser page sent it only if this server served that page.
+    /// and a browser page sent it only to the address the page was loaded from.
     /// </summary>
     /// <remarks>
     /// A browser sets <c>Host</c> and <c>Origin</c> itself, so a page cannot forge them: they name the same address only

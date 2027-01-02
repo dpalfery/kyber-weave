@@ -111,9 +111,9 @@ The rule did not hold:
   later in the refresh, the new list can already be stored, and the next pass rebuilds the sessions it changes.
 - A local model, or one reached through a router, stays unknown. The maintenance panel lists the models that have no
   known size.
-- The refresh route follows the rule of every route that changes something: only this machine may ask, and a browser
-  only from the page KyberDash serves ([the rule](../dash/architecture.md#who-may-change-something)). The button on the
-  dashboard page works, and so does a local program such as `curl`; another website is refused.
+- The refresh route follows the same rule as the dashboard's other buttons: only this machine may ask, and a browser
+  page only at the address it was loaded from ([the rule](../dash/architecture.md#who-may-change-something)). The
+  button on the dashboard page works, and so does a local program such as `curl`; another website is refused.
 - A session whose captured text was deleted and that gets no new records is not rebuilt by a refresh, so its size
   stays as it was until it does. A session whose id two tools use is not rebuilt either. The refresh counts both as not
   rebuilt.

@@ -3046,17 +3046,26 @@ All `/api/kyber/*` responses are JSON (`content-type: application/json; charset=
 
 #### Who may change something
 
-Every route that changes something asks `DashHttp.IsAllowedMutation` first and answers 403 `{ error }` when one of these is not met:
+Every route that changes something, except the three that [receive telemetry](#telemetry-is-accepted-without-this-check), asks `DashHttp.IsAllowedMutation` first and answers 403 `{ error }` when one of these is not met:
 
 1. The request comes from this machine.
 2. Its `Host` header names this machine: `127.0.0.1`, `localhost` or `[::1]`, with any port. A website can point its own name at 127.0.0.1 (DNS rebinding); the browser then sends that name as the `Host`, and the request is refused.
-3. It has no `Origin` header, or the `Origin` is exactly the address in `Host`. A browser adds `Origin` to every `POST` and `PUT` and names the page that sent it, so only a page this server served passes. Another website, another port on this machine and the origin `null` are refused. The tray, `curl` and the other local programs send no `Origin`.
+3. It has no `Origin` header, or the `Origin` is exactly the address the request was sent to: the same scheme, name and port, `http://127.0.0.1:4747` for example. A browser adds `Origin` to every `POST` and `PUT` and names the address the page was loaded from, so a page passes only when it calls the address it came from. In an installed KyberDash that is the page this server serves. Another website, another port on this machine and the origin `null` are refused. The tray, `curl` and the other local programs send no `Origin`.
 
 The routes are refresh, import, clean, capture, settings, predictions, review and the public model list refresh under `/api/kyber/`, and `/v1/admin/pause` and `/v1/admin/resume` on the collector. Pause and resume get no stricter rule of their own. The collector's port serves no page, so a browser can reach them only when the dashboard shares that port, and that page may already wipe the store. The analytics routes take a `POST` but only read, so they do not ask.
 
-The Vite development server (port 5173) passes both headers on as the browser sent them, so its page follows the same rule.
+The Vite development server is the one other page that passes. It serves the page on port 5173 and hands the page's `/api` calls to this server with both headers as the browser sent them, so they name the same address, port 5173.
 
 Reads are not checked: a `GET` is answered whatever its `Host` says.
+
+##### Telemetry is accepted without this check
+
+`/v1/traces`, `/v1/logs` and `/v1/metrics` add records to the store and do not ask `DashHttp.IsAllowedMutation`. This is on purpose: a tool that exports telemetry may reach this machine under another name, such as `host.docker.internal` from a container, and a refusal would lose its records. Two other things limit who can send:
+
+- The server listens on 127.0.0.1 only, so another machine cannot connect.
+- The routes accept only JSON and protobuf and answer 415 to anything else. A browser asks for permission before it sends either type to another address, and the server never gives it, so an ordinary website cannot send records.
+
+A website that points its own name at 127.0.0.1 is not stopped here: to the browser it is calling its own address, so it can add false records. It cannot change a setting, delete anything or pause the collector.
 
 ### Conversational analytics over MCP (`kyberdash mcp`)
 

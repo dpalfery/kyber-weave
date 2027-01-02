@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using KyberDash.Domain;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.TestHost;
 using Moq;
@@ -9,8 +10,8 @@ using Xunit;
 namespace KyberDash.Presentation.Tests;
 
 /// <summary>
-/// Every route that changes something follows one rule: this machine may call it, and a browser may call it only
-/// from the page this server serves.
+/// Every route that changes something, except the three that receive telemetry, follows one rule: this machine may
+/// call it, and a browser page may call it only at the address the page was loaded from.
 /// </summary>
 public class MutationGuardTests
 {
@@ -107,6 +108,25 @@ public class MutationGuardTests
 
         Assert.Equal(StatusCodes.Status403Forbidden, status);
         server.Builder.Otlp.Verify(static service => service.PauseIngestion(), Times.Never);
+    }
+
+    [Theory]
+    [InlineData("/v1/traces")]
+    [InlineData("/v1/logs")]
+    [InlineData("/v1/metrics")]
+    public async Task Telemetry_FromAContainerThatNamesThisMachineDifferently_IsAccepted(string path)
+    {
+        IngestAdmissionResult admitted = new(true, StatusCodes.Status200OK);
+        await using StartedTestHost server = await StartedTestHost.StartAsync(builder =>
+        {
+            builder.Otlp.Setup(static service => service.AdmitTraces(It.IsAny<ReadOnlyMemory<byte>>(), It.IsAny<string>())).Returns(admitted);
+            builder.Otlp.Setup(static service => service.AdmitLogs(It.IsAny<ReadOnlyMemory<byte>>(), It.IsAny<string>())).Returns(admitted);
+            builder.Otlp.Setup(static service => service.AdmitMetrics(It.IsAny<ReadOnlyMemory<byte>>(), It.IsAny<string>())).Returns(admitted);
+        });
+
+        int status = await SendAsync(server, "POST", path, "host.docker.internal:4318", null, IPAddress.Loopback);
+
+        Assert.Equal(StatusCodes.Status200OK, status);
     }
 
     /// <summary>Sends one request with headers and a peer address that <see cref="HttpClient"/> would not let a test choose.</summary>
