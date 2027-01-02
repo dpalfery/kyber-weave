@@ -938,8 +938,8 @@ What to know before adding one:
 
 - **The copy holds only files that git knows or would add.** There is no `.git`, and no `node_modules` or build output unless
   git tracks them, so the command must restore what it needs. Files that are links are left out too, because a link can lead
-  out of the repository. In the copy after the change a script has no permission to run, so call it as `bash
-  scripts/lint.sh`.
+  out of the repository. In the copy after the change a script has no permission to run, so call it as
+  `bash scripts/lint.sh`.
 - **A tool that did not do its work is never a pass.** When it is missing, ends with another exit code, takes too long or writes no
   complete report, the review is `INCOMPLETE` and says why. One case counts although the time ran out: the file `{report}` is
   complete by then.

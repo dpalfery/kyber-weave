@@ -22,6 +22,8 @@ public sealed class SarifReaderTests
     [InlineData("""{"uri":"src/./lib/../A.cs"}""", "src/A.cs")]
     [InlineData("""{"uri":"src/A.cs","uriBaseId":"somewhere"}""", "src/A.cs")]
     [InlineData("""{"uri":"A.cs","uriBaseId":"alias"}""", "dash/server/A.cs")]
+    [InlineData("""{"uri":"A.cs","uriBaseId":"empty"}""", "dash/server/A.cs")]
+    [InlineData("""{"uri":"A.cs","uriBaseId":"slash"}""", "dash/server/A.cs")]
     [InlineData("""{"uri":"file:///var/kw-tool-1/src/../after/src/A.cs"}""", "src/A.cs")]
     public void AFileIsNamedFromTheRootOfTheRepository(string file, string path) =>
         Assert.Equal(path, Assert.Single(Read(Result($$$"""{"artifactLocation":{{{file}}},"region":{"startLine":3}}""")).Results).Path);
@@ -113,7 +115,7 @@ public sealed class SarifReaderTests
             {"version":"2.1.0","runs":[{
               "tool":{"driver":{"name":"Lint","semanticVersion":"2.1","rules":[{"id":"First"},{"id":"Second","messageStrings":{"own":{"text":"{0} hides {1}"}}},{"messageStrings":{"own":{"text":"of a rule without a name"}}}],"globalMessageStrings":{"shared":{"text":"too long"}}}},
               "invocations":[{"executionSuccessful":true}],
-              "originalUriBaseIds":{"solutionDir":{"uri":"file:///private/var/kw-tool-1/after/dash/server/"},"nested":{"uri":"deep/","uriBaseId":"solutionDir"},"somewhere":{},"alias":{"uriBaseId":"solutionDir"}},
+              "originalUriBaseIds":{"solutionDir":{"uri":"file:///private/var/kw-tool-1/after/dash/server/"},"nested":{"uri":"deep/","uriBaseId":"solutionDir"},"somewhere":{},"alias":{"uriBaseId":"solutionDir"},"empty":{"uri":"","uriBaseId":"solutionDir"},"slash":{"uri":"/","uriBaseId":"solutionDir"}},
               "artifacts":[{"location":{"uri":"src/Listed.cs"}}],
               "results":[RESULTS]}]}
             """;

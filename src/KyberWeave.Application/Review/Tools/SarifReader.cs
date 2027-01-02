@@ -108,8 +108,8 @@ internal static partial class SarifReader
         for (int step = 0; step < 4 && name is not null && run.OriginalUriBaseIds?.GetValueOrDefault(name) is { } folder && !IsAbsolute(address); step++)
         {
             // A base without an address only leads on to the next one, or says that nobody knows where it is.
-            if (folder.Uri is { } start)
-                address = $"{start.TrimEnd('/')}/{address}";
+            if (folder.Uri?.TrimEnd('/') is { Length: > 0 } start)
+                address = $"{start}/{address}";
             name = folder.UriBaseId;
         }
 
