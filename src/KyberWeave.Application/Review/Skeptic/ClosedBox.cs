@@ -115,7 +115,7 @@ public sealed class ClosedBox(IWritableFileSystem disk, IProcessRunner programs,
         ProcessRunResult result;
         try
         {
-            result = await programs.RunAsync(
+            result = await RunFromOwnThreadAsync(
                 new ProcessRunRequest
                 {
                     Program = isMac ? MacSandbox : LinuxSandbox,
@@ -141,6 +141,23 @@ public sealed class ClosedBox(IWritableFileSystem disk, IProcessRunner programs,
             .FirstOrDefault(line => Shown.Any(word => line.StartsWith(word, StringComparison.Ordinal)));
         return said is null ? new ScriptRun(name, Last(result.Output), HasRun: false) : new ScriptRun(name, said, HasRun: true);
     }
+
+    /// <summary>Starts the box from a thread that lives as long as the script.</summary>
+    /// <remarks>
+    /// The box must end when this program does, however that ends. For Linux the parent that has to live on is the thread
+    /// that started the box, and .NET ends an idle thread of its pool while the script still runs.
+    /// </remarks>
+    private Task<ProcessRunResult> RunFromOwnThreadAsync(ProcessRunRequest request, CancellationToken cancellationToken) =>
+        Task.Factory.StartNew(
+            () =>
+            {
+                Task<ProcessRunResult> run = programs.RunAsync(request, cancellationToken);
+                _ = ((IAsyncResult)run).AsyncWaitHandle.WaitOne();
+                return run;
+            },
+            CancellationToken.None,
+            TaskCreationOptions.LongRunning,
+            TaskScheduler.Default).Unwrap();
 
     /// <summary>Everything is forbidden, then reading parts of the system and writing into the box is allowed. The last rule that fits wins.</summary>
     private string[] MacArguments(string box, string[] readable)
@@ -180,8 +197,7 @@ public sealed class ClosedBox(IWritableFileSystem disk, IProcessRunner programs,
         "--bind", box, box,
         "--dev", "/dev",
         "--proc", "/proc",
-        // Not --die-with-parent: Linux means the thread that started the box, and .NET ends an idle one while the script still runs.
-        "--unshare-net", "--unshare-pid", "--new-session",
+        "--unshare-net", "--unshare-pid", "--die-with-parent", "--new-session",
         "--chdir", folder
     ];
 

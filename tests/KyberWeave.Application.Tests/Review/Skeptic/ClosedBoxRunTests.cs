@@ -1,4 +1,5 @@
 using KyberWeave.Application.Review.Skeptic;
+using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Processes;
 using KyberWeave.Domain.Host;
 using KyberWeave.Domain.Processes;
@@ -36,7 +37,25 @@ public sealed class ClosedBoxRunTests : IDisposable
         Assert.DoesNotContain("/home", shown);
         Assert.Contains("--unshare-net", arguments);
         Assert.Contains("--unshare-pid", arguments);
-        Assert.DoesNotContain("--die-with-parent", arguments);
+        Assert.Contains("--die-with-parent", arguments);
+    }
+
+    /// <summary>Linux ends the box with the thread that started it, so that thread may not end, or go back to the pool, before the script does.</summary>
+    [Fact]
+    public async Task TheThreadThatStartsAScriptStaysUntilItIsDone()
+    {
+        TaskCompletionSource<Thread> started = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource<ProcessRunResult> ended = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        HeldRunner runner = new(_services.Processes, started, ended);
+        ClosedBox box = new(_services.Files, runner, _services.Environment);
+
+        Task<IReadOnlyList<ScriptRun>> run = box.RunAsync(_services.Root, ["src/a.txt"], [("F001.py", "code")], TestContext.Current.CancellationToken);
+        Thread starter = await started.Task;
+
+        Assert.False(starter.IsThreadPoolThread);
+        Assert.False(starter.Join(TimeSpan.FromMilliseconds(200)));
+        ended.SetResult(new ProcessRunResult(0, "SHOWN: it", TimedOut: false));
+        Assert.Equal("SHOWN: it", Assert.Single(await run).Output);
     }
 
     [Fact]
@@ -113,4 +132,18 @@ public sealed class ClosedBoxRunTests : IDisposable
 
     private Task<IReadOnlyList<ScriptRun>> RunAsync(string[] files, params string[] scripts) => _services.Get<ClosedBox>().RunAsync(
         _services.Root, files, [.. scripts.Select(name => (name, "code"))], TestContext.Current.CancellationToken);
+
+    /// <summary>A program that ends when the test says so.</summary>
+    private sealed class HeldRunner(IProcessRunner path, TaskCompletionSource<Thread> started, TaskCompletionSource<ProcessRunResult> ended) : IProcessRunner
+    {
+        public Task<ProcessRunResult> RunAsync(ProcessRunRequest request, CancellationToken cancellationToken = default)
+        {
+            started.SetResult(Thread.CurrentThread);
+            return ended.Task;
+        }
+
+        public bool IsAlive(int processId) => path.IsAlive(processId);
+
+        public string? FindOnPath(string program) => path.FindOnPath(program);
+    }
 }
