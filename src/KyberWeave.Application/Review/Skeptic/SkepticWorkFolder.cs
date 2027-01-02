@@ -122,17 +122,19 @@ public sealed class SkepticWorkFolder(IWritableFileSystem files, IProcessEnviron
     /// <summary>What a worker answered, or an empty text when it wrote nothing that can be used.</summary>
     /// <param name="work">The folder of the review.</param>
     /// <param name="name">The name of the assignment.</param>
-    internal string Answer(string work, string name) => ReadWritten(files, Path.Combine(work, $"{name}.answer.md")) ?? string.Empty;
+    internal string Answer(string work, string name) => ReadWritten(files, work, $"{name}.answer.md") ?? string.Empty;
 
     /// <summary>What a worker wrote into a file, or null when the file is empty, too long, a link, or cannot be read.</summary>
     /// <param name="files">Reads the file.</param>
-    /// <param name="path">The file.</param>
-    internal static string? ReadWritten(IFileSystem files, string path)
+    /// <param name="work">The folder of the review.</param>
+    /// <param name="file">The file, relative to that folder.</param>
+    internal static string? ReadWritten(IFileSystem files, string work, string file)
     {
+        string path = Path.Combine(work, file);
         try
         {
             // A link can lead anywhere. A device or a pipe has no length, and reading it may never end.
-            if (!files.FileExists(path) || files.GetLinkTarget(path) is not null || files.GetLinkTarget(Path.GetDirectoryName(path)!) is not null || files.GetLength(path) == 0)
+            if (!files.FileExists(path) || IsBehindLink(files, work, path) || files.GetLength(path) == 0)
                 return null;
 
             using Stream stream = files.OpenRead(path);
@@ -142,6 +144,23 @@ public sealed class SkepticWorkFolder(IWritableFileSystem files, IProcessEnviron
         {
             return null;
         }
+    }
+
+    /// <summary>Whether the file, or a folder between it and the repository's root, is a link. What is above the root is the user's own.</summary>
+    private static bool IsBehindLink(IFileSystem files, string work, string path)
+    {
+        string? root = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(work));
+        foreach (string _ in UserStatePaths.SkepticReviewsRelativeDirectory.Split('/'))
+            root = Path.GetDirectoryName(root);
+
+        for (string? at = path; at is not null && at != root; at = Path.GetDirectoryName(at))
+        {
+            // Some links of Windows name no target, and only the attribute shows them.
+            if (files.GetLinkTarget(at) is not null || files.GetAttributes(at).HasFlag(FileAttributes.ReparsePoint))
+                return true;
+        }
+
+        return false;
     }
 
     /// <summary>Saves where the review stands.</summary>
