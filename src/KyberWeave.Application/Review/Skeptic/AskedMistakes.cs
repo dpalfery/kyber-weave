@@ -39,6 +39,7 @@ public sealed partial class AskedMistakes(IReviewChangeReader changes, IDelibera
         }
 
         ReviewedChange change = await changes.ReadAsync(state.Root, state.BaseCommit, cancellationToken).ConfigureAwait(false);
+        asked = [.. asked.Select(one => (one.Finding, InCodeAsItIsNow(change, one.Asked)))];
         MistakeResult result = await runner.RunAskedAsync(state.Root, listed, change, [.. asked.Select(one => one.Asked)], state.Settings, cancellationToken).ConfigureAwait(false);
         HashSet<int> unnoticed = [.. result.Unnoticed.Select(one => one.Id)];
         HashSet<int> noticed = [.. result.Noticed];
@@ -73,8 +74,21 @@ public sealed partial class AskedMistakes(IReviewChangeReader changes, IDelibera
         }
     }
 
+    /// <summary>A worker can write the code before the change first. Then the mistake is to go back to it.</summary>
+    private static AskedMistake InCodeAsItIsNow(ReviewedChange change, AskedMistake asked)
+    {
+        IReadOnlyList<ReviewChangeHunk> hunks = change.Files.FirstOrDefault(file => file.Path == asked.Path)?.Hunks ?? [];
+        bool isTurned = asked.New.Length > 0
+            && hunks.Any(hunk => Holds(hunk.Removed, asked.Old) && Holds(hunk.Added, asked.New))
+            && !hunks.Any(hunk => Holds(hunk.Added, asked.Old));
+        return isTurned ? asked with { Old = asked.New, New = asked.Old } : asked;
+
+        static bool Holds(IReadOnlyList<string> lines, string code) => lines.Any(line => line.Contains(code, StringComparison.Ordinal));
+    }
+
     /// <summary>The mistake in the proof of a report about tests, or null when it names none that can be made.</summary>
-    private static AskedMistake? Read(SkepticFinding finding)
+    /// <param name="finding">The report.</param>
+    internal static AskedMistake? Read(SkepticFinding finding)
     {
         string[] place = finding.Place.Split(':');
         if (finding.Kind != SkepticKind.Tests || TestFiles.Holds(place[0]) || place.Length < 2

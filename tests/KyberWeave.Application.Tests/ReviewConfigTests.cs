@@ -372,11 +372,11 @@ public class ReviewConfigTests
     public void TheSkepticSettingsAreReadAndKeepTheirDefaults()
     {
         ReviewSkeptic read = KyberWeaveConfigAssembler.FromYaml(
-            "review:\n  skeptic:\n    minimum-severity: major\n    test-command: [make, test]\n    max-cost-usd: 2.5\n    rule-sources: [docs/a, \"!docs/a/b\"]\n").Review.Skeptic;
+            "review:\n  skeptic:\n    minimum-severity: major\n    test-command: [make, test]\n    max-tokens: 2500000\n    rule-sources: [docs/a, \"!docs/a/b\"]\n").Review.Skeptic;
 
         Assert.Equal(ReviewFixLevel.Major, read.MinimumSeverity);
         Assert.Equal(["make", "test"], read.TestCommand);
-        Assert.Equal(2.5m, read.MaxCostUsd);
+        Assert.Equal(2_500_000, read.MaxTokens);
         Assert.Equal(["docs/a", "!docs/a/b"], read.RuleSources);
         Assert.True(read.RequireTestProof);
         Assert.False(read.Coverage);
@@ -430,7 +430,7 @@ public class ReviewConfigTests
             ReviewConfigParser.UnknownKeyWarnings("review:\n  skeptic:\n    tools: [{ id: a, run: [a], exit-code: [1], timeout-seconds: 5, exit-codes: [0], include: [b], findings: [c] }]\n"));
 
     [Theory]
-    [InlineData("max-cost-usd: 0", "max-cost-usd")]
+    [InlineData("max-tokens: 0", "max-tokens")]
     [InlineData("test-command: []", "test-command")]
     [InlineData("test-command: [make, \"\"]", "test-command")]
     [InlineData("mistake-test-projects: [\"\"]", "mistake-test-projects")]

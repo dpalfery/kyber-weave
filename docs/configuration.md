@@ -872,7 +872,7 @@ What a [Code Skeptic](code-review/code-skeptic.md) review needs before it starts
 | `coverage` | `false` | List the changed lines that no test ran. The test command must write a Cobertura report |
 | `deliberate-mistakes` | `false` | Make small mistakes in the changed C# lines of a copy of the project, and list the ones no test notices. Also try each mistake that a worker names. It takes minutes |
 | `mistake-test-projects` | `[]` | The test projects that must notice a mistake, as globs. Empty takes every unit test project that reaches the changed code |
-| `max-cost-usd` | `6` | The most one review may cost, in US dollars, by an estimate. Work that does not fit is left out and named |
+| `max-tokens` | `8000000` | The most tokens one review may use, input and output together, by an [estimate](code-review/code-skeptic.md#what-it-costs). Work that does not fit is left out and named |
 | `rule-sources` | see below | Where the project wrote its rules down, to make [structure rules](code-review/code-skeptic.md#structure-rules) from |
 | `tools` | `[]` | Linters and analyzers of the project that the review runs, described [below](#analysis-tools). None runs unless it is listed |
 

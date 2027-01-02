@@ -78,6 +78,16 @@ public sealed partial class ReportSettler(IFileSystem files, ProofCheck proofs)
 
         void Add(SkepticFinding[] joined, SkepticFinding result)
         {
+            // Code makes a named mistake at the place of its report, and the tests decide about that report alone.
+            SkepticFinding[] named = [.. joined.Where(one => AskedMistakes.Read(one) is not null)];
+            foreach (SkepticFinding one in named.DistinctBy(AskedMistakes.Read))
+                AddOne([one], one with { Severity = result.Severity, What = joined.Length == 1 ? result.What : one.What, Fix = result.Fix });
+            if (named.Length < joined.Length)
+                AddOne([.. joined.Except(named)], result);
+        }
+
+        void AddOne(SkepticFinding[] joined, SkepticFinding result)
+        {
             // One good proof is enough for what was joined, and it must be about the kind of finding it came with.
             (SkepticFinding Finding, string? Problem)[] checkedOnes = [.. joined.Select(one => proofs.Check(root, listed, settings.RuleSources ?? [], one))];
             (SkepticFinding Finding, string? Problem) best = checkedOnes.FirstOrDefault(one => one.Problem is null, checkedOnes[0]);

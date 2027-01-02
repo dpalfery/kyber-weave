@@ -26,6 +26,7 @@ public sealed class AskedMistakesTests : IReviewChangeReader, IDeliberateMistake
 
     private readonly InMemoryReviewServices _services = new();
     private IReadOnlyList<AskedMistake> _asked = [];
+    private ReviewedChange _change = new("base123", []);
 
     public void Dispose() => _services.Dispose();
 
@@ -61,6 +62,21 @@ public sealed class AskedMistakesTests : IReviewChangeReader, IDeliberateMistake
         Assert.Contains(says, Assert.Single(after.Notes), StringComparison.Ordinal);
     }
 
+    /// <summary>"Old" can be read as the code before the change. Then the mistake is to go back to it.</summary>
+    [Theory]
+    [InlineData("`n = null,` => `n = a && !b,`", "n = a && !b,", "n = null,")]
+    [InlineData("`n = a && !b,` => `n = null,`", "n = a && !b,", "n = null,")]
+    [InlineData("`n = null,` => `n = 5,`", "n = null,", "n = 5,")]
+    public async Task AMistakeIsMadeInTheCodeAsItIsNow(string proof, string now, string mistake)
+    {
+        _change = new("base123", [new ReviewChangedFile("src/A.cs", null, ReviewChangeKind.Modified, [new ReviewChangeHunk(4, 4, ["    n = null,"], ["    n = a && !b,"])])]);
+
+        SkepticReviewState after = await TryAsync(State() with { Findings = [Gap("src/A.cs:4", proof)] });
+
+        Assert.Equal([new AskedMistake("src/A.cs", 4, now, mistake)], _asked);
+        Assert.Contains($"`{now}` became `{mistake}` in a copy", Assert.Single(after.Dropped), StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task WithoutANamedMistakeTheReviewStaysAsItWas()
     {
@@ -70,7 +86,7 @@ public sealed class AskedMistakesTests : IReviewChangeReader, IDeliberateMistake
     }
 
     Task<ReviewedChange> IReviewChangeReader.ReadAsync(string root, string baseRef, CancellationToken cancellationToken) =>
-        Task.FromResult(new ReviewedChange("base123", []));
+        Task.FromResult(_change);
 
     Task<string?> IReviewChangeReader.ReadAtAsync(string root, string commit, string path, CancellationToken cancellationToken) => throw new NotSupportedException();
 

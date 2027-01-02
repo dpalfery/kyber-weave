@@ -57,7 +57,7 @@ internal sealed class ReviewSkepticYaml
 
     public List<string>? MistakeTestProjects { get; init; }
 
-    public decimal? MaxCostUsd { get; init; }
+    public long? MaxTokens { get; init; }
 
     public List<string>? RuleSources { get; init; }
 

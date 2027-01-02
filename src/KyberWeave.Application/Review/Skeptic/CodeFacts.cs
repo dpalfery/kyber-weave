@@ -44,7 +44,7 @@ public sealed class CodeFacts(
         {
             Findings = findings,
             Similar = known.Settings.MinimumSeverity == ReviewFixLevel.Critical ? [] : [.. alike, .. repeated.Find(known.Root, files, sources, alike, cancellationToken)],
-            Questions = hasWorkers ? questions.Find(known.Root, files, sources, notes) : MethodQuestionFinder.FindSuspicious(sources),
+            Questions = hasWorkers ? questions.Find(known.Root, files, sources) : MethodQuestionFinder.FindSuspicious(sources),
             Notes = notes
         };
     }

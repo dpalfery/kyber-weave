@@ -47,7 +47,7 @@ The kind decides what counts as proof. A problem without its proof is still wort
 - **structure**: the written rule it breaks, copied word for word in quotes, and the file it is in. When no rule is written, name the published practice instead; then it is Minor at most
 - **repeated**: the place that already does the same job
 - **clarity**: what you counted, such as lines, branches or callers, and the next change it makes harder
-- **tests**: the mistake in the code that no test would notice, as `` `old code` => `new code` `` with the old code copied from one line, or `` `old code` => nothing `` when it is left out
+- **tests**: the mistake in the code that no test would notice, as `` `code as it is now` => `code with the mistake` `` with the first part copied from one line after the change, or `` `code as it is now` => nothing `` when the mistake is to leave it out
 - **documents**: the place that says otherwise
 
 The severity follows the harm:

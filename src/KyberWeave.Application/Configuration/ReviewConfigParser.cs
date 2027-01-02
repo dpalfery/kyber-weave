@@ -39,7 +39,7 @@ public static class ReviewConfigParser
     /// <summary>Keys the typed reader maps on <c>review.skeptic</c>. Any other key is ignored and reported.</summary>
     private static readonly string[] SkepticKeys =
     [
-        "minimum-severity", "require-test-proof", "test-command", "coverage", "deliberate-mistakes", "mistake-test-projects", "max-cost-usd",
+        "minimum-severity", "require-test-proof", "test-command", "coverage", "deliberate-mistakes", "mistake-test-projects", "max-tokens",
         "rule-sources", "tools"
     ];
 
@@ -919,8 +919,8 @@ public static class ReviewConfigParser
         if (skeptic is null)
             return defaults;
 
-        if (skeptic.MaxCostUsd is <= 0)
-            throw new YamlException("review.skeptic.max-cost-usd must be greater than zero.");
+        if (skeptic.MaxTokens is <= 0)
+            throw new YamlException("review.skeptic.max-tokens must be greater than zero.");
         if (skeptic.TestCommand is { } command && (command.Count == 0 || command.Exists(string.IsNullOrWhiteSpace)))
             throw new YamlException("review.skeptic.test-command must be a list without empty entries: [dotnet, test, -c, Release].");
         if (skeptic.MistakeTestProjects?.Exists(string.IsNullOrWhiteSpace) == true)
@@ -938,7 +938,7 @@ public static class ReviewConfigParser
             Coverage = skeptic.Coverage ?? defaults.Coverage,
             DeliberateMistakes = skeptic.DeliberateMistakes ?? defaults.DeliberateMistakes,
             MistakeTestProjects = skeptic.MistakeTestProjects ?? defaults.MistakeTestProjects,
-            MaxCostUsd = skeptic.MaxCostUsd ?? defaults.MaxCostUsd,
+            MaxTokens = skeptic.MaxTokens ?? defaults.MaxTokens,
             RuleSources = skeptic.RuleSources ?? defaults.RuleSources,
             Tools = skeptic.Tools is null ? defaults.Tools : ReviewToolParser.Parse(skeptic.Tools)
         };

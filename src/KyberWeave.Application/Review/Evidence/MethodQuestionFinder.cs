@@ -10,42 +10,28 @@ namespace KyberWeave.Application.Review.Evidence;
 /// <param name="recordings">Compares the JSON fields that the code reads.</param>
 /// <remarks>
 /// A reader who is asked "are there bugs?" stops at the first good one. In the trials most of the missed bugs were an
-/// unusual input to a method that the reader had read, so each method comes with the unusual inputs that fit it.
+/// unusual input to a method that the reader had read, so each method comes with the unusual inputs that fit it. A
+/// method that nothing fits is asked about too: code that only connects other code fits nothing, and breaks what it connects.
 /// </remarks>
 public sealed partial class MethodQuestionFinder(RecordedFieldCheck recordings)
 {
-    // Every question costs an answer, and the methods with the most questions come first.
-    private const int Most = 100;
     private const int ShortestMethod = 4;
     private const int EnoughWaysOut = 3;
 
-    /// <summary>The questions about a change.</summary>
+    // Not "l", which reads like the 1 of the number before it.
+    private const string Otherwise = "m";
+
+    /// <summary>The questions about a change. Every changed method has at least one.</summary>
     /// <param name="root">The repository root.</param>
     /// <param name="listed">The repository's files.</param>
     /// <param name="sources">The changed code.</param>
-    /// <param name="notes">Receives what was not asked.</param>
-    internal IReadOnlyList<MethodQuestions> Find(string root, IReadOnlyList<string> listed, IReadOnlyList<ChangedSource> sources, List<string> notes)
-    {
-        MethodQuestions[] all = [.. sources.SelectMany(source => Of(root, listed, source, Suspicions.In(source)))];
-
-        List<MethodQuestions> asked = [];
-        foreach (MethodQuestions one in all.OrderByDescending(one => one.Letters.Any(IsSuspicion)).ThenByDescending(one => one.Letters.Length))
-        {
-            if (asked.Sum(other => other.Letters.Length) + one.Letters.Length <= Most)
-                asked.Add(one);
-        }
-
-        if (asked.Count < all.Length)
-            notes.Add(string.Create(CultureInfo.InvariantCulture, $"{all.Length - asked.Count} of {all.Length} changed methods came without questions of their own, because the change has too many."));
-        return [.. all.Where(asked.Contains)];
-    }
+    internal IReadOnlyList<MethodQuestions> Find(string root, IReadOnlyList<string> listed, IReadOnlyList<ChangedSource> sources) =>
+        [.. sources.SelectMany(source => Of(root, listed, source, Suspicions.In(source)))];
 
     /// <summary>Only the questions that code which looks wrong raises. They are worth reading without a worker to answer them.</summary>
     /// <param name="sources">The changed code.</param>
     internal static IReadOnlyList<MethodQuestions> FindSuspicious(IReadOnlyList<ChangedSource> sources) =>
         [.. sources.SelectMany(source => Suspicions.In(source).GroupBy(one => source.MethodAt(one.Line)).Select(method => About(source, method.Key, string.Empty, [], [.. method])))];
-
-    private static bool IsSuspicion(char letter) => letter is Suspicions.Dropped or Suspicions.Fixed or Suspicions.Twice;
 
     private static MethodQuestions About(ChangedSource source, MethodFacts? method, string letters, IEnumerable<string> hints, IReadOnlyList<Suspicion> suspicions) => new(
         source.Path,
@@ -68,7 +54,7 @@ public sealed partial class MethodQuestionFinder(RecordedFieldCheck recordings)
             bool hasPromise = method.Promise is not null && method.WaysOut.Count >= EnoughWaysOut;
             string letters = method.EndLine - method.Line + 1 < ShortestMethod ? string.Empty : LettersFor(method, string.Join('\n', source.Code[(method.Line - 1)..method.EndLine]), fields.Length > 0, hasPromise);
             if (letters.Length == 0 && !suspicious[method].Any())
-                continue;
+                letters = Otherwise;
 
             yield return About(source, method, letters,
             [

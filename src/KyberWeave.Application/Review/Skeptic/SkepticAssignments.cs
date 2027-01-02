@@ -36,12 +36,17 @@ public sealed class SkepticAssignments(ChangeExcerpts excerpts, IEmbeddedResourc
     private const int LongestList = 50_000;
     private const int LongestExcerpt = 25_000;
 
+    // A change with more questions gets more workers, never fewer questions. One worker answered 31 in the trials, and none had more.
+    private const int MostQuestions = 40;
+
     /// <summary>The assignments, the most important first.</summary>
     /// <param name="facts">What code found.</param>
     /// <param name="brief">What the review knows.</param>
     internal IReadOnlyList<WrittenJob> Write(SkepticFacts facts, SkepticBrief brief)
     {
-        Item[] items = [.. excerpts.Of(facts.Root, facts.Change, LongestExcerpt).Select(one => new Item(one.Title, one.File.Path, PartOf(one.File.Path), one.Text))];
+        HashSet<string> asked = facts.Questions.Select(one => one.Path).ToHashSet(StringComparer.Ordinal);
+        Item[] items = [.. excerpts.Of(facts.Root, facts.Change, LongestExcerpt, asked.Contains).Select(one => new Item(
+            one.Title, one.File.Path, PartOf(one.File.Path), one.Text, facts.Questions.Where(about => Shows(one.File.Path, one.Text, about)).Sum(about => about.Letters.Length)))];
         bool isWide = facts.Settings.MinimumSeverity >= ReviewFixLevel.Minor;
         List<WrittenJob> jobs = [];
         if (brief.Promises.Count > 0)
@@ -109,7 +114,7 @@ public sealed class SkepticAssignments(ChangeExcerpts excerpts, IEmbeddedResourc
             (string Id, MethodQuestions About)[] questions =
             [
                 .. facts.Questions.Select((one, at) => (Id: string.Create(CultureInfo.InvariantCulture, $"M{at + 1}"), About: one))
-                    .Where(one => list.Any(item => Shows(item, one.About)) && asked.Add(one.Id))
+                    .Where(one => list.Any(item => Shows(item.Path, item.Text, one.About)) && asked.Add(one.Id))
             ];
             string about = questions.Length == 0 ? string.Empty : $"\n\n{Read("questions")}\n\nYour methods:\n\n{string.Join('\n', questions.Select(one => Describe(one.Id, one.About)))}";
             string[] items = [.. files, .. pairs.Select(one => one.Id), .. questions.SelectMany(one => one.About.Letters.Select(letter => $"{one.Id}{letter}"))];
@@ -118,7 +123,7 @@ public sealed class SkepticAssignments(ChangeExcerpts excerpts, IEmbeddedResourc
     }
 
     /// <summary>Whether an excerpt shows a changed line of the method. A long file is cut, and only one reader gets the questions about a method.</summary>
-    private static bool Shows(Item item, MethodQuestions one) => item.Path == one.Path && item.Text.Split('\n').Any(line =>
+    private static bool Shows(string path, string text, MethodQuestions one) => path == one.Path && text.Split('\n').Any(line =>
         line.StartsWith('+') && int.TryParse(line[1..].TrimStart().Split(' ')[0], CultureInfo.InvariantCulture, out int number) && number >= one.First && number <= one.Last);
 
     private static string Describe(string id, MethodQuestions one) => string.Create(
@@ -198,7 +203,7 @@ public sealed class SkepticAssignments(ChangeExcerpts excerpts, IEmbeddedResourc
         List<List<Item>> lists = [];
         foreach (Item item in items)
         {
-            if (lists.Find(list => list.Sum(one => one.Text.Length) + item.Text.Length <= LongestList) is { } roomy)
+            if (lists.Find(list => list.Sum(one => one.Text.Length) + item.Text.Length <= LongestList && list.Sum(one => one.Questions) + item.Questions <= MostQuestions) is { } roomy)
                 roomy.Add(item);
             else
                 lists.Add([item]);
@@ -227,5 +232,5 @@ public sealed class SkepticAssignments(ChangeExcerpts excerpts, IEmbeddedResourc
 
     private string Read(string name) => resources.ReadAllText($"Skeptic.{name}.md").Trim();
 
-    private sealed record Item(string Title, string Path, SkepticPart Part, string Text);
+    private sealed record Item(string Title, string Path, SkepticPart Part, string Text, int Questions);
 }

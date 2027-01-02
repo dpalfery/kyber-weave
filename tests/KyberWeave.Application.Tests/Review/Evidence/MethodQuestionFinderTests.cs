@@ -28,7 +28,7 @@ public sealed class MethodQuestionFinderTests : ISourceIndex, IDisposable
     [InlineData("await A(); await B();", "e")]
     [InlineData("foreach (X one in all)\n            await Save(one);", "e")]
     [InlineData("names.ToHashSet();", "f")]
-    [InlineData("// int.Parse(\"Take(3)\")\n        Save(\"File.Delete(x)\");", "")]
+    [InlineData("// int.Parse(\"Take(3)\")\n        Save(\"File.Delete(x)\");", "m")]
     public async Task TheCodeChoosesTheLetters(string code, string letters)
     {
         IReadOnlyList<MethodQuestions> asked = await AskAsync("src/A.cs", $"class A\n{{\n    void B()\n    {{\n        {code}\n    }}\n}}\n", 5);
@@ -57,17 +57,17 @@ public sealed class MethodQuestionFinderTests : ISourceIndex, IDisposable
             "class A\n{\n    void B(X x)\n    {\n        Save(x[\"name\"], x[\"line\"], x[\"file\"]);\n    }\n\n    void C(X x)\n    {\n        Save(x[\"lines\"]);\n    }\n}\n",
             5, 10);
 
-        MethodQuestions only = Assert.Single(asked);
-        Assert.Equal(("C", "g"), (only.Name, only.Letters));
-        Assert.Equal("no recording holds `lines`, read on line 10", Assert.Single(only.Hints));
+        Assert.Equal([("B", "m"), ("C", "g")], asked.Select(one => (one.Name, one.Letters)));
+        Assert.Equal("no recording holds `lines`, read on line 10", Assert.Single(asked[1].Hints));
     }
 
     [Fact]
-    public async Task AnUntouchedOrShortMethodAndATestGetNone()
+    public async Task AShortMethodGetsOnlyTheGeneralQuestionAndAnUntouchedOneOrATestGetsNone()
     {
         const string text = "class A\n{\n    void B()\n    {\n        File.Delete(x);\n    }\n\n    void C() => File.Delete(x);\n}\n";
 
-        Assert.Empty(await AskAsync("src/A.cs", text, 8));
+        MethodQuestions only = Assert.Single(await AskAsync("src/A.cs", text, 8));
+        Assert.Equal(("C", "m"), (only.Name, only.Letters));
         Assert.Empty(await AskAsync("tests/ATests.cs", text, 5));
     }
 
@@ -84,17 +84,17 @@ public sealed class MethodQuestionFinderTests : ISourceIndex, IDisposable
     }
 
     [Fact]
-    public async Task AVeryLargeChangeKeepsTheMethodsWithTheMostQuestions()
+    public async Task AVeryLargeChangeLeavesNoMethodOut()
     {
-        StringBuilder text = new("class A\n{\n");
-        for (int at = 0; at < 60; at++)
-            _ = text.Append(CultureInfo.InvariantCulture, $"    void B{at}()\n    {{\n        {(at == 59 ? "File.Delete(int.Parse(a[0]));" : "int.Parse(a[0]);")}\n    }}\n");
+        StringBuilder text = new("class A\n{\n    void Short() => Save();\n");
+        for (int at = 0; at < 120; at++)
+            _ = text.Append(CultureInfo.InvariantCulture, $"    void B{at}()\n    {{\n        int.Parse(a[0]);\n    }}\n");
 
-        IReadOnlyList<MethodQuestions> asked = await AskAsync("src/A.cs", text.Append("}\n").ToString(), [.. Enumerable.Range(1, 242)]);
+        IReadOnlyList<MethodQuestions> asked = await AskAsync("src/A.cs", text.Append("}\n").ToString(), [.. Enumerable.Range(1, 484)]);
 
-        Assert.Equal(49, asked.Count);
-        Assert.Equal("B59", asked[^1].Name);
-        Assert.Contains("11 of 60 changed methods", Assert.Single(_notes), StringComparison.Ordinal);
+        Assert.Equal(121, asked.Count);
+        Assert.Equal(("Short", "m"), (asked[0].Name, asked[0].Letters));
+        Assert.Empty(_notes);
     }
 
     [Fact]
@@ -130,6 +130,6 @@ public sealed class MethodQuestionFinderTests : ISourceIndex, IDisposable
         ReviewedChange change = new(
             "base123", [new ReviewChangedFile(path, null, ReviewChangeKind.Modified, [.. changed.Select(line => new ReviewChangeHunk(line, line, [], ["added"]))])]);
         IReadOnlyList<ChangedSource> sources = await new ChangedSourceReader(_services.Files, this).ReadAsync(_services.Root, change, _notes, TestContext.Current.CancellationToken);
-        return _services.Get<MethodQuestionFinder>().Find(_services.Root, listed, sources, _notes);
+        return _services.Get<MethodQuestionFinder>().Find(_services.Root, listed, sources);
     }
 }

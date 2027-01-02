@@ -152,6 +152,30 @@ public sealed class SkepticTextTests
         Assert.Equal(["packages.lock.json", "logo.png"], ChangeExcerpts.Unreadable(change));
     }
 
+    /// <summary>A new file is one hunk. Nothing of it may get lost, or stand in two parts as new, when it is cut.</summary>
+    [Theory]
+    [InlineData(0, 1_000)]
+    [InlineData(700, 1_000)]
+    [InlineData(1_000, 0)]
+    public void ALongHunkIsCutWhenItsFileIsDivided(int removed, int added)
+    {
+        InMemoryFileSystem files = new();
+        string[] now = [.. Enumerable.Range(1, added).Select(line => $"new {line}"), .. Enumerable.Range(1, 500).Select(line => $"old {line}")];
+        files.WriteAllText(Path.Combine(files.Root, "a.cs"), string.Join('\n', now));
+        ReviewChangeHunk hunk = new(1, added > 0 ? 1 : 0, [.. Enumerable.Range(1, removed).Select(line => $"gone {line}")], now[..added]);
+        ReviewedChange change = new("base123", [new ReviewChangedFile("a.cs", null, ReviewChangeKind.Modified, [hunk])]);
+        ChangeExcerpts excerpts = new(files);
+
+        (string Title, ReviewChangedFile File, string Text)[] parts = [.. excerpts.Of(files.Root, change, 6_000, _ => true)];
+
+        Assert.True(parts.Length > 1);
+        Assert.All(parts, part => Assert.InRange(part.Text.Length, 1, 6_000));
+        string[] shown = [.. parts.SelectMany(part => part.Text.Split('\n'))];
+        Assert.Equal(hunk.Removed, shown.Where(line => line.StartsWith('-')).Select(line => line[7..]));
+        Assert.Equal(hunk.Added, shown.Where(line => line.StartsWith('+')).Select(line => line[7..]));
+        Assert.Single(excerpts.Of(files.Root, change, 6_000));
+    }
+
     [Fact]
     public void AnAnswerIsReadWithItsMarksAndABarInsideCodeSplitsNothing()
     {

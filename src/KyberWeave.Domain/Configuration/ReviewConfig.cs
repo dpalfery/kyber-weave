@@ -168,8 +168,8 @@ public sealed record ReviewSkeptic
     /// <summary>The test projects that must notice a deliberate mistake, as globs; empty takes every unit test project that reaches the code.</summary>
     public IReadOnlyList<string> MistakeTestProjects { get; init; } = [];
 
-    /// <summary>The most one review may cost, in US dollars.</summary>
-    public decimal MaxCostUsd { get; init; } = 6m;
+    /// <summary>The most tokens one review may use, input and output together, by an estimate.</summary>
+    public long MaxTokens { get; init; } = 8_000_000;
 
     /// <summary>
     /// The files and folders in which the project wrote its rules down, the most important first. An entry that starts
