@@ -107,7 +107,8 @@ The rule did not hold:
 
 - A Claude Code or Codex session with no reported and no declared size gets a fullness, labelled "looked up", when the
   list gives a size for every model it used (decisions 3 and 4). When the list does not, it stays unknown.
-- A refresh that cannot run says why and leaves everything as it was.
+- A refresh that is refused, or whose download fails, says why and leaves everything as it was. If the store fails
+  later in the refresh, the new list can already be stored, and the next pass rebuilds the sessions it changes.
 - A local model, or one reached through a router, stays unknown. The maintenance panel lists the models that have no
   known size.
 - The refresh route refuses a request that carries an `Origin` header, as every route that changes something does.
