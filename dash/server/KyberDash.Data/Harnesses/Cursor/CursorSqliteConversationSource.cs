@@ -12,8 +12,10 @@ namespace KyberDash.Data.Harnesses.Cursor;
 /// A composer is found from its bubble keys (<c>bubbleId:&lt;composerId&gt;:&lt;bubbleId&gt;</c>) by a key-only
 /// range scan over the unique key index, so discovery never reads a bubble value, and a composer whose
 /// <c>composerData:</c> row is missing is still listed. There is no time filter, because the table has no
-/// activity column. The revision token is the bubble count and the largest rowid. The export is the D10 array that <see cref="CursorMapper"/> reads; a bubble
-/// without a value is written as JSON <c>null</c>, never a default (D9).
+/// activity column. The revision token is the bubble count, the largest rowid and, when the composer has one, its
+/// context meter: Cursor can move the meter after the last message, and that is the size of the last turn. The
+/// export is the D10 array that <see cref="CursorMapper"/> reads; a bubble without a value is written as JSON
+/// <c>null</c>, never a default (D9).
 /// </remarks>
 public class CursorSqliteConversationSource : ISqliteConversationSource
 {
@@ -50,9 +52,10 @@ public class CursorSqliteConversationSource : ISqliteConversationSource
                 string composerId = ReadText(row, "composer_id");
                 long bubbleCount = ReadInteger(row, "bubble_count");
                 long maxRowId = ReadInteger(row, "max_rowid");
+                string contextReading = row["context_reading"] is string reading ? $"-{reading}" : string.Empty;
                 conversations.Add(new SqliteConversation(
                     Id: composerId,
-                    RevisionToken: string.Create(CultureInfo.InvariantCulture, $"{bubbleCount}-{maxRowId}"),
+                    RevisionToken: string.Create(CultureInfo.InvariantCulture, $"{bubbleCount}-{maxRowId}{contextReading}"),
                     LastActivityUtc: null,
                     CompanionKey: workspaceByComposer.GetValueOrDefault(composerId)));
             }
@@ -215,9 +218,12 @@ public class CursorSqliteConversationSource : ISqliteConversationSource
         WriteText(writer, "user_text", row["user_text"]);
         SqliteHarnessSourceReader.WriteJsonColumn(writer, "text_length", row["text_length"]);
         SqliteHarnessSourceReader.WriteJsonColumn(writer, "bubble_type", row["bubble_type"]);
-        SqliteHarnessSourceReader.WriteJsonColumn(writer, "context_window", row["context_window"]);
-        // code_blocks is a JSON array as text, so it is written as JSON, not as a string.
-        SqliteHarnessSourceReader.WriteJsonColumn(writer, "code_blocks", row["code_blocks"]);
+        SqliteHarnessSourceReader.WriteJsonColumn(writer, "simulated", row["simulated"]);
+        SqliteHarnessSourceReader.WriteJsonColumn(writer, "opening_context_limit", row["opening_context_limit"]);
+        SqliteHarnessSourceReader.WriteJsonColumn(writer, "opening_context_used", row["opening_context_used"]);
+        WriteText(writer, "subagent_model", row["subagent_model"]);
+        SqliteHarnessSourceReader.WriteJsonColumn(writer, "conversation_context_limit", row["conversation_context_limit"]);
+        SqliteHarnessSourceReader.WriteJsonColumn(writer, "conversation_context_used", row["conversation_context_used"]);
         writer.WriteEndObject();
     }
 

@@ -49,12 +49,12 @@ public sealed class CursorSqliteConversationSourceSqliteTests : IDisposable
     }
 
     [Fact]
-    public void WriteExport_RowsInRowidOrderWithCutTextAndNullsForMissingValues()
+    public void WriteExport_RowsWithCutTextAndNullsForMissingValues()
     {
         string longText = new('a', 600);
         string path = CreateDatabase(
             Statement("bubbleId:composer-1:b1", Bubble(1, 10, 5, text: longText, model: "claude-sonnet-4-5")),
-            Statement("bubbleId:composer-1:b2", "{\"type\":2,\"text\":\"reply\",\"createdAt\":\"2026-09-22T10:02:00.000Z\",\"codeBlocks\":[{\"language\":\"csharp\"}]}"),
+            Statement("bubbleId:composer-1:b2", "{\"type\":2,\"text\":\"reply\",\"createdAt\":\"2026-09-22T10:02:00.000Z\"}"),
             Statement("bubbleId:composer-2:b1", Bubble(1, 1, 1)));
 
         string json = Export(path, "composer-1");
@@ -74,7 +74,74 @@ public sealed class CursorSqliteConversationSourceSqliteTests : IDisposable
         Assert.Equal(JsonValueKind.Null, bubbles[1].GetProperty("input_tokens").ValueKind);
         Assert.Equal(JsonValueKind.Null, bubbles[1].GetProperty("output_tokens").ValueKind);
         Assert.Equal(JsonValueKind.Null, bubbles[1].GetProperty("model").ValueKind);
-        Assert.Equal(JsonValueKind.Array, bubbles[1].GetProperty("code_blocks").ValueKind);
+    }
+
+    /// <summary>Cursor writes an empty <c>codeBlocks</c> list on most answers, and the answer must still be read.</summary>
+    [Fact]
+    public void WriteExport_IsReadByTheMapperWithoutAProblem()
+    {
+        string path = CreateDatabase(
+            Statement("bubbleId:composer-1:b1", """{"type":1,"text":"ask","createdAt":"2026-09-22T10:01:00.000Z"}"""),
+            Statement("bubbleId:composer-1:b2", """{"type":2,"text":"reply","createdAt":"2026-09-22T10:02:00.000Z","codeBlocks":[]}"""),
+            Statement("bubbleId:composer-1:b3", """{"type":2,"text":"code","createdAt":"2026-09-22T10:03:00.000Z","codeBlocks":[{"language":"csharp"}]}"""));
+
+        CursorBubbleDocument document = CursorBubbleDocument.Parse(Export(path, "composer-1"));
+
+        Assert.Empty(document.ParseProblems);
+        Assert.Equal(["ask", "reply", "code"], document.Rows.Select(static row => row.UserText));
+    }
+
+    /// <summary>Cursor writes a message again under a new rowid, so only its time says where it belongs.</summary>
+    [Fact]
+    public void WriteExport_OrdersMessagesByTimeNotByRowid()
+    {
+        string path = CreateDatabase(
+            Statement("bubbleId:composer-1:answer", """{"type":2,"text":"reply","createdAt":"2026-09-22T10:02:00.000Z"}"""),
+            Statement("bubbleId:composer-1:message", """{"type":1,"text":"ask","createdAt":"2026-09-22T10:01:00.000Z"}"""),
+            Statement("bubbleId:composer-1:same-time", """{"type":2,"text":"more","createdAt":"2026-09-22T10:02:00.000Z"}"""));
+
+        using JsonDocument document = JsonDocument.Parse(Export(path, "composer-1"));
+
+        Assert.Equal(
+            ["bubbleId:composer-1:message", "bubbleId:composer-1:answer", "bubbleId:composer-1:same-time"],
+            document.RootElement.EnumerateArray().Select(static bubble => bubble.GetProperty("bubble_key").GetString()));
+    }
+
+    [Fact]
+    public void WriteExport_ReadsTheModelAndTheSizesFromTheMessageAndItsConversation()
+    {
+        string path = CreateDatabase(
+            Statement("composerData:composer-1", """{"modelConfig":{"modelName":"model-s"},"subagentInfo":{"subagentTypeName":"x"},"contextTokenLimit":256000,"contextTokensUsed":41000}"""),
+            Statement("composerData:composer-2", """{"modelConfig":{"modelName":"model-m"},"contextTokenLimit":1}"""),
+            Statement("bubbleId:composer-1:b1", """{"type":1,"text":"ask","createdAt":"2026-09-22T10:01:00.000Z","modelInfo":{"modelName":"model-a"},"contextWindowStatusAtCreation":{"tokenLimit":300000,"tokensUsed":900}}"""),
+            Statement("bubbleId:composer-1:b2", """{"type":1,"text":"done","createdAt":"2026-09-22T10:02:00.000Z","isSimulatedMsg":true}"""),
+            Statement("bubbleId:composer-2:b1", """{"type":1,"text":"ask","createdAt":"2026-09-22T10:01:00.000Z"}"""),
+            Statement("bubbleId:composer-3:b1", """{"type":1,"text":"ask","createdAt":"2026-09-22T10:01:00.000Z"}"""));
+
+        CursorBubbleRow[] rows = [.. Rows("composer-1"), .. Rows("composer-2"), .. Rows("composer-3")];
+
+        Assert.Equal(4, rows.Length);
+        Assert.Equal(("model-a", null, 300_000L, 900d), (rows[0].Model, rows[0].Simulated, rows[0].OpeningContextLimit, rows[0].OpeningContextUsed));
+        Assert.Equal((null, 1L, null, null), (rows[1].Model, rows[1].Simulated, rows[1].OpeningContextLimit, rows[1].OpeningContextUsed));
+        Assert.All(rows[..2], static row => Assert.Equal(("model-s", 256_000L, 41_000d), (row.SubagentModel, row.ConversationContextLimit, row.ConversationContextUsed)));
+
+        // A conversation a person started can name a model that was only chosen for the next message.
+        Assert.Equal((null, 1L, null), (rows[2].SubagentModel, rows[2].ConversationContextLimit, rows[2].ConversationContextUsed));
+        Assert.Equal((null, null, null), (rows[3].SubagentModel, rows[3].ConversationContextLimit, rows[3].ConversationContextUsed));
+
+        IReadOnlyList<CursorBubbleRow> Rows(string composerId) => CursorBubbleDocument.Parse(Export(path, composerId)).Rows;
+    }
+
+    [Fact]
+    public void ListConversations_ReadsTheContextMeterAndListsAConversationWhoseDataIsUnreadable()
+    {
+        string path = CreateDatabase(
+            Statement("composerData:composer-1", """{"contextTokenLimit":256000,"contextTokensUsed":41000}"""),
+            Statement("composerData:composer-2", "{not json"),
+            Statement("bubbleId:composer-1:b1", Bubble(1, 1, 1)),
+            Statement("bubbleId:composer-2:b1", Bubble(1, 1, 1)));
+
+        Assert.Equal(["1-3-256000-41000", "1-4"], ListConversations(path).Select(static conversation => conversation.RevisionToken));
     }
 
     [Fact]

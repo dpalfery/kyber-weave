@@ -28,6 +28,7 @@ public class CursorSqliteConversationSourceTests
             ["composer_id"] = "composer-1",
             ["bubble_count"] = 3L,
             ["max_rowid"] = 17L,
+            ["context_reading"] = null,
         });
 
         using IHarnessSqliteDatabase database = sqlite.Open(DatabasePath);
@@ -40,6 +41,26 @@ public class CursorSqliteConversationSourceTests
         Assert.Equal("3-17", conversation.RevisionToken);
         Assert.Null(conversation.LastActivityUtc);
         Assert.Null(conversation.CompanionKey);
+    }
+
+    /// <summary>Cursor can write the size of the last turn after its last message, so a moved meter must make the conversation new.</summary>
+    [Fact]
+    public void ListConversations_PutsTheContextMeterInTheRevision()
+    {
+        InMemoryHarnessSqliteSource sqlite = new();
+        sqlite.AddDatabase(DatabasePath).AddRow("cursor-composers", new Dictionary<string, object?>
+        {
+            ["composer_id"] = "composer-1",
+            ["bubble_count"] = 3L,
+            ["max_rowid"] = 17L,
+            ["context_reading"] = "256000-41000",
+        });
+
+        using IHarnessSqliteDatabase database = sqlite.Open(DatabasePath);
+        IEnumerable<SqliteConversation> conversations =
+            new CursorSqliteConversationSource().ListConversations(Context(sqlite, database, since: null));
+
+        Assert.Equal("3-17-256000-41000", Assert.Single(conversations).RevisionToken);
     }
 
     [Fact]
@@ -64,6 +85,7 @@ public class CursorSqliteConversationSourceTests
             ["composer_id"] = "composer-3",
             ["bubble_count"] = 4L,
             ["max_rowid"] = 9L,
+            ["context_reading"] = null,
         });
         List<CollectedProblem> problems = [];
 
@@ -87,6 +109,7 @@ public class CursorSqliteConversationSourceTests
             ["composer_id"] = "composer-old",
             ["bubble_count"] = 1L,
             ["max_rowid"] = 2L,
+            ["context_reading"] = null,
         });
 
         using IHarnessSqliteDatabase database = sqlite.Open(DatabasePath);
@@ -113,8 +136,12 @@ public class CursorSqliteConversationSourceTests
             ["user_text"] = "[1, 2] is not a list of words here",
             ["text_length"] = 35L,
             ["bubble_type"] = 1L,
-            ["context_window"] = null,
-            ["code_blocks"] = null,
+            ["simulated"] = null,
+            ["opening_context_limit"] = null,
+            ["opening_context_used"] = null,
+            ["subagent_model"] = null,
+            ["conversation_context_limit"] = null,
+            ["conversation_context_used"] = null,
         });
 
         using IHarnessSqliteDatabase database = sqlite.Open(DatabasePath);
@@ -127,8 +154,12 @@ public class CursorSqliteConversationSourceTests
         Assert.Equal(JsonValueKind.Null, bubble.GetProperty("output_tokens").ValueKind);
         Assert.Equal(JsonValueKind.Null, bubble.GetProperty("model").ValueKind);
         Assert.Equal(JsonValueKind.Null, bubble.GetProperty("request_id").ValueKind);
-        Assert.Equal(JsonValueKind.Null, bubble.GetProperty("context_window").ValueKind);
-        Assert.Equal(JsonValueKind.Null, bubble.GetProperty("code_blocks").ValueKind);
+        Assert.Equal(JsonValueKind.Null, bubble.GetProperty("simulated").ValueKind);
+        Assert.Equal(JsonValueKind.Null, bubble.GetProperty("opening_context_limit").ValueKind);
+        Assert.Equal(JsonValueKind.Null, bubble.GetProperty("opening_context_used").ValueKind);
+        Assert.Equal(JsonValueKind.Null, bubble.GetProperty("subagent_model").ValueKind);
+        Assert.Equal(JsonValueKind.Null, bubble.GetProperty("conversation_context_limit").ValueKind);
+        Assert.Equal(JsonValueKind.Null, bubble.GetProperty("conversation_context_used").ValueKind);
         Assert.Equal("[1, 2] is not a list of words here", bubble.GetProperty("user_text").GetString());
         Assert.Equal(35, bubble.GetProperty("text_length").GetInt64());
         Assert.Equal(1, bubble.GetProperty("bubble_type").GetInt64());

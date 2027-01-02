@@ -18,14 +18,18 @@ namespace KyberDash.Data.Harnesses.Cursor;
 /// <param name="BubbleKey">SQLite row key (<c>bubbleId:&lt;composerId&gt;:&lt;bubbleUuid&gt;</c>).</param>
 /// <param name="InputTokens">Harness-reported input tokens (<c>tokenCount.inputTokens</c>), when present.</param>
 /// <param name="OutputTokens">Harness-reported output tokens (<c>tokenCount.outputTokens</c>), when present.</param>
-/// <param name="Model">Raw model name (<c>modelInfo.modelName</c>), when present.</param>
+/// <param name="Model">Raw model name (<c>modelInfo.modelName</c>), when present; Cursor writes it on the user's message.</param>
 /// <param name="CreatedAt">ISO-8601 UTC bubble timestamp (<c>createdAt</c>), when present.</param>
 /// <param name="RequestId">Upstream request identifier (<c>requestId</c>), when present.</param>
 /// <param name="UserText">Decoded leading bubble text excerpt (<c>text</c>, first 500 characters).</param>
 /// <param name="TextLength">Full bubble text length (<c>text_length</c>), when present.</param>
 /// <param name="BubbleType">Bubble type (<c>1</c> for user turns, otherwise assistant).</param>
-/// <param name="ContextWindow">Harness-reported context window (<c>contextWindow</c>), when present.</param>
-/// <param name="CodeBlocks">Decoded <c>codeBlocks</c> JSON array text, when present.</param>
+/// <param name="Simulated"><c>1</c> for a message Cursor sent itself (<c>isSimulatedMsg</c>), such as the end of a background task.</param>
+/// <param name="OpeningContextLimit">Context size Cursor's meter showed when the message was sent (<c>contextWindowStatusAtCreation.tokenLimit</c>).</param>
+/// <param name="OpeningContextUsed">Tokens in use the same meter showed (<c>contextWindowStatusAtCreation.tokensUsed</c>).</param>
+/// <param name="SubagentModel">Model the conversation was started with (<c>composerData</c> <c>modelConfig.modelName</c>), for a subagent only.</param>
+/// <param name="ConversationContextLimit">Context size the meter shows now (<c>composerData</c> <c>contextTokenLimit</c>).</param>
+/// <param name="ConversationContextUsed">Tokens in use the meter shows now (<c>composerData</c> <c>contextTokensUsed</c>).</param>
 public record CursorBubbleRow(
     [property: JsonPropertyName("bubble_key")] string BubbleKey,
     [property: JsonPropertyName("input_tokens")] long? InputTokens,
@@ -36,8 +40,12 @@ public record CursorBubbleRow(
     [property: JsonPropertyName("user_text")] string? UserText,
     [property: JsonPropertyName("text_length")] long? TextLength,
     [property: JsonPropertyName("bubble_type")] long? BubbleType,
-    [property: JsonPropertyName("context_window")] long? ContextWindow,
-    [property: JsonPropertyName("code_blocks")] string? CodeBlocks);
+    [property: JsonPropertyName("simulated")] long? Simulated,
+    [property: JsonPropertyName("opening_context_limit")] long? OpeningContextLimit,
+    [property: JsonPropertyName("opening_context_used")] double? OpeningContextUsed,
+    [property: JsonPropertyName("subagent_model")] string? SubagentModel,
+    [property: JsonPropertyName("conversation_context_limit")] long? ConversationContextLimit,
+    [property: JsonPropertyName("conversation_context_used")] double? ConversationContextUsed);
 
 /// <summary>
 /// Non-fatal parse problem encountered while reading a Cursor native surface.
@@ -466,8 +474,12 @@ public record CursorTranscriptDocument(
 /// opening SQLite files in unit tests is forbidden (OD-9), so the offline seam parses the exported
 /// rows directly. Only the offline-derivable semantics are ported: per-bubble usage (harness-reported
 /// counts only), composer session attribution, and <c>cursor-agent -&gt; cursor</c> normalization.
-/// Live-SQLite-only surfaces (workspace map, composer meter, agent-stream tool attachment, results
-/// cache, paged scans) are intentionally absent.
+/// Live-SQLite-only surfaces (workspace map, agent-stream tool attachment, results cache, paged scans)
+/// are intentionally absent.
+/// <para>
+/// A turn's model is the one on the user's message, and its context size is the reading of Cursor's context
+/// meter that ends the turn; <see cref="BubbleConversation"/> says when either is left unknown.
+/// </para>
 /// <para>
 /// Token counts are the ones Cursor reported, or none. A bubble whose reported counts are both zero,
 /// and every transcript turn (transcripts carry no counts), becomes a record whose tokens are not
@@ -883,8 +895,7 @@ public partial class CursorMapper : IHarnessMapper
     private static (List<BubbleTurn> Turns, List<string> ComposerOrder) BuildBubbleTurns(CursorBubbleDocument document)
     {
         List<BubbleTurn> turns = [];
-        Dictionary<string, BubbleTurn> openTurns = new(StringComparer.Ordinal);
-        HashSet<string> composerIds = new(StringComparer.Ordinal);
+        Dictionary<string, BubbleConversation> conversations = new(StringComparer.Ordinal);
         List<string> composerOrder = [];
 
         foreach (CursorBubbleRow row in document.Rows)
@@ -911,8 +922,20 @@ public partial class CursorMapper : IHarnessMapper
                 continue;
             }
 
+            if (!conversations.TryGetValue(composerId, out BubbleConversation? conversation))
+            {
+                conversation = new BubbleConversation(row);
+                conversations.Add(composerId, conversation);
+                composerOrder.Add(composerId);
+            }
+
             bool isUser = row.BubbleType == 1;
-            if (isUser || !openTurns.TryGetValue(composerId, out BubbleTurn? turn))
+            if (isUser)
+            {
+                conversation.ReceiveMessage(row);
+            }
+
+            if (isUser || conversation.OpenTurn is not BubbleTurn turn)
             {
                 turn = new BubbleTurn(
                     composerId,
@@ -920,11 +943,7 @@ public partial class CursorMapper : IHarnessMapper
                     SafeOptionalText(row.RequestId) ?? TailSegment(row.BubbleKey),
                     isUser ? row.UserText : null);
                 turns.Add(turn);
-                openTurns[composerId] = turn;
-                if (composerIds.Add(composerId))
-                {
-                    composerOrder.Add(composerId);
-                }
+                conversation.Open(turn);
             }
 
             if (!isUser && !string.IsNullOrWhiteSpace(row.UserText))
@@ -934,25 +953,20 @@ public partial class CursorMapper : IHarnessMapper
 
             turn.InputTokens += nativeInput;
             turn.OutputTokens += nativeOutput;
-            if (isUser)
-            {
-                continue;
-            }
+            turn.Model ??= NamedModel(row.Model);
+        }
 
-            string? model = string.IsNullOrWhiteSpace(row.Model) || string.Equals(row.Model, "default", StringComparison.Ordinal)
-                ? null
-                : row.Model;
-            turn.Model ??= model;
-
-            // The turn is stored under one model, so a bubble of another model has no say in its size.
-            if (model is null || string.Equals(model, turn.Model, StringComparison.Ordinal))
-            {
-                turn.ContextWindow = CollectedContextWindow.From(row.ContextWindow, "contextWindow") ?? turn.ContextWindow;
-            }
+        foreach (BubbleConversation conversation in conversations.Values)
+        {
+            conversation.Close();
         }
 
         return (turns, composerOrder);
     }
+
+    /// <summary>Returns the model Cursor named, or <see langword="null"/> when it named none or left the choice to itself (<c>default</c>).</summary>
+    private static string? NamedModel(string? model) =>
+        string.IsNullOrWhiteSpace(model) || string.Equals(model, "default", StringComparison.Ordinal) ? null : model;
 
     /// <summary>
     /// Reads the workspace from the <c>workspace.json</c> companion text (D14). Cursor writes
@@ -1126,6 +1140,68 @@ public partial class CursorMapper : IHarnessMapper
         ];
 
         return new CollectedBatch(source, sessions, records, problems);
+    }
+
+    /// <summary>Cursor's context meter at one moment: the size of the model's context and the tokens in use.</summary>
+    private sealed record MeterReading(long? Limit, double? Used);
+
+    /// <summary>
+    /// Follows one composer's messages in time order and gives each turn its model and its context size.
+    /// </summary>
+    /// <remarks>
+    /// The model can change only at a message the user sent, so the turns from one such message to the next share
+    /// its model. Cursor reads its context meter when the next message is sent, and keeps the last reading on the
+    /// conversation, so the reading that ends those turns holds their size. The reading on a message itself is still
+    /// that of the turns before it, which can be of another model.
+    /// </remarks>
+    private sealed class BubbleConversation(CursorBubbleRow row)
+    {
+        private readonly MeterReading lastReading = new(row.ConversationContextLimit, row.ConversationContextUsed);
+        private readonly List<BubbleTurn> turnsOfModel = [];
+        private string? model = NamedModel(row.SubagentModel);
+        private MeterReading? openingReading;
+        private bool hasMessage;
+
+        public BubbleTurn? OpenTurn { get; private set; }
+
+        /// <summary>Takes the model of a user message, which ends the turns of the message before it.</summary>
+        public void ReceiveMessage(CursorBubbleRow message)
+        {
+            bool keepsModel = message.Simulated == 1 || !hasMessage;
+            hasMessage = true;
+            if (string.IsNullOrWhiteSpace(message.Model) && keepsModel)
+            {
+                return;
+            }
+
+            MeterReading reading = new(message.OpeningContextLimit, message.OpeningContextUsed);
+            EndTurnsOfModel(reading, "contextWindowStatusAtCreation.tokenLimit");
+            model = NamedModel(message.Model);
+            openingReading = reading;
+        }
+
+        public void Open(BubbleTurn turn)
+        {
+            turn.Model = model;
+            turnsOfModel.Add(turn);
+            OpenTurn = turn;
+        }
+
+        public void Close() => EndTurnsOfModel(lastReading, "contextTokenLimit");
+
+        private void EndTurnsOfModel(MeterReading closingReading, string source)
+        {
+            // A meter that did not move still shows the model before, as after a turn that was stopped at once.
+            if (model is not null && closingReading != openingReading)
+            {
+                foreach (BubbleTurn turn in turnsOfModel)
+                {
+                    turn.ContextWindow = CollectedContextWindow.From(closingReading.Limit, source);
+                }
+            }
+
+            turnsOfModel.Clear();
+        }
     }
 
     private sealed class BubbleTurn(string composerId, DateTimeOffset startedAt, string anchor, string? userText)

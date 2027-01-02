@@ -671,6 +671,11 @@ Each database, file or session that was found but could not be read is listed un
 folder KyberDash has no permission to list is skipped without a message. An import that
 failed outright prints its reason instead.
 
+**Cursor chats an older version imported.** The first import after the update reads each chat in Cursor's chat database again and
+replaces what was stored: it adds the model, the context size and the answers the older version left out. A scheduled import
+does this too. `CURSOR_MALFORMED_LINE` warnings the older version recorded about `code_blocks` stay under **Problems** and can
+be ignored.
+
 While the dashboard or the tray is running, its engine owns imports. The command then imports
 nothing and exits **3**: use **Import folder history** in the dashboard or the tray instead.
 
