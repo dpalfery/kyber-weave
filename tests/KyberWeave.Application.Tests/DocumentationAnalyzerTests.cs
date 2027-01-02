@@ -9,6 +9,7 @@ using KyberWeave.Core.Docs.Analysis.Model;
 using KyberWeave.Core.Docs.Analysis.Persistence;
 using KyberWeave.Core.Docs.Graph;
 using KyberWeave.Core.Docs.Model;
+using KyberWeave.Core.Review;
 using Xunit;
 
 namespace KyberWeave.Tests;
@@ -586,6 +587,128 @@ public sealed class DocumentationAnalyzerTests
     }
 
     [Fact]
+    public async Task AnalyzeWithAChangeScopeReportsOnlyARepeatOnAChangedLineAndNamesThatLineFirst()
+    {
+        DocumentSet documents = Set(
+            Document("a-old", "docs/a-old.md", Status.Current, "The processor must retain every approved verdict."),
+            Document("b-new", "docs/b-new.md", Status.Current, "The processor must retain every approved verdict."),
+            Document("c-old", "docs/c-old.md", Status.Current, "The scheduler never starts two jobs at once."),
+            Document("d-old", "docs/d-old.md", Status.Current, "The scheduler never starts two jobs at once."));
+        int line = Extract(documents).Single(claim => claim.DocumentIdentity == "b-new").StartLine;
+
+        DocumentationAnalysisResult result = await Analyzer().AnalyzeAsync(
+            documents, Graph(documents), Config(), scope: Scope(("docs/b-new.md", line)));
+
+        AnalysisCandidate repeat = Assert.Single(result.Candidates);
+        Assert.Equal("b-new", repeat.Claims[0].DocumentIdentity);
+        Assert.Equal("/repo/docs/b-new.md", Assert.Single(result.Diagnostics.Items).FilePath);
+    }
+
+    [Fact]
+    public async Task AnalyzeWithAChangeScopeFindsANewRepeatThatTheCandidateLimitWouldCut()
+    {
+        DocumentSet documents = Set(
+        [
+            .. Enumerable.Range(0, 12).SelectMany(pair => new[]
+            {
+                Document($"left-{pair}", $"docs/left-{pair}.md", Status.Current, $"Rule {pair} keeps every approved verdict in place."),
+                Document($"right-{pair}", $"docs/right-{pair}.md", Status.Current, $"Rule {pair} keeps every approved verdict in place.")
+            })
+        ]);
+        IReadOnlyList<Claim> claims = Extract(documents);
+
+        foreach (int pair in Enumerable.Range(0, 12))
+        {
+            int line = claims.Single(claim => claim.DocumentIdentity == $"left-{pair}").StartLine;
+            DocumentationAnalysisResult result = await Analyzer().AnalyzeAsync(
+                documents, Graph(documents), Config(maxCandidates: 1), scope: Scope(($"docs/left-{pair}.md", line)));
+
+            Assert.Equal($"left-{pair}", Assert.Single(result.Candidates).Claims[0].DocumentIdentity);
+        }
+    }
+
+    [Fact]
+    public async Task AnalyzeWithAChangeScopeLeavesOutARepeatWhenOnlyAnotherLineOfTheFileChanged()
+    {
+        DocumentSet documents = Set(
+            Document("first", "docs/first.md", Status.Current, "The processor must retain every approved verdict."),
+            Document("second", "docs/second.md", Status.Current, "The processor must retain every approved verdict."));
+
+        DocumentationAnalysisResult result = await Analyzer().AnalyzeAsync(
+            documents, Graph(documents), Config(), scope: Scope(("docs/first.md", 500)));
+
+        Assert.Empty(result.Candidates);
+    }
+
+    [Fact]
+    public async Task AnalyzeWithAChangeScopeReportsARepeatThatRemovingALineCreated()
+    {
+        DocumentSet documents = Set(
+            Document("whole", "docs/whole.md", Status.Current, "The processor must retain every approved verdict."),
+            Document("trimmed", "docs/trimmed.md", Status.Current, "The processor must retain every approved verdict."));
+        int line = Extract(documents).Single(claim => claim.DocumentIdentity == "trimmed").EndLine;
+
+        DocumentationAnalysisResult result = await Analyzer().AnalyzeAsync(
+            documents,
+            Graph(documents),
+            Config(),
+            scope: ChangedLineScope.FromPatch(
+                "/repo",
+                $"+++ b/docs/trimmed.md\n@@ -{line + 1} +{line},0 @@\n-It answers after that.\n",
+                [new ChangedPath("docs/trimmed.md", ChangeKind.Modified)]));
+
+        Assert.Equal("trimmed", Assert.Single(result.Candidates).Claims[0].DocumentIdentity);
+    }
+
+    /// <summary>
+    /// Text with no blank line above it can belong to the block above: under a table it is one more row. Removing that
+    /// block makes it a claim, so the change created the repeat. Where it was a claim before, the repeat is an old one.
+    /// </summary>
+    [Theory]
+    [InlineData("| a | b |\n|---|---|\n| 1 | 2 |", false)]
+    [InlineData("| a | b |\n|---|---|\n| 1 | 2 |\n", true)]
+    [InlineData("<div>note</div>", false)]
+    [InlineData("Its first words", false)]
+    [InlineData("```\ncode\n```", true)]
+    [InlineData("A heading\n---", true)]
+    public void RemovingTheBlockAboveTouchesOnlyTextThatWasNotAClaimBefore(string above, bool wasAClaim)
+    {
+        const string text = "The processor must retain every approved verdict.";
+        DocumentModel before = Document("cut", "docs/cut.md", Status.Current, $"{above}\n{text}");
+        Claim after = Assert.Single(Extract(Set(Document("cut", "docs/cut.md", Status.Current, text))));
+        string[] removed = above.Split('\n');
+
+        ChangedLineScope scope = ChangedLineScope.FromPatch(
+            "/repo",
+            $"+++ b/docs/cut.md\n@@ -{after.StartLine},{removed.Length} +{after.StartLine - 1},0 @@\n-{string.Join("\n-", removed)}\n",
+            [new ChangedPath("docs/cut.md", ChangeKind.Modified)]);
+
+        Assert.Equal(wasAClaim, Extract(Set(before)).Any(claim => claim.Text == after.Text));
+        Assert.Equal(!wasAClaim, scope.Touches(after));
+    }
+
+    [Fact]
+    public async Task AnalyzeWithAChangeScopeLeavesOutTerminology()
+    {
+        DocumentSet documents = Set(
+            Document("gameplay", "docs/gameplay.md", Status.Current, "The gameplay loop measures live-test runtime.", component: "Gameplay"),
+            Document("automation", "docs/automation.md", Status.Current, "The Codex loop consumes model tokens.", component: "Automation"));
+        FirstPairCandidateSource source = new FirstPairCandidateSource(CandidateSourceKind.Graph, lexical: 0.10, graph: 1);
+        ChangedLineScope everything = ChangedLineScope.FromPatch("/repo", string.Empty, [new ChangedPath("docs/gameplay.md", ChangeKind.Untracked)]);
+
+        DocumentationAnalysisResult whole = await Analyzer([source]).AnalyzeAsync(documents, Graph(documents), Config());
+        DocumentationAnalysisResult scoped = await Analyzer([source]).AnalyzeAsync(documents, Graph(documents), Config(), scope: everything);
+
+        Assert.Contains(whole.Candidates, candidate => candidate.Kind == AnalysisRuleKind.Terminology);
+        Assert.Empty(scoped.Candidates);
+    }
+
+    private static ChangedLineScope Scope(params (string Path, int Line)[] changed) => ChangedLineScope.FromPatch(
+        "/repo",
+        string.Concat(changed.Select(item => $"+++ b/{item.Path}\n@@ -{item.Line} +{item.Line} @@\n-old\n+new\n")),
+        [.. changed.Select(item => new ChangedPath(item.Path, ChangeKind.Modified))]);
+
+    [Fact]
     public async Task AnalyzeSameContentPairAcrossLocationsMergesEveryDistinctEvidenceClaim()
     {
         DocumentSet documents = Set(
@@ -699,6 +822,34 @@ public sealed class DocumentationAnalyzerTests
 
         ClaimPairCandidate pair = Assert.Single(result.Pairs);
         Assert.True(PairIdentities(pair).SetEquals(["high-a", "high-b"]));
+    }
+
+    [Theory]
+    [InlineData(DocsAnalysisSearchMode.HighRecall)]
+    [InlineData(DocsAnalysisSearchMode.Hybrid)]
+    public void EmbeddingCandidateCapKeepsHighestScoringPairs(DocsAnalysisSearchMode mode)
+    {
+        IReadOnlyList<Claim> claims = Extract(Set(
+            Document("low-a", "docs/00-low-a.md", Status.Current, "The first claim is about one thing."),
+            Document("low-b", "docs/01-low-b.md", Status.Current, "The second claim is about another thing."),
+            Document("high-a", "docs/02-high-a.md", Status.Current, "The third claim is about a shared subject."),
+            Document("high-b", "docs/03-high-b.md", Status.Current, "The fourth claim is about that shared subject.")));
+        float[][] vectors = [[1f, 0f, 0f], [0.5f, 0.9f, 0f], [0f, 0f, 1f], [0f, 0.1f, 1f]];
+        StoredEmbedding[] embeddings =
+        [
+            .. vectors.Select((vector, index) => new StoredEmbedding(new EmbeddingCacheKey(claims[index].ContextualHash, "test", "test", 3, "f32"), vector))
+        ];
+        ClaimPairCandidate[] seeds =
+        [
+            new(claims[0], claims[1], CandidateSourceKind.Lexical, new CandidateScore(0.1, null, 0)),
+            new(claims[2], claims[3], CandidateSourceKind.Lexical, new CandidateScore(0.1, null, 0))
+        ];
+
+        ClaimCandidateSourceResult result = EmbeddingCandidateBuilder.Build(
+            claims, embeddings, seeds, Config(mode: mode, maxCandidates: 1).Search);
+
+        Assert.True(result.Truncated);
+        Assert.True(PairIdentities(Assert.Single(result.Pairs)).SetEquals(["high-a", "high-b"]));
     }
 
     [Fact]

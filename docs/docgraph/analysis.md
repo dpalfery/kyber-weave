@@ -101,8 +101,23 @@ the claim or rubric does.
 ## CLI and exit behavior
 
 ```bash
-kyber-weave docs integrity-check . [--fail-on none|warning|error]
+kyber-weave docs integrity-check . [--base <ref>] [--fail-on none|warning|error]
 ```
+
+`--base <ref>` reports only the repeated and conflicting claims in which at least one line was added, edited
+or removed since the merge base with that ref; commits, uncommitted edits and untracked files all count. Use it
+as a gate on a corpus that already has findings. Ambiguous terminology is left out, because a term's senses
+come from the whole corpus and not from one change. When git cannot describe the change — an unknown
+ref, a shallow checkout, no git — the run fails with `KW-DOC-ANALYSIS-007` whatever `--fail-on` says.
+
+`max-candidates` limits a run in two places, and a run that exceeded either limit reports `truncated`. Each
+source (graph, lexical, embedding) first selects pairs: the graph and lexical sources, and the embedding source in
+`high-recall` mode, take at most `max-neighbors-per-claim` for each claim, and in the other modes the embedding
+source scores only the pairs the first two found. Of the pairs it selected, each source keeps the `max-candidates`
+with the highest scores. A near-repeat or a conflict can therefore be missed; word-for-word repeats do not come from
+these sources. The report
+then lists at most `max-candidates` findings, word-for-word repeats included. `--base` is applied before this
+second limit, so only a change with more findings than that can lose one.
 
 JSON, SARIF, and Markdown output include related locations for clustered evidence; table
 output shows the primary location and a related-location count. When the table would bury

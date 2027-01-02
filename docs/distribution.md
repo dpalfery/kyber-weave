@@ -758,8 +758,8 @@ Findings upload as SARIF to the GitHub Security tab (`security-events: write`). 
 covers NuGet, GitHub Actions, and the npm wrapper weekly. NuGet Audit is on for transitive
 packages; HIGH/CRITICAL advisories fail restore under `TreatWarningsAsErrors`.
 
-`docs drift` stays a local/author gate until CI can provision a CodeGraph index — see
-[the workflow runbook](ci-pipelines/workflows-runbook.md).
+CI also runs `docs drift` over a CodeGraph index it builds in the job, and fails a change that
+copies a statement the docs already make word for word — see [the workflow runbook](ci-pipelines/workflows-runbook.md).
 
 ## Smoke tests
 

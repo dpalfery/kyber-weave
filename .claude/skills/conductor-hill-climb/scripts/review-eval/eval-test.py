@@ -3,7 +3,7 @@
 
 No test starts an agent or a scanner: every outside program is replaced.
 """
-import io, json, os, pathlib, subprocess, sys, tempfile, unittest
+import io, json, os, pathlib, re, shutil, subprocess, sys, tempfile, unittest
 from contextlib import redirect_stdout
 from unittest import mock
 
@@ -13,6 +13,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
 import front
 import review_eval
+import skeptic
 
 
 def usage(nano):
@@ -33,6 +34,11 @@ class Case(unittest.TestCase):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text)
         return path
+
+    def case(self):
+        """A case as "prepare" leaves it: the code and what the reviewer is given."""
+        self.put("cases/a/pack/request.md", "do it\n")
+        (self.work / "cases/a/tree").mkdir(exist_ok=True)
 
     def quietly(self, call, *args):
         out = io.StringIO()
@@ -96,6 +102,34 @@ class Completion(Case):
         self.put("runs/plain-a-1/review.md", "an earlier turn\n")
         self.assertIn("FAILED", review_eval.unfinished(out))
 
+    def test_effort_and_cap_reach_copilot_only_when_set(self):
+        for effort, cap, wanted in ((None, None, []), ("max", "500", ["--reasoning-effort", "max", "--max-ai-credits", "500"])):
+            sent = []
+
+            def fake(command, **_):
+                sent.extend(command)
+                return subprocess.CompletedProcess(command, 0)
+
+            out = self.work / f"runs/plain-{effort}-1"
+            out.mkdir(parents=True)
+            with mock.patch.object(review_eval.subprocess, "run", fake), mock.patch.multiple(review_eval, EFFORT=effort, CAP=cap):
+                self.quietly(review_eval.launch, out, "review", "prompt", self.work, self.work, False)
+            start = sent.index("--model") + 2
+            self.assertEqual(sent[start:sent.index("--available-tools")], wanted)
+
+    def test_a_pass_gets_the_whole_skill_and_only_its_own_part(self):
+        self.case()
+        self.put("cases/a/pack/diff.patch", patch_for("a.cs", ["x"]))
+        prompts = {}
+        with mock.patch.object(review_eval, "launch", side_effect=lambda out, step, prompt, *_, **__: prompts.update({out.name: prompt})):
+            for kind in ("skeptic", *review_eval.PASSES):
+                review_eval.run(kind, "a")
+        heading = {"code": "# Your part: the code", "tests": "# Your part: the tests", "docs": "# Your part: the documents"}
+        for kind in ("skeptic", *review_eval.PASSES):
+            prompt = prompts[f"{kind}-a-1"]
+            self.assertIn("WHO WROTE THIS CODE", prompt)
+            self.assertEqual([k for k, h in heading.items() if h in prompt], [kind] if kind in heading else [])
+
     def test_a_reply_that_is_not_text_is_no_reply(self):
         self.assertEqual(review_eval.unfinished(self.launch(0, content=42)), "INCOMPLETE")
 
@@ -141,9 +175,6 @@ class Completion(Case):
 
 
 class Replies(Case):
-    def case(self):
-        self.put("cases/a/pack/request.md", "do it\n")
-
     def test_the_form_the_prompts_ask_for_is_the_form_the_parsers_read(self):
         for name in ("plain.md", "skeptic-task.md"):
             example = next(line for line in (review_eval.HERE / name).read_text().splitlines() if line.startswith("- **"))
@@ -251,14 +282,14 @@ class Inputs(Case):
         launch.assert_not_called()
 
     def test_runs_that_need_saved_checks_stop_without_them(self):
-        self.put("cases/a/pack/request.md", "do it\n")
+        self.case()
         for kind in ("replay", "single", "loop"):
             with self.assertRaises(SystemExit, msg=kind):
                 review_eval.run(kind, "a")
             self.assertFalse((self.work / f"runs/{kind}-a-1").exists())
 
     def test_replay_checks_what_the_listed_run_saved(self):
-        self.put("cases/a/pack/request.md", "do it\n")
+        self.case()
         self.put("runs/listed-a-1/pack/check-1.md", "C001 | B01 | f:1 | x | y\n")
         with mock.patch.object(review_eval, "checking") as checking:
             review_eval.run("replay", "a")
@@ -370,11 +401,10 @@ class Selection(Case):
     def test_a_change_that_only_deletes_still_gets_the_general_questions(self):
         self.assertIn("often-missed", front.questions(self.work, []))
 
-    def test_a_typescript_pack_gets_the_seam_rules(self):
-        with mock.patch.object(review_eval, "git", return_value="### 15. Seams\nrule\n"):
-            for name in ("a.ts", "a.tsx"):
-                self.assertIn("Seams", review_eval.rules_for(self.work, "base", [name]), name)
-                self.assertIn(15, review_eval.TECH[pathlib.Path(name).suffix])
+    def test_a_review_gets_every_section_of_the_rules(self):
+        rules = "# Review guidance\n## Ground rules\nx\n### 4. Unbounded work\ny\n## Severity overrides\nz\n"
+        with mock.patch.object(review_eval, "git", return_value=rules):
+            self.assertEqual(review_eval.rules_for(self.work, "base"), rules)
 
     def test_a_table_that_matches_nothing_still_filters(self):
         text = "## Ground rules\nx\n### 2. Other\ny\n### By technology\n| Technology | Files | Take these sections |\n|---|---|---|\n| csharp | `*.cs` | 2 |\n"
@@ -421,6 +451,298 @@ class Tools(Case):
         self.assertEqual(len(self.analysed(*others, self.result([where]))), 1)
 
 
+class Walk(Case):
+    def change(self):
+        return "".join(patch_for(name, ["x"]) for name in ("src/A.cs", "src/B.cs", "tests/ATests.cs", "docs/a.md", "src/app.lock"))
+
+    def walked(self, reply, held=0):
+        pack = self.put("runs/walk-kw-1-1/pack/diff.patch", self.change()).parent
+        self.put("runs/walk-kw-1-1/pack/rules.md", "# Rules\n")
+        sent = []
+
+        def launch(out, step, prompt, *_, session, **__):
+            sent.append((step, session, prompt))
+            return reply(step, prompt)
+        with mock.patch.object(review_eval, "launch", launch), mock.patch.object(review_eval, "session_tokens", return_value=(held, False)):
+            self.quietly(review_eval.walking, pack.parent, self.work, pack)
+        return pack.parent, sent
+
+    def test_each_file_goes_to_its_own_questions_and_lock_files_to_none(self):
+        parts = [(part, title) for part, title, _ in review_eval.walk_items(self.change(), self.work)]
+        self.assertEqual(parts, [("code", "src/A.cs"), ("code", "src/B.cs"), ("tests", "tests/ATests.cs"), ("docs", "docs/a.md")])
+        for name, part in (("src/latest.cs", "code"), ("src/Contest.cs", "code"), ("dash/Store.Tests/Fake.cs", "tests"), ("ui/a.spec.ts", "tests"), ("scripts/eval-test.py", "tests")):
+            self.assertEqual(review_eval.part_of(name), part, name)
+
+    def test_a_large_change_is_cut_between_hunks_and_a_small_one_is_not(self):
+        diff = patch_for("src/A.cs", ["x" * 60]) + "@@ -9 +9 @@\n+" + "y" * 60 + "\n"
+        self.assertEqual(len(review_eval.walk_items(diff, self.work)), 1)
+        with mock.patch.object(skeptic, "ITEM_TOKENS", 20):
+            self.assertEqual([title for _, title, _ in review_eval.walk_items(diff, self.work)], ["src/A.cs, part 1 of 2", "src/A.cs, part 2 of 2"])
+
+    def test_a_change_is_handed_over_inside_its_file(self):
+        self.put("src/A.cs", "\n".join(f"line {n}" for n in range(1, 1001)))
+        diff = "diff --git a/src/A.cs b/src/A.cs\n--- a/src/A.cs\n+++ b/src/A.cs\n@@ -500,2 +500,2 @@\n line 500\n-old\n+line 501\n"
+        rows = review_eval.walk_items(diff, self.work)[0][2].splitlines()
+        self.assertEqual(rows[1:3], ["...", "   440 line 440"])
+        at = rows.index("-      old")
+        self.assertEqual(rows[at + 1], "+  501 line 501")
+        self.assertNotIn("   600 line 600", rows)
+
+    def test_a_new_session_hears_what_was_reported_before(self):
+        _, sent = self.walked(lambda step, _: "- **Major** — `src/A.cs:1`: breaks" if step == "macro-1" else "Nothing found.", held=review_eval.WALK_TOKENS + 1)
+        prompts = {step: prompt for step, _, prompt in sent}
+        self.assertNotIn("`src/A.cs:1`: breaks", prompts["macro-1"])
+        self.assertIn("`src/A.cs:1`: breaks", prompts["macro-2"])
+
+    def test_instructions_are_sent_once_for_a_session(self):
+        _, sent = self.walked(lambda *_: "Nothing found.")
+        macro = [prompt for step, _, prompt in sent if step.startswith("macro")]
+        self.assertEqual(len(macro), len(review_eval.MACRO))
+        self.assertEqual([("How to work on an item" in prompt) for prompt in macro], [True, False, False, False])
+        self.assertEqual(len({session for step, session, _ in sent if step.startswith("macro")}), 1)
+
+    def test_a_full_session_is_replaced_and_the_new_one_gets_the_instructions(self):
+        _, sent = self.walked(lambda *_: "Nothing found.", held=review_eval.WALK_TOKENS + 1)
+        macro = [(step, "How to work on an item" in prompt) for step, _, prompt in sent if step.startswith("macro")]
+        self.assertEqual(macro, [(f"macro-{n}", True) for n in range(1, 5)])
+
+    def test_promises_reach_the_last_step_and_each_line_its_own_heading(self):
+        answer = "- **Major** — `src/A.cs:1`: breaks\n- **Old minor** — `src/A.cs:2`: was there\n- **Not proven** — `src/A.cs:3`: maybe\n- **Promise** — `src/A.cs:4`: now throws"
+        out, sent = self.walked(lambda step, _: "Nothing found." if step.startswith("macro") else answer)
+        first = next(prompt for step, _, prompt in sent if step.startswith("macro"))
+        self.assertIn("`src/A.cs:4`: now throws", first)
+        review = (out / "review.md").read_text()
+        self.assertLess(review.index("breaks"), review.index("# Old problems"))
+        self.assertLess(review.index("# Old problems"), review.index("was there"))
+        self.assertLess(review.index("# Not proven"), review.index("maybe"))
+        self.assertNotIn("now throws", review)
+
+    def test_an_answer_that_stays_unreadable_is_not_counted(self):
+        out, _ = self.walked(lambda *_: "Looks fine to me.")
+        self.assertIn("FAILED", review_eval.unfinished(out))
+
+    def test_a_failed_launch_gives_the_item_to_a_new_session_once(self):
+        seen = []
+
+        def reply(step, _):
+            seen.append(step)
+            if step == "docs1-1":
+                self.put("runs/walk-kw-1-1/docs1-1.failed", "x")
+                sys.exit("no")
+            return "Nothing found."
+        out, _ = self.walked(reply)
+        self.assertIn("docs1-2", seen)
+        self.assertIsNone(review_eval.unfinished(out))
+
+
+class Flow(Case):
+    def sent(self, names, request="do it\n"):
+        pack = self.put("runs/flow-kw-1-1/pack/diff.patch", "".join(patch_for(name, ["x"]) for name in names)).parent
+        self.put("runs/flow-kw-1-1/pack/rules.md", "# Rules\n\n- Use `{x}`.\n")
+        self.put("runs/flow-kw-1-1/pack/request.md", request)
+        prompts, tools = {}, {}
+
+        def launch(out, step, prompt, *_, docs=False, **__):
+            prompts[step], tools[step] = prompt, docs
+            return f"- **Major** — `src/{step}.cs:1`: breaks"
+        with mock.patch.object(review_eval, "launch", launch), mock.patch.object(skeptic, "repeated", return_value=""):
+            self.quietly(review_eval.flow, pack.parent, self.work, pack)
+        return prompts, tools, (pack.parent / "review.md").read_text()
+
+    def test_each_track_gets_its_files_its_question_and_its_tools(self):
+        prompts, tools, review = self.sent(["src/A.cs", "src/B.cs", "tests/ATests.cs", "docs/a.md"])
+        self.assertEqual(sorted(prompts), ["code1", "docs1", "plan1", "tests1"])
+        self.assertIn("## src/B.cs", prompts["code1"])
+        self.assertNotIn("ATests.cs", prompts["code1"])
+        for step, prompt in prompts.items():
+            self.assertIn(f"Your part is the {dict(docs='documents').get(step[:-1], step[:-1])}.", prompt)
+            for name in re.findall(r"`((?:code|docs)_\w+)`", prompt):
+                self.assertIn(name, tools[step])
+        self.assertIn("`src/plan1.cs:1`: breaks", review)
+
+    def test_the_documents_are_reviewed_when_the_change_has_none(self):
+        self.assertIn("- `src/A.cs`", self.sent(["src/A.cs"])[0]["docs1"])
+
+    def test_the_plan_track_gets_the_plans_the_change_edits_or_the_request_names(self):
+        for name in ("docs/plans/p.md", "docs/plans/README.md", "docs/adr/0072-x.md", "docs/guide.md"):
+            self.put(name, "x\n")
+        plan = self.sent(["src/A.cs", "docs/plans/p.md", "docs/plans/README.md", "docs/guide.md"], "Amends ADR 0072.\n")[0]["plan1"]
+        listed = plan.split("## The plans and decision records")[1].split("The changed files:")[0]
+        self.assertEqual(re.findall(r"`(.+?)`", listed), ["docs/plans/p.md", "docs/adr/0072-x.md"])
+
+    def test_only_repeats_on_a_changed_line_are_handed_over(self):
+        place = lambda name, line: {"file": f"{self.work}/{name}", "startLine": line, "endLine": line}
+        found = [{"message": "Same claim.", **place("docs/a.md", 1), "relatedLocations": [place("docs/b.md", 9)]},
+                 {"message": "Far away.", **place("docs/a.md", 90), "relatedLocations": [place("docs/b.md", 1)]}]
+        with mock.patch.object(review_eval.subprocess, "run", return_value=mock.Mock(stdout=json.dumps({"findings": found}))):
+            told = skeptic.repeated(patch_for("docs/a.md", ["x"]), self.work)
+        self.assertIn("- Same claim. `docs/a.md:1`, `docs/b.md:9`", told)
+        self.assertNotIn("Far away", told)
+
+    def test_a_short_file_with_very_long_lines_is_not_handed_over_whole(self):
+        shown = review_eval.in_place(["x" * 5000] * 40, ["@@ -20,0 +20,1 @@\n+" + "x" * 5000 + "\n"], 1)
+        self.assertEqual(shown.count("x" * 5000), 3)
+
+    def test_a_long_list_is_cut_between_files(self):
+        with mock.patch.object(skeptic, "ITEM_TOKENS", 10):
+            self.assertEqual([len(some) for some in review_eval.lists_of([("a", "x" * 30), ("b", "x" * 10), ("c", "x" * 10)])], [2, 1])
+
+
+
+class Team(Case):
+    """The new version. Its script has its own tests, in .claude/kw-skeptic/skeptic-test.py."""
+
+    def team(self, reply, leave=True):
+        tree, pack = self.work / "cases/a/tree", self.work / "runs/team-a-1/pack"
+        self.put("runs/team-a-1/pack/request.md", "do it\n")
+        tree.mkdir(parents=True)
+        calls = []
+
+        def launch(out, step, prompt, *_, **named):
+            calls.append((prompt, named))
+            if leave:
+                self.put("cases/a/tree/.agent_scratchpad/kw-skeptic/x/review.md", reply)
+                self.said(tree / ".agent_scratchpad/kw-skeptic/x")
+            return reply
+        with mock.patch.object(review_eval, "launch", launch):
+            review_eval.team(pack.parent, tree, pack, "abc123")
+        return calls[0], pack.parent, tree
+
+    def test_one_call_with_the_contract_starts_the_agent_with_every_tool_its_workers_need(self):
+        (prompt, named), out, tree = self.team("STATUS: COMPLETE")
+        self.assertEqual(prompt, f"repo: {tree}\nbase: abc123\nrequest: {out}/pack/request.md")
+        self.assertEqual(named["agent"], "kw-skeptic")
+        worker = (review_eval.CLAUDE / "agents/kw-skeptic-worker.md").read_text()
+        for tool in named["docs"]:
+            self.assertIn(f"mcp__kw-docs__{tool}, ", worker)
+            self.assertRegex(worker, rf"kw-docs/{tool}[,\]]")
+
+    def test_the_agents_come_from_this_checkout_and_find_the_script_there(self):
+        self.team("STATUS: COMPLETE")
+        text = (self.work / "home/agents/kw-skeptic.agent.md").read_text()
+        place = re.search(r"The script is `([^`]+)`", text)[1]
+        self.assertTrue(pathlib.Path(place).is_file(), place)
+
+    def test_an_agent_that_starts_others_keeps_its_own_tools_and_cannot_push(self):
+        out = self.put("runs/team-a-1/pack/request.md", "do it\n").parents[1]
+        with mock.patch.object(review_eval.subprocess, "run", return_value=mock.Mock(returncode=0)) as run:
+            self.quietly(lambda: review_eval.launch(out, "team", "go", self.work, out / "pack", agent="kw-skeptic", docs=["code_find_symbol_definition"]))
+        command = run.call_args.args[0]
+        self.assertEqual(command[command.index("--agent") + 1], "kw-skeptic")
+        self.assertNotIn("--available-tools", command)
+        self.assertIn("shell(git push)", command)
+        self.assertEqual(list(json.loads(command[command.index("--additional-mcp-config") + 1])["mcpServers"]), ["kw-docs"])
+
+    def test_what_the_workers_wrote_leaves_the_code_folder(self):
+        _, out, tree = self.team("STATUS: COMPLETE")
+        self.assertTrue((out / "work/x/review.md").is_file())
+        self.assertFalse((tree / ".agent_scratchpad/kw-skeptic").exists())
+
+    def stopped(self, launch):
+        """A run whose temporary folder is its own, as (the run's folder, the code, what it said when it stopped)."""
+        tree, pack = self.work / "cases/a/tree", self.work / "runs/team-a-1/pack"
+        tree.mkdir(parents=True)
+        (self.work / "tmp").mkdir(exist_ok=True)
+        self.put("runs/team-a-1/pack/request.md", "do it\n")
+        with mock.patch.object(tempfile, "tempdir", str(self.work / "tmp")), mock.patch.object(review_eval, "launch", launch):
+            try:
+                self.quietly(review_eval.team, pack.parent, tree, pack, "abc123")
+            except SystemExit as stop:
+                return pack.parent, tree, str(stop)
+        return pack.parent, tree, None
+
+    def said(self, *folders):
+        """The log of a run whose script named these folders."""
+        self.put("runs/team-a-1/team.jsonl", "".join(json.dumps({"output": f"work: {folder}\nstart: code1"}) + "\n" for folder in folders))
+
+    def test_the_log_names_the_folders_of_its_own_run(self):
+        for folder in ("/tmp/a b/20270101-1-x_y", "C:\\tmp\\new\\20270101-1-x_y", '/t/\u00e9 "q"/20270101-1-x_y'):
+            for after in ("\nstart: code1 | /else/where", ".", ""):
+                self.assertEqual(review_eval.own_folders(json.dumps({"output": f"work: {folder}{after}"})), {"20270101-1-x_y"}, folder + after)
+        self.assertEqual(review_eval.own_folders(json.dumps({"output": "ls: /tmp/20270101-1-x_y"})), set())
+
+    def test_what_the_workers_wrote_is_kept_when_the_run_stops_or_the_folder_is_outside_the_code(self):
+        inside, outside = self.work / "cases/a/tree/.agent_scratchpad/kw-skeptic", self.work / "tmp"
+
+        def launch(*_, **__):
+            for folder in (inside / "mine", outside / "kw-skeptic-mine", outside / "kw-skeptic-of_another_run"):
+                self.put(folder / "review.md", "x")
+            self.said(inside / "mine", outside / "kw-skeptic-mine")
+            sys.exit("copilot stopped")
+        out, tree, why = self.stopped(launch)
+        self.assertEqual(why, "copilot stopped")
+        self.assertEqual(sorted(path.name for path in (out / "work").iterdir()), ["kw-skeptic-mine", "mine"])
+        self.assertTrue((outside / "kw-skeptic-of_another_run/review.md").is_file())
+        self.assertFalse(inside.exists())
+
+    def test_a_folder_the_log_does_not_name_stays(self):
+        inside = self.work / "cases/a/tree/.agent_scratchpad/kw-skeptic"
+
+        def launch(*_, **__):
+            self.put(inside / "of-another-run/review.md", "x")
+            return "STATUS: COMPLETE"
+        out, *_ = self.stopped(launch)
+        self.assertTrue((inside / "of-another-run/review.md").is_file())
+        self.assertFalse((out / "work").exists())
+
+    def test_a_work_folder_that_cannot_be_moved_is_named_and_stops_nothing(self):
+        inside, move = self.work / "cases/a/tree/.agent_scratchpad/kw-skeptic", shutil.move
+
+        def launch(*_, **__):
+            for name in ("one", "two", "three"):
+                self.put(inside / name / "review.md", "x")
+            self.said(inside / "one", inside / "two", inside / "three")
+            return "STATUS: COMPLETE"
+
+        def moved(place, goal):
+            if place.name == "two":
+                raise PermissionError("locked")
+            return move(place, goal)
+        with mock.patch.object(shutil, "move", moved), mock.patch("builtins.print") as said:
+            out, _, why = self.stopped(launch)
+        self.assertIsNone(why)
+        self.assertEqual((out / "review.md").read_text(), "STATUS: COMPLETE\n")
+        self.assertEqual(sorted(path.name for path in (out / "work").iterdir()), ["one", "three"])
+        self.assertIn(f"{inside / 'two'} could not be moved: locked", " ".join(str(call.args[0]) for call in said.call_args_list))
+
+    def test_a_run_says_what_is_wrong_with_its_name_or_number(self):
+        with mock.patch.object(review_eval, "load_cases", return_value={"a": {"id": "a"}}):
+            for kind in ("team", "listed"):
+                with self.assertRaisesRegex(SystemExit, "no case b in"):
+                    review_eval.run(kind, "b")
+        self.put("runs/flow-a-1/review.md", "No findings.\n")
+        with self.assertRaisesRegex(SystemExit, "flow-a-1: there is a run with this number"):
+            review_eval.run("flow", "a", "1")
+        with self.assertRaisesRegex(SystemExit, "cases/b: this case is not prepared"):
+            review_eval.run("flow", "b")
+        self.case()
+        with self.assertRaisesRegex(SystemExit, "listed-a-1/review.md: no saved reply"):
+            review_eval.run("remerge", "a")
+        self.assertEqual([path.name for path in (self.work / "runs").iterdir()], ["flow-a-1"])
+
+    def test_a_run_without_the_documentation_check_stops_before_it_costs_anything(self):
+        pack = self.put("runs/flow-a-1/pack/diff.patch", patch_for("docs/a.md", ["x"])).parent
+        for name in ("rules.md", "request.md"):
+            self.put(f"runs/flow-a-1/pack/{name}", "x\n")
+        said = lambda text: {"return_value": mock.Mock(stdout=text)}
+        for result in ({"side_effect": FileNotFoundError("kyber-weave")}, said("[]"), said('{"findings": [1]}'), said("no JSON")):
+            with mock.patch.object(skeptic.subprocess, "run", **result), mock.patch.object(review_eval, "launch") as launch:
+                with self.assertRaisesRegex(SystemExit, "documentation check"):
+                    review_eval.flow(pack.parent, self.work, pack)
+            launch.assert_not_called()
+
+    def test_a_review_that_is_not_complete_is_not_counted(self):
+        _, out, _ = self.team("STATUS: INCOMPLETE \u2014 tests1")
+        self.assertIn("FAILED", review_eval.unfinished(out))
+
+    def test_settle_reads_the_findings_a_flow_run_saved(self):
+        self.case()
+        self.put("runs/flow-a-1/review.md", "- **Critical** \u2014 `src/A.cs:1`: a\n")
+        with mock.patch.object(review_eval, "settle") as settle:
+            review_eval.run("settle", "a")
+        self.assertEqual(settle.call_args.args[3], [("Critical", "`src/A.cs:1`: a")])
+
+
 class Coverage(Case):
     def test_a_run_with_an_unanswered_check_is_not_counted(self):
         out = self.work / "runs/listed-a-1"
@@ -443,7 +765,7 @@ class Coverage(Case):
         self.assertEqual([a[0] for a in review_eval.answers(self.work, "C7 | holds | f.cs:1 | `var x = 1;` | fine")], ["C007"])
 
     def test_runs_built_on_a_listed_run_keep_its_gaps(self):
-        self.put("cases/a/pack/request.md", "do it\n")
+        self.case()
         self.put("runs/listed-a-1/pack/check-1.md", "C001 | B01 | f:1 | x | y\n")
         self.put("runs/listed-a-1/review.md", "- **Minor — `a`** (F001): one\n")
         for gap in ("unlisted.failed", "unanswered.failed"):

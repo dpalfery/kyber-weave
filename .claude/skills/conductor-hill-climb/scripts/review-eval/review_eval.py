@@ -2,7 +2,7 @@
 """Compare the draft cheap reviewer with a plain review prompt on past changes with known bugs.
 
 Usage: review_eval.py prepare [case-id ...]
-       review_eval.py run <v2|plain|strong|listed|replay|remerge|joined|single|loop|skeptic|second|verify> <case-id> [run-number]
+       review_eval.py run <v2|plain|strong|listed|replay|remerge|joined|single|loop|skeptic|code|tests|docs|walk|flow|team|settle|second|verify> <case-id> [run-number]
        review_eval.py report
 
 Set KW_REVIEW_EVAL to the work folder. Repositories come from HC_KW_REPO and HC_DEMO_REPO, saved
@@ -15,10 +15,18 @@ second agent try to refute what is broken. "replay" repeats only the checking on
 "single" gives all the checks of listed run 1 to one agent; the later steps are the same.
 "loop" hands the same checks to one continuing session, a few at a time; the later steps are the same.
 "skeptic" is the kw-code-skeptic skill as one agent, with the plan and the docs tools; "second" has a second agent, with the docs tool, try to drop its findings.
+"code", "tests" and "docs" are the skeptic told to review only that part (pass-<part>.md).
+"walk" gives one changed file at a time to sessions that stay open (walk.md and walk-<part>.md), then looks at where the changes meet.
+"flow" gives the short text in flow.md to four tracks side by side: code, tests, documents and plan (flow-tracks.md), with the docs and code graph tools.
+"team" is the new version of the skeptic: one call to the kw-skeptic agent, which starts its own workers. KW_REVIEW_CAP is then the limit of the whole review.
+"settle" runs only its last step, on the saved findings of a flow run (or of the kind in KW_REVIEW_SECOND_OF).
+KW_REVIEW_EFFORT sets the model's thinking effort and KW_REVIEW_CAP the most units one launch may use.
 """
-import concurrent.futures, fcntl, functools, json, math, os, pathlib, re, shutil, statistics, subprocess, sys, time, uuid
+import concurrent.futures, contextlib, fcntl, functools, json, math, os, pathlib, re, shutil, statistics, subprocess, sys, tempfile, threading, time, uuid
 
 import front
+import skeptic  # front.py puts its folder on the path
+from skeptic import SEVERITIES, in_place, listed_findings, lists_of, padded, part_of, plans_of, quoted, walk_items
 
 HERE = pathlib.Path(__file__).resolve().parent
 WORK = pathlib.Path(os.environ["KW_REVIEW_EVAL"]).resolve()
@@ -30,8 +38,12 @@ STRONG_MODEL = os.environ.get("KW_REVIEW_STRONG_MODEL", "claude-sonnet-5.6")
 BUDGET = float(os.environ.get("KW_REVIEW_BUDGET", "inf"))
 RESERVE = float(os.environ.get("KW_REVIEW_RESERVE", "50"))  # held back for each launch still running; one has cost 49.7
 SKILL = pathlib.Path(os.environ.get("KW_REVIEW_SKILL", HERE.parents[2] / "kw-code-skeptic/SKILL.md"))  # another version of the skeptic, to compare
+CLAUDE = HERE.parents[3]  # the folder with the agents and the skills
 CASE_FILE = pathlib.Path(os.environ.get("KW_REVIEW_CASES", HERE / "cases.json"))
-KINDS = ("v2", "plain", "strong", "listed", "replay", "remerge", "joined", "single", "loop", "skeptic", "second", "verify")
+PASSES = ("code", "tests", "docs")  # the skeptic on one part of the change
+KINDS = ("v2", "plain", "strong", "listed", "replay", "remerge", "joined", "single", "loop", "skeptic", *PASSES, "walk", "flow", "team", "settle", "second", "verify")
+EFFORT = os.environ.get("KW_REVIEW_EFFORT")  # unset is the model's own default
+CAP = os.environ.get("KW_REVIEW_CAP")  # units
 CHARTERS = HERE.parents[4] / "products/kyber-squad/skills/code-review/references/lenses"
 
 # Checklist triggers: patterns looked for in added lines of code files.
@@ -41,30 +53,18 @@ TRIGGERS = {
     "performance": r"\bSELECT\b|(?i:\bselect\s[^;]*?\bfrom\b|\bdelete\s+from\b|\binsert\s+(or\s+\w+\s+)?into\b)",
     "blast-radius-revertibility": r"(?i:\bcreate\s+table\b|\balter\s+table\b)|SchemaVersion",
 }
-TECH = {".cs": [2, 3, 5, 6, 7, 9, 10, 12, 14, 15, 16], ".tsx": [1, 2, 8, 15, 16], ".ts": [1, 2, 8, 15, 16]}
-ALWAYS = [1, 3, 10, 11]
 
 
 def git(repo, *args):
     return subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True, text=True, errors="replace").stdout
 
 
-def rules_for(clone, base, files):
-    """The general review rules plus the numbered sections that match the changed files."""
+def rules_for(clone, base):
+    """The whole REVIEW.md, as a real review reads it. Until 2026-12-31 only some sections were given."""
     try:
-        text = git(clone, "show", f"{base}:REVIEW.md")
+        return git(clone, "show", f"{base}:REVIEW.md")
     except subprocess.CalledProcessError:
         return "This repository has no REVIEW.md. Follow its AGENTS.md.\n"
-    wanted = set(ALWAYS)
-    for f in files:
-        wanted |= set(TECH.get(pathlib.Path(f).suffix.lower(), []))
-    keep = []
-    for part in re.split(r"(?m)^(?=#{2,3} )", text):
-        head = part.splitlines()[0] if part else ""
-        number = re.match(r"### (\d+)\.", head)
-        if head in ("## Ground rules", "## What not to flag", "### Scope discipline") or (number and int(number[1]) in wanted):
-            keep.append(part)
-    return "".join(keep) or text  # an older REVIEW.md without these headings is given whole
 
 
 def load_cases():
@@ -115,11 +115,10 @@ def prepare(*ids):
         git(clone, "worktree", "add", "-q", "--detach", str(out / "tree"), case["head"])
         pack = out / "pack"
         diff = git(clone, "diff", base, case["head"])
-        files = git(clone, "diff", "--name-only", "-z", base, case["head"]).split("\0")[:-1]
         (pack / "diff.patch").write_text(diff)
         (pack / "changed-files.txt").write_text(git(clone, "diff", "--stat=200", base, case["head"]))
         (pack / "request.md").write_text(request_for(case, clone, base))
-        (pack / "rules.md").write_text(rules_for(clone, base, files))
+        (pack / "rules.md").write_text(rules_for(clone, base))
         code = git(clone, "diff", base, case["head"], "--", "*.cs", "*.ts", "*.tsx", ":!*[Tt]ests/*", ":!*.spec.ts")
         added = "\n".join(l[1:] for l in code.splitlines() if l.startswith("+") and not l.startswith("+++"))
         fired = [t for t, pattern in TRIGGERS.items() if re.search(pattern, added)]
@@ -179,24 +178,28 @@ def reserve_budget(name):
 
 
 def launch(out, step, prompt, tree, pack, agent, model=MODEL, session=None, docs=False):
-    """Run one agent to its last reply. With a session id, each call is the next turn of that session, in one log."""
+    """Run one agent to its last reply. With a session id, each call is the next turn of that session, in one log.
+    docs gives it the docs tools: True for all of them, or a list of names. agent is True for kw-reviewer, or the name of an agent that starts others."""
+    docs = DOCS_TOOLS if docs is True else docs or []
+    own_tools = isinstance(agent, str)
     home = WORK / "home"
     (home / "agents").mkdir(parents=True, exist_ok=True)
     front = "---\nname: kw-reviewer\ndescription: Reviews one finished code change.\n---\n\n"
     (home / "agents/kw-reviewer.agent.md").write_text(front + (HERE / "kw-reviewer.md").read_text())
     log = out / f"{step}.jsonl"
     marker = reserve_budget(f"{out.name}-{step}")
-    command = ["copilot", "-p", prompt, *(["--agent", "kw-reviewer"] if agent else []), "--model", model,
-               "--available-tools", "view", "rg", "glob", *([f"docs-{tool}" for tool in DOCS_TOOLS] if docs else []), "--allow-all-tools", "--add-dir", str(pack), "--no-ask-user",
-               "--disable-builtin-mcps", "--disable-mcp-server", "kw-docs", "--disable-mcp-server", "codegraph",
-               "--output-format", "json", *(["--additional-mcp-config", json.dumps({"mcpServers": {"docs": {"type": "local", "command": shutil.which("kyber-weave-mcp"), "args": ["--repo-root", str(tree)], "tools": DOCS_TOOLS}}})] if docs else []),
+    command = ["copilot", "-p", prompt, *(["--agent", "kw-reviewer" if agent is True else agent] if agent else []), "--model", model,
+               *(["--reasoning-effort", EFFORT] if EFFORT else []), *(["--max-ai-credits", CAP] if CAP else []),
+               *(["--deny-tool", "shell(git push)", "--deny-tool", "shell(gh:*)", "--add-dir", str(CLAUDE / "kw-skeptic")] if own_tools else ["--available-tools", "view", "rg", "glob", *[f"docs-{tool}" for tool in docs]]), "--allow-all-tools", "--add-dir", str(pack), "--no-ask-user",
+               "--disable-builtin-mcps", *([] if own_tools else ["--disable-mcp-server", "kw-docs"]), "--disable-mcp-server", "codegraph",
+               "--output-format", "json", *(["--additional-mcp-config", json.dumps({"mcpServers": {"kw-docs" if own_tools else "docs": {"type": "local", "command": shutil.which("kyber-weave-mcp"), "args": ["--repo-root", str(tree)], "tools": docs}}})] if docs else []),
                *([f"--resume={session}" if log.exists() else f"--session-id={session}"] if session else [])]
     before = len(list(events(log))) if log.exists() else 0
     start = time.time()
     code = None
     try:
         with open(log, "a") as stdout, open(out / f"{step}.err", "a") as stderr:
-            code = subprocess.run(command, cwd=tree, env={**os.environ, "COPILOT_HOME": str(home)},
+            code = subprocess.run(command, cwd=tree, env={**os.environ, "COPILOT_HOME": str(home), "COPILOT_TASK_WAIT_TIMEOUT_SECONDS": "3600"},
                                   stdin=subprocess.DEVNULL, stdout=stdout, stderr=stderr, timeout=3600).returncode
     finally:
         marker.unlink()
@@ -215,7 +218,6 @@ def launch(out, step, prompt, tree, pack, agent, model=MODEL, session=None, docs
 
 DOCS_TOOLS = ["docs_answer_question_from_repo_documentation", "docs_get_coding_standard_for_technology"]
 BLOCK_LINES = 40  # changed lines in one block
-SEVERITIES = ("Critical", "Major", "Minor")
 CHECK_BATCH = int(os.environ.get("KW_REVIEW_CHECK_BATCH", "12"))  # checks or reports for one agent
 LOOP_STEP = int(os.environ.get("KW_REVIEW_LOOP_STEP", "5"))  # checks handed out in one turn of a looped session
 LOOP_TOKENS = 150_000  # a session longer than this is replaced; above 272,000 every token costs double
@@ -301,19 +303,6 @@ def in_loop(out, tree, pack, checks):
         if held > LOOP_TOKENS or shortened:
             session = None
     return "\n".join(replies)
-
-
-def padded(token):
-    """An id as it was handed out: "B1" is B01 and "C7" is C007."""
-    return re.sub(r"^([BCF])0*(\d+)", lambda m: f"{m[1]}{int(m[2]):0{2 if m[1] == 'B' else 3}}", token)
-
-
-def quoted(tree, place, code):
-    """True when the quoted code really is in the file it names, whatever its spacing."""
-    path = (tree / re.sub(r":[\d,\s-]*$", "", place.strip("` "))).resolve()
-    squeeze = lambda text: re.sub(r"\s+", "", text)
-    wanted = squeeze(code.strip(" `"))
-    return bool(wanted) and path.is_relative_to(tree.resolve()) and path.is_file() and wanted in squeeze(path.read_text(errors="replace"))
 
 
 def answers(tree, reply):
@@ -467,9 +456,193 @@ def plan_of(tree, pack):
     return "The plan is " + ", ".join(f"`{tree / n}`" for n in plans) + "." if plans else "No plan was handed over with this change."
 
 
+WALKERS = threading.Semaphore(int(os.environ.get("KW_REVIEW_WALKERS", "4")))  # sessions of "walk" running at once, over all cases
+WALK_TOKENS = 100_000  # a session holding more is replaced, before Copilot shortens its history
+SPLIT_CODE = 8  # more changed code files than this go to two sessions
+STANDARDS = ["docs_get_coding_standard_for_technology"]
+READ_SYMBOL = ["code_read_symbol_source", "code_find_symbol_definition"]
+TRACK_TOOLS = {  # the docs server's tools for each track of "flow"; the code_ tools read the CodeGraph index
+    "code": [*READ_SYMBOL, "code_list_callers_of_symbol", "code_show_impact_of_changing_symbol"],
+    "tests": [*READ_SYMBOL, "code_show_impact_of_changing_symbol"],
+    "docs": [*READ_SYMBOL, "docs_answer_question_from_repo_documentation", "docs_find_documents_citing_code_symbol"],
+    "plan": [*READ_SYMBOL, "docs_answer_question_from_repo_documentation", "code_list_callers_of_symbol"],
+}
+SETTLE_TOOLS = [*READ_SYMBOL, "code_list_callers_of_symbol", "docs_answer_question_from_repo_documentation"]
+WALK_LINE = re.compile(r"(?m)^\s*[-*] \*\*(critical|major|minor|old (?:critical|major|minor)|not proven|dropped|promise)\*\* — (`[^`]+`.*)$", re.I)
+MACRO = {
+    "The changed files among themselves": "For each promise, and for each pair of changed files that touch each other: does the other side know? Do two places work out the same path, limit, name, default or rule differently? When one side fails, follow the error to the one that must handle it. In which order do they run, and what if the second runs first, or both at once?",
+    "The files outside the change": "For each promise, search the whole code folder for whoever uses it: callers, readers, settings, workflows, help texts and documents that are not in the change. Who still expects the old behaviour? What should have changed too?",
+    "What no test proves": "Take each changed branch, limit and failure in the product code. Name the test that would fail if it were wrong, after searching all the tests. If there is none, that is a finding: Major for the main behaviour the request asks for, otherwise Minor.",
+    "The request": "Take each thing the request asks for or states. Is it all there, everywhere it applies? What did the change do that nobody asked for?",
+}
+
+
+def halves(items):
+    """Two lists of about the same size, with neighbouring files kept together."""
+    total, seen, lists = sum(len(text) for _, text in items), 0, ([], [])
+    for item in items:
+        lists[seen >= total / 2].append(item)
+        seen += len(item[1])
+    return [part for part in lists if part]
+
+
+def walk(out, name, tree, pack, intro, items, docs):
+    """Hand one item at a time to one session, which reads its instructions once, and return the answer lines."""
+    lines, session, part = [], None, 0
+
+    def already():
+        """What this walk has reported so far, for a session that did not see it."""
+        told = [f"- {body}" for kind, body, _ in lines if kind not in ("promise", "dropped")]
+        return "\n# Reported for earlier items: do not report these again\n\n" + "\n".join(told) + "\n" if told else ""
+
+    def ask(text):
+        nonlocal session, part
+        for attempt in (1, 2):
+            opening = session is None
+            if opening:
+                session, part = str(uuid.uuid4()), part + 1
+            try:
+                return launch(out, f"{name}-{part}", (intro + already() if opening else "The next item. Same way of working, same answer forms.\n") + text, tree, pack, agent=False, docs=docs, session=session)
+            except SystemExit:
+                if attempt == 2:
+                    raise
+                failed, session = out / f"{name}-{part}.failed", None
+                failed.unlink(missing_ok=True)  # the item is asked again in a new session
+                print(f"{out.name} {name}: a launch failed, the item goes to a new session", flush=True)
+
+    with WALKERS:
+        for n, (title, text) in enumerate(items, 1):
+            item = f"\n# Item {n} of {len(items)}: {title}\n\n{text}\n"
+            reply = ask(item)
+            readable = lambda: WALK_LINE.findall(reply) or re.search(r"(?mi)^\W*nothing found\.?\W*$", reply)
+            if not readable():
+                reply = ask(f"\nYour answer has no line in the agreed forms. Write the whole answer for this item again, in those forms.\n{item}")
+                if not readable():
+                    (out / f"{name}-item-{n}.failed").write_text(title + "\n")
+            lines += [(kind.lower(), body, title) for kind, body in WALK_LINE.findall(reply)]
+            held, shortened = session_tokens(session)
+            print(f"{out.name} {name}: {n} of {len(items)}, {title}, session holds {held} tokens{', history was shortened' if shortened else ''}", flush=True)
+            if held > WALK_TOKENS or shortened:
+                session = None
+    return lines
+
+
+def walking(out, tree, pack):
+    """Every changed file by itself, then where the changes meet."""
+    diff = (pack / "diff.patch").read_text(errors="replace")
+    rules = "\n# The rules of this repository that fit this change\n\n" + front.repository_rules((pack / "rules.md").read_text(), list(front.added_lines(diff)))[0]
+    base = (HERE / "walk.md").read_text().format(PACK=pack, TREE=tree)
+    items, jobs = walk_items(diff, tree), []
+    for part in PASSES:
+        mine = [(title, text) for kind, title, text in items if kind == part]
+        for n, some in enumerate(halves(mine) if part == "code" and len(mine) > SPLIT_CODE else [mine] if mine else [], 1):
+            jobs.append((f"{part}{n}", base + (HERE / f"walk-{part}.md").read_text() + rules, some, [] if part == "docs" else STANDARDS))
+    with concurrent.futures.ThreadPoolExecutor(len(jobs) or 1) as pool:
+        lines = [line for found in pool.map(lambda job: walk(out, job[0], tree, pack, *job[1:]), jobs) for line in found]
+    promises = "\n".join(f"- {body}" for kind, body, _ in lines if kind == "promise") or "None."
+    told = "\n".join(dict.fromkeys(f"- {body}" for kind, body, _ in lines if kind not in ("promise", "dropped"))) or "None."
+    last = (HERE / "walk-macro.md").read_text().format(PROMISES=promises, REPORTED=told)
+    lines += walk(out, "macro", tree, pack, base + last + rules, list(MACRO.items()), [])
+    (out / "answers.json").write_text(json.dumps(lines, indent=1))
+    of = lambda *kinds: list(dict.fromkeys(f"- **{kind.capitalize()}** — {body}" for kind, body, _ in lines if kind in kinds))
+    found, old, open_ = of("critical", "major", "minor"), of("old critical", "old major", "old minor"), of("not proven")
+    show = lambda rows: "\n".join(rows) or "None"
+    (out / "review.md").write_text(f"{show(found) if found else 'No findings.'}\n\n# Old problems\n\n{show(old)}\n\n# Not proven\n\n{show(open_)}\n")
+    print(f"{out.name}: {len(items)} files, {len(found)} findings, {len(old)} old, {len(open_)} not proven, {len(of('dropped'))} dropped", flush=True)
+
+
+def in_tracks(out, tree, pack, intro, tracks, hint=""):
+    """Four tracks side by side: code, tests, documents and plan. Returns (severity, "`place`: text") for each finding."""
+    try:
+        jobs = skeptic.assignments(tree, pack, intro, tracks, hint)
+    except skeptic.CHECK_FAILED as error:  # without it the run would test another input
+        sys.exit(f"{out.name}: the documentation check did not run ({error}), so nothing was started")
+
+    def ask(job):
+        name, part, text = job
+        with WALKERS:
+            return launch(out, name, text, tree, pack, agent=False, docs=TRACK_TOOLS[part])
+
+    with concurrent.futures.ThreadPoolExecutor(len(jobs)) as pool:
+        found = [(kind.capitalize(), body) for reply in pool.map(ask, jobs) for kind, body in WALK_LINE.findall(reply)]
+    print(f"{out.name}: {len(jobs)} sessions, {len(found)} findings", flush=True)
+    return list(dict.fromkeys(found))
+
+
+def flow(out, tree, pack):
+    """The short text for four tracks side by side."""
+    tracks = dict(re.findall(r"(?ms)^## (\w+)\n\n(.+?)(?=\n\n## |\Z)", (HERE / "flow-tracks.md").read_text().strip()))
+    hint = " Read one method with `code_read_symbol_source` instead of opening its whole file."
+    (out / "review.md").write_text(listed_findings(in_tracks(out, tree, pack, (HERE / "flow.md").read_text(), tracks, hint)))
+
+
+def own_folders(log):
+    """The names of the work folders a run was given: the script says "work: <folder>", and the last part of that path is used only once."""
+    return set(re.findall(r'work: (?:[^\\"]|\\[^n])*(?:/|\\\\)([\w-]+)', log))  # the log is JSON: a line ends with \n in text, and a backslash is two
+
+
+def keep_work(out, scratch):
+    """Move the work folders of this run to it. They are in the code, or in the temporary folder when Git does not ignore the scratch folder.
+
+    Another run may use either place, so a folder that the log does not name stays. What goes wrong here hides neither the reply nor why a run stopped.
+    """
+    temporary = pathlib.Path(tempfile.gettempdir())
+    try:
+        names = own_folders((out / "team.jsonl").read_text(errors="replace"))
+    except OSError as error:
+        names = set()
+        print(f"{out.name}: its log cannot be read: {error}", flush=True)
+    places = [place for place in (*scratch.glob("*"), *temporary.glob("kw-skeptic-*")) if place.name in names]
+    if not places:
+        print(f"{out.name}: no work folder was moved; if there is one, it is in {scratch} or {temporary}", flush=True)
+    for place in places:
+        try:
+            (out / "work").mkdir(exist_ok=True)
+            shutil.move(place, out / "work" / place.name)
+        except OSError as error:
+            print(f"{out.name}: {place} could not be moved: {error}", flush=True)
+    with contextlib.suppress(OSError):  # only an empty folder goes
+        scratch.rmdir()
+
+
+def team(out, tree, pack, base):
+    """The new version as anyone would use it: one call to the kw-skeptic agent, which starts its own workers."""
+    agents = WORK / "home/agents"
+    agents.mkdir(parents=True, exist_ok=True)
+    for name in ("kw-skeptic", "kw-skeptic-worker"):  # an older commit does not have these files, so they come from here
+        (agents / f"{name}.agent.md").write_text((CLAUDE / f"agents/{name}.md").read_text().replace(".claude/kw-skeptic/", f"{CLAUDE}/kw-skeptic/"))
+    scratch = tree / ".agent_scratchpad/kw-skeptic"
+    if scratch.exists():
+        sys.exit(f"{scratch}: left by an earlier run, and a worker could read it; move it away first")
+    try:
+        reply = launch(out, "team", f"repo: {tree}\nbase: {base}\nrequest: {pack}/request.md", tree, pack, agent="kw-skeptic", docs=sorted({tool for tools in (*TRACK_TOOLS.values(), SETTLE_TOOLS) for tool in tools}))
+    finally:  # also when Copilot stopped: the answers are paid for
+        keep_work(out, scratch)
+    (out / "review.md").write_text(reply + "\n")
+    if not reply.startswith("STATUS: COMPLETE"):
+        (out / "team.failed").write_text(f"{reply.splitlines()[0] if reply else 'no reply'}\n")
+
+
+def settle(out, tree, pack, found):
+    """Only the last step of the new version, on findings that are already saved."""
+    reports = skeptic.numbered(found)
+    if not reports:
+        (out / "review.md").write_text("No findings.\n")
+        return
+    reply = launch(out, "settle", skeptic.settlement(tree, pack, reports), tree, pack, agent=False, docs=SETTLE_TOOLS)
+    kept, dropped, waiting = skeptic.settled(reply, reports, tree, pack)
+    (out / "review.md").write_text(listed_findings(kept) + "\n# Dropped\n\n" + ("\n".join(dropped) or "None") + "\n")
+    if len(waiting) == len(reports):
+        (out / "settle.failed").write_text("no report was settled\n")
+    print(f"{out.name}: {len(reports)} reports, {len(kept)} left, {len(dropped)} dropped, {len(waiting)} as reported", flush=True)
+
+
 # The one form plain.md and skeptic-task.md ask for: - **Major** — `path/File.cs:12`: what goes wrong
 SEVERITY_FIRST = r"\s*(?:[-*]|\d+\.)\s*\W*(critical|major|minor)\b\W*(.+)$"
 PLACE_APART = r"\W*(critical|major|minor)\W+`([^`]+)`[\s:*]*(.+)"
+
+
+FOUND_LINE = r"\s*[-*] \*\*(critical|major|minor)\*\* — (`[^`]+`.*)$"
 
 
 def findings_in(source, pattern):
@@ -483,6 +656,13 @@ def findings_in(source, pattern):
     return found
 
 
+def case_named(case_id):
+    cases = load_cases()
+    if case_id not in cases:
+        sys.exit(f"no case {case_id} in {CASE_FILE}")
+    return cases[case_id]
+
+
 def run(kind, case_id, number="1"):
     if kind not in KINDS:
         sys.exit(f"no kind of run {kind!r}; use one of {', '.join(KINDS)}")
@@ -492,13 +672,24 @@ def run(kind, case_id, number="1"):
         found = findings_in(source, SEVERITY_FIRST)
     elif kind == "joined":
         found = [f for n in "123" for f in findings_in(WORK / f"runs/plain-{case_id}-{n}/review.md", PLACE_APART)]
+    elif kind == "settle":
+        source = WORK / "runs" / f"{os.environ.get('KW_REVIEW_SECOND_OF', 'flow')}-{case_id}-{number}"
+        found = [(s.capitalize(), body) for s, body in findings_in(source / "review.md", FOUND_LINE)]
+    elif kind == "team":
+        base = base_of(case_named(case_id))
     elif kind == "listed":
-        cases = load_cases()
-        if case_id not in cases:
-            sys.exit(f"no case {case_id} in {CASE_FILE}")
-        case, scan = cases[case_id], scan_of(case_id)
+        case, scan = case_named(case_id), scan_of(case_id)
     elif kind in ("replay", "single", "loop"):
         saved = saved_checks(case_id)
+    elif kind == "remerge":
+        source = WORK / f"runs/listed-{case_id}-1/review.md"
+        if not source.is_file():
+            sys.exit(f"{source}: no saved reply; make that run first")
+        found = [line for line in source.read_text().splitlines() if line.startswith("- ")]
+    if out.exists():
+        sys.exit(f"{out}: there is a run with this number already; give another number")
+    if not all((case_dir / part).is_dir() for part in ("pack", "tree")):
+        sys.exit(f"{case_dir}: this case is not prepared; run prepare first")
     out.mkdir(parents=True)
     tree, pack = case_dir / "tree", out / "pack"
     shutil.copytree(case_dir / "pack", pack)
@@ -511,9 +702,20 @@ def run(kind, case_id, number="1"):
         model = STRONG_MODEL if kind == "strong" else MODEL
         launch(out, "review", (HERE / "plain.md").read_text().format(PACK=pack, TREE=tree), tree, pack, agent=False, model=model)
         return
-    if kind == "skeptic":
+    if kind == "skeptic" or kind in PASSES:
         skill = SKILL.read_text().split("---\n", 2)[2]
-        launch(out, "review", skill + (HERE / "skeptic-task.md").read_text().format(PACK=pack, TREE=tree, PLAN=plan_of(tree, pack)), tree, pack, agent=False, docs=True)
+        task = (HERE / "skeptic-task.md").read_text().format(PACK=pack, TREE=tree, PLAN=plan_of(tree, pack))
+        part = (HERE / f"pass-{kind}.md").read_text() if kind in PASSES else ""
+        launch(out, "review", skill + task + part, tree, pack, agent=False, docs=True)
+        return
+    if kind in ("walk", "flow"):
+        {"walk": walking, "flow": flow}[kind](out, tree, pack)
+        return
+    if kind == "team":
+        team(out, tree, pack, base)
+        return
+    if kind == "settle":
+        settle(out, tree, pack, found)
         return
     if kind in ("second", "verify"):
         if found:
@@ -526,7 +728,7 @@ def run(kind, case_id, number="1"):
         checking(out, tree, pack, numbered(listing(out, tree, pack, case, scan)))
         return
     if kind == "remerge":  # only the last step, on an earlier full run
-        merge(out, tree, pack, [l for l in (WORK / f"runs/listed-{case_id}-1/review.md").read_text().splitlines() if l.startswith("- ")])
+        merge(out, tree, pack, found)
         return
     if kind in ("single", "loop"):
         checking(out, tree, pack, saved, size=len(saved) if kind == "single" else CHECK_BATCH, loop=kind == "loop")

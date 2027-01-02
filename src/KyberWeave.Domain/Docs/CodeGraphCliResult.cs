@@ -5,4 +5,8 @@ namespace KyberWeave.Domain.Docs;
 /// <param name="StandardOutput">What the command wrote to standard output.</param>
 /// <param name="StandardError">What the command wrote to standard error.</param>
 /// <param name="TimedOut">True when the run was killed for exceeding its time limit.</param>
-public sealed record CodeGraphCliResult(int ExitCode, string StandardOutput, string StandardError, bool TimedOut);
+public sealed record CodeGraphCliResult(int ExitCode, string StandardOutput, string StandardError, bool TimedOut)
+{
+    /// <summary>True when the run was killed for writing more than its output limit.</summary>
+    public bool OutputLimitExceeded { get; init; }
+}

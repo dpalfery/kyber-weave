@@ -1,0 +1,1 @@
+Your part is the plan. Your list is everything that the request, the plan and the decision records ask for. Find the code that does each one. Report what is missing, half done or done differently, and what the change does that nobody asked for. Ask `docs_answer_question_from_repo_documentation` whether an earlier decision covers this subject.
