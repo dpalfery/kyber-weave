@@ -36,6 +36,20 @@ public static class CanonRecordHydration
     /// <summary>Canonical raw attribute key surfacing <see cref="CompactBoundaryAgentInstanceId"/> for projection reset.</summary>
     internal const string CompactBoundaryRawKey = "claude.compact_boundary";
 
+    private static readonly (TokenClass Class, string Metric, bool IsInputSide)[] TokenMetrics =
+    [
+        (TokenClass.Input, "input", true),
+        (TokenClass.CacheRead, "cache_read", true),
+        (TokenClass.CacheWrite, "cache_creation", true),
+        (TokenClass.Output, "output", false),
+        (TokenClass.Reasoning, "reasoning", false),
+    ];
+
+    // Shared by every record, so hydrating a session does not serialize the same declarations again.
+    private static readonly JsonElement Measured = JsonSerializer.SerializeToElement("measured");
+    private static readonly JsonElement CounterNotReported = NotMeasurable("The source did not report this token counter.");
+    private static readonly JsonElement DurationNotReported = NotMeasurable("The source did not report a duration.");
+
     /// <summary>
     /// Hydrates one relational <see cref="CollectedRecord"/> into the canonical analysis record:
     /// typed token, part, tool-definition, agent, and declared-window columns become the token
@@ -127,6 +141,13 @@ public static class CanonRecordHydration
 
         parts.Sort(static (left, right) => (left.Order ?? 0).CompareTo(right.Order ?? 0));
 
+        Dictionary<string, JsonElement> measurability = TokenMeasurability(record);
+        long? durationMs = MeasuredDurationMs(record);
+        if (durationMs is null)
+        {
+            measurability["duration"] = DurationNotReported;
+        }
+
         return new CanonicalRecord
         {
             SpanId = record.RecordId,
@@ -139,7 +160,7 @@ public static class CanonRecordHydration
             Op = CanonRecordVocabulary.FormatRecordOp(record.Op),
             Kind = CanonRecordVocabulary.FormatRecordKind(record.Kind),
             Timestamp = record.StartedAt.UtcDateTime.ToString(TimestampFormat, CultureInfo.InvariantCulture),
-            DurationMs = record.ReportedDurationMs ?? 0,
+            DurationMs = durationMs ?? 0,
             Status = CanonRecordVocabulary.FormatRecordStatus(record.Status),
             Tokens = new TokenUsage(
                 FreshInput: freshInput,
@@ -154,10 +175,36 @@ public static class CanonRecordHydration
             Cost = record.ReportedCost is null
                 ? new CostBlock(CostBasis.Unknown, CostStatus.NoRate)
                 : new CostBlock(CostBasis.Harness, CostStatus.Priced, record.ReportedCost.Amount, record.ReportedCost.Currency),
-            Measurability = null,
+            Measurability = measurability,
             Raw = raw,
         };
     }
+
+    /// <summary>A class is measured exactly when the record has a row for it.</summary>
+    private static Dictionary<string, JsonElement> TokenMeasurability(CollectedRecord record)
+    {
+        Dictionary<string, JsonElement> measurability = new(TokenMetrics.Length + 2, StringComparer.Ordinal);
+        bool inputSide = false;
+        foreach ((TokenClass tokenClass, string metric, bool isInputSide) in TokenMetrics)
+        {
+            bool stored = record.Tokens.Any(row => row.TokenClass == tokenClass);
+            measurability[metric] = stored ? Measured : CounterNotReported;
+            inputSide |= stored && isInputSide;
+        }
+
+        measurability["token_usage"] = inputSide ? Measured : CounterNotReported;
+        return measurability;
+    }
+
+    /// <summary>The end stands in only for a duration the source did not report, never for an unusable one.</summary>
+    private static long? MeasuredDurationMs(CollectedRecord record)
+    {
+        double? durationMs = record.ReportedDurationMs ?? (record.EndedAt - record.StartedAt)?.TotalMilliseconds;
+        return durationMs is double value ? SpanTiming.MeasureDurationMs(record.StartedAt, value) : null;
+    }
+
+    private static JsonElement NotMeasurable(string reason) =>
+        JsonSerializer.SerializeToElement(new { availability = "not_measurable", reason });
 
     private static void AddContextWindows(Dictionary<string, JsonElement> raw, CollectedRecordSignals signals)
     {

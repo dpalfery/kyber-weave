@@ -3,11 +3,12 @@
 // a turn index, or a turn index plus a bucket name — never a row looked up in
 // a session-wide payload. Every request here is held until the test answers
 // it, so the ordering "row first, then its content" is observed, not assumed.
+import { useLayoutEffect } from 'react'
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, cleanup, waitFor } from '@testing-library/react'
 
-import { SessionInspectorDrawer, isTurnBucketContentRequest } from './SessionInspectorDrawer.js'
+import { InspectorContent, SessionInspectorDrawer, isTurnBucketContentRequest } from './SessionInspectorDrawer.js'
 import { createTestQueryClient } from '../test-utils/queryClient.js'
 
 afterEach(cleanup)
@@ -195,5 +196,150 @@ describe('SessionInspectorDrawer: the drawer fetches what it opens (D9)', () => 
     expect(router.calls.filter((url) => url.includes('/content'))).toEqual([])
     expect(screen.queryByTestId('drawer-content-loading')).toBeNull()
     expect(screen.queryByTestId('drawer-content-fallback-note')).toBeNull()
+  })
+})
+
+describe('SessionInspectorDrawer: the span inspector consumes result.tokens', () => {
+  const spanRoute = (spanId: string) => `/api/kyber/span/${spanId}/attributes`
+  const spanNode = (spanId: string) => (
+    <InspectorContent data={{ spanId, name: 'claude.model', kind: 'CLIENT', attributes: {} }} />
+  )
+  const spanAnswer = (spanId: string, tokens: Record<string, number | null> | null) => ({ spanId, tokens, attributes: {} })
+
+  it('puts each measured and unmeasured token class in its own row', async () => {
+    const router = stubHeldFetch()
+    render(spanNode('span-partial'))
+
+    await waitFor(() => expect(router.calls).toContain(spanRoute('span-partial')))
+    expect(screen.queryByTestId('span-tokens')).toBeNull()
+    router.respond(spanRoute('span-partial'), spanAnswer('span-partial', {
+      freshInput: null,
+      cacheRead: null,
+      cacheCreation: 0,
+      output: 20,
+      reasoning: -5,
+      reportedInput: null,
+      reportedOutput: 20,
+    }))
+
+    expect((await screen.findByTestId('span-token-output')).textContent).toBe('Output:20')
+    expect(screen.getByTestId('span-token-cacheCreation').textContent).toBe('Cache-creation input:0')
+    expect(screen.getByTestId('span-token-freshInput').textContent).toBe('Fresh input:not measured')
+    expect(screen.getByTestId('span-token-cacheRead').textContent).toBe('Cache-read input:not measured')
+    expect(screen.getByTestId('span-token-reasoning').textContent).toBe('Reasoning output:not measured')
+  })
+
+  it('says the figures could not be loaded when the read fails', async () => {
+    const router = stubHeldFetch()
+    render(spanNode('span-failed'))
+
+    await waitFor(() => expect(router.calls).toContain(spanRoute('span-failed')))
+    router.fail(spanRoute('span-failed'))
+
+    expect(await screen.findByTestId('span-tokens-error')).toBeTruthy()
+    expect(screen.queryByTestId('span-tokens')).toBeNull()
+  })
+
+  it('never shows one span’s figures under the next span', async () => {
+    const router = stubHeldFetch()
+    const commits: string[] = []
+    // A layout effect sees every commit, also one a passive effect replaces right after.
+    function CommitProbe() {
+      useLayoutEffect(() => {
+        commits.push(screen.getByTestId('span-inspector').textContent ?? '')
+      })
+      return null
+    }
+    const withProbe = (spanId: string) => <>{spanNode(spanId)}<CommitProbe /></>
+
+    const view = render(withProbe('span-a'))
+    await waitFor(() => expect(router.calls).toContain(spanRoute('span-a')))
+    router.respond(spanRoute('span-a'), spanAnswer('span-a', { output: 111 }))
+    expect((await screen.findByTestId('span-token-output')).textContent).toBe('Output:111')
+
+    view.rerender(withProbe('span-b'))
+
+    const ofNextSpan = commits.filter((text) => text.includes('span-b'))
+    expect(ofNextSpan.length).toBeGreaterThan(0)
+    expect(ofNextSpan.filter((text) => text.includes('111'))).toEqual([])
+  })
+
+  it('does not show a span’s old answer while it is read again', async () => {
+    const router = stubHeldFetch()
+    const view = render(spanNode('span-a'))
+    await waitFor(() => expect(router.calls).toContain(spanRoute('span-a')))
+    router.fail(spanRoute('span-a'))
+    await screen.findByTestId('span-tokens-error')
+
+    view.rerender(spanNode('span-b'))
+    view.rerender(spanNode('span-a'))
+
+    await waitFor(() => expect(router.calls.filter((call) => call === spanRoute('span-a'))).toHaveLength(2))
+    expect(screen.queryByTestId('span-tokens-error')).toBeNull()
+  })
+})
+
+describe('SessionInspectorDrawer: the keyed whole-turn route reads output-only figures', () => {
+  it('shows an output-only turn from the real per-turn payload and displays no invented total', async () => {
+    const router = stubHeldFetch()
+    renderDrawer({ contentRequest: { sessionId: SESSION_ID, turnIndex: 5, full: true } })
+
+    await waitFor(() => expect(router.calls).toContain(turnRoute(5)))
+    router.respond(turnRoute(5), turnSection(5, {
+      input: null,
+      inputTokens: null,
+      output: 20,
+      outputTokens: 20,
+      tokens: null,
+      fresh: null,
+      fresh_input: null,
+      cache_read: null,
+      cache_creation: null,
+      reasoning: null,
+    }))
+    await waitFor(() => expect(router.calls).toContain(turnContentRoute(5)))
+    router.respond(turnContentRoute(5), {
+      sessionId: SESSION_ID,
+      turnIndex: 5,
+      blocks: [],
+      parts: [],
+      assembledText: '',
+    })
+
+    const panel = await screen.findByTestId('turn-content-full')
+    expect(panel.textContent).toContain('20')
+    expect(panel.textContent).not.toContain('token counts not recorded')
+    expect(screen.getByTestId('turn-total-output').textContent).toContain('20')
+    expect(screen.getByTestId('turn-total-fresh').textContent).toMatch(/not recorded/)
+    expect(screen.getByTestId('turn-total-reported').textContent).toMatch(/not recorded/)
+  })
+
+  it.each(['1e999', -100])('shows a reported total only when the per-turn route sent one, and skips the unusable figure %s', async (unusable) => {
+    const router = stubHeldFetch()
+    renderDrawer({ contentRequest: { sessionId: SESSION_ID, turnIndex: 6, full: true } })
+
+    await waitFor(() => expect(router.calls).toContain(turnRoute(6)))
+    router.respond(turnRoute(6), turnSection(6, {
+      input: 50,
+      output: 20,
+      tokens: 70,
+      fresh: unusable,
+      fresh_input: 50,
+      cache_read: 0,
+      cache_creation: 0,
+    }))
+    await waitFor(() => expect(router.calls).toContain(turnContentRoute(6)))
+    router.respond(turnContentRoute(6), {
+      sessionId: SESSION_ID,
+      turnIndex: 6,
+      blocks: [],
+      parts: [],
+      assembledText: '',
+    })
+
+    await screen.findByTestId('turn-content-full')
+    expect(screen.getByTestId('turn-total-reported').textContent).toContain('70')
+    // An unusable figure does not hide the valid one behind it.
+    expect(screen.getByTestId('turn-total-fresh').textContent).toContain('50')
   })
 })

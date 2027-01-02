@@ -306,14 +306,25 @@ public static class CanonIngestPipeline
                 continue;
             }
 
-            CanonicalRecord timed = normalized with
+            CanonicalRecord timed = CanonIngestTiming.Apply(normalized, otlpSpan);
+
+            if (!CanonIngestTiming.HasStartTime(timed))
             {
-                Timestamp = otlpSpan.Timestamp,
-                DurationMs = (long)Math.Round(otlpSpan.DurationMs, MidpointRounding.AwayFromZero),
-                Status = string.Equals(normalized.Status, "error", StringComparison.Ordinal)
-                    ? "error"
-                    : otlpSpan.Status.Code,
-            };
+                rejected++;
+                CollectedProblem timestampProblem = InvalidTimestampProblem(timed, harness, usedProblemKeys, index);
+                legacyProblems.Add(new SpanProblemRow(
+                    SpanId: timed.SpanId,
+                    Severity: timestampProblem.Severity,
+                    Code: timestampProblem.Code,
+                    Message: timestampProblem.Message,
+                    Location: timestampProblem.Location,
+                    SessionId: timed.SessionId,
+                    Harness: harness,
+                    Timestamp: otlpSpan.Timestamp));
+                allRelationalProblems.Add(timestampProblem);
+                problemAssignments.Add((harness, raw.Source, timestampProblem));
+                continue;
+            }
 
             if (string.Equals(timed.Op, "unspecified", StringComparison.Ordinal))
             {
@@ -460,40 +471,20 @@ public static class CanonIngestPipeline
 
     private static CollectedRecord ToCollectedRecord(CanonicalRecord record)
     {
-        DateTimeOffset startedAt = DateTimeOffset.TryParse(
+        DateTimeOffset startedAt = DateTimeOffset.Parse(
             record.Timestamp,
             CultureInfo.InvariantCulture,
-            DateTimeStyles.RoundtripKind | DateTimeStyles.AssumeUniversal,
-            out DateTimeOffset parsed)
-            ? parsed.ToUniversalTime()
-            : DateTimeOffset.UnixEpoch;
+            DateTimeStyles.RoundtripKind | DateTimeStyles.AssumeUniversal).ToUniversalTime();
 
-        DateTimeOffset? endedAt = record.DurationMs > 0
+        bool durationUnmeasured = CanonIngestTiming.DurationUnmeasured(record);
+        DateTimeOffset? endedAt = !durationUnmeasured && record.DurationMs > 0
             ? startedAt.AddMilliseconds(record.DurationMs)
             : null;
 
-        long? reportedDurationMs = record.DurationMs >= 0 ? record.DurationMs : null;
+        long? reportedDurationMs = durationUnmeasured || record.DurationMs < 0 ? null : record.DurationMs;
 
-        // A declared-unmeasured class stays absent. Writing the default zero would make the
-        // session overview render a measured 0 for a harness that reported no counter.
-        bool inputUnmeasured = IsDeclaredNotMeasurable(record.Measurability, "token_usage");
-        bool outputUnmeasured = IsDeclaredNotMeasurable(record.Measurability, "output");
         List<CollectedTokenCount> tokens = [];
-        if (!inputUnmeasured)
-        {
-            tokens.Add(new CollectedTokenCount(TokenClass.Input, Math.Max(0L, record.Tokens.FreshInput)));
-            tokens.Add(new CollectedTokenCount(TokenClass.CacheRead, Math.Max(0L, record.Tokens.CacheRead)));
-            tokens.Add(new CollectedTokenCount(TokenClass.CacheWrite, Math.Max(0L, record.Tokens.CacheCreation)));
-        }
-
-        if (!outputUnmeasured)
-        {
-            tokens.Add(new CollectedTokenCount(TokenClass.Output, Math.Max(0L, record.Tokens.Output)));
-            if (record.Tokens.Reasoning is long reasoning && reasoning >= 0)
-            {
-                tokens.Add(new CollectedTokenCount(TokenClass.Reasoning, reasoning));
-            }
-        }
+        CanonIngestTokens.AppendParsedRows(record, tokens);
 
         CollectedCost? cost = OtlpLogMapper.ExtractReportedCost(record.Cost, record.Raw);
 
@@ -539,27 +530,30 @@ public static class CanonIngestPipeline
                     ? OtlpSpanNative.ReadReportedContextWindow(record.Raw)
                     : null,
             },
-            ReportedInputTokens: inputUnmeasured || record.Tokens.ReportedInput < 0 ? null : record.Tokens.ReportedInput,
-            ReportedOutputTokens: outputUnmeasured || record.Tokens.ReportedOutput < 0 ? null : record.Tokens.ReportedOutput,
+            ReportedInputTokens: CanonIngestTokens.InputParsed(record) && record.Tokens.ReportedInput >= 0 ? record.Tokens.ReportedInput : null,
+            ReportedOutputTokens: CanonIngestTokens.OutputParsed(record) && record.Tokens.ReportedOutput >= 0 ? record.Tokens.ReportedOutput : null,
             ResponseId: joinIds.ResponseId,
             RequestId: joinIds.RequestId);
     }
 
-    /// <summary>
-    /// Returns whether <paramref name="measurability"/> declares <paramref name="metric"/> not measurable.
-    /// A missing entry is not a declaration: the token classes stay as the adapter wrote them.
-    /// </summary>
-    private static bool IsDeclaredNotMeasurable(IReadOnlyDictionary<string, JsonElement>? measurability, string metric)
+    private static CollectedProblem InvalidTimestampProblem(
+        CanonicalRecord timed,
+        string harness,
+        HashSet<string> usedProblemKeys,
+        int index)
     {
-        if (measurability is null || !measurability.TryGetValue(metric, out JsonElement element))
-        {
-            return false;
-        }
-
-        return element.ValueKind == JsonValueKind.Object
-            && element.TryGetProperty("availability", out JsonElement availability)
-            && availability.ValueKind == JsonValueKind.String
-            && string.Equals(availability.GetString(), "not_measurable", StringComparison.Ordinal);
+        string? sessionId = timed.SessionId;
+        return new CollectedProblem(
+            ProblemKey: CanonRecordVocabulary.UniqueProblemKey(usedProblemKeys, "otlp:", timed.SpanId, "OTLP_SPAN_INVALID_TIMESTAMP", index),
+            Severity: CanonModelWireStrings.ProblemWireString(ProblemSeverity.Error),
+            Code: "OTLP_SPAN_INVALID_TIMESTAMP",
+            Message: "OTLP span lacked a valid UTC start timestamp; raw payload was not retained.",
+            SpanId: timed.SpanId,
+            Location: timed.SpanId,
+            SessionKey: string.IsNullOrWhiteSpace(sessionId) ? null : sessionId,
+            HarnessId: harness,
+            TimestampUtc: null,
+            Stack: null);
     }
 
     private static readonly string[] ToolNameKeys =

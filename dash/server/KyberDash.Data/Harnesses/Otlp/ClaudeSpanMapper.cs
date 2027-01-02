@@ -37,7 +37,11 @@ public partial class ClaudeSpanMapper : OtlpSpanMapperBase
         return OtlpSpanMapperCore.ResolveGenericOp(native);
     }
 
-    private static bool TryBuildTokenUsage(OtlpSpanNative native, RecordOp op, out TokenUsage? usage)
+    private static bool TryBuildTokenUsage(
+        OtlpSpanNative native,
+        RecordOp op,
+        out TokenUsage? usage,
+        out OtlpSpanMapperCore.MappedTokenMeasurement measurement)
     {
         bool hasAnyToken = native.InputTokens.HasValue
             || native.OutputTokens.HasValue
@@ -45,9 +49,10 @@ public partial class ClaudeSpanMapper : OtlpSpanMapperBase
             || native.CacheCreationTokens.HasValue
             || native.ReasoningTokens.HasValue;
 
-        if (!hasAnyToken && op != RecordOp.LlmInvoke)
+        if (!hasAnyToken)
         {
             usage = null;
+            measurement = OtlpSpanMapperCore.MappedTokenMeasurement.None;
             return false;
         }
 
@@ -55,9 +60,15 @@ public partial class ClaudeSpanMapper : OtlpSpanMapperBase
         long cacheRead = native.CacheReadTokens ?? 0;
         long cacheCreation = native.CacheCreationTokens ?? 0;
         long output = native.OutputTokens ?? 0;
-        long? reasoning = native.ReasoningTokens is long r && r != 0 ? r : null;
+        long? reasoning = native.ReasoningTokens;
 
         usage = CanonAdapters.ExclusiveConvention(input, cacheRead, cacheCreation, output, reasoning);
+        measurement = new OtlpSpanMapperCore.MappedTokenMeasurement(
+            native.InputTokens.HasValue,
+            native.CacheReadTokens.HasValue,
+            native.CacheCreationTokens.HasValue,
+            native.OutputTokens.HasValue,
+            native.ReasoningTokens.HasValue);
         return true;
     }
 

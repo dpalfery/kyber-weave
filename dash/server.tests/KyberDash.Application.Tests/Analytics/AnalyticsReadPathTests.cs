@@ -1261,6 +1261,102 @@ public sealed class AnalyticsReadPathTests
     }
 
     /// <summary>
+    /// A stored model call with no token rows is not measurable on the span inspector. The API
+    /// does not serialize hydrated zeros for a counter the harness never reported.
+    /// </summary>
+    [Fact]
+    public void SpanAttributesLeaveUnreportedTokensNotMeasurable()
+    {
+        InMemoryRelationalStore store = new();
+        FakePricingRepository pricing = new();
+        CollectedRecord tokenless = Turn("span-tokenless", "sess-tokenless", 0, inputTokens: 0, outputTokens: 0) with
+        {
+            Tokens = [],
+            ReportedInputTokens = null,
+            ReportedOutputTokens = null,
+        };
+        WriteSession(store, "sess-tokenless", [tokenless]);
+        _ = CreateProjection(store, pricing).ProjectAll();
+        KyberBridgeEngine bridge = CreateBridge(store, pricing: pricing);
+        bridge.EnsureProjected();
+
+        JsonElement attributes = bridge.GetSpanAttributes("span-tokenless")!.Value;
+        JsonElement tokens = attributes.GetProperty("tokens");
+
+        Assert.Equal(JsonValueKind.Null, tokens.ValueKind);
+        JsonElement summary = bridge.GetSessionSummary("sess-tokenless")!.Value;
+        Assert.Equal(JsonValueKind.Null, summary.GetProperty("summary").GetProperty("total_input").ValueKind);
+    }
+
+    /// <summary>
+    /// An output-only stored record serializes omitted input and cache classes as null, not
+    /// hydrated zeros. A missing duration is null on the timeline, not 0.
+    /// </summary>
+    [Fact]
+    public void SpanAttributesAndTimelineKeepPartialTokensAndMissingDurationUnset()
+    {
+        InMemoryRelationalStore store = new();
+        FakePricingRepository pricing = new();
+        CollectedRecord outputOnly = Turn("span-partial", "sess-partial", 0, inputTokens: 0, outputTokens: 0) with
+        {
+            Tokens = [new CollectedTokenCount(TokenClass.Output, 20)],
+            ReportedInputTokens = null,
+            ReportedOutputTokens = 20,
+            ReportedDurationMs = null,
+            EndedAt = null,
+        };
+        WriteSession(store, "sess-partial", [outputOnly]);
+        _ = CreateProjection(store, pricing).ProjectAll();
+        KyberBridgeEngine bridge = CreateBridge(store, pricing: pricing);
+        bridge.EnsureProjected();
+
+        JsonElement attributes = bridge.GetSpanAttributes("span-partial")!.Value;
+        JsonElement tokens = attributes.GetProperty("tokens");
+        Assert.Equal(JsonValueKind.Object, tokens.ValueKind);
+        Assert.Equal(JsonValueKind.Null, tokens.GetProperty("freshInput").ValueKind);
+        Assert.Equal(JsonValueKind.Null, tokens.GetProperty("cacheRead").ValueKind);
+        Assert.Equal(JsonValueKind.Null, tokens.GetProperty("cacheCreation").ValueKind);
+        Assert.Equal(20, tokens.GetProperty("output").GetInt64());
+
+        JsonElement timeline = bridge.GetSessionTimeline("sess-partial")!.Value;
+        JsonElement node = Assert.Single(timeline.GetProperty("nodes").EnumerateArray());
+        Assert.Equal(JsonValueKind.Null, node.GetProperty("durationMs").ValueKind);
+    }
+
+    /// <summary>
+    /// Live ingest of a counter-less Claude model call reaches the span API as <c>tokens: null</c>.
+    /// </summary>
+    [Fact]
+    public void LiveClaudeCounterlessIngestReachesSpanAttributesAsNotMeasurable()
+    {
+        InMemoryRelationalStore store = new();
+        FakePricingRepository pricing = new();
+        OtlpSpan span = MakeOtlpSpan(
+            spanId: "dddddddddddddddd",
+            traceId: "44444444444444444444444444444444",
+            serviceName: "claude-code",
+            name: "claude.model",
+            kind: "client",
+            timestamp: "2026-11-19T12:00:00.000Z",
+            attributes: new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+            {
+                ["claude.session_id"] = Json("sess-claude-api"),
+                ["model"] = Json("claude-sonnet-4-6"),
+            });
+
+        IngestOutcome outcome = CanonIngestPipeline.IngestBatch([span], store, store);
+        Assert.Equal(new IngestOutcome(1, 0, 0), outcome);
+
+        _ = CreateProjection(store, pricing).ProjectAll();
+        KyberBridgeEngine bridge = CreateBridge(store, pricing: pricing);
+        bridge.EnsureProjected();
+
+        JsonElement attributes = bridge.GetSpanAttributes("dddddddddddddddd")!.Value;
+        Assert.Equal(JsonValueKind.Null, attributes.GetProperty("tokens").ValueKind);
+        Assert.Equal("llm.invoke", attributes.GetProperty("op").GetString());
+    }
+
+    /// <summary>
     /// The span inspector carries the consent-allowed Droid prompt: a Droid span with a
     /// captured prompt part answers it under the captured-prompt attribute key, skipping a
     /// blank prompt and a non-prompt part for the first prompt text in position order. A

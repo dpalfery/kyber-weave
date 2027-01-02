@@ -134,7 +134,7 @@ export interface SessionTimelineNode {
   name: string
   op?: string
   kind?: string
-  durationMs?: number
+  durationMs?: number | null
   offsetMs?: number
   startMs?: number
   status?: string

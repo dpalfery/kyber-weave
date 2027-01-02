@@ -509,6 +509,140 @@ public class DroidPiSpanMapperTests
             });
     }
 
+    [Fact]
+    public void DroidMapSpan_CounterlessTurnSpan_WritesNoTokenRows()
+    {
+        OtlpSpan span = MakeSpan(
+            "span-droid-counterless",
+            "factory.turn",
+            new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+            {
+                ["factory.session.id"] = Element("sess-droid-counterless"),
+            });
+
+        CollectedRecord record = new DroidSpanMapper().MapSpan(span);
+
+        Assert.Equal(RecordOp.LlmInvoke, record.Op);
+        Assert.Empty(record.Tokens);
+        Assert.Null(record.ReportedInputTokens);
+        Assert.Null(record.ReportedOutputTokens);
+    }
+
+    [Fact]
+    public void DroidMapSpan_MeasuredZeroTokens_WritesZeroRows()
+    {
+        CollectedRecord record = new DroidSpanMapper().MapSpan(
+            MakeTurnSpan("span-droid-zero", "sess-droid-zero", 0, 0));
+
+        Assert.Equal(0L, Assert.Single(record.Tokens, static t => t.TokenClass == TokenClass.Input).Count);
+        Assert.Equal(0L, Assert.Single(record.Tokens, static t => t.TokenClass == TokenClass.Output).Count);
+        Assert.DoesNotContain(record.Tokens, static t => t.TokenClass == TokenClass.CacheRead);
+        Assert.DoesNotContain(record.Tokens, static t => t.TokenClass == TokenClass.CacheWrite);
+        Assert.Equal(0L, record.ReportedInputTokens);
+        Assert.Equal(0L, record.ReportedOutputTokens);
+    }
+
+    [Fact]
+    public void DroidMapSpan_MeasuredReasoningZero_WritesZeroReasoningRow()
+    {
+        CollectedRecord record = new DroidSpanMapper().MapSpan(
+            MakeSpan(
+                "span-droid-reason-zero",
+                "factory.turn",
+                new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+                {
+                    ["factory.session.id"] = Element("sess-droid-reason-zero"),
+                    ["gen_ai.usage.input_tokens"] = Element(10),
+                    ["gen_ai.usage.output_tokens"] = Element(4),
+                    ["gen_ai.usage.reasoning_tokens"] = Element(0),
+                }));
+
+        Assert.Equal(0L, Assert.Single(record.Tokens, static t => t.TokenClass == TokenClass.Reasoning).Count);
+    }
+
+    [Fact]
+    public void DroidMapSpans_NegativeReasoningOnly_RecordsProblemAndWritesNoRecord()
+    {
+        CollectedBatch batch = new DroidSpanMapper().MapSpans(
+        [
+            MakeSpan(
+                "span-droid-reason-neg",
+                "factory.turn",
+                new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+                {
+                    ["factory.session.id"] = Element("sess-droid-reason-neg"),
+                    ["gen_ai.usage.reasoning_tokens"] = Element(-2),
+                }),
+        ]);
+
+        Assert.Empty(batch.Records);
+        CollectedProblem problem = Assert.Single(batch.Problems);
+        Assert.Equal("span-droid-reason-neg", problem.SpanId);
+        Assert.Equal(CanonValidation.TokenReasoningExceedsOutput, problem.Code);
+    }
+
+    [Fact]
+    public void DroidMapSpans_ReasoningWithoutOutput_StoresTheReasoningRow()
+    {
+        CollectedBatch batch = new DroidSpanMapper().MapSpans([
+            MakeSpan(
+                "span-droid-reason-only",
+                "factory.turn",
+                new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+                {
+                    ["factory.session.id"] = Element("sess-droid-reason-only"),
+                    ["gen_ai.usage.reasoning_tokens"] = Element(10),
+                }),
+        ]);
+
+        Assert.Empty(batch.Problems);
+        CollectedRecord record = Assert.Single(batch.Records);
+        CollectedTokenCount row = Assert.Single(record.Tokens);
+        Assert.Equal(TokenClass.Reasoning, row.TokenClass);
+        Assert.Equal(10L, row.Count);
+        Assert.Null(record.ReportedOutputTokens);
+    }
+
+    [Fact]
+    public void DroidMapSpan_CacheReadOnly_KeepsCacheWithoutInventingFreshInput()
+    {
+        CollectedRecord record = new DroidSpanMapper().MapSpan(
+            MakeSpan(
+                "span-droid-cache-only",
+                "factory.turn",
+                new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+                {
+                    ["factory.session.id"] = Element("sess-droid-cache-only"),
+                    ["gen_ai.usage.cache_read.input_tokens"] = Element(12),
+                }));
+
+        Assert.Equal(RecordOp.LlmInvoke, record.Op);
+        Assert.Equal(12L, Assert.Single(record.Tokens, static t => t.TokenClass == TokenClass.CacheRead).Count);
+        Assert.DoesNotContain(record.Tokens, static t => t.TokenClass == TokenClass.Input);
+        Assert.Null(record.ReportedInputTokens);
+    }
+
+    [Fact]
+    public void PiMapSpan_CounterlessLlmSpan_WritesNoTokenRows()
+    {
+        OtlpSpan span = MakeSpan(
+            "span-pi-counterless",
+            "pi.response",
+            new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+            {
+                ["pi.session.id"] = Element("sess-pi-counterless"),
+                ["gen_ai.operation.name"] = Element("chat"),
+            },
+            serviceName: "pi");
+
+        CollectedRecord record = new PiSpanMapper().MapSpan(span);
+
+        Assert.Equal(RecordOp.LlmInvoke, record.Op);
+        Assert.Empty(record.Tokens);
+        Assert.Null(record.ReportedInputTokens);
+        Assert.Null(record.ReportedOutputTokens);
+    }
+
     private static JsonElement Element(object value)
     {
         return JsonSerializer.SerializeToElement(value);

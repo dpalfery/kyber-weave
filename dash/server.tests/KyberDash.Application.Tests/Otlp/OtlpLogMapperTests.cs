@@ -854,6 +854,156 @@ public class OtlpLogMapperTests
     }
 
     /// <summary>
+    /// A Claude <c>api_request</c> log with no usage counters writes no token rows. A measured
+    /// zero stays a zero row, and an omitted sibling class stays omitted.
+    /// </summary>
+    [Fact]
+    public void Map_ClaudeApiRequestWithoutCounters_WritesNoTokenRows()
+    {
+        OtlpLog log = new(
+            LogId: "log-claude-counterless",
+            TraceId: "dddddddddddddddddddddddddddddddd",
+            SpanId: null,
+            SessionId: "sess-claude-log-counterless",
+            Timestamp: "2026-11-19T12:40:00.000Z",
+            Body: "api request",
+            Attributes: new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+            {
+                ["event.name"] = JsonSerializer.SerializeToElement("claude_code.api_request"),
+                ["claude_code.event"] = JsonSerializer.SerializeToElement("api_request"),
+                ["claude.session_id"] = JsonSerializer.SerializeToElement("sess-claude-log-counterless"),
+            },
+            Resource: new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+            {
+                ["service.name"] = JsonSerializer.SerializeToElement("claude-code"),
+            },
+            Scope: new OtlpScope("claude_code", "1.0.0"));
+
+        CollectedRecord record = Assert.Single(Assert.Single(OtlpLogMapper.Map([log]).Batches).Records);
+
+        Assert.Empty(record.Tokens);
+        Assert.Null(record.ReportedInputTokens);
+        Assert.Null(record.ReportedOutputTokens);
+    }
+
+    [Fact]
+    public void Map_ClaudeApiRequestWithMeasuredZero_WritesZeroRows()
+    {
+        OtlpLog log = ClaudeJoinIdLog("api_request", messageId: null, requestId: "req-zero") with
+        {
+            Attributes = new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+            {
+                ["event.name"] = JsonSerializer.SerializeToElement("claude_code.api_request"),
+                ["claude_code.event"] = JsonSerializer.SerializeToElement("api_request"),
+                ["gen_ai.usage.input_tokens"] = JsonSerializer.SerializeToElement(0),
+                ["gen_ai.usage.output_tokens"] = JsonSerializer.SerializeToElement(0),
+            },
+        };
+
+        CollectedRecord record = Assert.Single(Assert.Single(OtlpLogMapper.Map([log]).Batches).Records);
+
+        Assert.Equal(0L, Assert.Single(record.Tokens, static t => t.TokenClass == TokenClass.Input).Count);
+        Assert.Equal(0L, Assert.Single(record.Tokens, static t => t.TokenClass == TokenClass.Output).Count);
+        Assert.DoesNotContain(record.Tokens, static t => t.TokenClass == TokenClass.CacheRead);
+        Assert.DoesNotContain(record.Tokens, static t => t.TokenClass == TokenClass.CacheWrite);
+    }
+
+    /// <summary>
+    /// A present key is not a measurement. A malformed counter, or an alias the Claude adapter
+    /// does not read, writes no token row. An explicitly reported reasoning zero stays a zero row.
+    /// </summary>
+    [Fact]
+    public void Map_ClaudeApiRequestMalformedOrUnreadAlias_WritesNoMeasuredZero()
+    {
+        OtlpLog malformed = ClaudeJoinIdLog("api_request", messageId: null, requestId: "req-malformed") with
+        {
+            Attributes = new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+            {
+                ["event.name"] = JsonSerializer.SerializeToElement("claude_code.api_request"),
+                ["claude_code.event"] = JsonSerializer.SerializeToElement("api_request"),
+                ["input_tokens"] = JsonSerializer.SerializeToElement("not-a-number"),
+                ["prompt_tokens"] = JsonSerializer.SerializeToElement(99),
+            },
+        };
+
+        CollectedRecord malformedRecord = Assert.Single(Assert.Single(OtlpLogMapper.Map([malformed]).Batches).Records);
+        Assert.Empty(malformedRecord.Tokens);
+        Assert.Null(malformedRecord.ReportedInputTokens);
+
+        OtlpLog reasoningZero = ClaudeJoinIdLog("api_request", messageId: null, requestId: "req-reason-zero") with
+        {
+            Attributes = new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+            {
+                ["event.name"] = JsonSerializer.SerializeToElement("claude_code.api_request"),
+                ["claude_code.event"] = JsonSerializer.SerializeToElement("api_request"),
+                ["gen_ai.usage.input_tokens"] = JsonSerializer.SerializeToElement(8),
+                ["gen_ai.usage.output_tokens"] = JsonSerializer.SerializeToElement(3),
+                ["gen_ai.usage.reasoning_tokens"] = JsonSerializer.SerializeToElement(0),
+            },
+        };
+
+        CollectedRecord reasoned = Assert.Single(Assert.Single(OtlpLogMapper.Map([reasoningZero]).Batches).Records);
+        Assert.Equal(0L, Assert.Single(reasoned.Tokens, static t => t.TokenClass == TokenClass.Reasoning).Count);
+    }
+
+    /// <summary>
+    /// Claude does not read the Codex cache-write alias. A negative foreign alias must not become
+    /// a measured cache-write zero.
+    /// </summary>
+    [Fact]
+    public void Map_ClaudeApiRequestForeignCacheWriteAlias_WritesNoCacheWriteRow()
+    {
+        OtlpLog log = ClaudeJoinIdLog("api_request", messageId: null, requestId: "req-foreign-write") with
+        {
+            Attributes = new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+            {
+                ["event.name"] = JsonSerializer.SerializeToElement("claude_code.api_request"),
+                ["claude_code.event"] = JsonSerializer.SerializeToElement("api_request"),
+                ["gen_ai.usage.input_tokens"] = JsonSerializer.SerializeToElement(8),
+                ["gen_ai.usage.output_tokens"] = JsonSerializer.SerializeToElement(3),
+                ["gen_ai.usage.cache_write.input_tokens"] = JsonSerializer.SerializeToElement(-1),
+            },
+        };
+
+        CollectedRecord record = Assert.Single(Assert.Single(OtlpLogMapper.Map([log]).Batches).Records);
+        Assert.DoesNotContain(record.Tokens, static t => t.TokenClass == TokenClass.CacheWrite);
+        Assert.Equal(8L, Assert.Single(record.Tokens, static t => t.TokenClass == TokenClass.Input).Count);
+    }
+
+    /// <summary>
+    /// Codex prefers <c>codex.usage.reasoning_output_tokens</c> over the generic reasoning key.
+    /// The log writer must store the adapter's validated value.
+    /// </summary>
+    [Fact]
+    public void Map_CodexConflictingReasoningAliases_StoresAdapterPrecedence()
+    {
+        OtlpLog log = new(
+            LogId: "log-codex-reason-conflict",
+            TraceId: "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+            SpanId: null,
+            SessionId: "sess-codex-reason",
+            Timestamp: "2026-11-19T12:40:00.000Z",
+            Body: "api request",
+            Attributes: new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+            {
+                ["event.name"] = JsonSerializer.SerializeToElement("codex.api_request"),
+                ["conversation.id"] = JsonSerializer.SerializeToElement("sess-codex-reason"),
+                ["gen_ai.usage.input_tokens"] = JsonSerializer.SerializeToElement(10),
+                ["gen_ai.usage.output_tokens"] = JsonSerializer.SerializeToElement(6),
+                ["codex.usage.reasoning_output_tokens"] = JsonSerializer.SerializeToElement(2),
+                ["gen_ai.usage.reasoning_tokens"] = JsonSerializer.SerializeToElement(5),
+            },
+            Resource: new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+            {
+                ["service.name"] = JsonSerializer.SerializeToElement("codex"),
+            },
+            Scope: new OtlpScope("codex", "0.1.0"));
+
+        CollectedRecord record = Assert.Single(Assert.Single(OtlpLogMapper.Map([log]).Batches).Records);
+        Assert.Equal(2L, Assert.Single(record.Tokens, static t => t.TokenClass == TokenClass.Reasoning).Count);
+    }
+
+    /// <summary>
     /// Builds a Claude Code OTLP log shaped like the vendor's monitoring-usage documentation:
     /// <c>api_request</c> carries <c>request_id</c>; <c>api_response_body</c> carries
     /// <c>message.id</c> (the transcript message id) and <c>request_id</c>.
