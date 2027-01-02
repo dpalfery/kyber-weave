@@ -1127,7 +1127,11 @@ public partial class CanonSessionProjectorEngine
             members.Add(new RunMember(projection, session));
         }
 
-        HashSet<string> projectedSessionIds = new(stored.Select(static projection => projection.SessionId), StringComparer.Ordinal);
+        // Only a session that gets an execution in this pass can be a parent: a stored header alone (an excluded
+        // harness, or no session row) has no execution row for a child's link to point at.
+        HashSet<string> sessionsWithExecution = new(
+            membersByRun.Values.SelectMany(static members => members).Select(static member => member.Projection.SessionId),
+            StringComparer.Ordinal);
 
         List<StoredRun> runs = new(membersByRun.Count);
         List<StoredExecution> executions = [];
@@ -1171,7 +1175,7 @@ public partial class CanonSessionProjectorEngine
             foreach (RunMember member in members)
             {
                 string? parentExecutionId = member.Projection.ParentSessionId is not null
-                    && projectedSessionIds.Contains(member.Projection.ParentSessionId)
+                    && sessionsWithExecution.Contains(member.Projection.ParentSessionId)
                     ? $"exec:{member.Projection.ParentSessionId}"
                     : null;
                 executions.Add(new StoredExecution(
