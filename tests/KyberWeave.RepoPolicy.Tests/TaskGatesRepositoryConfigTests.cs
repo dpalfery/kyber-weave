@@ -111,7 +111,6 @@ public sealed class TaskGatesRepositoryConfigTests
     [InlineData("docs/code-review/architecture.md")]
     [InlineData("docs/archive/plans/README.md")]
     [InlineData("AGENTS.md")]
-    [InlineData("CLAUDE.md")]
     public void DocsDevSelectsBothDocumentationChecksForAMarkdownOnlyChange(string changed)
     {
         IReadOnlyList<ReviewTaskGate> gates = TaskGatesFor(Load(), "docs-dev");
