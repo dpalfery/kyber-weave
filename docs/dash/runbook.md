@@ -609,11 +609,13 @@ script written against it keeps working. Nothing re-imports on its own later eit
 next scheduled refresh reads folder sources only while
 `settings.folder_import.scheduled` is `on`.
 
-One clean pauses the OTLP receiver (loopback admin routes; export paths answer 503 +
+One clean pauses the OTLP receiver (export paths answer 503 +
 Retry-After while paused, `/healthz` stays 200 with `paused`), holds `jobs.lock`,
 wipes the scope (records, provenance,
 and the derived sessions, runs, rollups and findings), re-ingests the scope **only if a window was
-requested**, projects the derived tables, and resumes ingestion. `ingest_log`,
+requested**, projects the derived tables, and ends its own pause, also when it fails. A pause you asked for with
+`POST /v1/admin/pause`, before or during the clean, stays on until you call `POST /v1/admin/resume`. A resume you
+ask for while a clean runs takes effect when the clean ends; until then the answer still says `paused: true`. `ingest_log`,
 `refresh_run`, the shared settings (`operator_setting_*`), the store's own state (`store_state`, with the clean
 time in `store_clean_stamp`), `token_cache`, the import checkpoints
 (`source_checkpoint`) and the model-window catalog are never wiped. Neither is the diagnostic evidence: a clean, including

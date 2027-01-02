@@ -15,7 +15,12 @@ namespace KyberDash.Application;
 /// Admission returns the HTTP status the receiver should answer with (<c>200</c>, <c>413</c> for an
 /// oversize payload, <c>503</c> with <c>Retry-After</c> when the backlog is full) instead of throwing,
 /// so the transport layer stays free of policy. Pausing does not drop data: it flushes what is queued
-/// and refuses new admissions until <see cref="ResumeIngestion"/>.
+/// and refuses new admissions until the pause ends.
+/// <para>
+/// A person's pause and a clean's pause are two flags, and ingestion runs only when neither is set. With one shared
+/// flag the end of a clean also ended a pause the person had asked for. When a pause returns, everything admitted
+/// before it is written and nothing more is admitted, so a wipe that starts then meets no late write.
+/// </para>
 /// <para>
 /// Admission only queues; <see cref="FlushPending"/> is the only writer. Nothing else drives it
 /// between a request and shutdown, so a flush runs on <see cref="FlushInterval"/>, and an admission
@@ -25,7 +30,7 @@ namespace KyberDash.Application;
 /// </remarks>
 public class OtlpCollectorService : IOtlpCollectorService, IDisposable
 {
-    /// <summary><c>Retry-After</c> seconds advertised while ingestion is administratively paused.</summary>
+    /// <summary><c>Retry-After</c> seconds advertised while ingestion is paused.</summary>
     public const int PauseRetryAfterSeconds = 5;
 
     /// <summary>How long accepted telemetry may wait in the queue before it is written to the store.</summary>
@@ -43,7 +48,8 @@ public class OtlpCollectorService : IOtlpCollectorService, IDisposable
 
     private readonly Queue<DateTimeOffset> failureTimes = new();
     private Task? flushLoop;
-    private bool paused;
+    private bool pausedByPerson;
+    private bool pausedForClean;
     private string? lastAcceptedAt;
     private string? lastErrorCode;
     private string? lastError;
@@ -89,7 +95,7 @@ public class OtlpCollectorService : IOtlpCollectorService, IDisposable
         {
             lock (stateGate)
             {
-                return paused;
+                return pausedByPerson || pausedForClean;
             }
         }
     }
@@ -182,10 +188,10 @@ public class OtlpCollectorService : IOtlpCollectorService, IDisposable
     {
         lock (stateGate)
         {
-            paused = true;
+            pausedByPerson = true;
         }
 
-        FlushPending();
+        _ = FlushQueue();
     }
 
     /// <inheritdoc />
@@ -193,7 +199,27 @@ public class OtlpCollectorService : IOtlpCollectorService, IDisposable
     {
         lock (stateGate)
         {
-            paused = false;
+            pausedByPerson = false;
+        }
+    }
+
+    /// <inheritdoc />
+    public void PauseForClean()
+    {
+        lock (stateGate)
+        {
+            pausedForClean = true;
+        }
+
+        _ = FlushQueue();
+    }
+
+    /// <inheritdoc />
+    public void ResumeAfterClean()
+    {
+        lock (stateGate)
+        {
+            pausedForClean = false;
         }
     }
 
@@ -335,11 +361,7 @@ public class OtlpCollectorService : IOtlpCollectorService, IDisposable
     {
         if (IsPaused)
         {
-            return new IngestAdmissionResult(
-                false,
-                503,
-                PauseRetryAfterSeconds,
-                "OTLP receiver paused for a database clean; retry");
+            return RefusedWhilePaused();
         }
 
         if (payload.Length > maxBodyBytes)
@@ -368,13 +390,16 @@ public class OtlpCollectorService : IOtlpCollectorService, IDisposable
         {
             admission = resolvedSignal switch
             {
-                "logs" => writer.TryEnqueueLogs(
+                "logs" => EnqueueUnlessPaused(
+                    writer.TryEnqueueLogs,
                     isJson ? OtlpCollector.DecodeLogsJson(payload.Span, max) : OtlpCollector.DecodeLogsProtobuf(payload.Span, max),
                     wireBytes),
-                "metrics" => writer.TryEnqueueMetrics(
+                "metrics" => EnqueueUnlessPaused(
+                    writer.TryEnqueueMetrics,
                     isJson ? OtlpCollector.DecodeMetricsJson(payload.Span, max) : OtlpCollector.DecodeMetricsProtobuf(payload.Span, max),
                     wireBytes),
-                _ => writer.TryEnqueueSpans(
+                _ => EnqueueUnlessPaused(
+                    writer.TryEnqueueSpans,
                     isJson ? OtlpCollector.DecodeTracesJson(payload.Span, max) : OtlpCollector.DecodeTracesProtobuf(payload.Span, max),
                     wireBytes),
             };
@@ -396,6 +421,24 @@ public class OtlpCollectorService : IOtlpCollectorService, IDisposable
 
         return admission;
     }
+
+    /// <summary>
+    /// Queues decoded telemetry unless a pause started while it was decoding. The check and the queueing share the
+    /// lock a pause takes, so whatever gets in is there for the pause's own flush.
+    /// </summary>
+    private IngestAdmissionResult EnqueueUnlessPaused<T>(
+        Func<IReadOnlyList<T>, long, IngestAdmissionResult> enqueue,
+        IReadOnlyList<T> decoded,
+        long wireBytes)
+    {
+        lock (stateGate)
+        {
+            return IsPaused ? RefusedWhilePaused() : enqueue(decoded, wireBytes);
+        }
+    }
+
+    private static IngestAdmissionResult RefusedWhilePaused() =>
+        new(false, 503, PauseRetryAfterSeconds, "OTLP receiver paused; retry");
 
     /// <summary>
     /// Earliest timestamp a failure count keeps. A wider requested window is kept whole.
@@ -434,14 +477,14 @@ public class OtlpCollectorService : IOtlpCollectorService, IDisposable
 
     /// <inheritdoc />
     /// <remarks>Drains the queue into the relational store and raises <see cref="StoreUpdated"/> when anything landed.</remarks>
-    public int FlushPending()
-    {
-        int pendingBefore = writer.PendingItems;
-        if (pendingBefore == 0)
-        {
-            return 0;
-        }
+    public int FlushPending() => writer.PendingItems == 0 ? 0 : FlushQueue();
 
+    /// <summary>
+    /// Writes what is queued, after any flush that is already running. A pause calls this even when nothing counts as
+    /// pending: a running flush lowers that count before its last store writes.
+    /// </summary>
+    private int FlushQueue()
+    {
         (IngestOutcome outcome, int metricPointsWritten) = writer.FlushRelational(relationalWriter, operationalStore);
         int flushed = outcome.Accepted + outcome.Quarantined + outcome.Rejected + metricPointsWritten;
         if (flushed == 0)
