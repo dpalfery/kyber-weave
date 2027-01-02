@@ -1670,7 +1670,7 @@ back.
 | `GET /api/kyber/session/{id}/subagents` | `SessionChildHeaderPage(parentId, page, limit)` plus the keyed `SessionListFigures(keys)` — one root's subagent rows, 25 per page | No |
 | `GET /api/kyber/session/{id}/turn/{index}` | `TurnFigures(sessionKey, turnIndex)` plus the stored context turn — one turn's spans, tool calls, token and cost facts with that turn's `context` buckets | No |
 | `GET /api/kyber/timeline` | `SessionRecordsContentFree(sessionKey)` — linked records with token counts, models, timestamps, signals, tool-call metadata and tool definitions, and no content part, tool input text or tool result text. The global timeline is unchanged; the session view reads its own paged level route above | No |
-| `GET /api/kyber/session/{id}/timeline` | `SessionTimelineRecords(sessionKey)` — the record-header columns the timeline tree's nodes read (span, parent, harness, timestamp, duration, kind, op, name, status, cost, model, declared window), hydrated into the `BuildTimeline` tree once per page with each level sorted by `StartMs DESC/ASC, SpanId ASC` and paged (`25`/`50`/`100`, default `25`); the per-request cost is the session's metadata tree, never its content | No |
+| `GET /api/kyber/session/{id}/timeline` | `SessionTimelineRecords(sessionKey)` — the record-header columns the timeline tree's nodes read (span, parent, harness, timestamp, duration, kind, op, name, status, cost, model, declared and reported window), hydrated into the `BuildTimeline` tree once per page with each level sorted by `StartMs DESC/ASC, SpanId ASC` and paged (`25`/`50`/`100`, default `25`); the per-request cost is the session's metadata tree, never its content | No |
 | `GET /api/kyber/span/{id}/attributes` | `RecordContentFree(spanId)` — one record's metadata — plus `SpanPromptText(spanId)`: the one span's consent-allowed captured prompt, so the inspector the viewer opened shows what the stall fix lost | **Yes — one span's prompt, only for the inspector the viewer opened** |
 | `GET /api/kyber/session/{id}/turn/{index}/content`, `GET /api/kyber/session/{id}/content` | `TurnContentParts(sessionKey, turnIndex?, spanId?, part?, budget, full)` — parts by `(session_key, span, position)`, honouring the response budget and the `full` flag; the turn route adds `TurnContentPartCount(sessionKey, turnIndex?, spanId?, part?)`, a content-free `COUNT(*)` that decides its `truncated` flag, and `SessionTurnSkillFigure(sessionKey, turnIndex)` for the turn's `skills` entry. When the session route is asked for one `span`, it also reads `ToolCalls(spanId, sessionKey)` and appends that call's stored input and result text as `tool_call_input` and `tool_result_content` entries after the capture's parts, skipping the result when a captured `tool_result_content` part already answered it; `part=tool_call_input` or `part=tool_result_content` serves that stored text, and a turn index that resolved to a span appends none | **Yes — the one request-path content read, scoped to that turn or request, plus that span's stored tool text** |
 | `GET /api/kyber/session/{sessionKey}/stored-fields` | `StoredFieldsInventory(sessionKey)` — catalog-driven inventory of the named session's stored columns, row counts and missing parent keys. No row values, no content read | No |
@@ -2526,7 +2526,7 @@ read from are in the [field register](field-register.md) and the [telemetry inve
 
 - **Telemetry.** `OtlpSpanNative.ReportedContextWindowKeys` lists the attribute keys. The first usable key wins and
   its name is the stored source. `OtlpSpanNative.ReadReportedContextWindow` is the one reader: live ingest
-  (`CanonIngestPipeline`) and the span mappers both call it.
+  (`CanonIngestPipeline`) and the span mappers both call it. Only a model call keeps a size.
 - **Each turn has its own size.** A turn's `Headroom` and `Pressure` use the size stored on that turn
   (`ContextTurn.ContextLimit`). A turn with none takes the one size its model reported elsewhere in the same
   session; a model that reported two sizes gives none, and the turn uses the session's.
@@ -2545,11 +2545,13 @@ read from are in the [field register](field-register.md) and the [telemetry inve
   [telemetry inventory](telemetry-inventory.md#where-each-tool-gets-its-context-size); the address is in the
   [runbook](runbook.md#lm-studio-address).
 - **A merge carries the size.** When a file copy of a turn merges into its telemetry copy, the telemetry copy takes
-  the size and the declared size when it has none (`TwinDeduplicator.DonorFillKeys`). Some tools write their size
+  the size and the declared size when it has none of its own (`TwinDeduplicator.WithDonorSkills`). Some tools write their size
   only to their own files. The merge happens only for a tool stored under one name from both sources; see
   [sessions seen under two names](#sessions-seen-under-two-names).
-- **A tool that reports none has no size.** Its window is unknown and its fullness is not measured; a default is
-  never used for fullness ([ADR 0030](../adr/0030-kyberdash-declared-context-window-provenance.md) decision 6).
+- **A tool that reports none has no size.** The report gives neither a size nor a fullness for the session, and no
+  compaction warning fires ([ADR 0030](../adr/0030-kyberdash-declared-context-window-provenance.md) decision 6). The
+  stored turns and the charts answer still hold figures worked out from the default of 200,000, next to
+  `contextLimitSource: default`, so a reader must check the source before it shows them.
 
 ### Telemetry-Grounded Finding Contracts and Waste Ranking (ADR 0013)
 
