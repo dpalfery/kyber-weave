@@ -202,6 +202,90 @@ public sealed class StoreWriteMarkerParityTests : IDisposable
     [Theory]
     [InlineData("sqlite")]
     [InlineData("memory")]
+    public void ReplaceSource_MarksBothPriorAndNewSessionsDirty(string kind)
+    {
+        StoreUnderTest store = Create(kind);
+        store.Writer.WriteBatch(FileBatch("claude-code", "/t/a.jsonl", ["sess-a", "sess-b"], [Record("span-1", "sess-a"), Record("span-2", "sess-b")]));
+
+        store.Writer.ReplaceSource(FileBatch("claude-code", "/t/a.jsonl", ["sess-b", "sess-c"], [Record("span-2", "sess-b"), Record("span-3", "sess-c")]));
+
+        Assert.Equal(2L, store.Operational.GetWriteMarker());
+        AssertDirty(store.Operational, 0, 2, ["sess-a", "sess-b", "sess-c"]);
+    }
+
+    [Theory]
+    [InlineData("sqlite")]
+    [InlineData("memory")]
+    public void ReplaceSource_WhenSourceEmptiesOut_MarksPriorSessionsDirtyAndAdvancesMarker(string kind)
+    {
+        StoreUnderTest store = Create(kind);
+        store.Writer.WriteBatch(FileBatch("claude-code", "/t/a.jsonl", ["sess-a"], [Record("span-1", "sess-a")]));
+
+        store.Writer.ReplaceSource(FileBatch("claude-code", "/t/a.jsonl", [], []));
+
+        Assert.Equal(2L, store.Operational.GetWriteMarker());
+        AssertDirty(store.Operational, 0, 2, ["sess-a"]);
+    }
+
+    [Theory]
+    [InlineData("sqlite")]
+    [InlineData("memory")]
+    public void ReplaceSource_WhenSourceHadNoRecordsAndBatchIsEmpty_LeavesMarkerUnchanged(string kind)
+    {
+        StoreUnderTest store = Create(kind);
+        store.Writer.WriteBatch(FileBatch("claude-code", "/t/empty.jsonl", [], []));
+
+        store.Writer.ReplaceSource(FileBatch("claude-code", "/t/empty.jsonl", [], []));
+
+        Assert.Equal(0L, store.Operational.GetWriteMarker());
+        Assert.Null(store.Operational.GetProjectionDirtyState());
+    }
+
+    [Theory]
+    [InlineData("sqlite")]
+    [InlineData("memory")]
+    public void ReplaceSource_WhenPriorSourceHadUnlinkedRecord_MarksWildcard(string kind)
+    {
+        StoreUnderTest store = Create(kind);
+        store.Writer.WriteBatch(FileBatch("claude-code", "/t/a.jsonl", [], [Record("span-1", null)]));
+
+        store.Writer.ReplaceSource(FileBatch("claude-code", "/t/a.jsonl", ["sess-a"], [Record("span-2", "sess-a")]));
+
+        Assert.Equal(2L, store.Operational.GetWriteMarker());
+        AssertDirty(store.Operational, 0, 2, keys: null);
+    }
+
+    [Theory]
+    [InlineData("sqlite")]
+    [InlineData("memory")]
+    public void ReplaceSource_WhenNewBatchHasUnlinkedRecord_MarksWildcard(string kind)
+    {
+        StoreUnderTest store = Create(kind);
+        store.Writer.WriteBatch(FileBatch("claude-code", "/t/a.jsonl", ["sess-a"], [Record("span-1", "sess-a")]));
+
+        store.Writer.ReplaceSource(FileBatch("claude-code", "/t/a.jsonl", [], [Record("span-2", null)]));
+
+        Assert.Equal(2L, store.Operational.GetWriteMarker());
+        AssertDirty(store.Operational, 0, 2, keys: null);
+    }
+
+    [Theory]
+    [InlineData("sqlite")]
+    [InlineData("memory")]
+    public void ReplaceSource_AfterAWildcard_StaysWildcard(string kind)
+    {
+        StoreUnderTest store = Create(kind);
+        store.Writer.WriteBatch(FileBatch("claude-code", "/t/other.jsonl", [], [Record("span-0", null)]));
+
+        store.Writer.ReplaceSource(FileBatch("claude-code", "/t/a.jsonl", ["sess-a"], [Record("span-1", "sess-a")]));
+
+        Assert.Equal(2L, store.Operational.GetWriteMarker());
+        AssertDirty(store.Operational, 0, 2, keys: null);
+    }
+
+    [Theory]
+    [InlineData("sqlite")]
+    [InlineData("memory")]
     public void WriteAfterAStaleRange_RestartsTheRangeAtThePreviousMarker(string kind)
     {
         StoreUnderTest store = Create(kind);
@@ -303,6 +387,12 @@ public sealed class StoreWriteMarkerParityTests : IDisposable
 
     private static CollectedBatch Batch(string harnessId, string[] sessions, CollectedRecord[] records) => new(
         Source: new CollectedSource(harnessId, SourceKind.Otlp, "otlp:" + harnessId),
+        Sessions: [.. sessions.Select(key => new CollectedSession(key, harnessId, key, Workspace: null, Title: null, ReportedUsage: []))],
+        Records: records,
+        Problems: []);
+
+    private static CollectedBatch FileBatch(string harnessId, string locator, string[] sessions, CollectedRecord[] records) => new(
+        Source: new CollectedSource(harnessId, SourceKind.File, locator),
         Sessions: [.. sessions.Select(key => new CollectedSession(key, harnessId, key, Workspace: null, Title: null, ReportedUsage: []))],
         Records: records,
         Problems: []);

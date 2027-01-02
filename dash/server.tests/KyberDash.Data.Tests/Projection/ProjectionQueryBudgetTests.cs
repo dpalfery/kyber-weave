@@ -65,6 +65,27 @@ public sealed class ProjectionQueryBudgetTests : IDisposable
     }
 
     [Fact]
+    public void UpdatingOneTranscriptRebuildsOnlyItsSession()
+    {
+        RecordingStoreDatabase database = new(directory.Combine($"transcripts-{Guid.NewGuid():N}.db"));
+        Harnessed store = Harnessed.Over(database, database.OpenStore());
+        CollectedBatch Transcript(int index, params int[] minutes) => new(
+            new CollectedSource(Harness, SourceKind.File, $"/transcripts/{Key(index)}.jsonl"),
+            [new CollectedSession(Key(index), Harness, Key(index), null, null, [])],
+            [.. minutes.Select(minute => Turn(Key(index), minute))],
+            []);
+        for (int index = 0; index < 5; index++)
+        {
+            store.Store.WriteBatch(Transcript(index, 0));
+        }
+
+        Assert.Equal(5, store.Service.ProjectAll().Projection.Built);
+        store.Store.ReplaceSource(Transcript(0, 0, 1));
+
+        Assert.Equal([Key(0)], store.Service.ProjectIncremental().RebuiltKeys);
+    }
+
+    [Fact]
     public void AMaintenancePassWithNothingNew_ReadsNoProjectionChildTable()
     {
         Harnessed store = Seeded(3);

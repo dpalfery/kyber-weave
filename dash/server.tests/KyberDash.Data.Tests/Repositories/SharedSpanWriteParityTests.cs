@@ -139,13 +139,13 @@ public sealed class SharedSpanWriteParityTests : IDisposable
 
     /// <summary>
     /// <see cref="IRelationalStoreWriter.ReplaceSource"/> drops the records the source no longer has, keeps one
-    /// source row, and marks every session dirty, as <see cref="IRelationalStoreWriter.DeleteSource"/> does.
+    /// source row, and marks only the source's sessions dirty.
     /// </summary>
     /// <param name="kind">Store under test.</param>
     [Theory]
     [InlineData("sqlite")]
     [InlineData("memory")]
-    public void ReplaceSource_DropsRecordsTheSourceNoLongerHas_AndMarksEverySessionDirty(string kind)
+    public void ReplaceSource_DropsRecordsTheSourceNoLongerHas_AndMarksItsSessionsDirty(string kind)
     {
         StoreUnderTest store = Create(kind);
         CollectedRecord extra = Record(5) with { RecordId = SpanId + "-extra" };
@@ -158,7 +158,8 @@ public sealed class SharedSpanWriteParityTests : IDisposable
         Assert.Single(store.Reader.Sources("claude-code"));
         DirtyProjectionState? dirty = store.Operational.GetProjectionDirtyState();
         Assert.NotNull(dirty);
-        Assert.True(dirty.IsWildcard);
+        Assert.False(dirty.IsWildcard);
+        Assert.Equal([SessionKey], dirty.Keys);
     }
 
     /// <summary>
