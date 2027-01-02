@@ -209,8 +209,8 @@ public static class SettingsCleanDoctorReportTests
     }
 
     /// <summary>
-    /// Clean lifecycle over the relational store: ingestion is paused before the wipe and resumed
-    /// afterwards even when the wipe throws, nothing is deleted until the scope has been validated,
+    /// Clean lifecycle over the relational store: the clean pauses ingestion before the wipe and ends its
+    /// own pause afterwards even when the wipe throws, nothing is deleted until the scope has been validated,
     /// and the BL-3 pruned identities (<c>aider</c>, <c>windsurf</c>) are refused as a scope.
     /// </summary>
     public class CleanServiceTests
@@ -308,7 +308,7 @@ public static class SettingsCleanDoctorReportTests
         }
 
         [Fact]
-        public void IngestionAlwaysResumesEvenWhenTheWipeThrows()
+        public void TheCleanEndsItsPauseEvenWhenTheWipeThrows()
         {
             InMemoryRelationalStore store = SeedTwoHarnesses();
             ThrowingWriter writer = new();
@@ -323,6 +323,117 @@ public static class SettingsCleanDoctorReportTests
 
             Assert.Equal(["pause", "resume"], lifecycle);
             projection.Verify(service => service.ProjectIncremental(), Times.Never);
+        }
+
+        [Theory]
+        [InlineData(true, false)]
+        [InlineData(true, true)]
+        [InlineData(false, false)]
+        [InlineData(false, true)]
+        public void IngestionIsPausedAfterTheCleanOnlyWhenAPersonHadPausedIt(bool pausedBefore, bool wipeThrows)
+        {
+            InMemoryRelationalStore store = SeedTwoHarnesses();
+            using OtlpCollectorService collector = NewCollector(store);
+            if (pausedBefore)
+            {
+                collector.PauseIngestion();
+            }
+
+            CleanService clean = new(
+                store,
+                wipeThrows ? new ThrowingWriter() : store,
+                store,
+                store,
+                new Mock<ICanonProjectionService>().Object,
+                new Mock<ITranscriptIngestionService>().Object);
+            Exception? failure = Xunit.Record.Exception(() => clean.CleanDatabase(
+                new CleanScope(All: true),
+                collector.PauseForClean,
+                collector.ResumeAfterClean));
+
+            Assert.Equal(wipeThrows, failure is IOException);
+            Assert.Equal(pausedBefore, collector.IsPaused);
+        }
+
+        [Theory]
+        [InlineData(false, false, false)]
+        [InlineData(false, false, true)]
+        [InlineData(false, true, false)]
+        [InlineData(false, true, true)]
+        [InlineData(true, false, false)]
+        [InlineData(true, false, true)]
+        [InlineData(true, true, false)]
+        [InlineData(true, true, true)]
+        public void WhatAPersonAsksForDuringTheWipeAppliesWhenTheCleanEnds(bool pausedBefore, bool pausesDuringWipe, bool wipeThrows)
+        {
+            InMemoryRelationalStore store = SeedTwoHarnesses();
+            using OtlpCollectorService collector = NewCollector(store);
+            if (pausedBefore)
+            {
+                collector.PauseIngestion();
+            }
+
+            bool? pausedDuringWipe = null;
+            Mock<IRelationalStoreWriter> wiper = new();
+            wiper.Setup(writer => writer.DeleteSource(It.IsAny<string>())).Callback(() =>
+            {
+                if (pausesDuringWipe)
+                {
+                    collector.PauseIngestion();
+                }
+                else
+                {
+                    collector.ResumeIngestion();
+                }
+
+                pausedDuringWipe = collector.IsPaused;
+                if (wipeThrows)
+                {
+                    throw new IOException("disk full");
+                }
+            });
+
+            CleanService clean = new(
+                store,
+                wiper.Object,
+                store,
+                store,
+                new Mock<ICanonProjectionService>().Object,
+                new Mock<ITranscriptIngestionService>().Object);
+            Exception? failure = Xunit.Record.Exception(() => clean.CleanDatabase(
+                new CleanScope(All: true),
+                collector.PauseForClean,
+                collector.ResumeAfterClean));
+
+            Assert.Equal(wipeThrows, failure is IOException);
+            Assert.True(pausedDuringWipe);
+            Assert.Equal(pausesDuringWipe, collector.IsPaused);
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void AFailedFlushBeforeTheWipeLeavesIngestionAsThePersonSetIt(bool pausedBefore)
+        {
+            InMemoryRelationalStore store = SeedTwoHarnesses();
+            Mock<IBoundedIngestWriter> queue = new();
+            queue.Setup(writer => writer.FlushRelational(store, store)).Returns((new IngestOutcome(0, 0, 0), 0));
+            using OtlpCollectorService collector = new(store, store, queue.Object, new DashOptions());
+            if (pausedBefore)
+            {
+                collector.PauseIngestion();
+            }
+
+            queue.SetupGet(writer => writer.PendingItems).Returns(1);
+            queue.Setup(writer => writer.FlushRelational(store, store)).Throws(new IOException("disk full"));
+
+            Assert.Throws<IOException>(() => new CleanService(store, store, store, store, new Mock<ICanonProjectionService>().Object, new Mock<ITranscriptIngestionService>().Object).CleanDatabase(
+                new CleanScope(All: true),
+                collector.PauseForClean,
+                collector.ResumeAfterClean));
+
+            Assert.Equal(pausedBefore, collector.IsPaused);
+            Assert.Equal(3, store.CountRecords());
         }
 
         [Fact]
@@ -666,6 +777,9 @@ public static class SettingsCleanDoctorReportTests
             Executions: 0,
             Rollups: 0,
             ExitCode: 0);
+
+        private static OtlpCollectorService NewCollector(InMemoryRelationalStore store) =>
+            new(store, store, new BoundedIngestWriter(), new DashOptions());
 
         /// <summary>Writer whose every operation fails, so the wipe itself throws.</summary>
         private sealed class ThrowingWriter : IRelationalStoreWriter

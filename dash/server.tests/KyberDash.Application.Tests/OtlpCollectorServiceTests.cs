@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Text;
 using KyberDash.Application.Tests.Fakes;
 using KyberDash.Contracts.Repositories;
@@ -282,6 +283,58 @@ public class OtlpCollectorServiceTests
             Encoding.UTF8.GetBytes(CopilotTracePayload),
             "application/json");
         Assert.True(resumed.Accepted);
+    }
+
+    [Theory]
+    [InlineData("traces", "{\"resourceSpans\":[]}", false)]
+    [InlineData("traces", "{\"resourceSpans\":[]}", true)]
+    [InlineData("logs", "{\"resourceLogs\":[]}", false)]
+    [InlineData("logs", "{\"resourceLogs\":[]}", true)]
+    [InlineData("metrics", "{\"resourceMetrics\":[]}", false)]
+    [InlineData("metrics", "{\"resourceMetrics\":[]}", true)]
+    public void TelemetryStillDecodingWhenAPauseStartsIsRefused(string signal, string json, bool pausedForClean)
+    {
+        Harness harness = new();
+        using PayloadReadDuring payload = new(
+            Encoding.UTF8.GetBytes(json),
+            pausedForClean ? harness.Collector.PauseForClean : harness.Collector.PauseIngestion);
+
+        IngestAdmissionResult result = signal switch
+        {
+            "traces" => harness.Collector.AdmitTraces(payload.Payload, "application/json"),
+            "logs" => harness.Collector.AdmitLogs(payload.Payload, "application/json"),
+            _ => harness.Collector.AdmitMetrics(payload.Payload, "application/json"),
+        };
+
+        Assert.True(harness.Collector.IsPaused);
+        Assert.False(result.Accepted);
+        Assert.Equal(503, result.HttpStatusCode);
+        Assert.Equal(OtlpCollectorService.PauseRetryAfterSeconds, result.RetryAfterSeconds);
+    }
+
+    /// <summary>
+    /// The queue counts as empty before a running flush has made its last store writes, so a pause that trusted the
+    /// count would let a clean start under them. The queue's flush lock is what it has to wait for.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void APauseWaitsForARunningFlushAlsoWhenNothingIsQueued(bool pausedForClean)
+    {
+        RecordingBoundedIngestWriter queue = new();
+        InMemoryRelationalStore store = new();
+        using OtlpCollectorService collector = new(store, store, queue, new DashOptions());
+
+        if (pausedForClean)
+        {
+            collector.PauseForClean();
+        }
+        else
+        {
+            collector.PauseIngestion();
+        }
+
+        Assert.Equal(1, queue.FlushCalls);
     }
 
     [Fact]
@@ -596,6 +649,26 @@ public class OtlpCollectorServiceTests
         public TranscriptIngestionService Ingestion { get; }
 
         public OtlpCollectorService Collector { get; }
+    }
+
+    /// <summary>A payload that runs an action when it is read, which is after admission checked for a pause.</summary>
+    private sealed class PayloadReadDuring(byte[] bytes, Action onRead) : MemoryManager<byte>
+    {
+        public ReadOnlyMemory<byte> Payload => CreateMemory(bytes.Length);
+
+        public override Span<byte> GetSpan()
+        {
+            onRead();
+            return bytes;
+        }
+
+        public override MemoryHandle Pin(int elementIndex = 0) => throw new NotSupportedException();
+
+        public override void Unpin() => throw new NotSupportedException();
+
+        protected override void Dispose(bool disposing)
+        {
+        }
     }
 
     private sealed class RecordingBoundedIngestWriter : IBoundedIngestWriter

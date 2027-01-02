@@ -8,13 +8,14 @@ namespace KyberDash.Application;
 
 /// <summary>
 /// Validated relational-store clean: pause ingestion, wipe the chosen scope, optionally re-ingest,
-/// re-project, and always resume.
+/// re-project, and always end its own pause.
 /// </summary>
 /// <remarks>
 /// <para>
 /// The whole scope is validated before anything is deleted, so a caller that passes a mistyped harness
-/// name wipes nothing. Resume happens in a <c>finally</c>: a wipe that throws still returns the
-/// receiver to service rather than leaving capture switched off until the next restart.
+/// name wipes nothing. The clean ends its pause in a <c>finally</c>: a pause or a wipe that throws does not leave
+/// capture switched off until the next restart. A person's own pause is not the clean's to end
+/// (<see cref="IOtlpCollectorService.ResumeAfterClean"/>).
 /// </para>
 /// <para>
 /// The wipe deletes the scope's collected sources (each source's records cascade away), the projected
@@ -151,9 +152,10 @@ public class CleanService : ICleanService
                 nameof(scope));
         }
 
-        pauseIngestion?.Invoke();
         try
         {
+            // Inside the try: the pause also flushes the queue, and that write can fail after the pause took effect.
+            pauseIngestion?.Invoke();
             StoreWipeReport wipe = Wipe(canonicalScope is null ? null : StoredNamesOf(canonicalScope));
 
             int? failedUnits = null;
