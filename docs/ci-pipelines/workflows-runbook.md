@@ -316,7 +316,9 @@ hold other copies of the code.
 file-system work — on every pull request, docs-only ones included, and `CI Summary` requires both. The split exists so the
 unit job can finish inside its 120-second budget; development agents do not run the integration
 project. `squad-filesystem-contract` keeps its macOS and Windows legs and runs the same project with
-a `SquadDeploymentState` filter.
+a narrow filter: `SquadDeploymentState`, `PhysicalFileSystemContractTests`, `SelfUpdate` and
+`GateProgramPathTests`. An integration test whose class the filter does not name never runs on either
+system, so a Windows-only test has to be added to it.
 
 Anything that is not a pull request — a push to `main`, the weekly Monday cron, a manual
 dispatch — runs everything. So does any edit to `.github/workflows/ci.yml` itself or to
