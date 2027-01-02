@@ -105,9 +105,9 @@ public sealed class ClosedBoxTests : IDisposable
         finally
         {
             await stop.CancelAsync();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run);
         }
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run);
         Assert.True(hasStarted, "The script never started.");
         Assert.True(await BecomesAsync(isRunning: false), "The script still runs.");
 
