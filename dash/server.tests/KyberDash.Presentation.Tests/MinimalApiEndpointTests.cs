@@ -4,6 +4,7 @@ using System.Text.Json;
 using KyberDash.Core;
 using KyberDash.Core.Exceptions;
 using KyberDash.Domain;
+using Microsoft.AspNetCore.TestHost;
 using Moq;
 using Xunit;
 
@@ -1051,6 +1052,7 @@ public class MinimalApiEndpointTests
     [InlineData("/v1/logs", "evil.example:4318")]
     [InlineData("/v1/metrics", "evil.example:4318")]
     [InlineData("/v1/admin/pause", "evil.example:4318")]
+    [InlineData("/v1/admin/resume", "evil.example:4318")]
     [InlineData("/v1/traces", "192.0.2.1:4318")]
     [InlineData("/v1/traces", ":4318")]
     public async Task OtlpRoutesRejectANonLoopbackHostHeader(string path, string hostHeader)
@@ -1065,6 +1067,54 @@ public class MinimalApiEndpointTests
         HttpResponseMessage response = await host.Client.SendAsync(request);
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task TracesAcceptsALoopbackRequestWithoutAHostHeader()
+    {
+        await using StartedTestHost host = await StartedTestHost.StartAsync(b =>
+            b.Otlp
+                .Setup(o => o.AdmitTraces(It.IsAny<ReadOnlyMemory<byte>>(), It.IsAny<string>()))
+                .Returns(new IngestAdmissionResult(true, 200)));
+
+        Microsoft.AspNetCore.Http.HttpContext response = await host.App
+            .GetTestServer()
+            .SendAsync(context =>
+            {
+                context.Request.Method = Microsoft.AspNetCore.Http.HttpMethods.Post;
+                context.Request.Path = "/v1/traces";
+                context.Request.ContentType = "application/json";
+                context.Request.Headers.Remove("Host");
+                context.Request.Body = new MemoryStream(Encoding.UTF8.GetBytes("{\"resourceSpans\":[]}"));
+            });
+
+        Assert.Equal(Microsoft.AspNetCore.Http.StatusCodes.Status200OK, response.Response.StatusCode);
+        host.Builder.Otlp.Verify(
+            o => o.AdmitTraces(It.IsAny<ReadOnlyMemory<byte>>(), "application/json"),
+            Times.Once);
+    }
+
+    [Theory]
+    [InlineData("/v1/traces")]
+    [InlineData("/v1/logs")]
+    [InlineData("/v1/metrics")]
+    public async Task OtlpIngestRejectsANonLoopbackRemoteIpAddress(string path)
+    {
+        await using StartedTestHost host = await StartedTestHost.StartAsync();
+
+        Microsoft.AspNetCore.Http.HttpContext response = await host.App
+            .GetTestServer()
+            .SendAsync(context =>
+            {
+                context.Request.Method = Microsoft.AspNetCore.Http.HttpMethods.Post;
+                context.Request.Path = path;
+                context.Request.Host = new Microsoft.AspNetCore.Http.HostString("127.0.0.1", 4318);
+                context.Connection.RemoteIpAddress = IPAddress.Parse("192.0.2.1");
+                context.Request.ContentType = "application/json";
+                context.Request.Body = new MemoryStream(Encoding.UTF8.GetBytes("{}"));
+            });
+
+        Assert.Equal(Microsoft.AspNetCore.Http.StatusCodes.Status403Forbidden, response.Response.StatusCode);
     }
 
     [Theory]
