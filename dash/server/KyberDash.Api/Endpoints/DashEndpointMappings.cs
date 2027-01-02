@@ -990,7 +990,7 @@ public static class DashEndpointMappings
         {
             cancellationToken.ThrowIfCancellationRequested();
             CleanReport? report = null;
-            JobOutcome outcome = jobs.RunAlone(() => report = clean.CleanDatabase(scope, collector.PauseIngestion, collector.ResumeIngestion));
+            JobOutcome outcome = jobs.RunAlone(() => report = clean.CleanDatabase(scope, collector.PauseForClean, collector.ResumeAfterClean));
             return report is null ? JobOutcomeResult(outcome) : DashHttp.NoStoreJson(StatusCodes.Status200OK, report);
         }
         catch (ArgumentException ex)

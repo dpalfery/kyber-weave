@@ -1,9 +1,13 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using KyberDash.Application;
+using KyberDash.Contracts.Repositories;
+using KyberDash.Contracts.Services;
 using KyberDash.Core;
 using KyberDash.Core.Exceptions;
 using KyberDash.Domain;
+using Microsoft.AspNetCore.Builder;
 using Moq;
 using Xunit;
 
@@ -810,6 +814,49 @@ public class MinimalApiEndpointTests
         host.Builder.Clean.Verify(
             c => c.CleanDatabase(It.IsAny<CleanScope>(), It.IsAny<Action?>(), It.IsAny<Action?>(), It.IsAny<Func<IReadOnlyList<string>?, int, int>?>()),
             Times.Never);
+    }
+
+    /// <summary>A person's pause outlives the clean: only that person's resume ends it.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task CleanLeavesIngestionAsThePersonSetIt(bool pausedBefore)
+    {
+        using OtlpCollectorService collector = new(
+            new Mock<IRelationalStoreWriter>().Object,
+            new Mock<IOperationalStore>().Object,
+            new BoundedIngestWriter(),
+            new DashOptions());
+        bool? pausedDuringClean = null;
+        PresentationBuilder builder = new();
+        builder.ApplyCannedResults();
+        builder.Clean
+            .Setup(c => c.CleanDatabase(It.IsAny<CleanScope>(), It.IsAny<Action?>(), It.IsAny<Action?>(), It.IsAny<Func<IReadOnlyList<string>?, int, int>?>()))
+            .Returns((CleanScope _, Action? pause, Action? resume, Func<IReadOnlyList<string>?, int, int>? _) =>
+            {
+                pause!();
+                pausedDuringClean = collector.IsPaused;
+                resume!();
+                return PresentationTestData.EmptyCleanReport;
+            });
+        await using WebApplication app = await PresentationTestHost.StartAsync(
+            [.. builder.AllSubstitutes().Where(substitute => substitute != builder.Otlp.Object), collector],
+            builder.SettingsRuntime);
+        using HttpClient client = PresentationTestHost.CreateClient(app);
+
+        if (pausedBefore)
+        {
+            using HttpResponseMessage pause = await client.PostAsync(new Uri("/v1/admin/pause", UriKind.Relative), content: null);
+            Assert.Equal(HttpStatusCode.OK, pause.StatusCode);
+        }
+
+        using StringContent payload = new("{\"all\":true,\"confirm\":true}", Encoding.UTF8, "application/json");
+        using HttpResponseMessage clean = await client.PostAsync(new Uri("/api/kyber/clean", UriKind.Relative), payload);
+
+        Assert.Equal(HttpStatusCode.OK, clean.StatusCode);
+        Assert.True(pausedDuringClean);
+        using JsonDocument health = JsonDocument.Parse(await client.GetStringAsync(new Uri("/healthz", UriKind.Relative)));
+        Assert.Equal(pausedBefore, health.RootElement.GetProperty("paused").GetBoolean());
     }
 
     [Theory]

@@ -83,7 +83,7 @@ public static class OtlpEndpointMappings
         {
             return DashHttp.JsonWithHeaders(
                 StatusCodes.Status503ServiceUnavailable,
-                new { error = new { code = "OTLP_PAUSED", message = "receiver paused for a database clean; retry" } },
+                new { error = new { code = "OTLP_PAUSED", message = "receiver paused; retry" } },
                 new Dictionary<string, string>(StringComparer.Ordinal) { ["Retry-After"] = "5" });
         }
 

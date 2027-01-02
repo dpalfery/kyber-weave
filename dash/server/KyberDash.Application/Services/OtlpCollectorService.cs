@@ -15,7 +15,11 @@ namespace KyberDash.Application;
 /// Admission returns the HTTP status the receiver should answer with (<c>200</c>, <c>413</c> for an
 /// oversize payload, <c>503</c> with <c>Retry-After</c> when the backlog is full) instead of throwing,
 /// so the transport layer stays free of policy. Pausing does not drop data: it flushes what is queued
-/// and refuses new admissions until <see cref="ResumeIngestion"/>.
+/// and refuses new admissions until the pause ends.
+/// <para>
+/// A person's pause and a clean's pause are two flags, and ingestion runs only when neither is set. With one shared
+/// flag the end of a clean also ended a pause the person had asked for.
+/// </para>
 /// <para>
 /// Admission only queues; <see cref="FlushPending"/> is the only writer. Nothing else drives it
 /// between a request and shutdown, so a flush runs on <see cref="FlushInterval"/>, and an admission
@@ -25,7 +29,7 @@ namespace KyberDash.Application;
 /// </remarks>
 public class OtlpCollectorService : IOtlpCollectorService, IDisposable
 {
-    /// <summary><c>Retry-After</c> seconds advertised while ingestion is administratively paused.</summary>
+    /// <summary><c>Retry-After</c> seconds advertised while ingestion is paused.</summary>
     public const int PauseRetryAfterSeconds = 5;
 
     /// <summary>How long accepted telemetry may wait in the queue before it is written to the store.</summary>
@@ -43,7 +47,8 @@ public class OtlpCollectorService : IOtlpCollectorService, IDisposable
 
     private readonly Queue<DateTimeOffset> failureTimes = new();
     private Task? flushLoop;
-    private bool paused;
+    private bool pausedByPerson;
+    private bool pausedForClean;
     private string? lastAcceptedAt;
     private string? lastErrorCode;
     private string? lastError;
@@ -89,7 +94,7 @@ public class OtlpCollectorService : IOtlpCollectorService, IDisposable
         {
             lock (stateGate)
             {
-                return paused;
+                return pausedByPerson || pausedForClean;
             }
         }
     }
@@ -182,7 +187,7 @@ public class OtlpCollectorService : IOtlpCollectorService, IDisposable
     {
         lock (stateGate)
         {
-            paused = true;
+            pausedByPerson = true;
         }
 
         FlushPending();
@@ -193,7 +198,27 @@ public class OtlpCollectorService : IOtlpCollectorService, IDisposable
     {
         lock (stateGate)
         {
-            paused = false;
+            pausedByPerson = false;
+        }
+    }
+
+    /// <inheritdoc />
+    public void PauseForClean()
+    {
+        lock (stateGate)
+        {
+            pausedForClean = true;
+        }
+
+        FlushPending();
+    }
+
+    /// <inheritdoc />
+    public void ResumeAfterClean()
+    {
+        lock (stateGate)
+        {
+            pausedForClean = false;
         }
     }
 
@@ -339,7 +364,7 @@ public class OtlpCollectorService : IOtlpCollectorService, IDisposable
                 false,
                 503,
                 PauseRetryAfterSeconds,
-                "OTLP receiver paused for a database clean; retry");
+                "OTLP receiver paused; retry");
         }
 
         if (payload.Length > maxBodyBytes)
