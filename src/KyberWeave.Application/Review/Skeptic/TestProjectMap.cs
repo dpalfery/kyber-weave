@@ -85,7 +85,7 @@ public sealed partial class TestProjectMap(IFileSystem files)
             return exact;
 
         // Only a build knows what a property in a path stands for. The name is enough when one project has it.
-        string[] named = reference.Contains("$(", StringComparison.Ordinal)
+        string[] named = parts.Count > 0 && reference.Contains("$(", StringComparison.Ordinal)
             ? [.. projects.Where(one => string.Equals(one.Split('/')[^1], parts[^1], StringComparison.OrdinalIgnoreCase))]
             : [];
         return named.Length == 1 ? named[0] : null;

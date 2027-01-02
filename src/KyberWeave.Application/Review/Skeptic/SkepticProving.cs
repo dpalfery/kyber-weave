@@ -1,6 +1,5 @@
 using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Configuration;
-using KyberWeave.Core.FileSystem;
 using KyberWeave.Domain.Review.Skeptic;
 
 namespace KyberWeave.Application.Review.Skeptic;
@@ -48,10 +47,10 @@ public sealed class SkepticProving(ClosedBox box, IFileSystem files)
             string? name = Endings.Select(ending => id + ending).FirstOrDefault(file => files.FileExists(Path.Combine(work, SkepticAssignments.ScriptFolder, file)));
             if (name is null)
                 continue;
-            if (Read(Path.Combine(work, SkepticAssignments.ScriptFolder, name)) is { } text)
+            if (SkepticWorkFolder.ReadWritten(files, Path.Combine(work, SkepticAssignments.ScriptFolder, name)) is { } text)
                 scripts.Add((name, text));
             else
-                unread.Add(new ScriptRun(name, "it could not be read, or it is larger than 1 MB", HasRun: false));
+                unread.Add(new ScriptRun(name, "it is empty or a link, it could not be read, or it is larger than 1 MB", HasRun: false));
         }
 
         return scripts.Count == 0 ? [.. done, .. unread] : [.. done, .. unread, .. await box.RunAsync(state.Root, listed, scripts, cancellationToken).ConfigureAwait(false)];
@@ -93,16 +92,4 @@ public sealed class SkepticProving(ClosedBox box, IFileSystem files)
     /// <summary>The number in the name of a script.</summary>
     /// <param name="run">The run.</param>
     internal static string IdOf(ScriptRun run) => Path.GetFileNameWithoutExtension(run.Script);
-
-    private string? Read(string path)
-    {
-        try
-        {
-            return files.GetLength(path) <= SkepticWorkFolder.LongestAnswer ? files.ReadAllText(path) : null;
-        }
-        catch (Exception ex) when (FileFailure.Is(ex))
-        {
-            return null;
-        }
-    }
 }

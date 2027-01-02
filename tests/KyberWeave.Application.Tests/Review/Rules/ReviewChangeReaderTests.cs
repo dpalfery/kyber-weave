@@ -57,6 +57,20 @@ public sealed class ReviewChangeReaderTests : IDisposable
         Assert.Equal(expected.Split(','), change.Files.Select(file => file.Path));
     }
 
+    /// <summary>A link can lead out of the repository, so a changed one is named and nothing behind it is read.</summary>
+    [Fact]
+    public async Task AChangedLinkIsNamedWithoutLines()
+    {
+        _services.Files.CreateFileLink(Path.Combine(_services.Root, "link.cs"), "/etc/hosts");
+        _services.ScriptPatch("diff --git a/link.cs b/link.cs\nindex 1..2 120000\n--- a/link.cs\n+++ b/link.cs\n@@ -1 +1 @@\n-a.cs\n+/etc/hosts\n", []);
+
+        ReviewedChange change = await _services.Get<IReviewChangeReader>().ReadAsync(_services.Root, "origin/HEAD", TestContext.Current.CancellationToken);
+
+        ReviewChangedFile link = Assert.Single(change.Files);
+        Assert.Equal("link.cs", link.Path);
+        Assert.Empty(link.Hunks);
+    }
+
     private async Task<ReviewChangedFile> ReadAsync(string text)
     {
         _services.Write("new.txt", text);

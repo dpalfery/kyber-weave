@@ -140,6 +140,19 @@ public sealed partial class CodeLookupServiceTests
         Assert.DoesNotContain("f41", response, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task FieldsWithoutARecordingStayWithinTheBudget()
+    {
+        FakeFileSystem files = new FakeFileSystem()
+            .WithFile("src/Parser.cs", string.Join('\n', Enumerable.Range(0, 200).Select(at => $"a.GetProperty(\"field{at}\");")));
+
+        string response = await Service(Fake(), files, ProcessRunner(string.Empty)).RecordedFieldsAsync("src/Parser.cs", null, 1_000);
+
+        Assert.True(response.Length <= 1_000, $"{response.Length} characters");
+        Assert.Contains("read and never recorded: field0 — src/Parser.cs:1", response, StringComparison.Ordinal);
+        Assert.Contains("reads 200 JSON field(s), and no recorded JSON belongs to it", response, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("src/Gone.cs", "could not be read in this checkout")]
     [InlineData("src/Plain.cs", "reads no JSON field by a name in quotes")]

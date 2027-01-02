@@ -152,6 +152,7 @@ public sealed class DeliberateMistakeRunnerTests : IDisposable
     [InlineData("../../SRC/Shop/./Shop.csproj", 2)]
     [InlineData(@"..\..\old\Shop\Shop.csproj", 0)]
     [InlineData(@"$(Sources)\Shop.csproj", 0)]
+    [InlineData(@"$(Here)\..\..\..", 0)]
     public async Task AReferenceLeadsToTheProjectAtItsPath(string reference, int tried)
     {
         _services.Write("old/Shop/Shop.csproj", "<Project />");

@@ -107,6 +107,17 @@ public sealed class MethodQuestionFinderTests : ISourceIndex, IDisposable
         Assert.Equal("`src/A.cs` could not be read, so the checks of single methods left it out.", Assert.Single(_notes));
     }
 
+    /// <summary>A changed link comes without lines, and what it leads to is no part of the change.</summary>
+    [Fact]
+    public async Task AFileWithoutNewLinesIsNotRead()
+    {
+        _services.Files.FailWhen(operation => operation.Path?.EndsWith("A.cs", StringComparison.Ordinal) == true && operation.Name.StartsWith("Read", StringComparison.Ordinal), new IOException("read"));
+
+        Assert.Empty(await AskAsync("src/A.cs", "class A\n{\n    void B()\n    {\n        int.Parse(a[0]);\n    }\n}\n"));
+
+        Assert.Empty(_notes);
+    }
+
     Task<SourceIndexReading> ISourceIndex.ReadAsync(string root, CancellationToken cancellationToken) => Task.FromResult(new SourceIndexReading(_indexed, null));
 
     private static IndexedSource Indexed(string text) =>
