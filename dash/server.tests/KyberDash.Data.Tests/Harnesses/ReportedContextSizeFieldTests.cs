@@ -60,6 +60,36 @@ public class ReportedContextSizeFieldTests
         Assert.Equal([null], ModelTurnSizes(batch));
     }
 
+    /// <summary>A Copilot CLI or Codex size is a positive number; a fraction is cut to whole tokens.</summary>
+    /// <param name="value">JSON the tool wrote where the size belongs.</param>
+    /// <param name="expected">Size stored for the turn.</param>
+    [Theory]
+    [InlineData("0", null)]
+    [InlineData("-1", null)]
+    [InlineData("0.5", null)]
+    [InlineData("\"272000\"", null)]
+    [InlineData("272000.9", 272_000L)]
+    public void SessionFiles_StoreOnlyAUsableSize(string value, long? expected)
+    {
+        string[] copilot =
+        [
+            """{"type":"session.start","id":"e1","timestamp":"2026-12-30T10:00:00.000Z","data":{"sessionId":"s1","selectedModel":"gpt-5.6-sol"}}""",
+            """{"type":"session.usage_record","id":"e2","timestamp":"2026-12-30T10:00:01.000Z","data":{"usage":{"model":"gpt-5.6-sol","maxPromptTokens":SIZE}}}""".Replace("SIZE", value, StringComparison.Ordinal),
+            """{"type":"assistant.message","id":"e3","timestamp":"2026-12-30T10:00:02.000Z","data":{"messageId":"m1","model":"gpt-5.6-sol","content":"Done.","outputTokens":5}}""",
+        ];
+        string[] codex =
+        [
+            """{"timestamp":"2026-12-30T10:00:00.000Z","type":"session_meta","payload":{"id":"codex-1"}}""",
+            """{"timestamp":"2026-12-30T10:00:01.000Z","type":"event_msg","payload":{"type":"token_count","info":{"model_context_window":SIZE,"last_token_usage":{"input_tokens":50,"output_tokens":10}}}}""".Replace("SIZE", value, StringComparison.Ordinal),
+        ];
+
+        CollectedBatch fromCopilot = new CopilotCliMapper().Map(CopilotCliSourceUnits.MakeUnit("s1", string.Join('\n', copilot)), ImportedAtUtc);
+        CollectedBatch fromCodex = new CodexRolloutMapper().Map(CodexSourceUnits.CreateUnit("rollout-size.jsonl", string.Join('\n', codex)), ImportedAtUtc);
+
+        Assert.Equal([expected is long prompt ? Size(prompt, "session.usage_record:maxPromptTokens") : null], ModelTurnSizes(fromCopilot));
+        Assert.Equal([expected is long window ? Size(window, "model_context_window") : null], ModelTurnSizes(fromCodex));
+    }
+
     /// <summary>A Codex turn takes <c>model_context_window</c> from its token count, else from the start of its task.</summary>
     [Fact]
     public void Codex_ReadsModelContextWindow()
@@ -173,6 +203,24 @@ public class ReportedContextSizeFieldTests
         Assert.Null(record.Signals.ReportedContextWindow);
     }
 
+    /// <summary>A status line whose size is not a positive whole number stores none.</summary>
+    /// <param name="contextWindow">JSON of the <c>context_window</c> field.</param>
+    [Theory]
+    [InlineData("""{"context_window_size":0}""")]
+    [InlineData("""{"context_window_size":-1}""")]
+    [InlineData("""{"context_window_size":"1048576"}""")]
+    [InlineData("1048576")]
+    public void AntigravityStatusLine_StoresOnlyAUsableSize(string contextWindow)
+    {
+        string line = $$"""{"conversation_id":"conv-1","model":{"id":"Gemini 3.8 Flash"},"usage":{"input_tokens":10,"output_tokens":2},"context_window":{{contextWindow}}}""";
+
+        CollectedBatch batch = new AntigravityTranscriptMapper().Map(
+            Unit("antigravity", "/fake/antigravity-statusline.jsonl", "antigravity-statusline-jsonl", line),
+            ImportedAtUtc);
+
+        Assert.Null(Assert.Single(batch.Records).Signals.DeclaredContextWindow);
+    }
+
     /// <summary>
     /// A VS Code Copilot request takes the size the user chose for it, else the maximum of the selected model
     /// when that is the request's model, else none. The automatic model choice names a size that is not the
@@ -182,6 +230,9 @@ public class ReportedContextSizeFieldTests
     [InlineData("copilot/claude-sonnet-5", ""","modelConfiguration":{"contextSize":200000}""", 200_000L, "modelConfiguration.contextSize")]
     [InlineData("copilot/claude-sonnet-5", "", 935_793L, "selectedModel.metadata.maxInputTokens")]
     [InlineData("copilot/grok-4.6", "", null, null)]
+    [InlineData("copilot/claude-sonnet-5", ""","modelConfiguration":{"contextSize":0}""", 935_793L, "selectedModel.metadata.maxInputTokens")]
+    [InlineData("copilot/claude-sonnet-5", ""","modelConfiguration":{"contextSize":-1}""", 935_793L, "selectedModel.metadata.maxInputTokens")]
+    [InlineData("copilot/claude-sonnet-5", ""","modelConfiguration":{"contextSize":"200000"}""", 935_793L, "selectedModel.metadata.maxInputTokens")]
     public void CopilotVscode_ReadsTheRequestsSizeThenTheSelectedModels(string modelId, string configuration, long? tokens, string? source)
     {
         CollectedBatch batch = MapVscode(selected: "copilot/claude-sonnet-5", modelId, configuration);
@@ -189,10 +240,18 @@ public class ReportedContextSizeFieldTests
         Assert.Equal([tokens is long size ? Size(size, source!) : null], ModelTurnSizes(batch));
     }
 
-    /// <summary>The automatic choice is a router: its maximum is not the size of the model that answered.</summary>
+    /// <summary>
+    /// The automatic choice is a router: its maximum is not the size of the model that answered. A size the
+    /// user chose for the request still counts.
+    /// </summary>
     [Fact]
-    public void CopilotVscode_AutomaticModelChoice_LeavesTheSizeUnknown() =>
+    public void CopilotVscode_AutomaticModelChoice_TakesOnlyTheChosenSize()
+    {
         Assert.Equal([null], ModelTurnSizes(MapVscode(selected: "copilot/auto", modelId: "copilot/auto", configuration: string.Empty)));
+        Assert.Equal(
+            [Size(200_000, "modelConfiguration.contextSize")],
+            ModelTurnSizes(MapVscode(selected: "copilot/auto", modelId: "copilot/auto", configuration: ""","modelConfiguration":{"contextSize":200000}""")));
+    }
 
     /// <summary>VS Code Copilot telemetry names the size on each model call.</summary>
     [Fact]
@@ -212,6 +271,28 @@ public class ReportedContextSizeFieldTests
         CollectedRecord record = new OpenCodeSpanMapper().MapSpan(ModelSpan("opencode", ("opencode.model.context_limit", value)));
 
         Assert.Equal(isSize ? Size(value, "opencode.model.context_limit") : null, record.Signals.ReportedContextWindow);
+    }
+
+    /// <summary>The first attribute that holds a usable size wins; a number may be written as text.</summary>
+    /// <param name="copilot">JSON of Copilot's attribute, which comes first.</param>
+    /// <param name="openCode">JSON of OpenCode's attribute.</param>
+    /// <param name="tokens">Size stored for the call.</param>
+    /// <param name="source">Attribute it came from.</param>
+    [Theory]
+    [InlineData("935793", "400000", 935_793L, "copilot_chat.request.max_prompt_tokens")]
+    [InlineData("0", "400000", 400_000L, "opencode.model.context_limit")]
+    [InlineData("-1", "\"400000\"", 400_000L, "opencode.model.context_limit")]
+    [InlineData("\"unknown\"", "400000.9", 400_000L, "opencode.model.context_limit")]
+    [InlineData("0.5", "null", null, null)]
+    public void Telemetry_TakesTheFirstUsableSize(string copilot, string openCode, long? tokens, string? source)
+    {
+        Dictionary<string, JsonElement> attributes = new(StringComparer.Ordinal)
+        {
+            ["copilot_chat.request.max_prompt_tokens"] = JsonSerializer.Deserialize<JsonElement>(copilot),
+            ["opencode.model.context_limit"] = JsonSerializer.Deserialize<JsonElement>(openCode),
+        };
+
+        Assert.Equal(tokens is long size ? Size(size, source!) : null, OtlpSpanNative.ReadReportedContextWindow(attributes));
     }
 
     /// <summary>A tool call that repeats the attribute has no size: only a model call fills a window.</summary>
