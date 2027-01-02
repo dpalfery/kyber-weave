@@ -16,13 +16,11 @@ Accepted, 2026-09-28. Records decisions A3–A5, D3–D5 and D7 of the
 [Kyber Utilities status-line slice](../archive/plans/2026-09-28-kyber-utilities-status-line-slice.md),
 approved for execution under A7 on 2026-09-28.
 
-**Amendment, 2026-09-28 (D9).** The harness set in this ADR narrows to Claude Code, `agy`, and
-Pi — three harnesses, not four. Under D9 of the
-[status-line slice](../archive/plans/2026-09-28-kyber-utilities-status-line-slice.md), OpenCode is
-dropped from the slice: T0 found no OpenCode implementation, so shipping it would need fresh
-authoring, which the slice's rules forbid. OpenCode support is deferred to
-[issue #165](https://github.com/dpalfery/kyber-weave/issues/165). The ownership decision itself
-is unchanged; this note only narrows the harness set.
+**Amendment, 2026-09-28 (D9).** The original slice dropped OpenCode under D9 (because T0
+found no OpenCode implementation, and [issue #165](https://github.com/dpalfery/kyber-weave/issues/165)
+was later closed as not planned); Command Code was subsequently added alongside Claude Code,
+`agy`, and Pi, bringing the supported harness set to four. The ownership decision itself is
+unchanged; this note only records the harness set.
 
 **Amendment, 2026-11-05.** This ADR remains scoped to Kyber Utilities' status-line ownership.
 Squad's Arbiter hook installation may add or remove only its own marked/owned hook block or

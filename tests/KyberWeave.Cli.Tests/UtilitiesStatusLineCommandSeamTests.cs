@@ -592,6 +592,7 @@ public sealed class UtilitiesStatusLineCommandSeamTests : IDisposable
         Assert.Contains("prerequisite 'pwsh' (PowerShell 7.4.6)", _console.Output, StringComparison.Ordinal);
         Assert.Contains("ok agy: statusline/statusline.py", _console.Output, StringComparison.Ordinal);
         Assert.Contains("pwsh -File", _console.Output, StringComparison.Ordinal);
+        Assert.Contains("statusline.ps1", _console.Output, StringComparison.Ordinal);
     }
 
     [Fact]
