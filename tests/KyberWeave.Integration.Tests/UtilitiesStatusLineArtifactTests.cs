@@ -362,6 +362,62 @@ public sealed class UtilitiesStatusLineArtifactTests : IDisposable
         AssertRendersValue(result.StandardOutput, "ctx:N/A", "boolean used_percentage fallback");
     }
 
+    [Fact]
+    public async Task ClaudePowerShellVariantComputesContextRatioFallbackAndCwdFallback()
+    {
+        string artifact = RequireArtifact(ClaudePowerShellArtifactRelativePath);
+        string pwsh = RequireRuntime("pwsh");
+        Sandbox sandbox = new(_temp);
+        string ratioPayload = """
+                              {
+                                "cwd": "/synthetic/fallback-cwd-only",
+                                "model": { "display_name": "Kyber Synthetic" },
+                                "context_window": {
+                                  "context_window_size": 200,
+                                  "current_usage": {
+                                    "input_tokens": 50,
+                                    "cache_creation_input_tokens": 25,
+                                    "cache_read_input_tokens": 25
+                                  }
+                                }
+                              }
+                              """;
+
+        ProcessResult result = await RunVariant(sandbox, pwsh, artifact, ratioPayload, false);
+
+        AssertSucceeded(result, "Claude PowerShell ratio fallback");
+        AssertRendersValue(result.StandardOutput, "fallback-cwd-only", "cwd fallback");
+        AssertRendersValue(result.StandardOutput, "ctx:50%", "current_usage ratio fallback");
+    }
+
+    [Fact]
+    public async Task ClaudePowerShellVariantHonorsColumnsPaddingAndTruncationAndWindowsUserHostFallback()
+    {
+        string artifact = RequireArtifact(ClaudePowerShellArtifactRelativePath);
+        string pwsh = RequireRuntime("pwsh");
+        Sandbox sandbox = new(_temp);
+        ProcessStartInfo paddedInfo = VariantStartInfo(sandbox, pwsh, artifact, false);
+        _ = paddedInfo.Environment.Remove("USER");
+        _ = paddedInfo.Environment.Remove("HOSTNAME");
+        paddedInfo.Environment["USERNAME"] = "win-fallback-user";
+        paddedInfo.Environment["COMPUTERNAME"] = "WIN-HOST";
+        paddedInfo.Environment["COLUMNS"] = "200";
+
+        ProcessResult padded = await ProcessRunner.RunAsync(paddedInfo, FixtureText(ClaudeFixture), TimeSpan.FromSeconds(30));
+
+        AssertSucceeded(padded, "Claude PowerShell padded");
+        AssertRendersValue(padded.StandardOutput, "win-fallback-user@WIN-HOST", "USERNAME/COMPUTERNAME fallback");
+        Assert.Contains("     ", padded.StandardOutput, StringComparison.Ordinal);
+
+        ProcessStartInfo truncatedInfo = VariantStartInfo(sandbox, pwsh, artifact, false);
+        truncatedInfo.Environment["COLUMNS"] = "20";
+
+        ProcessResult truncated = await ProcessRunner.RunAsync(truncatedInfo, FixtureText(ClaudeFixture), TimeSpan.FromSeconds(30));
+
+        AssertSucceeded(truncated, "Claude PowerShell truncated");
+        AssertOmits(truncated.StandardOutput, "ctx:42%", "truncated at 20 columns must clip trailing segments");
+    }
+
     [Theory]
     [InlineData("{\"model\": ")]
     [InlineData("not json at all")]
@@ -1760,8 +1816,13 @@ public sealed class UtilitiesStatusLineArtifactTests : IDisposable
     private const string KyberdashWindowsStubScript = """
                                                       @echo off
                                                       type nul > "%KYBER_STUB_RECORD_DIR%\kyberdash-started"
-                                                      echo %* > "%KYBER_STUB_RECORD_DIR%\kyberdash-argv"
+                                                      (for %%a in (%*) do echo %%~a) > "%KYBER_STUB_RECORD_DIR%\kyberdash-argv"
                                                       findstr "^" > "%KYBER_STUB_RECORD_DIR%\kyberdash-stdin"
+                                                      :wait
+                                                      if not exist "%KYBER_STUB_RELEASE_FILE%" (
+                                                        ping -n 1 127.0.0.1 >nul
+                                                        goto wait
+                                                      )
                                                       type nul > "%KYBER_STUB_RECORD_DIR%\kyberdash-finished"
                                                       exit /b 0
                                                       """;

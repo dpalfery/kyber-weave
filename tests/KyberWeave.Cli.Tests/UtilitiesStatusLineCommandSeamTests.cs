@@ -620,26 +620,87 @@ public sealed class UtilitiesStatusLineCommandSeamTests : IDisposable
 
         Assert.Equal(0, result);
         Assert.Contains("prerequisite 'pwsh' (version unknown)", _console.Output, StringComparison.Ordinal);
+        Assert.Contains("ok claude: prerequisite 'git'", _console.Output, StringComparison.Ordinal);
         Assert.Contains("ok agy: prerequisite 'python'", _console.Output, StringComparison.Ordinal);
+        Assert.Contains("ok agy: prerequisite 'git'", _console.Output, StringComparison.Ordinal);
         Assert.Contains("ok pi: prerequisite 'node'", _console.Output, StringComparison.Ordinal);
+        Assert.Contains("ok commandcode: prerequisite 'node'", _console.Output, StringComparison.Ordinal);
         Assert.Contains("ok commandcode: prerequisite 'git'", _console.Output, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void WindowsDeploySelectsPowerShellArtifactAndPrintsPwshActivationGuidance()
+    public async Task WindowsDoctorExitsOneWhenPrerequisiteIsMissing()
+    {
+        _host.Executables.Add("claude");
+        _host.Executables.Add("git");
+        _plans.WithReceipt(StatusLineTarget.Claude, Owned("statusline/statusline.ps1"));
+
+        FakeProcessEnvironment windowsEnv = new(
+            currentDirectory: Work,
+            homeDirectory: Home,
+            operatingSystem: OperatingSystemKind.Windows);
+
+        int result = await new UtilitiesStatusLineDoctorCommand(
+                windowsEnv,
+                _plans,
+                _host,
+                (_, _, _) => Task.FromResult(new ProcessResult(0, "1.0.0\n", string.Empty)),
+                _semantics,
+                _console)
+            .ExecuteAsync(null!, new UtilitiesStatusLineSettings(), CancellationToken.None);
+
+        Assert.Equal(1, result);
+        Assert.Contains("fail claude: prerequisite 'pwsh' is missing", _console.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void WindowsDeploySelectsPowerShellArtifactAndResolvesAutoLoadPathsForPiAndCommandCode()
     {
         _host.Artifacts.With(StatusLineTarget.Claude, Artifact("statusline/statusline.ps1"));
+        _host.Artifacts.With(StatusLineTarget.Pi, Artifact("statusline/statusbar.ts"));
+        _host.Artifacts.With(StatusLineTarget.CommandCode, Artifact("statusline/statusbar.ts"));
         FakeProcessEnvironment windowsEnv = new(
             currentDirectory: Work,
             homeDirectory: Home,
             operatingSystem: OperatingSystemKind.Windows);
 
         int result = new UtilitiesStatusLineDeployCommand(windowsEnv, _host, _plans, _semantics, _console)
-            .Execute(null!, new UtilitiesStatusLineDeploySettings { Target = "claude" });
+            .Execute(null!, new UtilitiesStatusLineDeploySettings());
 
         Assert.Equal(0, result);
         Assert.Contains("pwsh -File", _console.Output, StringComparison.Ordinal);
         Assert.Contains("statusline.ps1", _console.Output, StringComparison.Ordinal);
+        Assert.Contains(Path.Combine(Home, ".pi", "agent", "extensions"), _console.Output, StringComparison.Ordinal);
+        Assert.Contains(Path.Combine(Home, ".commandcode", "mods"), _console.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("%USERPROFILE%", _console.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task WindowsDoctorResolvesAutoLoadPathsForPiAndCommandCode()
+    {
+        foreach (string exe in (string[])["pi", "cmd", "node", "git"])
+            _ = _host.Executables.Add(exe);
+        _plans.WithReceipt(StatusLineTarget.Pi, new StatusLineOwnedFile("statusline/statusbar.ts", "0123456789abcdef", StatusLineTarget.Pi));
+        _plans.WithReceipt(StatusLineTarget.CommandCode, new StatusLineOwnedFile("statusline/statusbar.ts", "0123456789abcdef", StatusLineTarget.CommandCode));
+
+        FakeProcessEnvironment windowsEnv = new(
+            currentDirectory: Work,
+            homeDirectory: Home,
+            operatingSystem: OperatingSystemKind.Windows);
+
+        int result = await new UtilitiesStatusLineDoctorCommand(
+                windowsEnv,
+                _plans,
+                _host,
+                (_, _, _) => Task.FromResult(new ProcessResult(0, "1.0.0\n", string.Empty)),
+                _semantics,
+                _console)
+            .ExecuteAsync(null!, new UtilitiesStatusLineSettings(), CancellationToken.None);
+
+        Assert.Equal(0, result);
+        Assert.Contains(Path.Combine(Home, ".pi", "agent", "extensions"), _console.Output, StringComparison.Ordinal);
+        Assert.Contains(Path.Combine(Home, ".commandcode", "mods"), _console.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("%USERPROFILE%", _console.Output, StringComparison.Ordinal);
     }
 
     private UtilitiesStatusLineStatusCommand Status() =>

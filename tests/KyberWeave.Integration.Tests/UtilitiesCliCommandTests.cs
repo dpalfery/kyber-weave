@@ -201,6 +201,11 @@ public sealed class UtilitiesCliCommandTests : IDisposable
             AssertFileBytes(DeployedPath(token), ArtifactContent(token));
             Assert.Contains(Compact(StagingRoot(token)), output, StringComparison.Ordinal);
         }
+
+        string nonHostClaude = Path.Combine(
+            StagingRoot("claude"),
+            OperatingSystem.IsWindows() ? "statusline.sh" : "statusline.ps1");
+        Assert.False(File.Exists(nonHostClaude), $"Non-host Claude artifact '{nonHostClaude}' must not be staged.");
     }
 
     [Theory]
@@ -218,6 +223,13 @@ public sealed class UtilitiesCliCommandTests : IDisposable
 
         AssertExitCode(0, run);
         AssertFileBytes(DeployedPath(token), ArtifactContent(token));
+        if (token == "claude")
+        {
+            string nonHostClaude = Path.Combine(
+                StagingRoot("claude"),
+                OperatingSystem.IsWindows() ? "statusline.sh" : "statusline.ps1");
+            Assert.False(File.Exists(nonHostClaude), $"Non-host Claude artifact '{nonHostClaude}' must not be staged.");
+        }
         foreach (string other in HarnessTokens.Where(candidate =>
                      !string.Equals(candidate, token, StringComparison.Ordinal)))
             Assert.False(
@@ -254,7 +266,9 @@ public sealed class UtilitiesCliCommandTests : IDisposable
                 output,
                 StringComparison.Ordinal);
             Assert.Contains(Compact(DeployedPath("commandcode")), output, StringComparison.Ordinal);
+            Assert.Contains(Compact(Path.Combine(_home, ".pi", "agent", "extensions")), output, StringComparison.Ordinal);
             Assert.Contains(Compact(Path.Combine(_home, ".commandcode", "mods")), output, StringComparison.Ordinal);
+            Assert.DoesNotContain("%USERPROFILE%", output, StringComparison.Ordinal);
         }
         else
         {

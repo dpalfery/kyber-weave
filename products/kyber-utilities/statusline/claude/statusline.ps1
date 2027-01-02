@@ -11,6 +11,7 @@ is absent the bar is emitted unpadded rather than truncated to a guessed width.
 
 $ErrorActionPreference = 'SilentlyContinue'
 
+[Console]::InputEncoding = [System.Text.UTF8Encoding]::new($false)
 $rawInput = [Console]::In.ReadToEnd()
 
 $curDir = ''

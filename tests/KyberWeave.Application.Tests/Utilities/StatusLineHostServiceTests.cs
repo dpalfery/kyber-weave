@@ -37,7 +37,7 @@ public sealed class StatusLineHostServiceTests
     [Fact]
     public void ADanglingLinkInAPathEntryIsNotFoundAndTheSearchContinues()
     {
-        Assert.True(Service($"{Dangling}{Path.PathSeparator}{Real}").IsOnPath("agy"));
+        Assert.True(Service($"{Dangling}:{Real}").IsOnPath("agy"));
     }
 
     [Fact]
@@ -125,6 +125,32 @@ public sealed class StatusLineHostServiceTests
         Assert.True(noDots.IsOnPath("pwsh"));
         Assert.True(emptySegments.IsOnPath("pwsh"));
         Assert.False(emptySegments.IsOnPath("missing"));
+    }
+
+    [Fact]
+    public void OnWindowsIsOnPathSearchesMultipleSemicolonSeparatedEntriesAndTrimsPathextWhitespace()
+    {
+        string firstDir = @"C:\missing";
+        string secondDir = @"C:\tools";
+        PathFiles files = new(
+            dangling: string.Empty,
+            executable: Path.Combine(secondDir, "pwsh.cmd"));
+        StatusLineHostService service = new(
+            files,
+            new FakeProcessEnvironment(
+                operatingSystem: OperatingSystemKind.Windows,
+                readVariable: name => name switch
+                {
+                    "PATH" => $"{firstDir};{secondDir}",
+                    "PATHEXT" => " .EXE ; .CMD ",
+                    _ => null
+                }),
+            null!,
+            null!,
+            null!);
+
+        Assert.True(service.IsOnPath("pwsh"));
+        Assert.False(service.IsOnPath("other"));
     }
 
     [Fact]

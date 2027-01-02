@@ -101,8 +101,8 @@ Arbiter hook path is a separate decision, and it installs only by explicit user 
    [issue #163](https://github.com/dpalfery/kyber-weave/issues/163): `claude` deploys
    `statusline.ps1` via `pwsh -File` (with `pwsh` on `PATH` plus a readable `.ps1` replacing the
    POSIX execute-bit check without invoking `pwsh -File` during `doctor`), `agy` intentionally
-   remains Python (`statusline.py`) via `python`, and `pi` and `commandcode` use their
-   cross-platform TypeScript modules with Windows-safe paths and JSON escaping.
+   remains Python (`statusline.py`) via `python`, `claude`, `agy`, and `pi` emit JSON-escaped
+   snippets, and `commandcode` emits a PowerShell `Copy-Item` command with Windows-safe paths.
 7. **It is not a wider utility platform.** No plugin registry, no generic utility schema, and no
    second utility type. The slice is one utility — status lines — for four harnesses (Claude
    Code, agy, Pi, and Command Code; OpenCode is deferred under issue #165).
