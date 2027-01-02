@@ -147,6 +147,8 @@ public class CanonRecordHydrationTests
         CollectedRecord[] records =
         [
             Record() with { ReportedDurationMs = -50, EndedAt = null },
+            Record() with { ReportedDurationMs = -50, EndedAt = StartedAt.AddSeconds(10) },
+            Record() with { ReportedDurationMs = long.MaxValue, EndedAt = StartedAt.AddSeconds(10) },
             Record() with { ReportedDurationMs = null, EndedAt = StartedAt.AddSeconds(-1) },
         ];
 

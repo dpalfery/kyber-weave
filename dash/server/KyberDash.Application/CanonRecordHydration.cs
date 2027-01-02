@@ -196,14 +196,11 @@ public static class CanonRecordHydration
         return measurability;
     }
 
+    /// <summary>The end stands in only for a duration the source did not report, never for an unusable one.</summary>
     private static long? MeasuredDurationMs(CollectedRecord record)
     {
-        long? reported = record.ReportedDurationMs is long value
-            ? SpanTiming.MeasureDurationMs(record.StartedAt, value)
-            : null;
-        return reported ?? (record.EndedAt is DateTimeOffset endedAt
-            ? SpanTiming.MeasureDurationMs(record.StartedAt, (endedAt - record.StartedAt).TotalMilliseconds)
-            : null);
+        double? durationMs = record.ReportedDurationMs ?? (record.EndedAt - record.StartedAt)?.TotalMilliseconds;
+        return durationMs is double value ? SpanTiming.MeasureDurationMs(record.StartedAt, value) : null;
     }
 
     private static JsonElement NotMeasurable(string reason) =>
