@@ -1554,11 +1554,10 @@ an `/api/kyber/*` call; the panel holds no scheduler of its own
   the models that ran without any known size.
 
   **Open the page at `127.0.0.1` or `localhost`.** This button, and every other one that changes
-  something, works only on this machine and on a page opened at the address it calls, which is the
-  page KyberDash serves. Through any other name, or from another website, the answer is 403 and
-  nothing changes
+  something, works only on this machine, with the page open at one of these addresses. Through any
+  other name, or from another website, the answer is 403 and nothing changes
   ([the rule](architecture.md#who-may-change-something)). The button then shows "KyberDash refused the
-  refresh: it accepts a change only from this machine, on the page it serves at 127.0.0.1 or localhost".
+  refresh: it accepts a change only from this machine. Open this page at 127.0.0.1 or localhost and try again."
   A local program can ask too (port 4747, unless `--port`, `KYBER_DASH_PORT` or the dashboard port setting changes it):
 
   ```bash

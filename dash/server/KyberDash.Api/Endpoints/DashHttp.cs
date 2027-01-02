@@ -24,7 +24,7 @@ internal static class DashHttp
 
     /// <summary>The one answer to a request <see cref="IsAllowedMutation"/> refuses.</summary>
     public const string MutationForbiddenMessage =
-        "Only this machine may change anything here, through 127.0.0.1 or localhost, and a browser only from the page this server serves";
+        "Only this machine may change anything here, through 127.0.0.1 or localhost, and a browser only at the address its page was loaded from";
 
     private static readonly string[] LocalHosts = ["127.0.0.1", "localhost", "[::1]"];
 
