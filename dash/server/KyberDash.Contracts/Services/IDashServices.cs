@@ -212,9 +212,15 @@ public interface ICanonProjectionService
     /// <summary>Executes both incremental session projection and run/harness rollups.</summary>
     (ProjectionPassReport Projection, IReadOnlyList<HarnessRollupRow> Rollups) ProjectAll();
 
-    /// <summary>Rebuilds the named sessions although their records did not change, and the totals that follow.</summary>
-    /// <param name="sessionKeys">Sessions to rebuild.</param>
-    ProjectionPassReport RebuildSessions(IReadOnlyCollection<string> sessionKeys);
+    /// <summary>
+    /// Makes a change that some sessions depend on, then rebuilds them, although their records did not change, and the
+    /// totals that follow. No other pass runs meanwhile.
+    /// </summary>
+    /// <param name="change">
+    /// Makes the change, such as storing a new model list. Before it does, it passes the sessions that depend on it to
+    /// the callback it is given, which queues them. So a failure after the change leaves them for the next pass.
+    /// </param>
+    ProjectionPassReport RebuildSessions(Action<Action<IReadOnlyCollection<string>>> change);
 }
 
 /// <summary>A model the tool gave no context size for and the public list does not know.</summary>
@@ -224,7 +230,7 @@ public record UnknownModelWindow(string Harness, string Model);
 
 /// <summary>The public model list in use.</summary>
 /// <param name="RowCount">Models the list has a size for.</param>
-/// <param name="LastRefreshAt">When it was last downloaded, or <see langword="null"/> when the shipped copy was never refreshed.</param>
+/// <param name="LastRefreshAt">When it was downloaded, or <see langword="null"/> when it is the copy shipped with KyberDash.</param>
 /// <param name="UnknownModels">Models that ran without any known size.</param>
 public record ModelWindowStatus(
     int RowCount,
@@ -238,10 +244,11 @@ public record ModelWindowRefreshFailure(string Vendor, string Reason);
 
 /// <summary>What a refresh of the model list did.</summary>
 /// <param name="RowCount">Models the list in use has a size for.</param>
-/// <param name="LastRefreshAt">When the list in use was last downloaded.</param>
+/// <param name="LastRefreshAt">When the list in use was downloaded, or <see langword="null"/> when it is the copy shipped with KyberDash.</param>
 /// <param name="VendorsUpdated">Lists that were replaced.</param>
 /// <param name="VendorsFailed">Lists that could not be downloaded; the stored one stays as it was.</param>
 /// <param name="DerivedRebuildCount">Sessions rebuilt because a size they use changed.</param>
+/// <param name="NotRebuiltCount">Sessions that still show the old size: they could not be rebuilt, or their text was deleted.</param>
 /// <param name="UnknownModels">Models that ran without any known size.</param>
 public record ModelWindowRefreshReport(
     int RowCount,
@@ -249,6 +256,7 @@ public record ModelWindowRefreshReport(
     IReadOnlyList<string> VendorsUpdated,
     IReadOnlyList<ModelWindowRefreshFailure> VendorsFailed,
     int DerivedRebuildCount,
+    int NotRebuiltCount,
     IReadOnlyList<UnknownModelWindow> UnknownModels);
 
 /// <summary>Shows and refreshes the public model list context sizes are looked up in.</summary>

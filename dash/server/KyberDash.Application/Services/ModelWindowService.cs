@@ -12,7 +12,6 @@ public class ModelWindowService : IModelWindowService
     private readonly IModelUsageReader usage;
     private readonly ICanonProjectionService projection;
     private readonly IJobSchedulerService jobs;
-    private readonly IOtlpCollectorService collector;
     private readonly TimeProvider time;
 
     /// <summary>Creates the service.</summary>
@@ -21,7 +20,6 @@ public class ModelWindowService : IModelWindowService
     /// <param name="usage">Names the models that ran without a size from the tool.</param>
     /// <param name="projection">Rebuilds sessions.</param>
     /// <param name="jobs">Keeps the refresh from running next to another job.</param>
-    /// <param name="collector">Holds new telemetry back while sessions are rebuilt.</param>
     /// <param name="time">Clock that dates a refresh.</param>
     public ModelWindowService(
         IModelWindowRepository modelWindows,
@@ -29,7 +27,6 @@ public class ModelWindowService : IModelWindowService
         IModelUsageReader usage,
         ICanonProjectionService projection,
         IJobSchedulerService jobs,
-        IOtlpCollectorService collector,
         TimeProvider time)
     {
         ArgumentNullException.ThrowIfNull(modelWindows);
@@ -37,14 +34,12 @@ public class ModelWindowService : IModelWindowService
         ArgumentNullException.ThrowIfNull(usage);
         ArgumentNullException.ThrowIfNull(projection);
         ArgumentNullException.ThrowIfNull(jobs);
-        ArgumentNullException.ThrowIfNull(collector);
         ArgumentNullException.ThrowIfNull(time);
         this.modelWindows = modelWindows;
         this.source = source;
         this.usage = usage;
         this.projection = projection;
         this.jobs = jobs;
-        this.collector = collector;
         this.time = time;
     }
 
@@ -52,12 +47,17 @@ public class ModelWindowService : IModelWindowService
     public ModelWindowStatus GetStatus()
     {
         ModelWindowCatalog catalog = modelWindows.Load();
-        return new ModelWindowStatus(catalog.RowCount, catalog.LastRefreshAt, UnknownAmong(usage.ListUnsizedModelUse(), catalog.Lookup));
+        return new ModelWindowStatus(catalog.RowCount, catalog.LastRefreshAt, UnknownAmong(usage.ListUnsizedModels(), catalog.Lookup));
     }
 
     /// <inheritdoc />
     public async Task<(ModelWindowRefreshReport? Report, JobOutcome Job)> RefreshAsync(CancellationToken cancellationToken)
     {
+        // Asked first, so that a refresh that may not run does not download the list.
+        JobOutcome turn = jobs.RunAlone(static () => { });
+        if (!string.Equals(turn.Outcome, "succeeded", StringComparison.Ordinal))
+            return (null, turn);
+
         ModelWindowDownload download = await source.FetchAsync(cancellationToken).ConfigureAwait(false);
         if (download.Failure is { } failure)
         {
@@ -68,6 +68,7 @@ public class ModelWindowService : IModelWindowService
                 [],
                 [new ModelWindowRefreshFailure(ModelWindowList.Name, ReasonOf(failure))],
                 DerivedRebuildCount: 0,
+                NotRebuiltCount: 0,
                 unchanged.UnknownModels), new JobOutcome("failed", ReasonOf(failure)));
         }
 
@@ -78,41 +79,44 @@ public class ModelWindowService : IModelWindowService
 
     private ModelWindowRefreshReport Replace(IReadOnlyList<ModelWindowEntry> entries)
     {
-        collector.PauseIngestion();
-        try
+        HashSet<string> changed = [];
+        ProjectionPassReport pass = projection.RebuildSessions(queue =>
         {
-            ModelWindowLookup before = modelWindows.Load().Lookup;
+            changed = SessionsSizedDifferently(modelWindows.Load().Lookup, new ModelWindowLookup(entries));
+            queue(changed);
             modelWindows.Save(entries, time.GetUtcNow());
-            ModelWindowCatalog after = modelWindows.Load();
+        });
 
-            IReadOnlyList<UnsizedModelUse> uses = usage.ListUnsizedModelUse();
-            HashSet<string> changed =
-            [
-                .. uses
-                    .Where(use => before.SizeOf(use.Harness, use.Model) != after.Lookup.SizeOf(use.Harness, use.Model))
-                    .Select(static use => use.SessionKey),
-            ];
-            int rebuilt = changed.Count == 0 ? 0 : projection.RebuildSessions(changed).RebuiltKeys.Count(changed.Contains);
-            return new ModelWindowRefreshReport(
-                after.RowCount,
-                after.LastRefreshAt,
-                [ModelWindowList.Name],
-                [],
-                rebuilt,
-                UnknownAmong(uses, after.Lookup));
-        }
-        finally
-        {
-            collector.ResumeIngestion();
-        }
+        ModelWindowStatus after = GetStatus();
+        return new ModelWindowRefreshReport(
+            after.RowCount,
+            after.LastRefreshAt,
+            [ModelWindowList.Name],
+            [],
+            DerivedRebuildCount: pass.RebuiltKeys.Count(changed.Contains),
+            NotRebuiltCount: pass.SkippedKeys.Concat(pass.FailedKeys ?? []).Distinct(StringComparer.Ordinal).Count(changed.Contains),
+            after.UnknownModels);
     }
 
-    private static IReadOnlyList<UnknownModelWindow> UnknownAmong(IReadOnlyList<UnsizedModelUse> uses, ModelWindowLookup lookup) =>
+    private HashSet<string> SessionsSizedDifferently(ModelWindowLookup before, ModelWindowLookup after)
+    {
+        HashSet<UnsizedModel> models =
+        [
+            .. usage.ListUnsizedModels().Where(used => before.SizeOf(used.Harness, used.Model) != after.SizeOf(used.Harness, used.Model)),
+        ];
+        return
+        [
+            .. usage.ListUnsizedModelUse([.. models.Select(static used => used.Model).Distinct(StringComparer.Ordinal)])
+                .Where(use => models.Contains(new UnsizedModel(use.Harness, use.Model)))
+                .Select(static use => use.SessionKey),
+        ];
+    }
+
+    private static IReadOnlyList<UnknownModelWindow> UnknownAmong(IReadOnlyList<UnsizedModel> models, ModelWindowLookup lookup) =>
     [
-        .. uses
-            .Where(use => lookup.SizeOf(use.Harness, use.Model) is null)
-            .Select(static use => new UnknownModelWindow(use.Harness, use.Model))
-            .Distinct(),
+        .. models
+            .Where(used => lookup.SizeOf(used.Harness, used.Model) is null)
+            .Select(static used => new UnknownModelWindow(used.Harness, used.Model)),
     ];
 
     private static string ReasonOf(ModelWindowFetchFailure failure) => failure switch

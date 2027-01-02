@@ -1885,8 +1885,7 @@ public abstract class KyberBridgeEngineHelpers : KyberBridgeEngineRowBuilders
         Dictionary<string, int> lookedUpWindowCounts = new(StringComparer.Ordinal);
         foreach (StoredSessionContextPeak peak in projections.SessionContextPeaks())
         {
-            if (peak.PeakPressure is not null
-                && string.Equals(peak.ContextLimitSource, CanonPricing.CatalogContextLimitSource, StringComparison.Ordinal)
+            if (string.Equals(peak.ContextLimitSource, CanonPricing.CatalogContextLimitSource, StringComparison.Ordinal)
                 && sessionHarnessById.TryGetValue(peak.SessionId, out string? owner))
             {
                 lookedUpWindowCounts[owner] = lookedUpWindowCounts.GetValueOrDefault(owner) + 1;

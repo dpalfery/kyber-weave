@@ -19,10 +19,13 @@ public class ModelWindowEndpointTests
             .Setup(static service => service.GetStatus())
             .Returns(new ModelWindowStatus(7, null, [new UnknownModelWindow("droid", "some-model")])));
 
-        using JsonDocument body = JsonDocument.Parse(await host.Client.GetStringAsync(
+        HttpResponseMessage response = await host.Client.GetAsync(
             new Uri("/api/kyber/model-catalog", UriKind.Relative),
-            TestContext.Current.CancellationToken));
+            TestContext.Current.CancellationToken);
+        using JsonDocument body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
 
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.True(response.Headers.CacheControl?.NoStore);
         Assert.Equal(7, body.RootElement.GetProperty("rowCount").GetInt32());
         Assert.Equal(JsonValueKind.Null, body.RootElement.GetProperty("lastRefreshAt").ValueKind);
         Assert.Equal("some-model", body.RootElement.GetProperty("unknownModels")[0].GetProperty("model").GetString());
@@ -33,7 +36,7 @@ public class ModelWindowEndpointTests
     {
         await using StartedTestHost host = await StartedTestHost.StartAsync(static builder => Answer(
             builder,
-            new ModelWindowRefreshReport(7, DateTimeOffset.UnixEpoch, [], [new ModelWindowRefreshFailure("litellm", "unreachable")], 3, []),
+            new ModelWindowRefreshReport(7, DateTimeOffset.UnixEpoch, [], [new ModelWindowRefreshFailure("litellm", "unreachable")], 3, 1, []),
             new JobOutcome("failed")));
 
         HttpResponseMessage response = await host.Client.PostAsync(RefreshPath, content: null, TestContext.Current.CancellationToken);
@@ -41,6 +44,7 @@ public class ModelWindowEndpointTests
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal(3, body.RootElement.GetProperty("derivedRebuildCount").GetInt32());
+        Assert.Equal(1, body.RootElement.GetProperty("notRebuiltCount").GetInt32());
         Assert.Equal(0, body.RootElement.GetProperty("vendorsUpdated").GetArrayLength());
         Assert.Equal("unreachable", body.RootElement.GetProperty("vendorsFailed")[0].GetProperty("reason").GetString());
     }

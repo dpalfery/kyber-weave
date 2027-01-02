@@ -876,7 +876,7 @@ public class ApplicationParityTests
         public (ProjectionPassReport Projection, IReadOnlyList<HarnessRollupRow> Rollups) ProjectAll() =>
             throw new StoredDataException("projection exploded");
 
-        public ProjectionPassReport RebuildSessions(IReadOnlyCollection<string> sessionKeys) =>
+        public ProjectionPassReport RebuildSessions(Action<Action<IReadOnlyCollection<string>>> change) =>
             throw new StoredDataException("projection exploded");
     }
 

@@ -405,7 +405,7 @@ public partial class CanonSessionProjectorEngine
     {
         if (!TryBeginProjectionPass())
         {
-            return RefusedProjectionPassReport();
+            return EmptyProjectionPassReport();
         }
 
         lock (updateGate)
@@ -426,23 +426,44 @@ public partial class CanonSessionProjectorEngine
     }
 
     /// <summary>
-    /// Rebuilds the named sessions although their records did not change, together with everything a maintenance pass
-    /// finds to do. It waits for a pass that is running.
+    /// Makes a change that some sessions depend on, then rebuilds them although their records did not change, together
+    /// with everything a maintenance pass finds to do. Without such a session it runs no pass.
     /// </summary>
-    /// <param name="sessionKeys">Sessions to rebuild.</param>
+    /// <remarks>
+    /// It waits for a pass that is running, and no other starts until it is done, so telemetry can keep arriving: a
+    /// session written after the sessions were queued is rebuilt after the change like any new one. The queue is in the
+    /// store, so a failure after the change leaves the sessions for the next pass.
+    /// </remarks>
+    /// <param name="change">
+    /// Makes the change, such as storing a new model list. Before it does, it passes the sessions that depend on it to
+    /// the callback it is given, which queues them.
+    /// </param>
     /// <param name="projectTotals">Projects the totals that follow the pass, before another pass can start.</param>
     /// <returns>What the pass did.</returns>
     public ProjectionPassReport RebuildSessions(
-        IReadOnlyCollection<string> sessionKeys,
+        Action<Action<IReadOnlyCollection<string>>> change,
         Action<ProjectionPassReport>? projectTotals = null)
     {
-        ArgumentNullException.ThrowIfNull(sessionKeys);
+        ArgumentNullException.ThrowIfNull(change);
         lock (updateGate)
         {
             bool claimed = TryBeginProjectionPass();
             try
             {
-                MarkDirty(sessionKeys);
+                bool isAnyQueued = false;
+                change(sessionKeys =>
+                {
+                    if (sessionKeys.Count > 0)
+                    {
+                        MarkDirty(sessionKeys);
+                        isAnyQueued = true;
+                    }
+                });
+                if (!isAnyQueued)
+                {
+                    return EmptyProjectionPassReport();
+                }
+
                 ProjectionPassReport pass = ProjectIncrementalRelational(forReads: false);
                 projectTotals?.Invoke(pass);
                 return pass;
@@ -486,8 +507,8 @@ public partial class CanonSessionProjectorEngine
     /// <summary>Releases the single projection pass slot; called from <c>finally</c> so a faulted pass cannot leave it claimed.</summary>
     private void EndProjectionPass() => Interlocked.Exchange(ref projectionPassInFlight, 0);
 
-    /// <summary>The report a pass entry returns when another pass is already in flight.</summary>
-    private static ProjectionPassReport RefusedProjectionPassReport() => new(
+    /// <summary>The report of an entry that ran no pass, such as one that found another pass already in flight.</summary>
+    private static ProjectionPassReport EmptyProjectionPassReport() => new(
         Built: 0,
         Skipped: 0,
         Pruned: 0,
@@ -882,7 +903,10 @@ public partial class CanonSessionProjectorEngine
         tally.Built += projected.Count;
         tally.Skipped += grouped.Count - projected.Count;
         tally.Findings += projected.Sum(static session => session.Findings.Count);
-        tally.RebuiltKeys.Add(key);
+        if (projected.Count > 0)
+        {
+            tally.RebuiltKeys.Add(key);
+        }
     }
 
     /// <summary>

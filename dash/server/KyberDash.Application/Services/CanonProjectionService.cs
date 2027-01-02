@@ -79,6 +79,6 @@ public class CanonProjectionService : ICanonProjectionService
     }
 
     /// <inheritdoc />
-    public ProjectionPassReport RebuildSessions(IReadOnlyCollection<string> sessionKeys) =>
-        projector.RebuildSessions(sessionKeys, pass => _ = rollups.ProjectRunsAndHarnesses(pass));
+    public ProjectionPassReport RebuildSessions(Action<Action<IReadOnlyCollection<string>>> change) =>
+        projector.RebuildSessions(change, pass => _ = rollups.ProjectRunsAndHarnesses(pass));
 }
