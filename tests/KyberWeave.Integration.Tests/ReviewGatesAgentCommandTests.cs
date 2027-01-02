@@ -222,7 +222,10 @@ public sealed class ReviewGatesAgentCommandTests : ReviewGatesCommandTestBase
 
         AssertExitCode(1, run);
         AssertRendered(run, ExplicitPathsExecuteNoGates);
-        Assert.False(File.Exists(ReportPath));
+        Assert.True(File.Exists(ReportPath));
+        using JsonDocument report = ReadReport();
+        Assert.Empty(GateIds(report));
+        Assert.False(File.Exists(ReportPath + ".trust.json"));
     }
 
     [Fact]

@@ -169,9 +169,9 @@ internal static class GateReportTrust
             if (files.FileExists(sidecar))
                 files.DeleteFile(sidecar);
         }
+        // slopwatch-ignore: SW003 best-effort sidecar delete; uncleared marker keeps consumers fail-closed
         catch (Exception ex) when (FileFailure.Is(ex))
         {
-            // Best-effort; an uncleared marker keeps consumers fail-closed.
         }
     }
 
