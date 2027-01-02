@@ -232,7 +232,10 @@ public static class ServiceCollectionExtensions
                 provider.GetRequiredService<IServerStateRepository>(),
                 provider.GetRequiredService<IHarnessFileSystem>(),
                 () => homeDirectory,
-                provider.GetRequiredService<TimeProvider>());
+                provider.GetRequiredService<TimeProvider>(),
+                provider.GetRequiredService<ICaptureFileSystem>(),
+                provider.GetRequiredService<IDroidPluginCli>(),
+                () => FactoryDirectory(homeDirectory));
         });
 
         services.TryAddSingleton<IJobSchedulerService>(provider => new JobSchedulerService(
@@ -281,4 +284,9 @@ public static class ServiceCollectionExtensions
 
     private static string DiscoveryRoot(IServiceProvider provider) =>
         ServerStateRepository.DiscoveryRoot(ServerStateRepository.ResolveHomeDirectory(), StateDirectory(provider));
+
+    private static string FactoryDirectory(string homeDirectory) =>
+        Environment.GetEnvironmentVariable("FACTORY_DIR") is { Length: > 0 } explicitDir
+            ? explicitDir
+            : Path.Combine(homeDirectory, ".factory");
 }

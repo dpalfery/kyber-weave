@@ -514,13 +514,29 @@ public interface ICaptureService
     /// <summary>Returns capture receiver and plugin status. <paramref name="otlpPort"/> is the collector port to advertise, when the host knows it.</summary>
     /// <param name="stateDir">State directory holding consent.</param>
     /// <param name="otlpPort">Configured collector port, or <see langword="null"/> when this caller has none.</param>
-    JsonElement GetCaptureStatus(string stateDir, int? otlpPort = null);
+    /// <param name="cancellationToken">Cancels a Factory registry read.</param>
+    Task<JsonElement> GetCaptureStatusAsync(
+        string stateDir,
+        int? otlpPort = null,
+        CancellationToken cancellationToken = default);
 
     /// <summary>Applies capture consent or configuration update from REST payload.</summary>
     JsonElement ConfigureCapture(JsonElement body, string stateDir);
 
     /// <summary>Installs or checks harness capture plugin files.</summary>
-    (int ExitCode, string Output) InstallPlugin(string harness, bool ifInstalled, string? configDir, string? stateDir = null);
+    /// <param name="harness">Harness identifier: <c>opencode</c> or <c>factory</c>.</param>
+    /// <param name="ifInstalled">When <see langword="true"/>, act only when the plugin is already installed.</param>
+    /// <param name="configDir">OpenCode config root. Factory refuses this flag.</param>
+    /// <param name="stateDir">KyberDash state directory, or <see langword="null"/> for the default.</param>
+    /// <param name="preserve">When <see langword="true"/>, keep a foreign or edited Factory tree and exit 0.</param>
+    /// <param name="cancellationToken">Cancels a Factory install.</param>
+    Task<(int ExitCode, string Output)> InstallPluginAsync(
+        string harness,
+        bool ifInstalled,
+        string? configDir,
+        string? stateDir = null,
+        bool preserve = false,
+        CancellationToken cancellationToken = default);
 
     /// <summary>Updates Factory capture plugin content consent.</summary>
     (int ExitCode, string Output) SetFactoryConsent(bool enabled, string? stateDir = null);

@@ -5,7 +5,7 @@ doc-type: onboarding
 component: KyberSquad
 source-root: src/KyberWeave.Domain/Squad
 owner: dpalfery
-last-reviewed: 2026-12-31
+last-reviewed: 2027-01-02
 status: current
 decided-by:
   - adr/0067-copilot-system-prompt-override-is-machine-wide
@@ -706,8 +706,9 @@ resolves a capture-plugin harness and succeeds, Squad also installs or upgrades 
 KyberDash capture plugin, in preserve mode. The step is harness-aware: one plugin call per
 capture-plugin harness, in a fixed order, each call handed what its own harness's verb accepts.
 
-> **As of 2026-12-31 this step installs and upgrades nothing**: the verb it runs only
-> reports the plugin's path ([issue 696](https://github.com/dpalfery/kyber-weave/issues/696), [issue 697](https://github.com/dpalfery/kyber-weave/issues/697)). The text below describes the design.
+> **The OpenCode half of this step still installs and upgrades nothing**: that verb only
+> reports the plugin's path ([issue 696](https://github.com/dpalfery/kyber-weave/issues/696)). The Factory half
+> runs `kyberdash kyber capture plugin install --harness factory --preserve`.
 
 - **OpenCode.** The plugin is the file `kyberdash-opencode.js` under the OpenCode root in the
   table above. Squad runs
@@ -720,8 +721,8 @@ capture-plugin harness, in a fixed order, each call handed what its own harness'
   cached copy. Squad runs
   `kyberdash kyber capture plugin install --harness factory --preserve`.
   The owned unit is a whole tree, so the receipt records a digest per file and the removal
-  requires every digest to match. The consent file `~/.kyberdash/factory-plugin.json` is created
-  with content off only when absent.
+  requires every digest to match. Factory install never creates
+  `~/.kyberdash/factory-plugin.json`.
 - **The updater.** `kyber-weave update` reconciles the Factory plugin with the same verb, in the
   same preserve mode, and with `--if-installed` — `kyberdash kyber capture plugin install
   --harness factory --preserve --if-installed` — and it hands the call **no root**, because the
