@@ -34,6 +34,8 @@ public sealed class ClosedBoxRunTests : IDisposable
         Assert.DoesNotContain("/", shown);
         Assert.DoesNotContain("/etc", shown);
         Assert.DoesNotContain("/home", shown);
+        Assert.Contains("--unshare-net", arguments);
+        Assert.Contains("--unshare-pid", arguments);
     }
 
     [Fact]
@@ -103,6 +105,7 @@ public sealed class ClosedBoxRunTests : IDisposable
         ScriptRun run = Assert.Single(await RunAsync(["src/a.txt"], "F001.py"));
 
         Assert.Equal(("it printed more than 256 KB and was stopped", false), (run.Output, run.HasRun));
+        Assert.Equal(256 * 1024, Assert.Single(_services.Processes.Calls).MaxOutputBytes);
     }
 
     private void Script(Func<ProcessRunRequest, string> run) => _services.Processes.Script("bwrap", request => new ProcessRunResult(0, run(request), false));

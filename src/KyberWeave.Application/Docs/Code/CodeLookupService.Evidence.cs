@@ -114,9 +114,13 @@ public sealed partial class CodeLookupService
         ];
         RecordedFields? compared = new RecordedFieldCheck(_files).Compare(_repositoryRoot, fields, candidates, isChosen: chosen is not null);
         return compared is null
-            ? provenance + "\n" + string.Create(
-                CultureInfo.InvariantCulture,
-                $"'{file}' reads {fields.Count} JSON field(s), and no recorded JSON belongs to it: {(chosen is null ? "no JSON in a test folder holds most of them" : $"'{recordings}' holds none of them")}. So nothing shows that the real program sends these fields: {Listed(fields)}.")
+            ? FitWithTail(
+                provenance,
+                [.. fields.Select(field => NeverRecorded(path, field))],
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"'{file}' reads {fields.Count} JSON field(s), and no recorded JSON belongs to it: {(chosen is null ? "no JSON in a test folder holds most of them" : $"'{recordings}' holds none of them")}. So nothing shows that the real program sends these fields."),
+                budget)
             : FitWithTail(provenance, Describe(path, compared), Summary(compared), budget);
     }
 
@@ -125,12 +129,15 @@ public sealed partial class CodeLookupService
     private static string Listed(IReadOnlyList<SourceName> fields) =>
         string.Join(", ", fields.Select(field => string.Create(CultureInfo.InvariantCulture, $"{field.Text} (line {field.Line})")));
 
+    private static string NeverRecorded(string path, SourceName field) =>
+        string.Create(CultureInfo.InvariantCulture, $"read and never recorded: {field.Text} — {path}:{field.Line}");
+
     private static List<string> Describe(string path, RecordedFields compared) =>
     [
         $"compared with: {FirstFew(compared.Recordings)}",
         .. compared.NeverRecorded.Count == 0
             ? new[] { "Every field the code reads is in a recording." }
-            : compared.NeverRecorded.Select(field => string.Create(CultureInfo.InvariantCulture, $"read and never recorded: {field.Text} — {path}:{field.Line}")),
+            : compared.NeverRecorded.Select(field => NeverRecorded(path, field)),
         .. compared.NeverRead.Count == 0 ? Array.Empty<string>() :
         [
             $"recorded and never read: {string.Join(", ", compared.NeverRead.Take(MostNeverRead))}"

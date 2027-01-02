@@ -13,7 +13,7 @@ namespace KyberWeave.Application.Review.Evidence;
 /// <param name="index">Says where methods are in the languages without a parser here.</param>
 public sealed class ChangedSourceReader(IFileSystem files, ISourceIndex index)
 {
-    /// <summary>The changed files that hold product code.</summary>
+    /// <summary>The changed files that hold product code and have new lines. A link has none.</summary>
     /// <param name="root">The repository root.</param>
     /// <param name="change">The change.</param>
     /// <param name="notes">Receives the files whose methods nobody knows.</param>
@@ -22,7 +22,7 @@ public sealed class ChangedSourceReader(IFileSystem files, ISourceIndex index)
     {
         ReviewChangedFile[] code =
         [
-            .. change.Files.Where(file => file.Kind != ReviewChangeKind.Deleted && !TestFiles.Holds(file.Path) && !ChangeExcerpts.IsText(file.Path))
+            .. change.Files.Where(file => file.Kind != ReviewChangeKind.Deleted && file.AddedLines.Any() && !TestFiles.Holds(file.Path) && !ChangeExcerpts.IsText(file.Path))
         ];
         IReadOnlyDictionary<string, IndexedSource> indexed = code.All(file => MethodReader.Parses(file.Path))
             ? new Dictionary<string, IndexedSource>(StringComparer.Ordinal)
