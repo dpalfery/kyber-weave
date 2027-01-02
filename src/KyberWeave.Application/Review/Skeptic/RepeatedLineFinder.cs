@@ -20,6 +20,7 @@ public sealed class RepeatedLineFinder(IFileSystem files)
     private const int FewestThatDoSomething = 3;
     private const int ShortestLine = 4;
     private const int MostPairs = 10;
+    private const int CloseBy = 20;
 
     // Lines that stand in this many places are how the project writes such code.
     private const int Common = 10;
@@ -57,17 +58,20 @@ public sealed class RepeatedLineFinder(IFileSystem files)
             });
 
         ILookup<string, Spot> places = spots.ToLookup(one => one.Words, one => one.At, StringComparer.Ordinal);
-        HashSet<(string, int, string, int)> seen = [];
-        return
-        [
-            .. mine.Select(block => BestMatch(block, [.. places[block.Words]])).OfType<SimilarMethods>()
-                .OrderByDescending(pair => pair.SameLines)
-                .ThenBy(pair => pair.Changed.Path, StringComparer.Ordinal)
-                .ThenBy(pair => pair.Changed.First)
-                .Where(pair => !known.Any(other => Holds(other.Changed, pair.Changed) && Holds(other.Other, pair.Other)))
-                .Where(pair => seen.Add(KeyOf(pair, sources)))
-                .Take(MostPairs)
-        ];
+        List<SimilarMethods> leads = [];
+        foreach (SimilarMethods pair in mine.Select(block => BestMatch(block, [.. places[block.Words]])).OfType<SimilarMethods>()
+            .OrderByDescending(pair => pair.SameLines)
+            .ThenBy(pair => pair.Changed.Path, StringComparer.Ordinal)
+            .ThenBy(pair => pair.Changed.First)
+            .Where(pair => !known.Any(other => Holds(other.Changed, pair.Changed) && Holds(other.Other, pair.Other))))
+        {
+            if (leads.Count == MostPairs)
+                break;
+            if (!leads.Any(lead => IsSameLead(lead, pair, sources)))
+                leads.Add(pair);
+        }
+
+        return leads;
     }
 
     private string Read(string path)
@@ -136,14 +140,22 @@ public sealed class RepeatedLineFinder(IFileSystem files)
         return best;
     }
 
-    /// <summary>One pair for each method and the place it repeats, whichever of the two is looked at first.</summary>
-    private static (string, int, string, int) KeyOf(SimilarMethods pair, IReadOnlyList<ChangedSource> sources)
+    /// <summary>One lead is enough for each method and the place it repeats, whichever of the two is looked at first.</summary>
+    private static bool IsSameLead(SimilarMethods one, SimilarMethods two, IReadOnlyList<ChangedSource> sources)
     {
-        (string, int) one = Start(pair.Changed);
-        (string, int) other = Start(pair.Other);
-        return one.CompareTo(other) <= 0 ? (one.Item1, one.Item2, other.Item1, other.Item2) : (other.Item1, other.Item2, one.Item1, one.Item2);
+        return (IsSamePlace(one.Changed, two.Changed) && IsSamePlace(one.Other, two.Other)) || (IsSamePlace(one.Changed, two.Other) && IsSamePlace(one.Other, two.Changed));
 
-        (string, int) Start(LineRange place) => (place.Path, sources.FirstOrDefault(source => source.Path == place.Path)?.MethodAt(place.First)?.Line ?? 0);
+        bool IsSamePlace(LineRange here, LineRange there)
+        {
+            if (here.Path != there.Path)
+                return false;
+
+            // Where the methods of an unchanged file are is not known here, so lines close to each other count as one place.
+            ChangedSource? source = sources.FirstOrDefault(changed => changed.Path == here.Path);
+            return source?.MethodAt(here.First) is { } method
+                ? method == source.MethodAt(there.First)
+                : Math.Max(here.First, there.First) - Math.Min(here.Last, there.Last) <= CloseBy;
+        }
     }
 
     private static bool Holds(LineRange outer, LineRange inner) => outer.Path == inner.Path && outer.First <= inner.First && inner.Last <= outer.Last;

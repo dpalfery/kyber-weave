@@ -37,13 +37,13 @@ internal sealed class OlderCode(IReviewChangeReader changes, string root, Review
             MethodSize[] named = [.. older.Named(name)];
             MethodSize[] exact = [.. named.Where(one => OwnerOf(one) == OwnerOf(now))];
             if (exact.Length > 0 && (file.Path == source.Path || source.Language == SourceLanguage.CSharp))
-                return Largest(exact);
+                return Closest(exact, now);
             sameName.AddRange(named);
         }
 
         // In another type the name alone says little, so the size has to fit as well.
         MethodSize[] moved = [.. sameName.Where(one => one.Lines * 2 >= now.Lines)];
-        return moved.Length == 0 ? null : Largest(moved);
+        return moved.Length == 0 ? null : Closest(moved, now);
     }
 
     private async Task<OlderFile?> ReadAsync(string path, CancellationToken cancellationToken)
@@ -57,9 +57,9 @@ internal sealed class OlderCode(IReviewChangeReader changes, string root, Review
         return file;
     }
 
-    // Overloads share a name, and the largest is the fairest one to compare with.
-    private static MethodSize Largest(MethodSize[] same) =>
-        same[0] with { Lines = same.Max(one => one.Lines), Parameters = same.Max(one => one.Parameters), Branches = same.Max(one => one.Branches) };
+    // Overloads share a name and differ in their parameters. A body says less, because a change can move it out.
+    private static MethodSize Closest(MethodSize[] same, MethodSize now) =>
+        same.OrderBy(one => Math.Abs(one.Parameters - now.Parameters)).ThenBy(one => Math.Abs(one.Lines - now.Lines)).First();
 
     private static string OwnerOf(MethodSize method) => method.Name[..(method.Name.LastIndexOf('.') + 1)];
 

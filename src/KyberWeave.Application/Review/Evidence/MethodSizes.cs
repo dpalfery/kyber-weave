@@ -90,13 +90,11 @@ internal static partial class MethodSizes
         if (!declared.Success)
             return 0;
 
-        int depth = 0;
         int count = 0;
         int start = declared.Index + declared.Length;
         for (int at = start; at < code.Length; at++)
         {
-            bool isArrow = code[at] == '>' && code[at - 1] is '=' or '-';
-            if (code[at] is ',' or ')' && depth == 0)
+            if (code[at] is ',' or ')')
             {
                 // Rust names the object itself first, and that is no parameter.
                 string one = code[start..at].Trim();
@@ -106,11 +104,42 @@ internal static partial class MethodSizes
                     return count;
             }
 
-            depth += code[at] switch { '(' or '[' or '{' or '<' => 1, ')' or ']' or '}' => -1, '>' when !isArrow => -1, _ => 0 };
+            if (code[at] is '(' or '[' or '{' || (code[at] == '<' && !Compares(code, at)))
+                at = EndOf(code, at);
         }
 
         return count;
     }
+
+    /// <summary>Where the bracket closes, or where it starts when nothing closes it.</summary>
+    private static int EndOf(string code, int start)
+    {
+        Stack<char> open = new([code[start]]);
+        for (int at = start + 1; at < code.Length; at++)
+        {
+            bool closesTypes = code[at] == '>' && code[at - 1] is not ('=' or '-') && open.Peek() == '<';
+            if (code[at] is '(' or '[' or '{' || (code[at] == '<' && !Compares(code, at)))
+            {
+                open.Push(code[at]);
+            }
+            else if (closesTypes || code[at] is ')' or ']' or '}')
+            {
+                // A sign that is still open when its surroundings close was no bracket: it compared two values.
+                while (!closesTypes && open.TryPeek(out char last) && last == '<')
+                    _ = open.Pop();
+                if (!open.TryPop(out _))
+                    return start;
+                if (open.Count == 0)
+                    return at;
+            }
+        }
+
+        return start;
+    }
+
+    /// <summary>Whether the sign compares or shifts values, as its spacing tells.</summary>
+    private static bool Compares(string code, int at) => at + 1 == code.Length || code[at - 1] == '<' || code[at + 1] == '='
+        || (code[at - 1] == ' ' && code[at + 1] is ' ' or '<');
 
     private static Regex Declaration(string name) => new(
         $$"""(?:\b(?:fn|func|function)\s*\*?\s*{{Regex.Escape(name)}}|\b(?:const|let|var)\s+{{Regex.Escape(name)}}\b[^=\n]*=\s*(?:async\b\s*)?(?:function\b\s*\*?\s*\w*)?|^[ \t]*(?:(?:public|private|protected|static|async|override|get|set)\s+)*{{Regex.Escape(name)}})\s*(?:<[^()]*>)?\s*\(""",

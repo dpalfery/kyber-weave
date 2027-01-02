@@ -60,12 +60,22 @@ internal static partial class Suspicions
         }
     }
 
-    /// <summary>The values an object is made with. A copy made with <c>with</c> clears a value on purpose, so it reports nothing.</summary>
+    /// <summary>The values that properties get. Only those an object is made with are reported: a later one, or a copy made with <c>with</c>, clears a value on purpose.</summary>
     private static IEnumerable<(string Name, ExpressionSyntax Value, bool IsReported)> GivenIn(SyntaxNode node) => node switch
     {
         AssignmentExpressionSyntax { Parent: InitializerExpressionSyntax made } given => [(given.Left.ToString(), given.Right, made.IsKind(SyntaxKind.ObjectInitializerExpression))],
         AnonymousObjectMemberDeclaratorSyntax { NameEquals: { } name } given => [(name.Name.Identifier.Text, given.Expression, true)],
+        AssignmentExpressionSyntax given when PropertyIn(given.Left) is { } name => [(name, given.IsKind(SyntaxKind.SimpleAssignmentExpression) ? given.Right : given, false)],
+        PostfixUnaryExpressionSyntax { RawKind: (int)SyntaxKind.PostIncrementExpression or (int)SyntaxKind.PostDecrementExpression } counted when PropertyIn(counted.Operand) is { } name => [(name, counted, false)],
+        PrefixUnaryExpressionSyntax { RawKind: (int)SyntaxKind.PreIncrementExpression or (int)SyntaxKind.PreDecrementExpression } counted when PropertyIn(counted.Operand) is { } name => [(name, counted, false)],
         _ => []
+    };
+
+    private static string? PropertyIn(ExpressionSyntax target) => target switch
+    {
+        MemberAccessExpressionSyntax member => member.Name.Identifier.Text,
+        IdentifierNameSyntax own => own.Identifier.Text,
+        _ => null
     };
 
     private static IEnumerable<Suspicion> InPlainText(ChangedSource source)
@@ -92,7 +102,7 @@ internal static partial class Suspicions
                 continue;
 
             if (last.TryGetValue(call, out int first) && line > first && line - first <= CloseBy
-                && (source.Added.Contains(first) || source.Added.Contains(line)) && source.MethodAt(first) == source.MethodAt(line))
+                && (source.Added.Contains(first) || source.Added.Contains(line)) && source.MethodAt(first) is { } method && method == source.MethodAt(line))
             {
                 yield return new Suspicion(line, Twice, string.Create(CultureInfo.InvariantCulture, $"the lines {first} and {line} both call `{call}`"));
             }
