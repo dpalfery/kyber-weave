@@ -1635,12 +1635,6 @@ public sealed class ReviewGatesService(
                 files, pathResolver, environment, passingAtRepo, [], report);
         }
 
-        private bool ReportStillShowsPass(string path)
-        {
-            return TryReadGateReport(files, pathResolver, environment, path, out GateReport remaining)
-                   && remaining.Gates.Any(gate => gate.Passed);
-        }
-
         /// <summary>
         ///     Whether two report paths name the same file, so a run that writes both the file <c>--out</c> names and the
         ///     task's own report writes each one once. A path that cannot be resolved is compared as spelled.

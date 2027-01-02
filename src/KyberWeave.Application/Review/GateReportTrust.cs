@@ -169,6 +169,7 @@ internal static class GateReportTrust
             if (files.FileExists(sidecar))
                 files.DeleteFile(sidecar);
         }
+        // slopwatch-ignore: SW003 the marker stays when it cannot be removed, and every reader then distrusts the report
         catch (Exception ex) when (FileFailure.Is(ex))
         {
             // Best-effort; an uncleared marker keeps consumers fail-closed.

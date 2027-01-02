@@ -222,7 +222,10 @@ public sealed class ReviewGatesAgentCommandTests : ReviewGatesCommandTestBase
 
         AssertExitCode(1, run);
         AssertRendered(run, ExplicitPathsExecuteNoGates);
-        Assert.False(File.Exists(ReportPath));
+
+        // An earlier report at this path could hold a pass, so the refusal leaves one that holds no gate.
+        using JsonDocument report = ReadReport();
+        Assert.Empty(GateIds(report));
     }
 
     [Fact]

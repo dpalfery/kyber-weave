@@ -1,10 +1,8 @@
 using KyberWeave.Application.Review;
-using KyberWeave.Contracts.Paths;
-using KyberWeave.Contracts.Repositories;
 using KyberWeave.Core.Diagnostics;
 using KyberWeave.Core.Review;
-using KyberWeave.Tests.FileSystem;
 using KyberWeave.Tests.Fakes;
+using KyberWeave.Tests.FileSystem;
 using Xunit;
 
 namespace KyberWeave.Application.Tests.Review;
