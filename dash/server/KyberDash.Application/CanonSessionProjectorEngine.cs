@@ -73,9 +73,9 @@ public partial class CanonSessionProjectorEngine
     internal static readonly string[] ParentSessionKeys = ["parent_session", "parent_session_id", "gen_ai.parent_session_id", "parentSession"];
 
     /// <summary>
-    /// The harness ids a Codex record can carry: live telemetry, logs and spans alike, is stored as
-    /// <c>codex</c> (CanonAdapters' CodexAdapter), a rollout file as <c>codex-cli</c>
-    /// (<c>TranscriptReaderRepository.CodexHarnessId</c>).
+    /// The harness ids a Codex record can carry. Live ingest stores <c>codex</c> for logs and spans
+    /// (CanonAdapters' CodexAdapter). The collector mappers, CodexRolloutMapper for files and
+    /// CodexSpanMapper for spans, use <c>codex-cli</c> (<c>TranscriptReaderRepository.CodexHarnessId</c>).
     /// </summary>
     internal static readonly HashSet<string> CodexHarnessIds = new(StringComparer.Ordinal)
     {
