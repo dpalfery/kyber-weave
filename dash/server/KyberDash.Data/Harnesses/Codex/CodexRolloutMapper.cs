@@ -858,6 +858,7 @@ public class CodexRolloutMapper : IHarnessMapper
         private string? _terminationReason;
         private int? _exitCode;
         private long? _modelContextWindow;
+        private string? _modelContextWindowModel;
         private string? _turnTimestamp;
         private bool _dirty;
         private int _turnIndex;
@@ -1024,7 +1025,12 @@ public class CodexRolloutMapper : IHarnessMapper
         private void ApplyEventMessage(JsonElement payload, string? entryTimestamp)
         {
             string? eventType = ReadString(payload, "type");
-            _modelContextWindow = ReadModelContextWindow(payload) ?? _modelContextWindow;
+            if (ReadModelContextWindow(payload) is long size)
+            {
+                _modelContextWindow = size;
+                _modelContextWindowModel = null;
+            }
+
             if (string.Equals(eventType, "task_complete", StringComparison.Ordinal))
             {
                 ApplyTaskComplete();
@@ -1248,10 +1254,15 @@ public class CodexRolloutMapper : IHarnessMapper
         private CodexRolloutTurn FlushTurn(string? fallbackTimestamp, CodexRolloutUsage? usage)
         {
             _turnIndex++;
+            string model = usage?.Model ?? _currentModel;
+
+            // The start of a task names the size before the file names the task's model, so a size belongs to
+            // the model of the first turn after it, and to no other.
+            _modelContextWindowModel ??= model;
             CodexRolloutTurn turn = new(
                 TurnIndex: _turnIndex,
                 Timestamp: _turnTimestamp ?? fallbackTimestamp,
-                Model: usage?.Model ?? _currentModel,
+                Model: model,
                 TerminationReason: _terminationReason,
                 ExitCode: _exitCode,
                 Usage: usage,
@@ -1259,7 +1270,7 @@ public class CodexRolloutMapper : IHarnessMapper
                 ToolCalls: [.. _pendingCalls],
                 ToolResults: [.. _pendingResults])
             {
-                ModelContextWindow = _modelContextWindow,
+                ModelContextWindow = string.Equals(_modelContextWindowModel, model, StringComparison.Ordinal) ? _modelContextWindow : null,
             };
 
             _pendingMessages.Clear();

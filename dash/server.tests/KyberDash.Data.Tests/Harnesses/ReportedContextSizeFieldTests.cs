@@ -77,6 +77,36 @@ public class ReportedContextSizeFieldTests
         Assert.Equal([Size(272_000, "model_context_window"), Size(475_000, "model_context_window")], ModelTurnSizes(batch));
     }
 
+    /// <summary>
+    /// A Codex size stays with its model. The start of a task names the size before the file names the new
+    /// model, and a turn of another model that names none has none.
+    /// </summary>
+    [Fact]
+    public void Codex_ASizeIsNotCarriedToAnotherModel()
+    {
+        const string Count = """{"timestamp":"2026-12-30T10:00:09.000Z","type":"event_msg","payload":{"type":"token_count","info":{"last_token_usage":{"input_tokens":50,"output_tokens":10}}}}""";
+        string[] lines =
+        [
+            """{"timestamp":"2026-12-30T10:00:00.000Z","type":"session_meta","payload":{"id":"codex-1"}}""",
+            """{"timestamp":"2026-12-30T10:00:01.000Z","type":"event_msg","payload":{"type":"task_started","model_context_window":272000}}""",
+            """{"timestamp":"2026-12-30T10:00:02.000Z","type":"turn_context","payload":{"model":"gpt-5.6-sol"}}""",
+            Count,
+            Count,
+            """{"timestamp":"2026-12-30T10:00:03.000Z","type":"event_msg","payload":{"type":"task_started","model_context_window":475000}}""",
+            """{"timestamp":"2026-12-30T10:00:04.000Z","type":"turn_context","payload":{"model":"gpt-5.6-luna"}}""",
+            Count,
+            """{"timestamp":"2026-12-30T10:00:05.000Z","type":"event_msg","payload":{"type":"task_started"}}""",
+            """{"timestamp":"2026-12-30T10:00:06.000Z","type":"turn_context","payload":{"model":"gpt-5.6-sol"}}""",
+            Count,
+        ];
+
+        CollectedBatch batch = new CodexRolloutMapper().Map(CodexSourceUnits.CreateUnit("rollout-switch.jsonl", string.Join('\n', lines)), ImportedAtUtc);
+
+        Assert.Equal(
+            [Size(272_000, "model_context_window"), Size(272_000, "model_context_window"), Size(475_000, "model_context_window"), null],
+            ModelTurnSizes(batch));
+    }
+
     /// <summary>A Cursor turn takes <c>contextWindow</c>, exported as <c>context_window</c>, from its bubbles.</summary>
     [Fact]
     public void Cursor_ReadsContextWindow()
