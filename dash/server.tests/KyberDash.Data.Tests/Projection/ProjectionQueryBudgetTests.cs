@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using KyberDash.Application;
 using KyberDash.Application.Tests.Fakes;
 using KyberDash.Contracts.Repositories;
+using KyberDash.Core.Exceptions;
 using KyberDash.Data.Collector;
 using KyberDash.Data.Tests.Repositories;
 using KyberDash.Domain;
@@ -370,13 +371,16 @@ public sealed class ProjectionQueryBudgetTests : IDisposable
     }
 
     [Fact]
-    public void DeletingMoreExecutionsThanOneStatementMayBind_DeletesThemAll()
+    public void DeletingManyExecutions_TakesOneStatementAndDeletesThemAll()
     {
         Harnessed store = Seeded(3);
+        string[] extra = [.. Enumerable.Range(0, 500).Select(static index => $"exec-extra-{index}")];
+        store.Store.ReplaceExecutions(extra.Select(static id => new StoredExecution(id, RunOf(Key(1)), Harness, IsRoot: true)));
+        store.Database.ClearRecordedSql();
 
-        store.Store.DeleteExecutions(
-            [$"exec:{Key(0)}", .. Enumerable.Range(0, 500).Select(static index => $"exec-missing-{index}"), $"exec:{Key(2)}"]);
+        store.Store.DeleteExecutions([$"exec:{Key(0)}", .. extra, $"exec:{Key(2)}"]);
 
+        Assert.Single(store.Database.ExecutedSql, static sql => sql.Contains("DELETE FROM execution WHERE execution_id", StringComparison.Ordinal));
         Assert.Equal([$"exec:{Key(1)}"], store.Store.ListExecutions().Select(static execution => execution.ExecutionId));
         store.Store.DeleteExecutions([]);
         Assert.Single(store.Store.ListExecutions());
@@ -385,7 +389,7 @@ public sealed class ProjectionQueryBudgetTests : IDisposable
     [Theory]
     [InlineData(null)]
     [InlineData(" ")]
-    public void DeletingABlankOrNullExecution_IsRefusedAndDeletesNothing(string? blank)
+    public void DeletingABlankOrJsonExecution_IsRefusedAndDeletesNothing(string? blank)
     {
         InMemoryRelationalStore memory = new();
         WriteSession(memory, Key(0), [Turn(Key(0), 0)]);
@@ -395,7 +399,10 @@ public sealed class ProjectionQueryBudgetTests : IDisposable
         foreach (IProjectionStore store in (IProjectionStore[])[Seeded(1).Store, memory])
         {
             Assert.Throws<ArgumentNullException>(() => store.DeleteExecutions(null!));
-            Assert.ThrowsAny<ArgumentException>(() => store.DeleteExecutions(["exec", blank!]));
+            string stored = Assert.Single(store.ListExecutions()).ExecutionId;
+            Assert.ThrowsAny<ArgumentException>(() => store.DeleteExecutions([stored, blank!]));
+            Assert.Throws<DashValidationException>(() => store.DeleteExecutions([stored, "[1]"]));
+            Assert.Throws<DashValidationException>(() => store.DeleteExecutionsForRuns([RunOf(Key(0)), "[1]"]));
             Assert.Single(store.ListExecutions());
         }
     }

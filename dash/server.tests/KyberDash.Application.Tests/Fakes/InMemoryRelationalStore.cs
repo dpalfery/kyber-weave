@@ -2969,6 +2969,7 @@ public class InMemoryRelationalStore :
         foreach (string runId in runIds)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(runId, nameof(runIds));
+            RefuseJsonText("execution", "run_id", runId);
         }
 
         lock (syncRoot)
@@ -2990,6 +2991,7 @@ public class InMemoryRelationalStore :
         foreach (string executionId in executionIds)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(executionId, nameof(executionIds));
+            RefuseJsonText("execution", "execution_id", executionId);
         }
 
         lock (syncRoot)
@@ -6088,6 +6090,16 @@ public class InMemoryRelationalStore :
         return row;
     }
 
+    private static void RefuseJsonText(string tableName, string columnName, string text)
+    {
+        if (JsonDocumentText.IsDocument(text))
+        {
+            throw new DashValidationException(
+                JsonTextRefusedCode,
+                $"Refused JSON object or array text in '{tableName}.{columnName}'.");
+        }
+    }
+
     private static object NormalizeAndValidateValue(string tableName, ColumnDefinition col, object rawValue)
     {
         switch (col.Type)
@@ -6100,13 +6112,7 @@ public class InMemoryRelationalStore :
                         $"Expected TEXT value for '{tableName}.{col.Name}'.");
                 }
 
-                if (JsonDocumentText.IsDocument(text))
-                {
-                    throw new DashValidationException(
-                        JsonTextRefusedCode,
-                        $"Refused JSON object or array text in '{tableName}.{col.Name}'.");
-                }
-
+                RefuseJsonText(tableName, col.Name, text);
                 return text;
 
             case SqliteColumnType.SqliteInteger:
