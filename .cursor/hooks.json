@@ -1,6 +1,13 @@
 {
   "version": 1,
   "hooks": {
+    "subagentStart": [
+      {
+        "command": "python3 .cursor/hooks/approved-subagent-models.py",
+        "timeout": 5,
+        "failClosed": true
+      }
+    ],
     "preToolUse": [
       {
         "command": "kyber-weave-arbiter hook --harness cursor",

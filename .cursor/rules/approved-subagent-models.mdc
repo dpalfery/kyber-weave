@@ -1,0 +1,10 @@
+---
+description: Require explicit Grok or Composer models for delegated work in Kyber-Weave.
+alwaysApply: true
+---
+
+# Approved subagent models
+
+- The lead agent orchestrates. Delegate implementation, documentation, and review to Grok or Composer subagents, respecting the user's model choice for the task.
+- Set a standard Grok 4.7 model or Composer 2.5 explicitly for each new subagent. Never leave the model unset, use Fast mode, or fall back to an unapproved model. Resume only a subagent known to have started on an approved model.
+- If the requested model is unavailable, stop and tell the user. Do not silently substitute another model.
